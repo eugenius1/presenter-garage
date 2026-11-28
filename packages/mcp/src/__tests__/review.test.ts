@@ -53,7 +53,7 @@ const lines = (file: string) => textLines(new Uint8Array(fs.readFileSync(file)))
 /** A server on `folder` with a client of `capabilities`, answering any question with `reply`. */
 async function server(
   capabilities: ClientCapabilities = {},
-  reply: (request: ElicitRequest) => ElicitResult = () => ({ action: "accept", content: {} }),
+  reply: (request: ElicitRequest) => ElicitResult | Promise<ElicitResult> = () => ({ action: "accept", content: {} }),
   folder = library
 ) {
   const asked: ElicitRequest[] = [];
@@ -351,6 +351,21 @@ describe("reading and applying a review", () => {
     const result = await call("apply_slide_edits", { review: copy });
     expect([result.isError, result.text]).toEqual([true, expect.stringMatching(/not a plan this server wrote into this folder/)]);
     expect((await call("apply_slide_edits", { review: "out/review" })).text).toMatch(/Give an absolute folder for the review/);
+  });
+
+  it("writes nothing when the choices change while the confirmation is open", async () => {
+    const before = [fs.readFileSync(song), fs.readFileSync(other)];
+    let url = "";
+    // The person unticks a change on the page, and only then accepts the question asked before it.
+    const { call } = await server({ elicitation: { form: {} } }, async () => {
+      expect((await put(url, { 3: { ticked: false } })).status).toBe(200);
+      return { action: "accept", content: {} };
+    });
+    const planned = await planReview(call);
+    url = planned.url;
+    const result = await call("apply_slide_edits", { review: planned.review });
+    expect([result.isError, result.text]).toEqual([true, expect.stringMatching(/changed while the confirmation was open/)]);
+    expect([fs.readFileSync(song), fs.readFileSync(other)]).toEqual(before);
   });
 
   it("writes nothing when the person declines", async () => {

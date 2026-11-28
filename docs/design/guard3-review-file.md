@@ -175,7 +175,10 @@ form that is already long.
    loaded the review.
 4. Refuses unless the plan's library is the one open, as
    `refuseUnlessOpen()` does today.
-5. Asks the one summary confirmation where the client can.
+5. Asks the one summary confirmation where the client can. Once the
+   person accepts, it reads the choices again, and writes nothing if the
+   set chosen changed while the question was open: what is written is the
+   set they confirmed.
 6. Runs the ticked changes that are still open through `applyPlan()` in
    `packages/node/src/apply.ts`, unchanged. A change is open while no run
    of this review has written its presentation.

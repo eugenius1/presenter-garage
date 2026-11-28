@@ -256,6 +256,15 @@ export function registerReviewTools(
         }
         if (reply.action !== "accept") return { answer: reply.action, review: review.folder, files: [], notes };
         asked = true;
+        // The page can still save while the question waits: the person confirmed the set they were shown, so
+        // the set saved now must be that one, or what they unticked meanwhile would be written all the same.
+        const now = chosenNow(await readReview(folder, reviewsDir));
+        if (now.size !== chosen.size || [...now].some((n) => !chosen.has(n))) {
+          throw new LibraryError(
+            "The choices on the review's page changed while the confirmation was open, so nothing was written. " +
+              "Apply again to confirm them as they are now."
+          );
+        }
       }
       if (signal.aborted) throw new LibraryError("The call was cancelled before anything was written, so nothing was.");
 
