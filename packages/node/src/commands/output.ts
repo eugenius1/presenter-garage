@@ -1,10 +1,12 @@
 import path from "node:path";
 import type { I18n } from "@presenter-garage/core/i18n/core";
 import { LibraryError } from "../library";
+import { playlistUses, readPresentationPlaylists } from "../playlists";
 import type { LoadedRules } from "../rules";
 import { checkJson, checkText, notes, rulesMeta, rulesText } from "./check";
 import { compareSongs, summarise, type Pair, type Summary } from "./compare";
 import { foundText, type Found } from "./discover";
+import { duplicatesText, findDuplicates, markersOf, MIN_SIMILARITY, type DuplicatesSummary } from "./duplicates";
 import { writeOut } from "./out-folder";
 import { reportHtml } from "./report";
 import { songMeta, songText } from "./song";
@@ -201,6 +203,70 @@ export async function writeCheck(
     },
     notes: notes(source, rules),
   };
+}
+
+export interface DuplicatesWritten {
+  out: string;
+  files: { json: string; text: string };
+  source: SourceCounts;
+  summary: DuplicatesSummary;
+  /** The presentation playlists read for which copies they play, and how many playlists they hold. */
+  playlists: { file?: string; count: number };
+  notes: string[];
+}
+
+/**
+ * The songs of one library saved more than once, by their words:
+ * `duplicates.json`, every set with each copy's playlists and how it
+ * differs, the differing lines of a variant included, and `duplicates.txt`,
+ * the same without lyrics. The team's line markers, from `rules`, are set
+ * aside as the words are compared.
+ */
+export async function writeDuplicates(
+  out: string,
+  source: Source,
+  options: { rules?: LoadedRules; minSimilarity?: number } = {},
+  libraries: readonly string[] = []
+): Promise<DuplicatesWritten> {
+  const notes: string[] = [];
+  let read: Awaited<ReturnType<typeof readPresentationPlaylists>>;
+  try {
+    read = await readPresentationPlaylists(source.root);
+  } catch (e) {
+    // A file that will not open is the playlists' problem, not the copies': they are still listed.
+    const errno = e as NodeJS.ErrnoException;
+    if (!(e instanceof LibraryError) && !(typeof errno.code === "string" && errno.syscall)) throw e;
+    notes.push(`The playlists could not be read, so no copy lists any: ${errno.message}`);
+  }
+  if (!read && !notes.length) notes.push("No presentation playlists found in this library, so no copy lists any.");
+  const playlists = read?.playlists ?? [];
+  const uses = playlistUses(playlists, source.songs.map((s) => s.file));
+  const minSimilarity = options.minSimilarity;
+  const { sets, summary } = findDuplicates(source.songs, { minSimilarity, markers: markersOf(options.rules?.set), uses });
+  return writeOut(out, "duplicates", [...readFrom(source), ...libraries], async (folder) => {
+    const document = {
+      format: "presenter-garage/duplicates",
+      version: 1,
+      created: new Date().toISOString(),
+      source: sourceMeta(source),
+      ...(options.rules ? { rules: rulesMeta(options.rules) } : {}),
+      minSimilarity: minSimilarity ?? MIN_SIMILARITY,
+      playlists: { file: read?.path, count: playlists.length },
+      summary,
+      sets,
+    };
+    return {
+      out: folder.dir,
+      files: {
+        json: await folder.put("duplicates.json", json(document)),
+        text: await folder.put("duplicates.txt", `${duplicatesText(sets, summary, source.kind === "workspace")}${failuresText(source)}\n`),
+      },
+      source: sourceCounts(source),
+      summary,
+      playlists: { ...(read ? { file: read.path } : {}), count: playlists.length },
+      notes,
+    };
+  });
 }
 
 export interface SourcesWritten {

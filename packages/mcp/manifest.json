@@ -55,6 +55,7 @@
     { "name": "check_rules", "description": "Load the team's rules as the checks run them, write them to a folder, and say whether they are out of date." },
     { "name": "find_libraries", "description": "Find the ProPresenter libraries and workspaces on this computer, and write the list to a folder." },
     { "name": "dump_library", "description": "Write every song in the library to a folder, as JSON and as text, answering only with counts and paths." },
+    { "name": "find_duplicate_songs", "description": "Find songs saved more than once, by their words, exact copies and variants apart, with the playlists using each, and write the list to a folder." },
     { "name": "compare_libraries", "description": "Compare the library with another, once you approve reading it, and write a side-by-side report to a folder." },
     { "name": "read_rules", "description": "Read the team's RULES.md and the rules.json compiled from it, with every check a rule can use." },
     { "name": "save_rules", "description": "Check and save the team's rules, compiled from RULES.md, as rules.json beside it." },

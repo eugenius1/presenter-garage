@@ -5,7 +5,8 @@ import { findRules, loadRules, type LoadedRules } from "@presenter-garage/node/r
 import { checkJson, checkText, rulesMeta, rulesText } from "@presenter-garage/node/commands/check";
 import { summaryText } from "@presenter-garage/node/commands/compare";
 import { discover, foundText } from "@presenter-garage/node/commands/discover";
-import { knownLibraries, labelKey, writeCheck, writeCompare, writeDump, writeRulesCheck, writeSources } from "@presenter-garage/node/commands/output";
+import { summaryLine } from "@presenter-garage/node/commands/duplicates";
+import { knownLibraries, labelKey, writeCheck, writeCompare, writeDump, writeDuplicates, writeRulesCheck, writeSources } from "@presenter-garage/node/commands/output";
 import { songText } from "@presenter-garage/node/commands/song";
 import {
   failuresText,
@@ -44,6 +45,10 @@ Commands:
                                 report.html and text views, and print a summary
   check <source>                Every rule break, with two slides either side
                                 (with --json: where each is and what it says)
+  duplicates <source> --out <dir>
+                                Songs saved more than once, found by their words, exact
+                                copies and variants apart, with the playlists using each;
+                                write duplicates.json and duplicates.txt
   rules check [<file>]          Read the rules, and say whether they are older than RULES.md
 
 With --out, sources, check and rules check write what they would print to
@@ -68,6 +73,8 @@ Options:
                           current folder's, then Documents/ProPresenter's, then the text checks)
   --lang <en|fr>          The language rule breaks are reported in (default: the system's)
   --lyrics                With check --json, include each broken line
+  --min-similarity <0-1>  With duplicates, how alike two songs' words must be to be one song
+                          (default 0.5)
   --help                  This text
 
 Nothing is ever written to a library or workspace.`;
@@ -88,6 +95,7 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
         lyrics: { type: "boolean", default: false },
         rules: { type: "string" },
         lang: { type: "string" },
+        "min-similarity": { type: "string" },
         help: { type: "boolean", short: "h", default: false },
       },
     });
@@ -125,6 +133,12 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
       case "check":
         if (args.length !== 1) throw new UsageError("check takes one source.");
         return await check(parseSource(args[0]), { out: values.out, json: values.json, lyrics: values.lyrics, legacy, rules: await rules(), i18n }, io);
+      case "duplicates": {
+        if (args.length !== 1) throw new UsageError("duplicates takes one source.");
+        if (!values.out) throw new UsageError("duplicates needs --out <dir>.");
+        const minSimilarity = similarity(values["min-similarity"]);
+        return await duplicates(parseSource(args[0]), { out: values.out, json: values.json, legacy, rules: await rules(), minSimilarity }, io);
+      }
       case "rules": {
         if (args[0] !== "check" || args.length > 2) throw new UsageError("rules takes check, and a file if it is not the one found.");
         const loaded = await loadRules(await findRules(args[1] ?? values.rules));
@@ -275,6 +289,36 @@ async function check(
     );
   } else if (options.json) io.out(JSON.stringify(checkJson(source, options.rules, options.i18n, options.lyrics), null, 2));
   else io.out(checkText(source, options.rules, options.i18n) + failuresText(source));
+  return 0;
+}
+
+/** `--min-similarity`, a share from 0 to 1, or the default when it is not given. */
+function similarity(given: string | undefined): number | undefined {
+  if (given === undefined) return undefined;
+  const n = Number(given);
+  if (given.trim() === "" || !Number.isFinite(n) || n <= 0 || n > 1) throw new UsageError(`--min-similarity takes a number above 0 and at most 1, not ${given}`);
+  return n;
+}
+
+async function duplicates(
+  spec: SourceSpec,
+  options: { out: string; json: boolean; legacy: Map<string, string>; rules: LoadedRules; minSimilarity?: number },
+  io: Io
+): Promise<number> {
+  // The rules give the line markers to set aside; the songs are not checked against them here.
+  const source = await read(spec, options.legacy, io);
+  const written = await writeDuplicates(options.out, source, { rules: options.rules, minSimilarity: options.minSimilarity });
+  io.out(
+    options.json
+      ? JSON.stringify(written, null, 2)
+      : [
+          `${source.label}: ${summaryLine(written.summary)}${failuresText(source)}`,
+          ...written.notes,
+          `Folder: ${written.out}`,
+          `Text: ${written.files.text}`,
+          `Data: ${written.files.json}`,
+        ].join("\n")
+  );
   return 0;
 }
 

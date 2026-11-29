@@ -175,7 +175,7 @@ function markSpaces(mine: readonly string[], theirs: readonly string[], marks: b
 }
 
 /** The index pairs of a longest common subsequence, in order. */
-function lcs<T>(a: readonly T[], b: readonly T[]): [number, number][] {
+export function lcs<T>(a: readonly T[], b: readonly T[]): [number, number][] {
   // Common ends first: most pairs differ in a few words, and this keeps the table small.
   let start = 0;
   while (start < a.length && start < b.length && a[start] === b[start]) start++;

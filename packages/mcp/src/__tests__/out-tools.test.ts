@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ElicitRequestSchema, type ElicitRequest } from "@modelcontextprotocol/sdk/types.js";
-import { writeLibrary } from "@presenter-garage/node/__tests__/songs";
+import { writeLibrary, writePlaylists } from "@presenter-garage/node/__tests__/songs";
 import { connect } from "./connect";
 
 /**
@@ -164,6 +164,54 @@ describe("compare_libraries", () => {
     expect((await session.call("compare_libraries", { other: church, out })).text).toContain("is the library open now");
     expect(asked).toHaveLength(0);
     expect(fs.existsSync(out)).toBe(false);
+  });
+});
+
+describe("find_duplicate_songs", () => {
+  let dupes: string;
+  let own: Awaited<ReturnType<typeof connect>>;
+  const verse = [["Holy holy holy Lord God almighty"], ["Early in the morning our song shall rise to thee"]];
+
+  beforeAll(async () => {
+    dupes = path.join(tmp, "dupes");
+    writeLibrary(dupes, {
+      "Libraries/Songs/Holy.pro": { name: "Holy", groups: [{ name: "Verse", slides: [...verse, [LYRIC]] }] },
+      // The team's marker set aside, it is the same song.
+      "Libraries/Songs/Holy (1).pro": { name: "Holy (1)", groups: [{ name: "Verse", slides: [...verse, ["Holy holy"]] }] },
+      "Libraries/Songs/Other.pro": { name: "Other", groups: [{ name: "Verse", slides: [["Nothing alike in this one at all"]] }] },
+    });
+    writePlaylists(dupes, { Sunday: [{ path: "Libraries/Songs/Holy (1).pro" }] });
+    own = await connect(dupes, { backupDir: path.join(tmp, "backups"), rulesDirs: [team] });
+  });
+
+  afterAll(async () => {
+    await own.client.close();
+  });
+
+  it("writes every set of copies with the playlists using each, and answers with counts and paths alone", async () => {
+    const before = listing(dupes);
+    const result = await own.call("find_duplicate_songs", { out: path.join(tmp, "duplicates") });
+    expect(result.isError).toBe(false);
+    expect(result.text).not.toMatch(/Holy holy|almighty/);
+    const out = made(path.join(tmp, "duplicates"), result.json(), "duplicates");
+    expect(result.json()).toMatchObject({
+      files: { json: path.join(out, "duplicates.json"), text: path.join(out, "duplicates.txt") },
+      source: { label: "dupes", songs: 3 },
+      summary: { songs: 3, sets: 1, exact: 1, variants: 0, copies: 2 },
+      playlists: { file: path.join(dupes, "Playlists", "Library"), count: 1 },
+      notes: [],
+    });
+    const written = JSON.parse(text(path.join(out, "duplicates.json")));
+    expect(written.sets[0].copies.map((c: { file: string; likeness: string }) => [c.file, c.likeness])).toEqual([
+      ["Songs/Holy (1).pro", "reference"],
+      ["Songs/Holy.pro", "sameWords"],
+    ]);
+    expect(written.sets[0].copies[0].playlists).toEqual([{ playlist: "Sunday", entries: 1 }]);
+    expect(listing(dupes)).toEqual(before);
+  });
+
+  it("takes how alike two songs must be, between 0 and 1", async () => {
+    expect((await own.call("find_duplicate_songs", { out: path.join(tmp, "duplicates"), min_similarity: 1.5 })).isError).toBe(true);
   });
 });
 

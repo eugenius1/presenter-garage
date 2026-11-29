@@ -244,6 +244,37 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
     });
   });
 
+  describe("duplicates", () => {
+    it("writes the songs saved more than once, prints counts and paths, and refuses a similarity out of range", async () => {
+      const dupes = path.join(tmp, "dupes");
+      const words = [["Que ton nom soit glorifié pour toujours"], ["Ton règne vienne et ta volonté soit faite"]];
+      writeLibrary(dupes, {
+        "Chants/Ton nom.pro": { name: "Ton nom", groups: [{ name: "Couplet", slides: words }] },
+        "Chants/Ton nom (2).pro": { name: "Ton nom (2)", groups: [{ name: "Couplet", slides: [...words, ["Sur la terre comme au ciel"]] }] },
+        "Chants/Autre.pro": spec("Autre", ["Rien à voir avec les autres chants"]),
+      });
+      const rules = path.join(tmp, "dupes-rules.json");
+      fs.writeFileSync(rules, JSON.stringify({ version: 1, rules: [], exceptions: [] }));
+      const out = path.join(tmp, "duplicates");
+      const io = capture();
+      expect(await run(["duplicates", `dupes=${dupes}`, "--out", out, "--rules", rules], io)).toBe(0);
+      const folder = runFolder(out);
+      expect(io.stdout).toContain("dupes: 3 songs: 1 song saved more than once (0 exact, 1 with variants; 2 copies in all)");
+      expect(io.stdout).toContain(`Text: ${path.join(folder, "duplicates.txt")}`);
+      expect(io.stdout).toContain("No presentation playlists found");
+      expect(io.stdout).not.toContain("glorifié");
+      expect(tree(folder)).toEqual(["duplicates.json", "duplicates.txt"]);
+      expect(fs.readFileSync(path.join(folder, "duplicates.txt"), "utf8")).toContain("reworded: Couplet");
+
+      const strict = capture();
+      expect(await run(["duplicates", `dupes=${dupes}`, "--out", out, "--rules", rules, "--min-similarity", "0.95", "--json"], strict)).toBe(0);
+      expect(JSON.parse(strict.stdout).summary).toMatchObject({ sets: 0 });
+      for (const argv of [["duplicates", `dupes=${dupes}`], ["duplicates", `dupes=${dupes}`, "--out", out, "--min-similarity", "2"], ["duplicates", "--out", out]]) {
+        expect(await run(argv, capture()), argv.join(" ")).toBe(2);
+      }
+    });
+  });
+
   describe("sources", () => {
     it("lists the registered workspaces, the folder workspaces and Documents, and which is active", async () => {
       const folders = path.join(tmp, "LocalWorkspaces");
