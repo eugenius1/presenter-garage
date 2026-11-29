@@ -40,7 +40,8 @@ import { contextSlides, type ContextSlide } from "./slide-context";
 import type { RawDoc } from "./decode";
 import type { Finding } from "./rules";
 import { AttributeRangeError, rangesAfter, type LineStyling } from "./ranges";
-import { applyStructure, expectStructure, isCurrent, readStructure, sameStructure, type StructureChange } from "./structure";
+import { readStructure, sameStructure, StaleChange, type StructureChange } from "./structure";
+import { applyStructure, boxSources, expectStructure, reordered } from "./structure-apply";
 
 /**
  * Turning findings into edits.
@@ -392,6 +393,9 @@ export function planLineEdits(doc: PresentationDoc, changes: readonly LineChange
  * `unsynced`: a document of a ProPresenter Cloud workspace has changes Cloud
  * has not confirmed (its `last_shared_version_vector` lags its version
  * vector), so ProPresenter has to sync it first.
+ * `needsChange`: a structural change chosen needs another that was not
+ * chosen: a group dropped once its slides are moved or removed, with one of
+ * those left out.
  */
 export type FixRefusal =
   | "lossy"
@@ -401,7 +405,8 @@ export type FixRefusal =
   | "stale"
   | "attributeRanges"
   | "newContainer"
-  | "unsynced";
+  | "unsynced"
+  | "needsChange";
 
 export class FixError extends Error {
   readonly reason: FixRefusal;
@@ -462,18 +467,19 @@ export function applyFixes(bytes: Uint8Array, fixes: readonly LineFix[], changes
     throw e;
   }
   const structure = readStructure(doc);
-  if (changes.some((change) => !isCurrent(structure, change))) throw new FixError("stale");
+  const expectedStructure = structural(() => expectStructure(structure, changes));
 
   writeTextBoxes(doc, replacements, planned.moved);
-  applyStructure(doc, changes);
+  structural(() => applyStructure(doc, changes));
   const written = encodePresentation(doc);
 
   // The gate again, on the bytes handed back rather than the ones read.
   if (!checkPresentationFidelity(written).exportSafe) throw new FixError("lossy");
   const reread = decodePresentation(written);
-  verifyLines(readPresentation(reread), before, fixes);
-  verifyRanges(textBoxRanges(reread), planned);
-  if (!sameStructure(readStructure(reread), expectStructure(structure, changes))) throw new FixError("verifyFailed");
+  const slides = reordered(structure, expectedStructure, changes);
+  verifyLines(readPresentation(reread), before, fixes, slides);
+  verifyRanges(textBoxRanges(reread), planned, boxSources(before, slides));
+  if (!sameStructure(readStructure(reread), expectedStructure)) throw new FixError("verifyFailed");
   return written;
 }
 
@@ -517,10 +523,14 @@ export function presentationRanges(raw: RawDoc, before: PresentationDoc, fixes: 
  * was planned, the same styling it was: moved in the edited boxes, exactly
  * where it was in the rest.
  */
-export function verifyRanges(after: ReadonlyMap<number, readonly AttributeRange[]>, planned: PlannedRanges): void {
-  if (after.size !== planned.before.size) throw new FixError("verifyFailed");
-  for (const [boxIndex, was] of planned.before) {
-    const want = planned.moved.get(boxIndex) ?? was;
+export function verifyRanges(
+  after: ReadonlyMap<number, readonly AttributeRange[]>,
+  planned: PlannedRanges,
+  sources: readonly number[] = [...planned.before.keys()]
+): void {
+  if (after.size !== sources.length) throw new FixError("verifyFailed");
+  for (const [boxIndex, source] of sources.entries()) {
+    const want = planned.moved.get(source) ?? planned.before.get(source) ?? [];
     const got = after.get(boxIndex);
     const same = (a: AttributeRange, b: AttributeRange) =>
       a.index === b.index && a.start === b.start && a.end === b.end && a.style === b.style;
@@ -584,18 +594,29 @@ function expected(box: { lines: RtfLine[] }, fixes: readonly LineFix[]): string[
   });
 }
 
+/** Run a step of a structural change, saying a change that no longer fits as the refusal it is. */
+export function structural<T>(step: () => T): T {
+  try {
+    return step();
+  } catch (e) {
+    if (e instanceof StaleChange) throw new FixError(e.reason);
+    throw e;
+  }
+}
+
 /**
  * Throws `verifyFailed` unless every line of every box of `after` reads as
  * `before` with the fixes in: the edited lines as promised, and every other
  * line, in every box, exactly as it was.
  */
-export function verifyLines(after: PresentationDoc, before: PresentationDoc, fixes: readonly LineFix[]): void {
-  if (after.textBoxes.length !== before.textBoxes.length) throw new FixError("verifyFailed");
+export function verifyLines(after: PresentationDoc, before: PresentationDoc, fixes: readonly LineFix[], slides?: readonly number[]): void {
+  const sources = boxSources(before, slides);
+  if (after.textBoxes.length !== sources.length) throw new FixError("verifyFailed");
 
-  for (const box of before.textBoxes) {
-    const mine = fixes.filter((f) => f.boxIndex === box.boxIndex);
-    const want = expected(box, mine);
-    const got = after.textBoxes[box.boxIndex];
+  for (const [boxIndex, source] of sources.entries()) {
+    const box = before.textBoxes[source];
+    const want = expected(box, fixes.filter((f) => f.boxIndex === source));
+    const got = after.textBoxes[boxIndex];
 
     // Untouched boxes are checked too: an edit must not reach past its own.
     if (got.lines.length !== want.length) throw new FixError("verifyFailed");

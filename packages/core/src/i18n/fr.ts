@@ -407,9 +407,11 @@ export const fr: Dictionary = {
         rolledBack:
           "une autre présentation du même espace de travail n’a pas pu être écrite : aucune n’y a donc été écrite",
         newContainer:
-          "la modification devrait ajouter quelque chose de nouveau dans un document de ProPresenter 22, comme une couleur pour un groupe qui n’en a pas, ce qui n’est pas fait",
+          "la modification devrait ajouter quelque chose de nouveau dans un document de ProPresenter 22, comme une couleur pour un groupe qui n’en a pas, une diapositive copiée ou une macro ajoutée, ce qui n’est pas encore fait",
         unsynced:
           "cette présentation Cloud a des modifications que ProPresenter n’a pas encore envoyées à Cloud. Ouvrez ProPresenter, laissez-le synchroniser, quittez-le, puis réessayez",
+        needsChange:
+          "une modification choisie en demande une autre qui n’a pas été choisie : un groupe n’est supprimé qu’une fois toutes ses diapositives déplacées ou supprimées, donc rien n’a été écrit",
       },
       rangeRefusals: {
         malformed: "une plage de mise en forme y finit avant de commencer",
@@ -451,6 +453,13 @@ export const fr: Dictionary = {
         ambiguousGroup: "deux groupes configurés portent ce nom",
         groupTie: "le groupe est lié à un groupe configuré, et le groupe configuré de ce nom n’a pas d’uuid auquel le lier",
         noIdentification: "la macro de la diapositive n’enregistre ni uuid ni nom à remplacer",
+        noTemplate: "aucune diapositive de cette présentation ne déclenche de macro dont copier la façon d’enregistrer une macro ; ajoutez la première dans ProPresenter",
+        placement: "les diapositives ne sont pas chacune dans exactement un groupe, une fois : on ne sait donc pas bien où une diapositive est ou irait",
+        noUuid: "une diapositive, un groupe ou une action que la modification désigne n’a pas d’uuid",
+        noPlace: "aucune place n’a été donnée à la diapositive, ou la diapositive avant laquelle la mettre n’est pas dans le groupe désigné",
+        conflict: "une autre modification du plan déplace, supprime ou retire ce dont celle-ci a besoin ; planifiez-les séparément",
+        notEmpty: "le groupe contient encore des diapositives une fois les autres modifications du plan faites",
+        referenced: "autre chose dans la présentation y renvoie, et renverrait alors à rien",
       },
     },
     mediaBin: {

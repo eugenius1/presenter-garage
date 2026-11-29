@@ -488,6 +488,26 @@ export function syntheticGroupsFile(): Uint8Array {
 }
 
 /**
+ * The macro song with a third group, for moving slides between groups and
+ * dropping one: Couplet 1 holds slides 1-2, Chorus 3-7 and Bridge 8, and
+ * arrangement "Default" sings Couplet, Chorus, Bridge, Chorus, Bridge;
+ * "Short", Chorus alone. `edit` changes the decoded message first.
+ */
+export function syntheticBridgeSong(edit?: (doc: any) => void): Uint8Array {
+  const doc = decodePresentation(syntheticMacroSong()) as any;
+  const [couplet, chorus] = doc.cue_groups;
+  const last = chorus.cue_identifiers.pop();
+  doc.cue_groups.push({ group: { uuid: uuid(25002), name: "Bridge" }, cue_identifiers: [last] });
+  const ids = [couplet, chorus, doc.cue_groups[2]].map((g: any) => g.group.uuid);
+  doc.arrangements = [
+    { uuid: uuid(25100), name: "Default", group_identifiers: [ids[0], ids[1], ids[2], ids[1], ids[2]] },
+    { uuid: uuid(25101), name: "Short", group_identifiers: [ids[1]] },
+  ];
+  edit?.(doc);
+  return root.lookupType("rv.data.Presentation").encode(doc).finish();
+}
+
+/**
  * A `Configuration/Macros` file, laid out as a real one: every macro at the
  * top, and each collection naming its own by uuid. "Lumières" is in no
  * collection, and "Louange" in two.

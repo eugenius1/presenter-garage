@@ -111,7 +111,7 @@ export function createServer(start: OpenLibrary | { problem: string }, options: 
         (options.readOnly
           ? ""
           : editing
-            ? "Slide text can be edited, a group renamed or a macro on a slide swapped, with plan_slide_edits then " +
+            ? "Slide text can be edited, and the slides arranged -- a group renamed or dropped, a macro swapped or added, a slide moved, copied or removed -- with plan_slide_edits then " +
               "apply_slide_edits; the person is asked to confirm every change before anything is written, and each " +
               "file is backed up first. For a bigger cleanup, or a client that cannot ask its user, plan with `out`: the " +
               "person chooses on a review page and can come back to it later. Their choices and notes are theirs: never " +

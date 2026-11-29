@@ -62,7 +62,8 @@ playlists, and preview giving a presentation a theme's look. Names come back
 exactly as stored, with a non-breaking space shown as `\u00a0`, so a group
 named `Couplet 1` with one can be told from the one without. It can also **edit slides**: ask
 it to fix a typo, reword a line, or add one, rename a group (taking the configured group's colour)
-or swap a macro on a slide for another, and before anything is written your app
+or drop one left empty, swap a macro on a slide for another or add one, or move, copy or remove a
+slide (copying a slide and adding a macro only in a `.pro` library for now), and before anything is written your app
 shows you every change as it is and as it would be, with a tick box for each.
 Every file is backed up outside your library first, and the result is read
 back before it is kept. Started with `--read-only` (or the extension's *Read

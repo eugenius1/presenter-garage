@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { decodeGroupsDocument, decodeMacrosDocument, readGroups, readMacros } from "../configuration";
 import { FixError } from "../fixes";
 import { decodePresentation, encodePresentation } from "../presentation";
-import { planStructure, readStructure, type StructureConfiguration, type StructureRequest } from "../structure";
+import { readStructure, type StructureConfiguration, type StructureRequest } from "../structure";
+import { planStructure } from "../structure-plan";
 import { presentationFromWorkspace } from "../workspace";
 import { checkWorkspaceEdit, editedRoot, planWorkspaceEdit, valueAt } from "../workspace-edit";
+import { comparable } from "../workspace-structure";
 import { MACROS, syntheticGroupsFile, syntheticMacroSong, syntheticMacrosFile } from "./synthetic";
 import { workspacePresentation } from "./workspace-fixtures";
 
@@ -174,5 +176,18 @@ describe("a structural change in a workspace document", () => {
     const changes = plan(root, [{ kind: "renameGroup", groupIndex: 1, name: "Pont" }]);
     root.cue_group_placements[1].meta.Kind.group.name = "Moved on";
     expect(refusal(() => planWorkspaceEdit(root, [], changes))).toBe("stale");
+  });
+});
+
+describe("comparing a tree Loro reordered", () => {
+  const node = (id: string, fractional_index: string, children: unknown[] = []) => ({ id, parent: null, index: 0, fractional_index, meta: {}, children });
+  const ops = [{ op: "deleteNode" as const, node: "3@1" }];
+
+  it("takes siblings that share a fractional index, as Loro lets them, and refuses an index that goes back", () => {
+    const before = { cue_group_placements: [node("1@1", "80"), node("2@1", "80"), node("3@1", "81")] };
+    const tied = { cue_group_placements: [node("1@1", "80"), node("2@1", "80")] };
+    expect(comparable(before, tied, ops).cue_group_placements.map((n: { fractional_index: unknown }) => n.fractional_index)).toEqual([null, null]);
+    const backwards = { cue_group_placements: [node("1@1", "81"), node("2@1", "80")] };
+    expect(refusal(() => comparable(before, backwards, ops))).toBe("verifyFailed");
   });
 });

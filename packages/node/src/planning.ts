@@ -19,14 +19,16 @@ import { checkPresentationFidelity } from "@presenter-garage/core/lib/presentati
 import { AttributeRangeError } from "@presenter-garage/core/lib/ranges";
 import { contextSlides } from "@presenter-garage/core/lib/slide-context";
 import {
+  changeSlides,
   colorName,
-  planStructure,
   StructureError,
   type GroupLook,
+  type SlidePlace,
   type StructureChange,
   type StructureConfiguration,
   type StructureRequest,
 } from "@presenter-garage/core/lib/structure";
+import { planStructure } from "@presenter-garage/core/lib/structure-plan";
 import type { AppliedFile } from "./apply";
 import { LibraryError, readFoundFile, resolveInRoots } from "./library";
 import { LossyFile, UnsyncedDocument, WorkspaceRefused } from "./paths";
@@ -83,7 +85,29 @@ export type PlannedChange =
       after: string;
       /** The collection the slide records the macro as in, where it records one. */
       collection?: { before?: string; after: string };
+    }
+  | { n: number; kind: "addMacro"; slideIndex: number; group?: string; macro: string; collection?: string }
+  | { n: number; kind: "moveSlide"; slideIndex: number; from: PlannedPlace; to: PlannedPlace }
+  | { n: number; kind: "duplicateSlide"; slideIndex: number; group?: string; to: PlannedPlace }
+  | { n: number; kind: "removeSlide"; slideIndex: number; group: string; lines: string[]; macros: string[] }
+  | {
+      n: number;
+      kind: "dropGroup";
+      groupIndex: number;
+      name: string;
+      /** The slides it holds now, each moved or removed by another change of the plan. */
+      slides: number[];
+      /** Each arrangement naming it, and the positions in it that go. */
+      arrangements: { name: string; positions: number[] }[];
     };
+
+/** Where a slide is or goes: its group, and the slide it is before there, unless it is the last, or for a copy, right after. */
+export interface PlannedPlace {
+  groupIndex: number;
+  group: string;
+  beforeSlide?: number;
+  afterSlide?: number;
+}
 
 export interface PlanResult {
   planId: string;
@@ -103,22 +127,58 @@ const plannedGroup = (look: GroupLook): PlannedGroup => ({
   ...(look.link && { linkedTo: look.link.name ?? look.link.uuid ?? "" }),
 });
 
+const plannedPlace = (place: SlidePlace): PlannedPlace => ({
+  groupIndex: place.groupIndex,
+  group: place.groupName,
+  ...(place.beforeSlide !== undefined && { beforeSlide: place.beforeSlide }),
+  ...(place.afterCue !== undefined && { afterSlide: place.afterSlide }),
+});
+
 /** A structural change as a plan reports it. */
 export function plannedChange(n: number, change: StructureChange): PlannedChange {
-  if (change.kind === "renameGroup") {
-    const { groupIndex, slides, before, after } = change;
-    return { n, kind: "renameGroup", groupIndex, slides, before: plannedGroup(before), after: plannedGroup(after) };
+  const group = (name: string | undefined) => (name !== undefined ? { group: name } : {});
+  switch (change.kind) {
+    case "renameGroup": {
+      const { groupIndex, slides, before, after } = change;
+      return { n, kind: "renameGroup", groupIndex, slides, before: plannedGroup(before), after: plannedGroup(after) };
+    }
+    case "swapMacro": {
+      const { slideIndex, groupName, before, after } = change;
+      return {
+        n,
+        kind: "swapMacro",
+        slideIndex,
+        ...group(groupName),
+        before: before.name,
+        after: after.name,
+        ...(after.collection && { collection: { before: before.collection?.name, after: after.collection.name } }),
+      };
+    }
+    case "addMacro":
+      return {
+        n,
+        kind: "addMacro",
+        slideIndex: change.slideIndex,
+        ...group(change.groupName),
+        macro: change.macro.name,
+        ...(change.macro.collection && { collection: change.macro.collection.name }),
+      };
+    case "moveSlide":
+      return { n, kind: "moveSlide", slideIndex: change.slideIndex, from: plannedPlace(change.from), to: plannedPlace(change.to) };
+    case "duplicateSlide":
+      return { n, kind: "duplicateSlide", slideIndex: change.slideIndex, ...group(change.groupName), to: plannedPlace(change.to) };
+    case "removeSlide":
+      return { n, kind: "removeSlide", slideIndex: change.slideIndex, group: change.groupName, lines: change.lines, macros: change.macros };
+    case "dropGroup":
+      return {
+        n,
+        kind: "dropGroup",
+        groupIndex: change.groupIndex,
+        name: change.name,
+        slides: change.slides,
+        arrangements: change.arrangements.map(({ name, positions }) => ({ name, positions })),
+      };
   }
-  const { slideIndex, groupName, before, after } = change;
-  return {
-    n,
-    kind: "swapMacro",
-    slideIndex,
-    ...(groupName !== undefined && { group: groupName }),
-    before: before.name,
-    after: after.name,
-    ...(after.collection && { collection: { before: before.collection?.name, after: after.collection.name } }),
-  };
 }
 
 /** The app's own sentences for why a file was left alone, so the two surfaces never describe one file differently. */
@@ -138,8 +198,19 @@ async function resolvePresentation(roots: readonly string[], p: string): Promise
 }
 
 /** What a structural request names, in words, for a refusal. */
-const requestSite = (request: StructureRequest) =>
-  request.kind === "renameGroup" ? `group ${request.groupIndex}` : `slide ${request.slideIndex}, macro “${request.from}”`;
+function requestSite(request: StructureRequest): string {
+  switch (request.kind) {
+    case "renameGroup":
+    case "dropGroup":
+      return `group ${request.groupIndex}`;
+    case "swapMacro":
+      return `slide ${request.slideIndex}, macro “${request.from}”`;
+    case "addMacro":
+      return `slide ${request.slideIndex}, macro “${request.macro}”`;
+    default:
+      return `slide ${request.slideIndex}`;
+  }
+}
 
 export async function planSlideEdits(
   roots: readonly string[],
@@ -225,14 +296,17 @@ export async function planFiles(
     // not read back is refused before anybody is asked rather than after.
     if (changes.length > 0) {
       try {
-        if (read.snapshot) rehearseWorkspaceEdit(read.snapshot, fixes, changes);
-        else applyFixes(read.bytes, fixes, changes);
+        // All of them, and each on its own as the person may leave it: any change a group dropped does not wait on.
+        const rehearse = (some: readonly StructureChange[]) =>
+          read.snapshot ? rehearseWorkspaceEdit(read.snapshot, fixes, some) : applyFixes(read.bytes, fixes, some);
+        rehearse(changes);
+        if (changes.length > 1) for (const change of changes) if (!(change.kind === "dropGroup" && change.leftBy.length > 0)) rehearse([change]);
       } catch (e) {
         if (!(e instanceof FixError)) throw e;
         throw new LibraryError(`${real}: ${refusals[e.reason]}. Nothing was planned.`);
       }
     }
-    const sites = [...fixes, ...changes.flatMap((change) => (change.kind === "renameGroup" ? change.slides : [change.slideIndex])).map((slideIndex) => ({ slideIndex }))];
+    const sites = [...fixes, ...changes.flatMap(changeSlides).map((slideIndex) => ({ slideIndex }))];
     files.push({ ...plannedFile(real, doc, read, fixes, n, styling, changes), context: contextSlides(doc, sites) });
     n += fixes.length + changes.length;
   }

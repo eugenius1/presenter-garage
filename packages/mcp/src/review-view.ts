@@ -1,4 +1,5 @@
 import { macroNames, placeAmongSlides, shownGroupName } from "@presenter-garage/core/lib/slide-context";
+import { changeSlides } from "@presenter-garage/core/lib/structure";
 import { visibleWhitespace } from "@presenter-garage/core/lib/whitespace";
 import type { PlannedFile } from "@presenter-garage/node/edits";
 import { needNewPlan, writtenIn, type Review } from "@presenter-garage/node/review";
@@ -82,7 +83,7 @@ function placed(file: PlannedFile): Pick<ViewFile, "runs" | "stray"> {
   const items = [
     ...file.lines.map(({ n, fix }) => ({ n, slideIndex: fix.slideIndex, boxIndex: fix.boxIndex, lineIndex: fix.lineIndex, insert: fix.insert })),
     ...file.changes.map(({ n, change }) => {
-      const slides = change.kind === "renameGroup" ? change.slides : [change.slideIndex];
+      const slides = changeSlides(change);
       return { n, slideIndex: slides[0] ?? -1, slides };
     }),
   ];

@@ -3,12 +3,12 @@
 // lock's start and its end would sit in different files.
 
 import { randomBytes } from "node:crypto";
-import { isContainer, LoroDoc, LoroList, LoroMap, LoroMovableList, LoroTree, type Container, type TreeID } from "loro-crdt/base64";
+import { LoroDoc } from "loro-crdt/base64";
 import { createI18n } from "@presenter-garage/core/i18n/core";
 import { FixError, type FixRefusal, type LineFix } from "@presenter-garage/core/lib/fixes";
 import type { StructureChange } from "@presenter-garage/core/lib/structure";
 import { encodePresentation } from "@presenter-garage/core/lib/presentation";
-import { isObject, presentationFromWorkspace } from "@presenter-garage/core/lib/workspace";
+import { presentationFromWorkspace } from "@presenter-garage/core/lib/workspace";
 import { AttributeRangeError } from "@presenter-garage/core/lib/ranges";
 import {
   checkWorkspaceEdit,
@@ -18,9 +18,9 @@ import {
   onlyPeerAdded,
   planWorkspaceEdit,
   stableJson,
-  type LoroKey,
   type WorkspaceEdit,
 } from "@presenter-garage/core/lib/workspace-edit";
+import { editDocument } from "./loro-edit";
 import { LibraryError, LossyFile, UnsyncedDocument, WorkspaceRefused } from "./paths";
 import { backupPath, errorDetail, runFolder, same, sha256, writeBackups, type WriteOutcome } from "./write";
 import { hex, isOwnPath, openDatabase, type StoredDocument, type Workspace } from "./workspace";
@@ -548,52 +548,6 @@ function newPeer(version: Map<string, number>): bigint {
     // 63 bits: Loro reserves the top of the range.
     const peer = randomBytes(8).readBigUInt64LE() >> 1n;
     if (peer > 0n && !version.has(String(peer))) return peer;
-  }
-}
-
-/**
- * The container at a path of keys from the document's `root`, or nothing if
- * any step is not a container. A tree node is reached by its id, and is its
- * own map, the one `toJSON()` calls `meta`.
- */
-function containerAt(doc: LoroDoc, path: readonly LoroKey[]): Container | undefined {
-  let at: Container = doc.getMap("root");
-  for (const key of path) {
-    let next: unknown;
-    if (typeof key === "object") next = at instanceof LoroTree ? at.getNodeByID(key.node as TreeID)?.data : undefined;
-    else if (at instanceof LoroMap) next = at.get(String(key));
-    else if (at instanceof LoroMovableList || at instanceof LoroList) next = at.get(Number(key));
-    if (!isContainer(next)) return undefined;
-    at = next;
-  }
-  return at;
-}
-
-/**
- * Make the edit on the Loro document itself. Only values are set, in maps
- * that are already there, and no container is created. The rule found in
- * ProPresenter 22.0.1's ProCore library forbids creating one under a key that
- * already holds one (a log message found with `strings`; see "Edit" in
- * docs/propresenter-22-writing.md). Under a new key it is untried, so not done.
- * Nor is a value set over a container, which would take that container out.
- */
-function editDocument(doc: LoroDoc, { boxes, values }: WorkspaceEdit): void {
-  for (const { path, key, value } of values) {
-    const map = containerAt(doc, path);
-    if (!(map instanceof LoroMap) || isContainer(map.get(key))) throw new FixError("lossy");
-    map.set(key, value);
-  }
-  for (const box of boxes) {
-    const text = containerAt(doc, box.path);
-    if (!(text instanceof LoroMap)) throw new FixError("lossy");
-    text.set("rtf_data", box.rtf);
-    for (const { index, start, end } of box.ranges) {
-      const attribute = containerAt(doc, [...box.path, "attributes", "custom_attributes", index]);
-      const range = attribute instanceof LoroMap ? attribute.get("range") : undefined;
-      // A plain value, as ProPresenter keeps a range: replaced, never a container written into.
-      if (!(attribute instanceof LoroMap) || !isObject(range) || isContainer(range)) throw new FixError("lossy");
-      attribute.set("range", { ...range, start, end });
-    }
   }
 }
 
