@@ -231,8 +231,9 @@ The comparison is a test, skipped without a library to run it on: see
 - **A Cloud document that is not downloaded.** Handled as the schema
   suggests, never met.
 - **Writing anything but a presentation.** Slide text, a group's name,
-  colour and tie to a configured group, and which macro a slide triggers are
-  written into a local workspace while ProPresenter is closed, as
+  colour and tie to a configured group, a group dropped, a slide moved or
+  removed, and which macro a slide triggers are written into a local
+  workspace while ProPresenter is closed, as
   [propresenter-22-writing.md](propresenter-22-writing.md) describes.
   Nothing else is: playlists, the media bin and restyling stay read-only.
 - **Writing to a Cloud document Cloud has not caught up with.** A Cloud

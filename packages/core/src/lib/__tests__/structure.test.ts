@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { decodeGroupsDocument, decodeMacrosDocument, readGroups, readMacros } from "../configuration";
 import { applyFixes, FixError, planLineEdits } from "../fixes";
 import { decodePresentation, encodePresentation, readPresentation } from "../presentation";
+import { expectStructure } from "../structure-apply";
+import { planStructure } from "../structure-plan";
 import {
   canonical,
-  expectStructure,
-  planStructure,
   readStructure,
   sameStructure,
   StructureError,

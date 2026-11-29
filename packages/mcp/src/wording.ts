@@ -1,6 +1,6 @@
 import { createI18n } from "@presenter-garage/core/i18n/core";
 import type { LineFix } from "@presenter-garage/core/lib/fixes";
-import { canonical, colorName, type MacroRef, type StructureChange } from "@presenter-garage/core/lib/structure";
+import { canonical, colorName, type MacroRef, type SlidePlace, type StructureChange } from "@presenter-garage/core/lib/structure";
 import type { PlannedFile } from "@presenter-garage/node/edits";
 
 /**
@@ -11,13 +11,37 @@ import type { PlannedFile } from "@presenter-garage/node/edits";
 
 const { t } = createI18n("en");
 
+/** `slide 3`, `slides 3, 4`, `no slides`. */
+const slidesSaid = (slides: readonly number[]) =>
+  slides.length === 0 ? "no slides" : slides.length === 1 ? `slide ${slides[0] + 1}` : `slides ${slides.map((i) => i + 1).join(", ")}`;
+
 /** Where a structural change is, for its tick box's title. */
 export function changeWhere(change: StructureChange): string {
-  if (change.kind === "swapMacro") return [`slide ${change.slideIndex + 1}`, change.groupName].filter(Boolean).join(", ");
-  const slides = change.slides.map((i) => i + 1);
-  const held = slides.length === 0 ? "no slides" : slides.length === 1 ? `slide ${slides[0]}` : `slides ${slides.join(", ")}`;
-  return `group ${change.groupIndex + 1}, ${held}`;
+  switch (change.kind) {
+    case "renameGroup":
+      return `group ${change.groupIndex + 1}, ${slidesSaid(change.slides)}`;
+    case "dropGroup":
+      return `group ${change.groupIndex + 1}, ${slidesSaid(change.slides)}`;
+    case "moveSlide":
+      return `slide ${change.slideIndex + 1}, ${change.from.groupName} → ${change.to.groupName}`;
+    case "removeSlide":
+      return `slide ${change.slideIndex + 1}, ${change.groupName}`;
+    default:
+      return [`slide ${change.slideIndex + 1}`, change.groupName].filter(Boolean).join(", ");
+  }
 }
+
+/** Where a slide is or goes, in words: its group, and its neighbour there. */
+const placeSaid = (place: SlidePlace) =>
+  `group “${place.groupName}”, ` +
+  (place.beforeSlide !== undefined
+    ? `before slide ${place.beforeSlide + 1}`
+    : place.afterSlide !== undefined
+      ? "at its end, after any slide an earlier change here puts there"
+      : "its only slide");
+
+/** A slide's lines as one line of text. */
+const linesSaid = (lines: readonly string[]) => (lines.length === 0 ? "no text" : `“${lines.join(" ⏎ ")}”`);
 
 /**
  * A structural change as it is and as it would be, every part of it that
@@ -25,6 +49,40 @@ export function changeWhere(change: StructureChange): string {
  * tied to; a macro, and the collection the slide records it in.
  */
 export function describeChange(change: StructureChange): string {
+  switch (change.kind) {
+    case "addMacro": {
+      const said = [`Macro added: “${change.macro.name}”, after the slide's other actions, switched on.`];
+      if (change.macro.collection) said.push(`The slide records it in collection “${change.macro.collection.name}”.`);
+      said.push(`Stored as the macro on slide ${change.template.slideIndex + 1} is, any delay or label it has included, with its own uuid.`);
+      return said.join(" ");
+    }
+    case "moveSlide": {
+      const now = `group “${change.from.groupName}”, ${change.from.beforeSlide === undefined ? "its last slide" : `before slide ${change.from.beforeSlide + 1}`}`;
+      return `Slide moved: ${now} → ${placeSaid(change.to)}. Its text, macros and everything else on it go with it.`;
+    }
+    case "duplicateSlide":
+      return (
+        `Slide copied: a new slide in ${placeSaid(change.to)}, the same as slide ${change.slideIndex + 1} ` +
+        "as it will read once any other change to it that is ticked here is made, with uuids of its own. Slide " +
+        `${change.slideIndex + 1} stays where it is.`
+      );
+    case "removeSlide": {
+      const macros = change.macros.length > 0 ? ` It triggers ${change.macros.map((m) => `“${m}”`).join(", ")}, which go with it.` : "";
+      return `Slide removed from group “${change.groupName}”: ${linesSaid(change.lines)}.${macros}`;
+    }
+    case "dropGroup": {
+      const said = [
+        change.slides.length === 0
+          ? `Group dropped: “${change.name}”, which holds no slides.`
+          : `Group dropped: “${change.name}”, once ${slidesSaid(change.slides)} ${change.slides.length === 1 ? "is" : "are"} moved or removed by the other changes here. ` +
+            "Untick one of those and nothing in this presentation is written.",
+      ];
+      for (const { name, positions } of change.arrangements) {
+        said.push(`Taken out of arrangement “${name}” too, where it is ${count(positions.length, "time")} (place ${positions.map((p) => p + 1).join(", ")}).`);
+      }
+      return said.join(" ");
+    }
+  }
   if (change.kind === "swapMacro") {
     const { before, after } = change;
     // Names alone where they differ; with uuids where they do not, so nothing written goes unsaid.

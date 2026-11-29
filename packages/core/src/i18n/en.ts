@@ -395,9 +395,11 @@ export const en = {
           "a text box has formatting that cannot be moved with its text without guessing, so nothing was written",
         rolledBack: "another presentation in the same workspace could not be written, so none in it were",
         newContainer:
-          "the change would have to add something new inside a ProPresenter 22 document, such as a colour for a group that has none, which is not done",
+          "the change would have to add something new inside a ProPresenter 22 document, such as a colour for a group that has none, a copied slide or an added macro, which is not done yet",
         unsynced:
           "this Cloud presentation has changes ProPresenter has not sent to Cloud yet. Open ProPresenter, let it sync, quit it, and try again",
+        needsChange:
+          "a change chosen needs another that was not chosen: a group is dropped only once every slide it holds is moved or removed, so nothing was written",
       },
       // Why a box's formatting cannot be moved with its text, said after `refusals.attributeRanges`.
       rangeRefusals: {
@@ -438,6 +440,13 @@ export const en = {
         ambiguousGroup: "two configured groups go by that name",
         groupTie: "the group is tied to a configured group, and the configured group of that name has no uuid to tie it to",
         noIdentification: "the slide's macro records no uuid or name of its own to replace",
+        noTemplate: "no slide of this presentation triggers a macro to copy how a macro is stored from; add the first one in ProPresenter",
+        placement: "the slides are not each in exactly one group, once, so where a slide is or would go is not plain",
+        noUuid: "a slide, group or action the change names has no uuid",
+        noPlace: "no place was given for the slide, or the slide to put it before is not in the group named",
+        conflict: "another change in the plan moves, removes or drops what this one needs; plan them separately",
+        notEmpty: "the group still holds slides once the plan's other changes are made",
+        referenced: "something else in the presentation points at it, and would be left pointing at nothing",
       },
     },
     mediaBin: {

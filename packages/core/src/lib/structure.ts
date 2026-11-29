@@ -1,8 +1,7 @@
 import { rgbaOf, type ConfiguredGroup, type ConfiguredMacro, type Rgba } from "./configuration";
-import { messageType, type RawDoc } from "./decode";
+import type { RawDoc } from "./decode";
 import { formatColor } from "./model";
 import { slidesInOrder } from "./presentation";
-import { hasLineControl } from "./rtf-edit";
 
 /**
  * A presentation's structure, and the changes to it that are not slide text:
@@ -22,9 +21,10 @@ import { hasLineControl } from "./rtf-edit";
  * were. `readStructure()` is what is compared, so whatever it holds is held
  * to account by every write, a text-only one included.
  *
- * Every structural change here sets values on messages that are already
- * there: none creates a message, so none would create a container in a
- * workspace document. Where one would have to, it is refused.
+ * Most structural changes set values on messages that are already there,
+ * or take messages out. A slide copied and a macro added make new ones, in
+ * a `.pro` file only: in a workspace document they would create containers,
+ * which `workspace-structure.ts` refuses, and says why.
  */
 
 /** Which configured group a song's group is tied to: `application_group_identifier` and `application_group_name`. */
@@ -88,9 +88,9 @@ export interface PresentationStructure {
   arrangements: StructureArrangement[];
 }
 
-const uuidOf = (message: any): string | undefined => message?.string || undefined;
+export const uuidOf = (message: any): string | undefined => message?.string || undefined;
 
-function lookOf(group: any): GroupLook {
+export function lookOf(group: any): GroupLook {
   const uuid = uuidOf(group?.application_group_identifier);
   const name: string | undefined = group?.application_group_name || undefined;
   return {
@@ -165,21 +165,122 @@ export interface MacroSwap {
   after: MacroRef;
 }
 
+/** A macro put on a slide: a new action, shaped as a macro action the presentation already has. */
+export interface MacroAdd {
+  kind: "addMacro";
+  slideIndex: number;
+  cueUuid: string;
+  groupName?: string;
+  /** Where the new action goes among the cue's actions: after the last. */
+  actionIndex: number;
+  /**
+   * The uuids the copied action gives things of its own, with the new one
+   * the new action gives each, the action's own first.
+   */
+  uuids: [string, string][];
+  macro: MacroRef;
+  /**
+   * The macro action whose shape the new one copies, field for field, with
+   * its uuid, name and macro replaced: one triggering the same macro if any
+   * slide has one, or else the first macro action in the presentation.
+   */
+  template: { slideIndex: number; cueUuid: string; actionIndex: number };
+}
+
+/** Where a slide goes: into a group, before one of its slides or at its end. */
+export interface SlidePlace {
+  /** In the stored group order, as read when planned. */
+  groupIndex: number;
+  groupUuid: string;
+  groupName: string;
+  /** The slide it goes before, by cue uuid; unset for the end of the group. */
+  beforeCue?: string;
+  /** That slide, by its place in ProPresenter's order when planned. */
+  beforeSlide?: number;
+  /** The group's last slide when planned, which a slide put at its end follows; unset for a group with none. */
+  afterSlide?: number;
+}
+
+/** A slide moved to another group, or to another place in its own. */
+export interface SlideMove {
+  kind: "moveSlide";
+  slideIndex: number;
+  cueUuid: string;
+  /** Where it is now: its group, and the slide after it there. */
+  from: SlidePlace;
+  to: SlidePlace;
+}
+
+/** A copy of a slide put in a group, the original left where it is. */
+export interface SlideDuplicate {
+  kind: "duplicateSlide";
+  slideIndex: number;
+  cueUuid: string;
+  groupName?: string;
+  /**
+   * Every uuid the slide gives something of its own -- the cue, each action,
+   * each element of its slide -- with the new one the copy gives it, the
+   * cue's first. A uuid it only refers to, a macro's or a media file's, is
+   * copied as it is.
+   */
+  uuids: [string, string][];
+  to: SlidePlace;
+}
+
+/** A slide taken out of the presentation, and out of its group. */
+export interface SlideRemoval {
+  kind: "removeSlide";
+  slideIndex: number;
+  cueUuid: string;
+  groupIndex: number;
+  groupUuid: string;
+  groupName: string;
+  /** Every line of every text box on it, for saying what goes. */
+  lines: string[];
+  /** The macros it triggers, by name, for the same. */
+  macros: string[];
+}
+
+/** A group taken out, once the plan's other changes leave it empty, and out of every arrangement naming it. */
+export interface GroupDrop {
+  kind: "dropGroup";
+  groupIndex: number;
+  groupUuid: string;
+  name: string;
+  /** The slides it holds when planned, by cue uuid: each one another change of the plan moves or removes. */
+  leftBy: string[];
+  /** The same slides, by their place in ProPresenter's order. */
+  slides: number[];
+  /** Each arrangement naming the group, with the positions in it that go. */
+  arrangements: { index: number; name: string; positions: number[] }[];
+}
+
 /** A change to a presentation that is not slide text. */
-export type StructureChange = GroupRename | MacroSwap;
+export type StructureChange = GroupRename | MacroSwap | MacroAdd | SlideMove | SlideDuplicate | SlideRemoval | GroupDrop;
 
 /** A structural change as asked for, by a model or a person, before it is planned. */
 export type StructureRequest =
   | { kind: "renameGroup"; groupIndex: number; name: string }
   /** `from` names a macro on the slide, `to` a configured macro, each by name or uuid. */
-  | { kind: "swapMacro"; slideIndex: number; from: string; to: string };
+  | { kind: "swapMacro"; slideIndex: number; from: string; to: string }
+  /** `macro` names a configured macro, by name or uuid. */
+  | { kind: "addMacro"; slideIndex: number; macro: string }
+  /**
+   * To the end of group `toGroup`, or before slide `beforeSlide` (in that
+   * group, which `toGroup` may then leave out).
+   */
+  | { kind: "moveSlide"; slideIndex: number; toGroup?: number; beforeSlide?: number }
+  /** As a move; with neither, right after the slide it copies. */
+  | { kind: "duplicateSlide"; slideIndex: number; toGroup?: number; beforeSlide?: number }
+  | { kind: "removeSlide"; slideIndex: number }
+  | { kind: "dropGroup"; groupIndex: number };
 
 /**
  * Why a structural change could not be planned.
  *
  * - `noSuchGroup`, `noSuchSlide`: the presentation has no such group or slide.
- * - `duplicate`: two changes name the same group, or the same macro on a slide.
- * - `unchanged`: the group or the macro is already what was asked for.
+ * - `duplicate`: two changes name the same group, the same macro on a slide, or move or remove the same slide.
+ * - `unchanged`: the group or the macro is already what was asked for, the slide already where it would go, or the slide already triggers that macro.
  * - `badName`: an empty name, or one holding a line break or another control character.
  * - `noSuchMacro`: the slide triggers no macro by that name or uuid.
  * - `ambiguousMacro`: the slide triggers it twice, or two configured macros go by that name.
@@ -190,6 +291,13 @@ export type StructureRequest =
  * - `noIdentification`: the slide's macro records no uuid or name of its own to replace.
  * - `unknownMacro`: no configured macro has that name or uuid.
  * - `macroCollection`: the slide records which collection its macro is in, and the new macro is in none that has a uuid.
+ * - `noTemplate`: no slide of the presentation triggers a macro, so how a macro action is stored cannot be copied from one.
+ * - `placement`: the presentation's slides are not each in exactly one group, once, so where a slide is or goes is not plain.
+ * - `noUuid`: a slide or group the change needs to name has no uuid.
+ * - `noPlace`: no place was given for the slide, or the slide to put it before is not in the group named.
+ * - `conflict`: one change needs a slide or group as another change leaves it: a slide placed beside one that is moved or removed, a slide copied or given a macro that is removed, or copied as well as given a macro, a slide given a macro whose macros another change also changes, a group renamed that is dropped.
+ * - `referenced`: something else in the presentation names the slide or group to take out, which would be left naming nothing.
+ * - `notEmpty`: the group to drop still holds slides once the plan's other changes are made.
  */
 export type StructureRefusal =
   | "noSuchGroup"
@@ -205,7 +313,14 @@ export type StructureRefusal =
   | "groupTie"
   | "noIdentification"
   | "unknownMacro"
-  | "macroCollection";
+  | "macroCollection"
+  | "noTemplate"
+  | "placement"
+  | "noUuid"
+  | "noPlace"
+  | "conflict"
+  | "notEmpty"
+  | "referenced";
 
 export class StructureError extends Error {
   readonly reason: StructureRefusal;
@@ -219,13 +334,29 @@ export class StructureError extends Error {
   }
 }
 
+/**
+ * A change that no longer describes the presentation as the changes made
+ * before it leave it (`stale`), or that needs one that was not chosen
+ * (`needsChange`): a group dropped whose slides are not all moved or
+ * removed by the changes chosen with it.
+ */
+export class StaleChange extends Error {
+  readonly reason: "stale" | "needsChange";
+
+  constructor(reason: "stale" | "needsChange") {
+    super(reason);
+    this.name = "StaleChange";
+    this.reason = reason;
+  }
+}
+
 /** The configured lists a structural change is planned against. */
 export interface StructureConfiguration {
   groups?: readonly ConfiguredGroup[];
   macros?: readonly ConfiguredMacro[];
 }
 
-const sameUuid = (a: string | undefined, b: string | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+export const sameUuid = (a: string | undefined, b: string | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 
 /**
  * `value` in the case `model` is written in. A `.pro` file writes uuids
@@ -233,7 +364,7 @@ const sameUuid = (a: string | undefined, b: string | undefined) => !!a && !!b &&
  * it replaces; with nothing to follow, the configured list's own spelling,
  * which is the same format's.
  */
-function caseLike(model: string | undefined, value: string): string {
+export function caseLike(model: string | undefined, value: string): string {
   if (!model || model.toLowerCase() === model.toUpperCase()) return value;
   if (model === model.toUpperCase()) return value.toUpperCase();
   if (model === model.toLowerCase()) return value.toLowerCase();
@@ -241,138 +372,89 @@ function caseLike(model: string | undefined, value: string): string {
 }
 
 /**
- * Plan structural changes, all or nothing, as `planLineEdits` plans text:
- * one change that cannot be planned refuses the lot. Throws `StructureError`.
- *
- * A group is renamed to exactly the name given, a non-breaking space kept.
- * When that is the name of a configured group, the group takes that group's
- * colour, and if it was tied to a configured group it is tied to that one
- * instead; when it is not, a tie it had is cut, since it would name a group
- * this one no longer is. A group's uuid never changes, so the arrangements,
- * which name groups by uuid, keep it wherever it was.
- *
- * A macro is swapped for a configured one: the slide records the new
- * macro's uuid and name, and the collection the configured list has it in
- * where the slide recorded one for the old macro.
+ * The order changes are made in, whatever order they were asked in: first
+ * those that name a group or slide by its place (renames, macros), while
+ * every place is still the one planned against; then the slides moved,
+ * copied and removed, in the order asked, each naming slides and groups by
+ * uuid; then the groups dropped, once they are empty.
  */
-export function planStructure(
-  raw: RawDoc,
-  requests: readonly StructureRequest[],
-  config: StructureConfiguration
-): StructureChange[] {
-  const structure = readStructure(raw);
-  const seen = new Set<string>();
-  const once = (key: string, request: StructureRequest) => {
-    if (seen.has(key)) throw new StructureError("duplicate", request);
-    seen.add(key);
-  };
-  const doc = raw as any;
+const PHASE: Record<StructureChange["kind"], number> = {
+  renameGroup: 0,
+  swapMacro: 0,
+  addMacro: 0,
+  moveSlide: 1,
+  duplicateSlide: 1,
+  removeSlide: 1,
+  dropGroup: 2,
+};
 
-  return requests.map((request): StructureChange => {
-    if (request.kind === "renameGroup") {
-      const group = structure.groups[request.groupIndex];
-      if (!group || !doc.cue_groups?.[request.groupIndex]?.group) throw new StructureError("noSuchGroup", request);
-      once(`group:${request.groupIndex}`, request);
-      if (request.name.trim() === "" || hasLineControl(request.name)) throw new StructureError("badName", request);
-      // Without the list, a rename cannot know whether the name brings a colour or a tie, and would cut a tie it should move.
-      if (!config.groups?.length) throw new StructureError("noGroupList", request);
-      const named = config.groups.filter((g) => g.name === request.name);
-      if (named.length > 1) throw new StructureError("ambiguousGroup", request);
-      const configured = named[0];
-      const before: GroupLook = lookOf(doc.cue_groups[request.groupIndex].group);
-      if (before.link && configured && !configured.uuid) throw new StructureError("groupTie", request);
-      const color = configured?.rgba ?? before.color;
-      const link = before.link && configured?.uuid ? { uuid: caseLike(before.link.uuid, configured.uuid), name: configured.name } : undefined;
-      const after: GroupLook = { name: request.name, ...(color && { color }), ...(link && { link }) };
-      if (canonical(before) === canonical(after)) throw new StructureError("unchanged", request);
-      return {
-        kind: "renameGroup",
-        groupIndex: request.groupIndex,
-        groupUuid: group.uuid,
-        slides: groupSlides(structure, request.groupIndex),
-        before,
-        after,
-      };
-    }
+export const inOrder = <T extends StructureChange>(changes: readonly T[]): T[] => [...changes].sort((a, b) => PHASE[a.kind] - PHASE[b.kind]);
 
-    const slide = structure.slides[request.slideIndex];
-    if (!slide?.cueUuid) throw new StructureError("noSuchSlide", request);
-    // By the name a slide's macros are listed under, which falls back to the action's own as `readPresentation` does.
-    const matching = slide.macros.filter((m) => (m.name || m.actionName) === request.from || sameUuid(m.uuid, request.from));
-    if (matching.length === 0) throw new StructureError("noSuchMacro", request);
-    if (matching.length > 1) throw new StructureError("ambiguousMacro", request);
-    const old = matching[0];
-    const cue = doc.cues?.find((c: any) => uuidOf(c?.uuid) === slide.cueUuid);
-    if (!cue?.actions?.[old.actionIndex]?.macro?.identification) throw new StructureError("noIdentification", request);
-    once(`macro:${request.slideIndex}:${old.actionIndex}`, request);
-    if (!config.macros?.length) throw new StructureError("noMacroList", request);
-    const targets = config.macros.filter((m) => m.name === request.to || sameUuid(m.uuid, request.to));
-    if (targets.length > 1) throw new StructureError("ambiguousMacro", request);
-    const target = targets[0];
-    if (!target?.uuid) throw new StructureError("unknownMacro", request);
-    if (sameUuid(target.uuid, old.uuid) && target.name === old.name) throw new StructureError("unchanged", request);
-
-    let collection: MacroRef["collection"];
-    if (old.collection) {
-      // The one it was in, if the new macro is in it too; otherwise the first it is in.
-      const ref = target.collectionRefs?.find((c) => sameUuid(c.uuid, old.collection!.uuid)) ?? target.collectionRefs?.find((c) => c.uuid);
-      if (!ref?.uuid) throw new StructureError("macroCollection", request);
-      collection = { uuid: caseLike(old.collection.uuid, ref.uuid), name: ref.name };
-    }
-    const { actionIndex, enabled: _enabled, ...before } = old;
-    return {
-      kind: "swapMacro",
-      slideIndex: request.slideIndex,
-      cueUuid: slide.cueUuid,
-      actionIndex,
-      macroIndex: slide.macros.indexOf(old),
-      groupName: slide.groupIndex === undefined ? undefined : structure.groups[slide.groupIndex]?.name || undefined,
-      before,
-      after: {
-        uuid: caseLike(old.uuid, target.uuid),
-        name: target.name,
-        ...(collection && { collection }),
-        // ProPresenter names a macro's action after the macro; one renamed by hand keeps its own name.
-        actionName: old.actionName === old.name ? target.name : old.actionName,
-      },
-    };
-  });
+/** The slides a change is about, by their place when planned, for showing it among them. */
+export function changeSlides(change: StructureChange): number[] {
+  switch (change.kind) {
+    case "renameGroup":
+    case "dropGroup":
+      return change.slides;
+    case "moveSlide":
+    case "duplicateSlide":
+      return [change.slideIndex, ...[change.to.beforeSlide ?? change.to.afterSlide].filter((i): i is number => i !== undefined)];
+    default:
+      return [change.slideIndex];
+  }
 }
+
+/**
+ * The messages whose `uuid` is their own identity, within a slide: copied,
+ * each gets a new one. Every other `uuid` in a slide names something else
+ * -- a media item, a layer, an effect, a message, a data link's zone -- and
+ * a copy refers to the same thing.
+ */
+const OWNS_ITS_UUID = new Set([
+  ".rv.data.Cue",
+  ".rv.data.Action",
+  ".rv.data.Slide",
+  ".rv.data.Graphics.Element",
+  ".rv.data.Slide.Element.Build",
+  ".rv.data.Slide.Element.ChildBuild",
+]);
+
+/** The uuids a decoded message gives things of its own (`OWNS_ITS_UUID`), each once, in the order met. */
+export function ownUuids(message: unknown): string[] {
+  const out = new Map<string, string>();
+  const visit = (value: any): void => {
+    if (!value || typeof value !== "object" || ArrayBuffer.isView(value)) return;
+    if (Array.isArray(value)) return value.forEach(visit);
+    const own = OWNS_ITS_UUID.has(value.$type?.fullName) ? value.uuid?.string : undefined;
+    if (typeof own === "string" && own !== "") out.set(own.toLowerCase(), own);
+    Object.values(value as Record<string, unknown>).forEach(visit);
+  };
+  visit(message);
+  return [...out.values()];
+}
+
+/**
+ * Whether anything in a decoded presentation but `except` refers to
+ * `uuid`: a slide that another slide's action names, say, which taking it
+ * out would leave pointing at nothing.
+ */
+export function referencedElsewhere(raw: RawDoc, uuid: string, except: readonly unknown[]): boolean {
+  const skip = new Set(except);
+  const visit = (value: any): boolean => {
+    if (!value || typeof value !== "object" || ArrayBuffer.isView(value) || skip.has(value)) return false;
+    if (Array.isArray(value)) return value.some(visit);
+    if (value.$type?.fullName === ".rv.data.UUID") return sameUuid(value.string, uuid);
+    return Object.values(value as Record<string, unknown>).some(visit);
+  };
+  return visit(raw);
+}
+
+export const groupIndexOf = (structure: PresentationStructure, uuid: string) => structure.groups.findIndex((g) => sameUuid(g.uuid, uuid));
+export const groupHolding = (structure: PresentationStructure, cueUuid: string) => structure.groups.findIndex((g) => g.cues.includes(cueUuid));
 
 /** The slides a group holds, by their place in ProPresenter's order. */
 export const groupSlides = (structure: PresentationStructure, groupIndex: number) =>
   structure.slides.flatMap((slide, i) => (slide.groupIndex === groupIndex ? [i] : []));
-
-/** Whether the change still describes the presentation as it reads now. */
-export function isCurrent(structure: PresentationStructure, change: StructureChange): boolean {
-  if (change.kind === "renameGroup") {
-    const group = structure.groups[change.groupIndex];
-    if (!group || group.uuid !== change.groupUuid) return false;
-    const { uuid: _uuid, cues: _cues, ...look } = group;
-    return canonical(look) === canonical(change.before);
-  }
-  const slide = structure.slides[change.slideIndex];
-  const macro = slide?.cueUuid === change.cueUuid ? slide.macros.find((m) => m.actionIndex === change.actionIndex) : undefined;
-  if (!macro) return false;
-  const { actionIndex: _actionIndex, enabled: _enabled, ...ref } = macro;
-  return canonical(ref) === canonical(change.before);
-}
-
-/** The structure as it should read once the changes are in, everything else exactly as it was. */
-export function expectStructure(structure: PresentationStructure, changes: readonly StructureChange[]): PresentationStructure {
-  const out: PresentationStructure = structuredClone(structure);
-  for (const change of changes) {
-    if (change.kind === "renameGroup") {
-      const { uuid, cues } = out.groups[change.groupIndex];
-      out.groups[change.groupIndex] = { uuid, ...structuredClone(change.after), cues };
-      continue;
-    }
-    const macros = out.slides[change.slideIndex].macros;
-    const at = macros.findIndex((m) => m.actionIndex === change.actionIndex);
-    macros[at] = { actionIndex: change.actionIndex, ...structuredClone(change.after), enabled: macros[at].enabled };
-  }
-  return out;
-}
 
 /** Whether two structures are the same, whatever order their objects' keys were written in. */
 export function sameStructure(a: PresentationStructure, b: PresentationStructure): boolean {
@@ -390,43 +472,12 @@ export function canonical(value: unknown): string {
   );
 }
 
-const sameColor = (a: Rgba | undefined, b: Rgba | undefined) => canonical(a) === canonical(b);
+/** Whether `uuids` are exactly the old uuids of a renaming, whatever their case or order. */
+export const sameUuids = (uuids: readonly string[], renaming: readonly [string, string][]) =>
+  canonical(uuids.map((u) => u.toLowerCase()).sort()) === canonical(renaming.map(([u]) => u.toLowerCase()).sort());
 
-/**
- * Make the changes in a decoded message, leaving every other field as it
- * is. The caller has checked each is current (`isCurrent`), and reads the
- * result back against `expectStructure`.
- */
-export function applyStructure(raw: RawDoc, changes: readonly StructureChange[]): void {
-  const doc = raw as any;
-  const Color = messageType("rv.data.Color");
-  const UUID = messageType("rv.data.UUID");
-  for (const change of changes) {
-    if (change.kind === "renameGroup") {
-      const group = doc.cue_groups[change.groupIndex].group;
-      group.name = change.after.name;
-      if (change.after.color && !sameColor(change.after.color, change.before.color)) group.color = Color.fromObject(change.after.color);
-      if (change.after.link) {
-        group.application_group_identifier = change.after.link.uuid ? UUID.fromObject({ string: change.after.link.uuid }) : null;
-        group.application_group_name = change.after.link.name ?? "";
-      } else if (change.before.link) {
-        delete group.application_group_identifier;
-        delete group.application_group_name;
-      }
-      continue;
-    }
-    const cue = doc.cues.find((c: any) => uuidOf(c?.uuid) === change.cueUuid);
-    const action = cue.actions[change.actionIndex];
-    const id = action.macro.identification;
-    id.parameter_uuid = UUID.fromObject({ string: change.after.uuid });
-    id.parameter_name = change.after.name;
-    if (change.after.collection) {
-      id.parent_collection.parameter_uuid = UUID.fromObject({ string: change.after.collection.uuid });
-      id.parent_collection.parameter_name = change.after.collection.name;
-    }
-    action.name = change.after.actionName;
-  }
-}
+/** A renaming as a lookup, by the old uuid in lower case. */
+export const renamedBy = (renaming: readonly [string, string][]) => new Map(renaming.map(([old, now]) => [old.toLowerCase(), now]));
 
 /** A colour in words, as the configured list's is shown. */
 export const colorName = (color: Rgba | undefined) => (color ? formatColor(color) : "none");

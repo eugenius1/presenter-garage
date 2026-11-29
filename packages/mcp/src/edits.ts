@@ -13,7 +13,7 @@ import {
   type RequestedChange,
 } from "@presenter-garage/node/edits";
 import { CONTEXT_SLIDES, macroNames, slideHeading, type ContextSlide } from "@presenter-garage/core/lib/slide-context";
-import type { StructureChange } from "@presenter-garage/core/lib/structure";
+import { changeSlides, type SlidePlace } from "@presenter-garage/core/lib/structure";
 import { LibraryError } from "@presenter-garage/node/library";
 import { answer, CONFIRM_TIMEOUT_MS } from "./answer";
 import { refuseUnlessOpen, type Library, type OpenLibrary } from "./library";
@@ -71,7 +71,8 @@ export function confirmationRequest(plan: Plan, backupDir: string) {
       ` Under each change are the ${CONTEXT_SLIDES} slides either side of it as they read now, to read it by: ` +
       "⏎ between lines, ‖ between text boxes, ∅ for a blank line or a slide with no text. " +
       "Nothing there changes but the line marked ⟦n: …⟧, which change n changes, and ⟦n: added⟧, where change n adds a line; " +
-      "a group name or macro marked ⟦n: …⟧ is the one change n renames or swaps. " +
+      "a group name or macro marked ⟦n: …⟧ is the one change n renames or swaps, ⟦n: + …⟧ a macro change n adds, " +
+      "and a mark after a slide's heading says what change n does to that slide, or puts beside it. " +
       "A > marks a slide holding a change.",
     requestedSchema: { type: "object" as const, properties },
   };
@@ -86,10 +87,9 @@ export function confirmationRequest(plan: Plan, backupDir: string) {
  */
 function contextOf(file: PlannedFile): Map<number, string> {
   const out = new Map<number, string>();
-  const slidesOf = (change: StructureChange) => (change.kind === "renameGroup" ? change.slides : [change.slideIndex]);
   const everything = [
     ...file.lines.map(({ n, fix }) => ({ n, slides: [fix.slideIndex] })),
-    ...file.changes.map(({ n, change }) => ({ n, slides: slidesOf(change) })),
+    ...file.changes.map(({ n, change }) => ({ n, slides: changeSlides(change) })),
   ].sort((a, b) => a.n - b.n);
   for (const run of runs(file.context ?? [])) {
     const first = run[0].slideIndex;
@@ -134,18 +134,45 @@ function slideText(slide: ContextSlide, file: PlannedFile): string {
     const changed = at.find(({ fix }) => !fix.insert);
     boxes.at(-1)!.push(...added("before", at), changed ? `⟦${changed.n}: ${text}⟧` : text, ...added("after", at));
   }
-  // A group renamed, or a macro swapped, marked where the heading names it.
+  // A group renamed, or a macro swapped or added, marked where the heading names it; a slide moved, copied or removed, after it.
   let group = slide.groupName ?? "";
   const macros = macroNames(slide.macros);
-  let structural = false;
+  const notes: string[] = [];
+  const at = slide.slideIndex;
+  /** Where a slide moved or copied goes, said on the slide it goes beside. */
+  const lands = (n: number, what: string, to: SlidePlace) => {
+    if (to.beforeSlide === at) notes.push(`⟦${n}: ${what} goes before this⟧`);
+    else if (to.beforeSlide === undefined && to.afterSlide === at) notes.push(`⟦${n}: ${what} goes at the end of “${to.groupName}”⟧`);
+  };
   for (const { n, change } of file.changes) {
-    if (change.kind === "renameGroup" && change.slides.includes(slide.slideIndex)) group = `⟦${n}: ${group}⟧`;
-    else if (change.kind === "swapMacro" && change.slideIndex === slide.slideIndex && macros[change.macroIndex] !== undefined) {
-      macros[change.macroIndex] = `⟦${n}: ${macros[change.macroIndex]}⟧`;
-    } else continue;
-    structural = true;
+    switch (change.kind) {
+      case "renameGroup":
+        if (change.slides.includes(at)) group = `⟦${n}: ${group}⟧`;
+        break;
+      case "swapMacro":
+        if (change.slideIndex === at && macros[change.macroIndex] !== undefined) macros[change.macroIndex] = `⟦${n}: ${macros[change.macroIndex]}⟧`;
+        break;
+      case "addMacro":
+        if (change.slideIndex === at) macros.push(`⟦${n}: + ${change.macro.name}⟧`);
+        break;
+      case "moveSlide":
+        if (change.slideIndex === at) notes.push(`⟦${n}: moves to “${change.to.groupName}”⟧`);
+        lands(n, `slide ${change.slideIndex + 1}`, change.to);
+        break;
+      case "duplicateSlide":
+        if (change.slideIndex === at) notes.push(`⟦${n}: copied⟧`);
+        lands(n, `a copy of slide ${change.slideIndex + 1}`, change.to);
+        break;
+      case "removeSlide":
+        if (change.slideIndex === at) notes.push(`⟦${n}: removed⟧`);
+        break;
+      case "dropGroup":
+        if (change.slides.includes(at)) notes.push(`⟦${n}: its group dropped⟧`);
+        break;
+    }
   }
-  const head = slideHeading(slide.slideIndex, group, macros, here.length > 0 || structural);
+  const structural = notes.length > 0 || group !== (slide.groupName ?? "") || macros.some((m, i) => m !== macroNames(slide.macros)[i]) || macros.length > slide.macros.length;
+  const head = slideHeading(slide.slideIndex, group, macros, here.length > 0 || structural) + (notes.length ? ` ${notes.join(" ")}` : "");
   return `${head}: ${boxes.length ? boxes.map((lines) => lines.join(" ⏎ ")).join(" ‖ ") : "∅"}`;
 }
 
@@ -202,7 +229,9 @@ export function registerEditTools(server: McpServer, library: Library, options: 
       title: "Plan slide edits",
       description:
         "Work out changes to slides, writing nothing: their text (`edits`), and their structure -- a group renamed " +
-        "(`renameGroups`), a macro on a slide swapped for another (`swapMacros`). Each text edit names a line by the `path`, " +
+        "(`renameGroups`), a macro on a slide swapped for another (`swapMacros`) or added to it (`addMacros`), a slide moved " +
+        "(`moveSlides`), copied (`duplicateSlides`) or removed (`removeSlides`), a group left empty dropped (`dropGroups`). " +
+        "Each text edit names a line by the `path`, " +
         "`boxIndex` and `lineIndex` read_presentation or search_text gave it, and the whole text the line " +
         "should read afterwards, or null to remove the line. Only what differs is touched, so formatting " +
         "elsewhere on the line is kept. With `insert`, the edit adds `text` as a new line after (or before) " +
@@ -211,7 +240,12 @@ export function registerEditTools(server: McpServer, library: Library, options: 
         "any edit. A group is named by its `groupIndex` in read_presentation's `groups`, and renamed to exactly " +
         "the name given (a non-breaking space is a different name); a name in ProPresenter's configured groups " +
         "(read_groups_and_macros) brings that group's colour with it. A macro is named on its slide by name or uuid, " +
-        "and swapped for a configured macro, named the same way. Returns a `planId`, every line as it is and as " +
+        "and swapped for a configured macro, named the same way; an added macro goes after the slide's other actions, stored " +
+        "as a macro on another slide of the presentation is (with none, it cannot be added). A slide and the slide it goes " +
+        "before are named by `slideIndex`, a group by `groupIndex`, all as read now: a slide moved or copied goes into " +
+        "`toGroup`, before `beforeSlide` (a slide of that group) or at the group's end; a copy with neither goes right after " +
+        "its slide. A group is dropped only when the plan's other changes leave it empty, and from every arrangement too. " +
+        "No change may need a slide another moves or removes. Returns a `planId`, every line as it is and as " +
         "it would read (an added line with `before` null), and every structural change as it is and as it would " +
         "be; a line's `styling` says what the change does to formatting ranges on it (All Caps, say), which the " +
         "person sees too. If any edit cannot be made, nothing is planned and the error says which. " +
@@ -260,6 +294,51 @@ export function registerEditTools(server: McpServer, library: Library, options: 
           )
           .max(MAX_REVIEW_LINES)
           .optional(),
+        addMacros: z
+          .array(
+            z.object({
+              path: z.string().describe("The .pro file."),
+              slideIndex: z.number().int().min(0),
+              macro: z.string().describe("The configured macro to add, by name or uuid."),
+            })
+          )
+          .max(MAX_REVIEW_LINES)
+          .optional(),
+        moveSlides: z
+          .array(
+            z.object({
+              path: z.string().describe("The .pro file."),
+              slideIndex: z.number().int().min(0),
+              toGroup: z.number().int().min(0).optional().describe("The group's `groupIndex`; the slide goes at its end unless `beforeSlide` is given."),
+              beforeSlide: z.number().int().min(0).optional().describe("The slide, in that group, to put it before."),
+            })
+          )
+          .max(MAX_REVIEW_LINES)
+          .optional(),
+        duplicateSlides: z
+          .array(
+            z.object({
+              path: z.string().describe("The .pro file."),
+              slideIndex: z.number().int().min(0),
+              toGroup: z.number().int().min(0).optional().describe("The group the copy goes into, at its end unless `beforeSlide` is given."),
+              beforeSlide: z.number().int().min(0).optional().describe("The slide to put the copy before. With neither, right after the slide."),
+            })
+          )
+          .max(MAX_REVIEW_LINES)
+          .optional(),
+        removeSlides: z
+          .array(z.object({ path: z.string().describe("The .pro file."), slideIndex: z.number().int().min(0) }))
+          .max(MAX_REVIEW_LINES)
+          .optional(),
+        dropGroups: z
+          .array(
+            z.object({
+              path: z.string().describe("The .pro file."),
+              groupIndex: z.number().int().min(0).describe("A group the plan's other changes leave empty, or one that is empty."),
+            })
+          )
+          .max(MAX_REVIEW_LINES)
+          .optional(),
         out: z
           .string()
           .optional()
@@ -271,12 +350,17 @@ export function registerEditTools(server: McpServer, library: Library, options: 
       // With `out` it writes a review folder, though never a ProPresenter file; each call makes a new one.
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    ({ edits = [], renameGroups = [], swapMacros = [], out }, { signal }) =>
+    ({ edits = [], renameGroups = [], swapMacros = [], addMacros = [], moveSlides = [], duplicateSlides = [], removeSlides = [], dropGroups = [], out }, { signal }) =>
       answer(async () => {
         const open = await editable();
         const structural: RequestedChange[] = [
           ...renameGroups.map((r) => ({ kind: "renameGroup" as const, ...r })),
           ...swapMacros.map((r) => ({ kind: "swapMacro" as const, ...r })),
+          ...addMacros.map((r) => ({ kind: "addMacro" as const, ...r })),
+          ...moveSlides.map((r) => ({ kind: "moveSlide" as const, ...r })),
+          ...duplicateSlides.map((r) => ({ kind: "duplicateSlide" as const, ...r })),
+          ...removeSlides.map((r) => ({ kind: "removeSlide" as const, ...r })),
+          ...dropGroups.map((r) => ({ kind: "dropGroup" as const, ...r })),
         ];
         if (out !== undefined) return reviews.plan(open, edits, structural, out, signal);
         const planned = await planSlideEdits([open.root], plans, edits, structural);

@@ -68,8 +68,12 @@ the whole structure back and compares it with what was promised.
 
 **Structural change**
 A change to a song's structure rather than its text, planned and approved
-one tick box to a change, as a line of text is: a group renamed, a macro on
-a slide swapped for a configured one.
+one tick box to a change, as a line of text is: a group renamed or
+dropped, a macro on a slide swapped for a configured one or added, a slide
+moved, copied or removed. Every slide and group one names is named by uuid,
+so any of them can be left unticked and the rest still read back as shown;
+the one exception is a group dropped, which waits on the changes that empty
+it, and refuses the presentation if one of those is left out.
 
 **Group rename**
 A group given a new name. A configured group's name brings that group's
@@ -80,6 +84,30 @@ every arrangement keeps it where it was.
 **Macro swap**
 One macro on a slide replaced by a configured macro: the slide records the
 new macro's uuid and name in place of the old one's.
+
+**Macro added**
+In a `.pro` file only. A configured macro put on a slide, as a new action after its others,
+switched on: a copy of a macro action the same presentation already has,
+with its own uuid and the new macro recorded in it. A presentation with no
+macro on any slide has nothing to copy, and gets none added.
+
+**Slide moved**
+A slide taken out of its group and put into a group, before one of its
+slides or at its end, its text and macros with it.
+
+**Slide copied**
+In a `.pro` file only. A new slide that is the same as another, as that slide will read once any
+other change to it chosen with the copy is made, with uuids of its own for
+everything of its own (the cue, its actions, its slide, its elements and
+their builds) and the macros, media and layers it refers to kept. Put in a group as a moved slide is, or
+right after the slide it copies.
+
+**Slide removed**
+A slide taken out of the presentation and out of its group.
+
+**Group dropped**
+A group taken out once it holds no slides, and out of every arrangement
+that sings it.
 
 **Tie** (to a configured group)
 A song's group naming the configured group it came from

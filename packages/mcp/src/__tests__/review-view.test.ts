@@ -69,6 +69,25 @@ describe("where the page draws each change", () => {
     expect(data.files[0].changes[0]).toMatchObject({ n: 1, kind: "structure", said: expect.stringContaining("“Verse” → “Couplet”") });
   });
 
+  it("puts a slide moved on the slide and on the one it goes before, and says both places", () => {
+    const move = {
+      kind: "moveSlide" as const,
+      slideIndex: 0,
+      cueUuid: "c0",
+      from: { groupIndex: 0, groupUuid: "g0", groupName: "Verse", beforeSlide: 1, beforeCue: "c1" },
+      to: { groupIndex: 1, groupUuid: "g1", groupName: "Chorus", beforeSlide: 3, beforeCue: "c3" },
+    };
+    const data = reviewData(review({ changes: [{ n: 1, change: move }], context: [slide(0, ["a"]), slide(1, ["b"]), slide(3, ["c"], "Chorus")] }));
+    const slides = data.files[0].runs.flat();
+    expect(slides.filter((s) => s.holds).map((s) => s.slideIndex)).toEqual([0, 3]);
+    expect(data.files[0].changes[0]).toMatchObject({
+      n: 1,
+      kind: "structure",
+      where: "slide 1, Verse → Chorus",
+      said: "Slide moved: group “Verse”, before slide 2 → group “Chorus”, before slide 4. Its text, macros and everything else on it go with it.",
+    });
+  });
+
   it("shows on its own a change with no slide around it, and makes the whitespace that matters visible", () => {
     const data = reviewData(review({ lines: [{ n: 1, fix: fix(5, 5, 0, " lead", "lead") }] }));
     expect(data.files[0].runs).toEqual([]);
