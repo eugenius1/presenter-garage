@@ -113,6 +113,15 @@ describe("finding the copies", () => {
     expect(byName.Reordered.groupDifferences).toEqual({ extra: [], missing: [], changed: [], order: true });
   });
 
+  it("reads a chorus dropped from a song that repeats it as no change of order", () => {
+    const repeated = song({ name: "Repeated", groups: [V1, CHORUS, V2, CHORUS, V3] });
+    const dropped = song({ name: "Dropped", groups: [V1, V2, CHORUS, V3] });
+    const [set] = findDuplicates([repeated, dropped]).sets;
+    const other = set.copies[1];
+    expect(other.groupDifferences?.order).toBe(false);
+    expect([...(other.groupDifferences?.extra ?? []), ...(other.groupDifferences?.missing ?? [])]).toEqual(["Chorus"]);
+  });
+
   it("does not group two songs that share a chorus line", () => {
     const shared = "My chains are gone I've been set free";
     const one = song({ name: "One", groups: [V1, { name: "Chorus", slides: [[shared, "Hallelujah to the King"]] }] });

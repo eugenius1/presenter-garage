@@ -233,15 +233,14 @@ export async function writeDuplicates(
   try {
     read = await readPresentationPlaylists(source.root);
   } catch (e) {
-    if (!(e instanceof LibraryError)) throw e;
-    notes.push(`The playlists could not be read, so no copy lists any: ${e.message}`);
+    // A file that will not open is the playlists' problem, not the copies': they are still listed.
+    const errno = e as NodeJS.ErrnoException;
+    if (!(e instanceof LibraryError) && !(typeof errno.code === "string" && errno.syscall)) throw e;
+    notes.push(`The playlists could not be read, so no copy lists any: ${errno.message}`);
   }
   if (!read && !notes.length) notes.push("No presentation playlists found in this library, so no copy lists any.");
   const playlists = read?.playlists ?? [];
-  const uses = playlistUses(
-    playlists,
-    source.songs.map((s) => s.file)
-  );
+  const uses = playlistUses(playlists, source.songs.map((s) => s.file));
   const minSimilarity = options.minSimilarity;
   const { sets, summary } = findDuplicates(source.songs, { minSimilarity, markers: markersOf(options.rules?.set), uses });
   return writeOut(out, "duplicates", [...readFrom(source), ...libraries], async (folder) => {

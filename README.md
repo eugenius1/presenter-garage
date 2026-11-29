@@ -252,7 +252,9 @@ spacing, where lines and slides break and your rules' line markers (`x2`,
 `(bis)`) are set aside. Exact copies are told apart from variants, a copy
 with a verse more or less, its groups in another order or a line reworded,
 each variant with how alike it is (`--min-similarity`, 0.5 by default, is
-how alike two songs must be to count as one) and which groups differ. For
+how alike two songs must be to count as one; a copy alike enough to another
+copy joins its set even when it is less alike the first) and which groups
+differ. For
 every copy it gives the path (and in a workspace the presentation's ID), the
 edit date, how many groups and slides it has and which playlists play it,
 so you can see which one to keep. `duplicates.txt` lists them without

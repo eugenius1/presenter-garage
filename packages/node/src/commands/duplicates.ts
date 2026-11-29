@@ -1,6 +1,7 @@
 import { markerPattern, type RuleSet } from "@presenter-garage/core/lib/rules";
 import type { PlaylistUse } from "../playlists";
 import { laterOf } from "./compare";
+import { lcs } from "./diff";
 import type { Edited, Song } from "./song";
 
 /**
@@ -59,7 +60,11 @@ export interface Copy {
   playlists: PlaylistUse[];
   /** `reference` for the copy the others are described against, which is not a recommendation to keep it. */
   likeness: "reference" | Likeness;
-  /** Against the reference, 0 to 1: 1 for the reference itself and for the same words. */
+  /**
+   * Against the reference, 0 to 1: 1 for the reference itself and for the
+   * same words. Below the minimum for a copy joined to the set through
+   * another copy it is alike enough.
+   */
   similarity: number;
   /** For `sameWords`. */
   differs?: Layout[];
@@ -199,25 +204,28 @@ export function findDuplicates(songs: readonly Song[], options: DuplicatesOption
   const parent = buckets.map((_, i) => i);
   const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
 
-  // Pairs worth comparing: those sharing a run few songs have.
+  // Pairs worth comparing: those sharing a run few songs have, gathered one
+  // song at a time so a large library never holds every pair at once.
   const postings = new Map<string, number[]>();
   buckets.forEach((bucket, i) => {
     for (const s of bucket[0].shingles) push(postings, s, i);
   });
-  const candidates = new Set<number>();
-  for (const list of postings.values()) {
-    if (list.length < 2 || list.length > COMMON_RUN) continue;
-    for (let x = 0; x < list.length; x++) for (let y = x + 1; y < list.length; y++) candidates.add(list[x] * buckets.length + list[y]);
-  }
-  for (const pair of candidates) {
-    const i = Math.floor(pair / buckets.length);
-    const j = pair % buckets.length;
-    if (find(i) === find(j)) continue;
-    const [a, b] = [buckets[i][0].shingles, buckets[j][0].shingles];
-    // Dice can be no more than this, whatever they share.
-    if ((2 * Math.min(a.size, b.size)) / (a.size + b.size) < min) continue;
-    if (dice(a, b) >= min) parent[find(i)] = find(j);
-  }
+  buckets.forEach((bucket, i) => {
+    const a = bucket[0].shingles;
+    const others = new Set<number>();
+    for (const s of a) {
+      const list = postings.get(s)!;
+      if (list.length > COMMON_RUN) continue;
+      for (const j of list) if (j > i) others.add(j);
+    }
+    for (const j of others) {
+      if (find(i) === find(j)) continue;
+      const b = buckets[j][0].shingles;
+      // Dice can be no more than this, whatever they share.
+      if ((2 * Math.min(a.size, b.size)) / (a.size + b.size) < min) continue;
+      if (dice(a, b) >= min) parent[find(i)] = find(j);
+    }
+  });
 
   const clusters = new Map<number, Read[]>();
   buckets.forEach((bucket, i) => push(clusters, find(i), ...bucket));
@@ -318,19 +326,25 @@ const nameOf = (name: string) => name.replace(/\s+/gu, " ").trim().toLocaleLower
  * those left on both sides under one name are the same group reworded.
  */
 function groupDifferencesOf(mine: readonly ReadGroup[], theirs: readonly ReadGroup[]): GroupDifferences {
-  const taken = new Set<number>();
-  const matched: number[] = [];
-  const extra: ReadGroup[] = [];
-  for (const group of mine) {
-    if (!group.key) continue;
-    const at = theirs.findIndex((t, i) => !taken.has(i) && t.key === group.key);
-    if (at < 0) extra.push(group);
-    else {
-      taken.add(at);
-      matched.push(at);
-    }
-  }
-  const missing = theirs.filter((t, i) => t.key && !taken.has(i));
+  const a = mine.filter((g) => g.key);
+  const b = theirs.filter((g) => g.key);
+  // The longest run of groups both have in the same order, so a chorus sung
+  // twice and dropped once is a group missing, not the rest moved.
+  const pairs = lcs(a.map((g) => g.key), b.map((g) => g.key));
+  const takenA = new Set(pairs.map(([i]) => i));
+  const takenB = new Set(pairs.map(([, j]) => j));
+  // What that run leaves out but the other side has word for word was moved.
+  let order = false;
+  a.forEach((group, i) => {
+    if (takenA.has(i)) return;
+    const j = b.findIndex((t, k) => !takenB.has(k) && t.key === group.key);
+    if (j < 0) return;
+    takenA.add(i);
+    takenB.add(j);
+    order = true;
+  });
+  const extra = a.filter((_, i) => !takenA.has(i));
+  const missing = b.filter((_, j) => !takenB.has(j));
   const changed: string[] = [];
   for (const group of [...extra]) {
     const twin = missing.findIndex((m) => nameOf(m.name) === nameOf(group.name));
@@ -339,12 +353,7 @@ function groupDifferencesOf(mine: readonly ReadGroup[], theirs: readonly ReadGro
     extra.splice(extra.indexOf(group), 1);
     missing.splice(twin, 1);
   }
-  return {
-    extra: extra.map((g) => g.name),
-    missing: missing.map((g) => g.name),
-    changed,
-    order: matched.some((at, k) => k > 0 && at < matched[k - 1]),
-  };
+  return { extra: extra.map((g) => g.name), missing: missing.map((g) => g.name), changed, order };
 }
 
 /** How many lines each side of a variant lists, so one copy of a long song does not fill the report. */
