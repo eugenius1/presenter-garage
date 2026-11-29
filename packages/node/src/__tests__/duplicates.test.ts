@@ -79,6 +79,16 @@ describe("finding the copies", () => {
     expect(summary).toEqual({ songs: 4, withoutWords: 0, sets: 1, exact: 1, variants: 0, copies: 3 });
   });
 
+  it("says when the same slides are split between the groups differently", () => {
+    const moved = song({
+      name: "Moved",
+      groups: [{ name: "Verse 1", slides: [V1.slides[0]] }, { name: "Chorus", slides: [V1.slides[1], ...CHORUS.slides] }, V2],
+    });
+    const [set] = findDuplicates([amazing, moved]).sets;
+    expect(set.kind).toBe("exact");
+    expect(set.copies[1].differs).toEqual(["groupBreaks"]);
+  });
+
   it("reports a copy with an extra verse as a variant, with the verse and its lines", () => {
     const longer = song({ name: "Amazing Grace long", groups: [V1, CHORUS, V2, V3] });
     const { sets } = findDuplicates([amazing, longer]);
@@ -184,6 +194,13 @@ describe("which playlists play a song", () => {
       { playlist: "Archive / 2025", entries: 1 },
     ]);
     expect(uses.has("Other/B.pro")).toBe(false);
+    // Two paths a case-sensitive disk keeps apart each keep their own entries; a loose match names neither.
+    const cased = playlistUses(
+      [{ path: "P", items: [{ kind: "presentation", name: "g", file: "/x/Libraries/Default/Grace.pro" }, { kind: "presentation", name: "g", file: "/x/Default/GRACE.pro" }] }],
+      ["Default/Grace.pro", "Default/grace.pro"]
+    );
+    expect(cased.get("Default/Grace.pro")).toEqual([{ playlist: "P", entries: 1 }]);
+    expect(cased.has("Default/grace.pro")).toBe(false);
     expect([...uses.keys()]).not.toContain("Gone.pro");
   });
 });

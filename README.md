@@ -254,11 +254,14 @@ with a verse more or less, its groups in another order or a line reworded,
 each variant with how alike it is (`--min-similarity`, 0.5 by default, is
 how alike two songs must be to count as one; a copy alike enough to another
 copy joins its set even when it is less alike the first) and which groups
-differ. For
+differ. Two songs are compared only if they share a run of three words that
+300 songs or fewer hold, so in a library where hundreds of songs share one
+line, two songs sharing only that line are never put side by side. For
 every copy it gives the path (and in a workspace the presentation's ID), the
 edit date, how many groups and slides it has and which playlists play it,
 so you can see which one to keep. `duplicates.txt` lists them without
-lyrics; `duplicates.json` adds, for a variant, the lines that differ. It
+lyrics; `duplicates.json` adds, for a variant, the lines that differ, up to
+20 on each side, so a variant that differs more lists only the first 20. It
 changes nothing: removing a copy is yours to do in ProPresenter.
 
 ProPresenter 22 records no edit dates from before the upgrade, so a workspace

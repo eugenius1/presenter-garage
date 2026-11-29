@@ -151,14 +151,21 @@ const pathKey = (p: string) => p.normalize("NFC").toLowerCase().replaceAll("\\",
  * song's path ends it plays something outside the library, and is left out.
  */
 export function playlistUses(playlists: readonly Playlist[], files: readonly string[]): Map<string, PlaylistUse[]> {
-  const byKey = new Map(files.map((file) => [pathKey(file), file]));
+  // As written first; then however it is cased or composed, but only where
+  // that names one song, so two paths a case-sensitive disk keeps apart never
+  // take each other's entries.
+  const exactKey = (p: string) => p.normalize("NFC").replaceAll("\\", "/");
+  const exact = new Map(files.map((file) => [exactKey(file), file]));
+  const loose = new Map<string, string | null>();
+  for (const file of files) loose.set(pathKey(file), loose.has(pathKey(file)) ? null : file);
+  const lookup = (tail: string) => exact.get(exactKey(tail)) ?? loose.get(pathKey(tail)) ?? undefined;
   const uses = new Map<string, PlaylistUse[]>();
   for (const playlist of playlists) {
     for (const entry of playlist.items) {
       if (entry.kind !== "presentation" || !entry.file) continue;
-      const segments = pathKey(entry.file).split("/").filter(Boolean);
+      const segments = entry.file.replaceAll("\\", "/").split("/").filter(Boolean);
       let file: string | undefined;
-      for (let i = 0; i < segments.length && !file; i++) file = byKey.get(segments.slice(i).join("/"));
+      for (let i = 0; i < segments.length && !file; i++) file = lookup(segments.slice(i).join("/"));
       if (!file) continue;
       const list = uses.get(file) ?? [];
       let use = list.find((u) => u.playlist === playlist.path);

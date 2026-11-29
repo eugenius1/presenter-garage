@@ -33,7 +33,7 @@ export const MIN_SIMILARITY = 0.5;
 export type Likeness = "identical" | "sameWords" | "reordered" | "variant";
 
 /** What two copies with the same words differ in. */
-export type Layout = "spelling" | "lineBreaks" | "slides" | "groupNames" | "macros";
+export type Layout = "spelling" | "lineBreaks" | "slides" | "groupBreaks" | "groupNames" | "macros";
 
 /** Where two copies' groups differ, each group by its name. */
 export interface GroupDifferences {
@@ -73,7 +73,7 @@ export interface Copy {
   /**
    * For a `variant`: the lines (as written) this copy has and the reference
    * has not, and the other way round, normalised as the comparison reads
-   * them. Lyrics: for the report's files, never an answer.
+   * them, up to 20 on each side. Lyrics: for the report's files, never an answer.
    */
   lines?: { extra: string[]; missing: string[] };
 }
@@ -185,7 +185,13 @@ function dice(a: Set<string>, b: Set<string>): number {
   return (2 * shared) / (a.size + b.size);
 }
 
-/** A run shared by more songs than this is a phrase, not a song: it does not suggest pairs, though it still counts once a pair is compared. */
+/**
+ * A run shared by more songs than this is a phrase, not a song: it does not
+ * suggest pairs, though it still counts once a pair is compared. So two songs
+ * whose only runs in common are such phrases are never compared, however
+ * short they are; it takes a library of hundreds of songs all holding one
+ * line for that to matter.
+ */
 const COMMON_RUN = 300;
 
 /**
@@ -312,6 +318,8 @@ function layoutDifferences(a: Read, b: Read): Layout[] {
   const slideWords = (r: Read) => r.slides.map((lines) => lines.join(" "));
   if (!same(slideWords(a), slideWords(b))) out.push("slides");
   else if (!same(a.slides, b.slides)) out.push("lineBreaks");
+  // The same slides can be split between the groups differently: a slide in the verse in one, the chorus in the other.
+  if (!same(a.song.groups.map((g) => g.slides.length), b.song.groups.map((g) => g.slides.length))) out.push("groupBreaks");
   if (!same(a.song.groups.map((g) => g.name), b.song.groups.map((g) => g.name))) out.push("groupNames");
   const macros = (song: Song) => song.groups.flatMap((g) => g.slides.map((s) => s.macros));
   if (!same(macros(a.song), macros(b.song))) out.push("macros");
@@ -356,7 +364,7 @@ function groupDifferencesOf(mine: readonly ReadGroup[], theirs: readonly ReadGro
   return { extra: extra.map((g) => g.name), missing: missing.map((g) => g.name), changed, order };
 }
 
-/** How many lines each side of a variant lists, so one copy of a long song does not fill the report. */
+/** How many lines each side of a variant lists, so one copy of a long song does not fill the report; the README says so. */
 const MAX_LINES = 20;
 
 /** The lines, as first written, whose words one copy has and the other has not. */
@@ -384,6 +392,7 @@ const LAYOUT: Record<Layout, string> = {
   spelling: "spelling or punctuation",
   lineBreaks: "line breaks",
   slides: "slide breaks",
+  groupBreaks: "which slides each group holds",
   groupNames: "group names",
   macros: "macros",
 };
