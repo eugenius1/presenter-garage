@@ -88,6 +88,18 @@ describe("where the page draws each change", () => {
     });
   });
 
+  it("never says a slide moved into an empty group is its only slide, which another change could make untrue", () => {
+    const move = {
+      kind: "moveSlide" as const,
+      slideIndex: 0,
+      cueUuid: "c0",
+      from: { groupIndex: 0, groupUuid: "g0", groupName: "Verse" },
+      to: { groupIndex: 1, groupUuid: "g1", groupName: "Bridge" },
+    };
+    const [change] = reviewData(review({ changes: [{ n: 1, change: move }] })).files[0].changes;
+    expect(change).toMatchObject({ said: expect.stringContaining("→ group “Bridge”, at its end; it holds no slides now.") });
+  });
+
   it("shows on its own a change with no slide around it, and makes the whitespace that matters visible", () => {
     const data = reviewData(review({ lines: [{ n: 1, fix: fix(5, 5, 0, " lead", "lead") }] }));
     expect(data.files[0].runs).toEqual([]);

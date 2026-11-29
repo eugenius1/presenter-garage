@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 import { decodeGroupsDocument, decodeMacrosDocument, readGroups, readMacros } from "../configuration";
 import { applyFixes, FixError, planLineEdits } from "../fixes";
 import { decodePresentation, readPresentation } from "../presentation";
-import { ownUuids, readStructure, StructureError, type StructureChange, type StructureConfiguration, type StructureRequest } from "../structure";
+import {
+  ownUuids,
+  readStructure,
+  StructureError,
+  type SlideDuplicate,
+  type StructureChange,
+  type StructureConfiguration,
+  type StructureRequest,
+} from "../structure";
 import { planStructure } from "../structure-plan";
 import { MACROS, syntheticBridgeSong, syntheticGroupsFile, syntheticMacrosFile, syntheticTextPresentation } from "./synthetic";
 
@@ -120,7 +128,7 @@ describe("copying a slide", () => {
   it("puts a copy right after it, with uuids of its own and the macros it refers to kept", () => {
     const bytes = song();
     const [change] = plan(bytes, [{ kind: "duplicateSlide", slideIndex: 3 }]);
-    expect(change).toMatchObject({ kind: "duplicateSlide", to: { groupName: "Chorus", beforeSlide: 4 } });
+    expect(change).toMatchObject({ kind: "duplicateSlide", to: { groupName: "Chorus", afterSlide: 3 } });
     const after = apply(bytes, [change]);
     expect(slides(after)).toEqual([...BEFORE.slice(0, 4), "Chorus: Gap", ...BEFORE.slice(4)]);
     const was = texts(bytes);
@@ -168,8 +176,23 @@ describe("copying a slide, what it refers to", () => {
 
   it("puts a copy before the slide it copies", () => {
     const bytes = song();
-    const after = apply(bytes, plan(bytes, [{ kind: "duplicateSlide", slideIndex: 3, beforeSlide: 3 }]));
-    expect(slides(after).slice(3, 5)).toEqual(["Chorus: Gap", "Chorus: Gap"]);
+    const [change] = plan(bytes, [{ kind: "duplicateSlide", slideIndex: 3, beforeSlide: 3 }]) as SlideDuplicate[];
+    const after = apply(bytes, [change]);
+    expect(structureOf(after).slides.slice(3, 5).map((s) => s.cueUuid)).toEqual([change.uuids[0][1], change.cueUuid]);
+  });
+
+  it("keeps a copy with no place given right after its slide, whatever another change puts after that slide", () => {
+    const bytes = song();
+    // Clean moved before Doubled, the slide after Gap; the copy of Gap still follows Gap.
+    const changes = plan(bytes, [
+      { kind: "moveSlide", slideIndex: 0, beforeSlide: 4 },
+      { kind: "duplicateSlide", slideIndex: 3 },
+    ]);
+    const { cueUuid, uuids } = changes[1] as SlideDuplicate;
+    const cues = structureOf(apply(bytes, changes)).slides.map((s) => s.cueUuid);
+    expect(cues.slice(2, 5)).toEqual([cueUuid, uuids[0][1], structureOf(bytes).slides[0].cueUuid]);
+    // Its slide moved by another change, the copy has nowhere planned to go.
+    expect(refusal(() => plan(bytes, [{ kind: "moveSlide", slideIndex: 3, toGroup: 0 }, { kind: "duplicateSlide", slideIndex: 3 }]))).toBe("conflict");
   });
 });
 
@@ -293,6 +316,23 @@ describe("changes chosen together", () => {
     const pointed = song((doc) => (doc.cues[0].completion_target_uuid = { string: doc.cues.find((c: any) => c.name === "Gap").uuid.string }));
     expect(refused([{ kind: "removeSlide", slideIndex: 3 }], pointed)).toBe("referenced");
     expect(refused([{ kind: "removeSlide", slideIndex: 4 }], pointed)).toBeUndefined();
+  });
+
+  it("refuses at apply time a slide or group something has come to point at since the plan", () => {
+    const bytes = song();
+    const [remove] = plan(bytes, [{ kind: "removeSlide", slideIndex: 3 }]);
+    const gap = structureOf(bytes).slides[3].cueUuid!;
+    const pointed = song((doc) => (doc.cues[0].completion_target_uuid = { string: gap }));
+    expect(refusal(() => apply(pointed, [remove]))).toBe("stale");
+    const pont = "00000000-0000-4000-8000-0000000061ab";
+    const empty = (edit?: (doc: any) => void) =>
+      song((doc) => {
+        doc.cue_groups.push({ group: { uuid: { string: pont }, name: "Pont" }, cue_identifiers: [] });
+        edit?.(doc);
+      });
+    const [drop] = plan(empty(), [{ kind: "dropGroup", groupIndex: 3 }]);
+    expect(refusal(() => apply(empty((doc) => (doc.cues[0].completion_target_uuid = { string: pont })), [drop]))).toBe("stale");
+    expect(refusal(() => apply(empty(), [drop]))).toBeUndefined();
   });
 
   it("reads back as shown whichever of them are chosen", () => {

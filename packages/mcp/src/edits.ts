@@ -142,6 +142,7 @@ function slideText(slide: ContextSlide, file: PlannedFile): string {
   /** Where a slide moved or copied goes, said on the slide it goes beside. */
   const lands = (n: number, what: string, to: SlidePlace) => {
     if (to.beforeSlide === at) notes.push(`⟦${n}: ${what} goes before this⟧`);
+    else if (to.afterCue !== undefined && to.afterSlide === at) notes.push(`⟦${n}: ${what} goes right after this⟧`);
     else if (to.beforeSlide === undefined && to.afterSlide === at) notes.push(`⟦${n}: ${what} goes at the end of “${to.groupName}”⟧`);
   };
   for (const { n, change } of file.changes) {

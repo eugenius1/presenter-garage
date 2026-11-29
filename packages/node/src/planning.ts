@@ -101,11 +101,12 @@ export type PlannedChange =
       arrangements: { name: string; positions: number[] }[];
     };
 
-/** Where a slide is or goes: its group, and the slide it is before there, unless it is the last. */
+/** Where a slide is or goes: its group, and the slide it is before there, unless it is the last, or for a copy, right after. */
 export interface PlannedPlace {
   groupIndex: number;
   group: string;
   beforeSlide?: number;
+  afterSlide?: number;
 }
 
 export interface PlanResult {
@@ -130,6 +131,7 @@ const plannedPlace = (place: SlidePlace): PlannedPlace => ({
   groupIndex: place.groupIndex,
   group: place.groupName,
   ...(place.beforeSlide !== undefined && { beforeSlide: place.beforeSlide }),
+  ...(place.afterCue !== undefined && { afterSlide: place.afterSlide }),
 });
 
 /** A structural change as a plan reports it. */

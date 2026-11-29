@@ -73,7 +73,7 @@ describe("arranging a song's slides through the MCP server", () => {
     expect(planned.files[0].changes).toEqual([
       { n: 1, kind: "addMacro", slideIndex: 7, group: "Bridge", macro: "Louange" },
       { n: 2, kind: "moveSlide", slideIndex: 7, from: { groupIndex: 2, group: "Bridge" }, to: { groupIndex: 1, group: "Chorus" } },
-      { n: 3, kind: "duplicateSlide", slideIndex: 0, group: "Couplet 1", to: { groupIndex: 0, group: "Couplet 1", beforeSlide: 1 } },
+      { n: 3, kind: "duplicateSlide", slideIndex: 0, group: "Couplet 1", to: { groupIndex: 0, group: "Couplet 1", afterSlide: 0 } },
       { n: 4, kind: "removeSlide", slideIndex: 5, group: "Chorus", lines: [""], macros: [] },
       { n: 5, kind: "dropGroup", groupIndex: 2, name: "Bridge", slides: [7], arrangements: [{ name: "Default", positions: [2, 4] }] },
     ]);
@@ -95,7 +95,7 @@ describe("arranging a song's slides through the MCP server", () => {
       "Slide moved: group “Bridge”, its last slide → group “Chorus”, at its end, after any slide an earlier change here puts there. " +
         "Its text, macros and everything else on it go with it.",
     ]);
-    expect(said.change3[1]).toMatch(/^Slide copied: a new slide in group “Couplet 1”, before slide 2, the same as slide 1 /);
+    expect(said.change3[1]).toMatch(/^Slide copied: a new slide in group “Couplet 1”, right after slide 1, the same as slide 1 /);
     expect(said.change4).toEqual(["4. Macro Song (slide 6, Chorus)", "Slide removed from group “Chorus”: “”."]);
     expect(said.change5[1]).toBe(
       "Group dropped: “Bridge”, once slide 8 is moved or removed by the other changes here. Untick one of those and nothing in " +

@@ -36,9 +36,11 @@ const placeSaid = (place: SlidePlace) =>
   `group “${place.groupName}”, ` +
   (place.beforeSlide !== undefined
     ? `before slide ${place.beforeSlide + 1}`
-    : place.afterSlide !== undefined
-      ? "at its end, after any slide an earlier change here puts there"
-      : "its only slide");
+    : place.afterCue !== undefined
+      ? `right after slide ${place.afterSlide! + 1}`
+      : place.afterSlide !== undefined
+        ? "at its end, after any slide an earlier change here puts there"
+        : "at its end; it holds no slides now");
 
 /** A slide's lines as one line of text. */
 const linesSaid = (lines: readonly string[]) => (lines.length === 0 ? "no text" : `“${lines.join(" ⏎ ")}”`);

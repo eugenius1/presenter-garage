@@ -151,6 +151,8 @@ export const namesUuid = (item: unknown, uuid: string) => typeof item === "strin
 
 /** Where a slide goes, in the tree: the group's node, and the node it goes before. */
 function treePlace(root: Json, place: SlidePlace): { parent: string; before?: string } {
+  // Only a copy goes after a slide, and a copy is not made here.
+  if (place.afterCue !== undefined) throw new FixError("lossy");
   return { parent: groupNode(root, place.groupUuid).id, ...(place.beforeCue !== undefined && { before: cueNode(root, place.beforeCue).id }) };
 }
 
@@ -347,7 +349,7 @@ function touchedParents(before: Json, ops: readonly StructureOp[]): Set<string |
 /**
  * What Loro wrote, said as `editedRoot` says what it should be: among
  * children an op changed, no `fractional_index`, once those indexes are seen
- * to put the children in the order Loro gives them. Throws
+ * to agree with the order Loro gives them, never decreasing. Throws
  * `FixError("verifyFailed")` if they do not.
  */
 export function comparable(before: Json, after: Json, ops: readonly StructureOp[]): Json {
@@ -357,7 +359,8 @@ export function comparable(before: Json, after: Json, ops: readonly StructureOp[
   for (const parent of touchedParents(before, ops)) {
     const children: Json[] = childrenOf(tree, parent);
     const indexes = children.map((n) => n.fractional_index);
-    if (!indexes.every((f, i) => typeof f === "string" && (i === 0 || f > indexes[i - 1]))) throw new FixError("verifyFailed");
+    // Never decreasing: Loro lets siblings share an index, and orders those by who made them.
+    if (!indexes.every((f, i) => typeof f === "string" && (i === 0 || f >= indexes[i - 1]))) throw new FixError("verifyFailed");
     for (const node of children) node.fractional_index = null;
   }
   return copy;

@@ -104,6 +104,7 @@ export function planStructure(
     let groupIndex = request.toGroup;
     let beforeCue: string | undefined;
     let beforeSlide: number | undefined;
+    let afterCue: string | undefined;
     if (request.beforeSlide !== undefined) {
       const anchor = structure.slides[request.beforeSlide];
       if (!anchor?.cueUuid) throw new StructureError("noSuchSlide", request);
@@ -113,11 +114,9 @@ export function planStructure(
       beforeSlide = request.beforeSlide;
     } else if (groupIndex === undefined) {
       if (request.kind === "moveSlide") throw new StructureError("noPlace", request);
-      // A copy with no place given goes right after the slide it copies.
+      // A copy with no place given goes right after the slide it copies, wherever another change leaves the slide after it.
       groupIndex = slide.groupIndex!;
-      const cues = structure.groups[groupIndex].cues;
-      beforeCue = cues[cues.indexOf(slide.cueUuid) + 1];
-      beforeSlide = beforeCue === undefined ? undefined : structure.slides.findIndex((s) => s.cueUuid === beforeCue);
+      afterCue = slide.cueUuid;
     }
     const group = structure.groups[groupIndex!];
     if (!group) throw new StructureError("noSuchGroup", request);
@@ -128,7 +127,8 @@ export function planStructure(
       groupUuid: group.uuid,
       groupName: group.name,
       ...(beforeCue !== undefined && { beforeCue, beforeSlide }),
-      ...(beforeCue === undefined && held.length > 0 && { afterSlide: held.at(-1) }),
+      ...(afterCue !== undefined && { afterCue, afterSlide: request.slideIndex }),
+      ...(beforeCue === undefined && afterCue === undefined && held.length > 0 && { afterSlide: held.at(-1) }),
     };
   };
 
@@ -316,7 +316,8 @@ export function planStructure(
   for (const [i, change] of planned.entries()) {
     const conflict = () => new StructureError("conflict", requests[i]);
     if (!change) continue;
-    if ((change.kind === "moveSlide" || change.kind === "duplicateSlide") && change.to.beforeCue && (moved.has(change.to.beforeCue) || removed.has(change.to.beforeCue))) {
+    const anchor = (change.kind === "moveSlide" || change.kind === "duplicateSlide") && (change.to.beforeCue ?? change.to.afterCue);
+    if (anchor && (moved.has(anchor) || removed.has(anchor))) {
       // Unless it is the slide itself, moved within its own group: refused as unchanged above.
       throw conflict();
     }

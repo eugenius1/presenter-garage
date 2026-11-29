@@ -7,6 +7,7 @@ import {
   groupIndexOf,
   inOrder,
   ownUuids,
+  referencedElsewhere,
   renamedBy,
   sameUuid,
   sameUuids,
@@ -38,7 +39,8 @@ function staleness(structure: PresentationStructure, change: StructureChange): S
   /** The group is there, and the slide to go before is in it: not the slide moved itself, which a copy can go before. */
   const placeable = (place: SlidePlace, moving?: string) => {
     const group = structure.groups[groupIndexOf(structure, place.groupUuid)];
-    return !!group && (place.beforeCue === undefined || (place.beforeCue !== moving && group.cues.includes(place.beforeCue)));
+    const anchor = place.beforeCue ?? place.afterCue;
+    return !!group && (anchor === undefined || (anchor !== moving && group.cues.includes(anchor)));
   };
   const inGroup = (cueUuid: string, groupUuid: string) => sameUuid(structure.groups[groupHolding(structure, cueUuid)]?.uuid, groupUuid);
   switch (change.kind) {
@@ -100,7 +102,7 @@ export function expectStructure(structure: PresentationStructure, changes: reado
 
 /** Put a slide into a group's list of slides, before the slide named or at the end. */
 function placeCue(cues: (string | undefined)[], cueUuid: string, place: SlidePlace): void {
-  const at = place.beforeCue === undefined ? cues.length : cues.indexOf(place.beforeCue);
+  const at = place.beforeCue !== undefined ? cues.indexOf(place.beforeCue) : place.afterCue !== undefined ? cues.indexOf(place.afterCue) + 1 : cues.length;
   cues.splice(at, 0, cueUuid);
 }
 
@@ -194,7 +196,8 @@ export function applyStructure(raw: RawDoc, changes: readonly StructureChange[])
   };
   const put = (identifier: any, place: SlidePlace) => {
     const list = (groupOf(place.groupUuid).cue_identifiers ??= []);
-    const at = place.beforeCue === undefined ? list.length : list.findIndex((id: any) => uuidOf(id) === place.beforeCue);
+    const find = (cue: string) => list.findIndex((id: any) => uuidOf(id) === cue);
+    const at = place.beforeCue !== undefined ? find(place.beforeCue) : place.afterCue !== undefined ? find(place.afterCue) + 1 : list.length;
     list.splice(at, 0, identifier);
   };
 
@@ -245,11 +248,18 @@ export function applyStructure(raw: RawDoc, changes: readonly StructureChange[])
         put(UUID.fromObject({ string: change.uuids[0][1] }), change.to);
         break;
       }
-      case "removeSlide":
+      case "removeSlide": {
+        // Checked again on the message as it is now: something may have come to point at it since the plan.
+        const cue = cueOf(change.cueUuid);
+        if (referencedElsewhere(raw, change.cueUuid, [cue, doc.cue_groups])) throw new StaleChange("stale");
         takeCue(change.cueUuid);
-        doc.cues.splice(doc.cues.indexOf(cueOf(change.cueUuid)), 1);
+        doc.cues.splice(doc.cues.indexOf(cue), 1);
         break;
+      }
       case "dropGroup":
+        if (referencedElsewhere(raw, change.groupUuid, [groupOf(change.groupUuid), ...(doc.arrangements ?? []).map((a: any) => a.group_identifiers)])) {
+          throw new StaleChange("stale");
+        }
         doc.cue_groups.splice(doc.cue_groups.indexOf(groupOf(change.groupUuid)), 1);
         for (const arrangement of doc.arrangements ?? []) {
           arrangement.group_identifiers = (arrangement.group_identifiers ?? []).filter((id: any) => !sameUuid(uuidOf(id), change.groupUuid));

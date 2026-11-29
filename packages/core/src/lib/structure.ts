@@ -193,11 +193,21 @@ export interface SlidePlace {
   groupIndex: number;
   groupUuid: string;
   groupName: string;
-  /** The slide it goes before, by cue uuid; unset for the end of the group. */
+  /** The slide it goes before, by cue uuid; unset for the end of the group, or with `afterCue`. */
   beforeCue?: string;
   /** That slide, by its place in ProPresenter's order when planned. */
   beforeSlide?: number;
-  /** The group's last slide when planned, which a slide put at its end follows; unset for a group with none. */
+  /**
+   * The slide it goes right after, by cue uuid, wherever that slide is in
+   * the group when the change is made: a copy with no place given, which
+   * follows the slide it copies. Unset otherwise.
+   */
+  afterCue?: string;
+  /**
+   * With `afterCue`, that slide's place when planned. Otherwise the group's
+   * last slide when planned, which a slide put at its end follows; unset
+   * for a group with none.
+   */
   afterSlide?: number;
 }
 
@@ -295,7 +305,7 @@ export type StructureRequest =
  * - `placement`: the presentation's slides are not each in exactly one group, once, so where a slide is or goes is not plain.
  * - `noUuid`: a slide or group the change needs to name has no uuid.
  * - `noPlace`: no place was given for the slide, or the slide to put it before is not in the group named.
- * - `conflict`: one change needs a slide or group as another change leaves it: a slide placed beside one that is moved or removed, a slide copied or given a macro that is removed, or copied as well as given a macro, a slide given a macro whose macros another change also changes, a group renamed that is dropped.
+ * - `conflict`: one change needs a slide or group as another change leaves it: a slide placed beside one that is moved or removed (a copy placed after its own slide included), a slide copied or given a macro that is removed, or copied as well as given a macro, a slide given a macro whose macros another change also changes, a group renamed that is dropped.
  * - `referenced`: something else in the presentation names the slide or group to take out, which would be left naming nothing.
  * - `notEmpty`: the group to drop still holds slides once the plan's other changes are made.
  */
