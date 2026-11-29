@@ -6,7 +6,8 @@ import { createI18n, type Lang } from "@presenter-garage/core/i18n/core";
 import { isPresentationFile } from "@presenter-garage/core/lib/folder";
 import { discover } from "@presenter-garage/node/commands/discover";
 import { absoluteFolder } from "@presenter-garage/node/commands/out-folder";
-import { labelKey, writeCheck, writeCompare, writeDump, writeRulesCheck, writeSources } from "@presenter-garage/node/commands/output";
+import { MIN_SIMILARITY } from "@presenter-garage/node/commands/duplicates";
+import { labelKey, writeCheck, writeCompare, writeDump, writeDuplicates, writeRulesCheck, writeSources } from "@presenter-garage/node/commands/output";
 import { isLabel, readSource, type Source } from "@presenter-garage/node/commands/source";
 import { isFile, LibraryError, openRoots, resolveInRoots } from "@presenter-garage/node/library";
 import { findRules, loadRules } from "@presenter-garage/node/rules";
@@ -198,6 +199,39 @@ export function registerOutTools(
           answer: "accept",
           ...(await writing(() => writeCompare(dir, a, b, { prefer: names[prefer], rules }))),
         };
+      })
+  );
+
+  server.registerTool(
+    "find_duplicate_songs",
+    {
+      title: "Find songs saved more than once",
+      description:
+        "Find the songs in the library open now that are one song saved more than once, by their words rather than " +
+        "their names: accents, case, punctuation, spacing, line and slide breaks and the team's line markers set aside. " +
+        "Exact copies are told apart from variants (a verse added or missing, groups in another order, a line reworded), " +
+        "each variant with how alike it is and which groups differ. Writes to a new folder in `out` duplicates.json " +
+        "(every set; for each copy its path, uuid, edit date, group and slide counts, the playlists that play it, and " +
+        "for a variant the lines that differ) and duplicates.txt (the same without lyrics). Answers with counts and " +
+        "paths: no lyrics. Nothing in the library is changed; the person decides which copy to keep.",
+      inputSchema: {
+        out: OUT,
+        min_similarity: z
+          .number()
+          .gt(0)
+          .max(1)
+          .optional()
+          .describe(`How alike two songs' words must be, from 0 to 1, to be reported as one song (default ${MIN_SIMILARITY}).`),
+      },
+      annotations: WRITES,
+    },
+    ({ out, min_similarity }) =>
+      answer(async () => {
+        const dir = outFolder(out);
+        const { root } = await library.get();
+        const rules = await loadRules(await findRules(undefined, rulesDirs));
+        const source = await readSource({ label: labelOf(root, "library"), path: root });
+        return writing(() => writeDuplicates(dir, source, { rules, minSimilarity: min_similarity }));
       })
   );
 

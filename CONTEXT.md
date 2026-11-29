@@ -123,3 +123,23 @@ is better: the main library, which `compare --prefer` names.
 One place two versions of a song differ: a pair of groups lined up side by
 side. A version is proposed for each difference on its own, except that a
 group only one version has is kept from it and left to a person to decide.
+
+## Duplicates
+
+**Copy** (of a song)
+One of the presentations in a library holding the same song, under any
+name. Copies are found by their words, never by name or uuid.
+
+**Exact copy**
+A copy with the same words in the same order as the others once accents,
+case, punctuation, spacing, line and slide breaks and line markers are set
+aside. It may still differ in those, or in group names or macros.
+
+**Variant**
+A copy whose words differ from the others' but are alike enough to be the
+same song: a verse more or less, its groups in another order, a line
+reworded. How alike is the share of three-word runs the two have in common.
+
+**Reference** (of a set of copies)
+The copy the others are described against: the one most like the rest. It
+is not a recommendation to keep it.

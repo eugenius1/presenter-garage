@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { LoroDoc } from "loro-crdt/base64";
-import { messageType } from "@presenter-garage/core/lib/decode";
+import { encodeDocument, messageType } from "@presenter-garage/core/lib/decode";
+import { presentationEntry } from "@presenter-garage/core/lib/playlists";
 import { workspacePresentation } from "@presenter-garage/core/lib/__tests__/workspace-fixtures";
 import { createWorkspace, putDocument, sqlite } from "./workspace-db";
 import { REGISTRY_SCHEMA } from "./workspace-writable";
@@ -91,6 +92,52 @@ export function proFile(spec: SongSpec): Uint8Array {
       ...(spec.modified ? { last_modified_date: { seconds: Math.floor(Date.parse(spec.modified) / 1000) } } : {}),
     })
   ).finish();
+}
+
+/** One playlist entry for `writePlaylists`: a path inside the show folder, or an absolute one recorded elsewhere. */
+export interface EntrySpec {
+  path: string;
+  /** Where the show folder was when the entry was recorded: its absolute path is that folder and `path`. */
+  recordedAt?: string;
+  /** Only the absolute path, as an entry relative to another root keeps it. */
+  absoluteOnly?: boolean;
+  arrangement?: string;
+}
+
+/**
+ * `Playlists/Library` in a ProPresenter folder: `playlists` maps a playlist's
+ * name to its entries. A name with ` / ` in it is a playlist inside folders.
+ */
+export function writePlaylists(show: string, playlists: Record<string, EntrySpec[]>): void {
+  const PlaylistItem = messageType("rv.data.PlaylistItem");
+  const node = (name: string, entries: EntrySpec[]) => ({
+    uuid: uuid(),
+    name,
+    items: {
+      items: entries.map((entry) => {
+        const recorded = entry.recordedAt ? { root: entry.recordedAt, platform: "PLATFORM_MACOS" as const } : undefined;
+        const item = PlaylistItem.toObject(presentationEntry({ path: entry.path, location: recorded }), { enums: String }) as any;
+        if (entry.absoluteOnly) item.presentation.document_path.local = { root: "ROOT_USER_DOCUMENTS", path: "Elsewhere" };
+        if (entry.arrangement) item.presentation.arrangement_name = entry.arrangement;
+        return item;
+      }),
+    },
+  });
+  const top: any[] = [];
+  for (const [name, entries] of Object.entries(playlists)) {
+    const trail = name.split(" / ");
+    let level = top;
+    for (const folder of trail.slice(0, -1)) {
+      let found = level.find((n) => n.name === folder && n.playlists);
+      if (!found) level.push((found = { uuid: uuid(), name: folder, playlists: { playlists: [] } }));
+      level = found.playlists.playlists;
+    }
+    level.push(node(trail.at(-1)!, entries));
+  }
+  const Document = messageType("rv.data.PlaylistDocument");
+  fs.mkdirSync(path.join(show, "Playlists"), { recursive: true });
+  const doc = Document.fromObject({ type: "TYPE_PRESENTATION", root_node: { uuid: uuid(), name: "Library", playlists: { playlists: top } } });
+  fs.writeFileSync(path.join(show, "Playlists", "Library"), encodeDocument(doc as any));
 }
 
 /** A folder of `.pro` files: `files` maps a path inside it, `Chants/Song.pro`, to a song. */

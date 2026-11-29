@@ -105,7 +105,7 @@ export function createServer(start: OpenLibrary | { problem: string }, options: 
         libraryInstruction(start) +
         (options.readOnly
           ? "Nothing is written."
-          : "For a whole library, prefer the tools that write to a folder (dump_library, compare_libraries, " +
+          : "For a whole library, prefer the tools that write to a folder (dump_library, compare_libraries, find_duplicate_songs, " +
             "check_presentations with `out`): they answer with counts and paths, and leave the lyrics on disk " +
             "until the person asks for one to be read. ") +
         (options.readOnly

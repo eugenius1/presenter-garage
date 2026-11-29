@@ -620,7 +620,7 @@ six:
   whatever runs under Node — `library.ts` to find and read files without
   leaving the configured folders, `write.ts` to back them up and replace them,
   `workspace.ts` to read a ProPresenter 22 workspace as though it were those
-  files, `rules.ts` to find, load and save a team's rules, `workspace-write.ts` to write slide text into one, and `planning.ts`
+  files, `playlists.ts` to read the presentation playlists, `rules.ts` to find, load and save a team's rules, `workspace-write.ts` to write slide text into one, and `planning.ts`
   and `apply.ts` (with `plans.ts` and `styling.ts`, all re-exported as
   `edits.ts`) to plan and apply an edit through them, and `commands/`, the
   read-only commands the command line runs and the MCP server offers as
@@ -635,7 +635,7 @@ six:
 - **`cli`** (`@presenter-garage/cli`, private): the `presenter-garage`
   command, `npm run cli -- <command>` from a checkout, `cli.ts` parsing the
   arguments and printing. Read-only so far: `sources`, `dump`, `compare`,
-  `check` and `rules check`, whose work is all in `packages/node/src/commands/`
+  `check`, `duplicates` and `rules check`, whose work is all in `packages/node/src/commands/`
   so that the MCP server's tools run the same code and write the same files.
   They read through `node` as the server does, a workspace only through
   `openDatabase()`. `check` (`check.ts`) prints each rule break with two
@@ -647,7 +647,14 @@ six:
   marked (`diff.ts`), and writes `report.html` (`report.ts`), one file with
   its data and script inline so it opens from the disk and can be passed on.
   The page builds its elements with `textContent`, never `innerHTML`: its
-  data is lyrics. Every file a command writes goes through `writeOut()` in
+  data is lyrics. `duplicates` (`duplicates.ts`) groups one library's songs
+  by their words, normalised further than `compare` does (accents and
+  punctuation dropped, `_` read as `'`, the rules' line markers removed,
+  line and slide breaks ignored), and scores how alike two are by the
+  three-word runs they share, so one shared chorus line does not make two
+  songs one; which playlists play each copy comes from `playlistUses()` in
+  `packages/node/src/playlists.ts`, the reader `read_playlists` answers
+  from, matching an entry by the tail of its path. Every file a command writes goes through `writeOut()` in
   `out-folder.ts`, into a new folder the run makes for itself inside the
   `--out` folder, never inside a library the run reads, nor holding one.
   Nothing there ever removes or replaces a file: every folder and file is
@@ -696,7 +703,7 @@ drawn from what `review-view.ts` builds, and written beside the review as a
 read-only `review.html` too), and applied from
 the choices they saved there. `wording.ts` says each change the same way in
 the form and on the page. `out-tools.ts` offers the command line's commands as tools
-(`find_libraries`, `dump_library`, `compare_libraries`, `check_rules`, and
+(`find_libraries`, `dump_library`, `compare_libraries`, `find_duplicate_songs`, `check_rules`, and
 `check_presentations` given `out`), which write to a folder through
 `packages/node/src/commands/` and answer with counts and paths: an answer
 goes to the model's provider, and a library's lyrics have no business

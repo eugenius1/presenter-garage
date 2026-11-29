@@ -136,7 +136,7 @@ const READING_TOOLS = [
 ];
 
 /** The tools that write their results to an `out` folder, offered only when the server may write. */
-const OUT_TOOLS = ["check_rules", "compare_libraries", "dump_library", "find_libraries"];
+const OUT_TOOLS = ["check_rules", "compare_libraries", "dump_library", "find_duplicate_songs", "find_libraries"];
 
 describe("the tools offered", () => {
   it("read, except the ones that apply a confirmed edit, save the rules, or write results to a folder", async () => {

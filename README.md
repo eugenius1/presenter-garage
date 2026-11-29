@@ -136,7 +136,8 @@ the conversation to that model's provider like anything else you type.
 
 So for a whole library the server writes to a folder instead of answering:
 `dump_library` writes out every song, `compare_libraries` sets the library
-beside another (once you approve reading that one), `check_presentations`
+beside another (once you approve reading that one), `find_duplicate_songs`
+lists the songs saved more than once (below), `check_presentations`
 given an `out` folder writes every rule break with its line, and
 `find_libraries` and `check_rules` list the libraries on your computer and
 the rules as loaded. Each answers with counts and the paths it wrote, so the
@@ -244,6 +245,19 @@ named for the command and the time (`compare-2026-11-26T10-12-02Z`), and
 prints where; never inside, nor holding, a library the run reads. Nothing already in `--out` is replaced
 or removed, so earlier runs, and any a failure stopped part way, stay
 beside the new one until you delete them.
+
+`duplicates <source> --out <dir>` finds the songs one library holds more
+than once, under any name, by their words: accents, case, punctuation,
+spacing, where lines and slides break and your rules' line markers (`x2`,
+`(bis)`) are set aside. Exact copies are told apart from variants, a copy
+with a verse more or less, its groups in another order or a line reworded,
+each variant with how alike it is (`--min-similarity`, 0.5 by default, is
+how alike two songs must be to count as one) and which groups differ. For
+every copy it gives the path (and in a workspace the presentation's ID), the
+edit date, how many groups and slides it has and which playlists play it,
+so you can see which one to keep. `duplicates.txt` lists them without
+lyrics; `duplicates.json` adds, for a variant, the lines that differ. It
+changes nothing: removing a copy is yours to do in ProPresenter.
 
 ProPresenter 22 records no edit dates from before the upgrade, so a workspace
 song nobody has edited since is dated from the `.pro` file it was made from,
