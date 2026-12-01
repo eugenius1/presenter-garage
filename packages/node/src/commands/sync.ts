@@ -250,7 +250,7 @@ export function requestsFor(
       const [yf, yt] = item.lines[other];
       const both = Math.min(xt - xf, yt - yf);
       // Lines the base has more of go from the start of the run, the rest taking the other's words: a run
-      // that ends a box would otherwise remove its last line, which has no break to go with it.
+      // that ends a box would otherwise remove its last line with the one before it, which is refused (`lastLines`).
       const extra = xt - xf - both;
       for (let k = 0; k < extra; k++) edits.push({ path, ...at[xf + k], text: null });
       for (let k = 0; k < both; k++) {

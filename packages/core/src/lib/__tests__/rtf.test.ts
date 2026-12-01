@@ -146,6 +146,9 @@ describe("what a writer needs to know about each line", () => {
     const source = "{\\rtf1 a\\par\\par b}";
     const lines = extractLines(source);
     expect(lines[1].contentEnd).toBe(lines[1].sourceStart);
+    // An optional hyphen is invisible, but it is on the line.
+    const hyphen = "{\\rtf1 a\\-}";
+    expect(extractLines(hyphen)[0].contentEnd).toBe(hyphen.length - 1);
     // A fallback character belongs to its escape: the content ends after it.
     const escaped = "{\\rtf1 a\\u233 ?}";
     expect(extractLines(escaped)[0].contentEnd).toBe(escaped.length - 1);
