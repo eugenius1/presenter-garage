@@ -294,8 +294,10 @@ changes nothing: removing a copy is yours to do in ProPresenter.
 ProPresenter 22 records no edit dates from before the upgrade, so a workspace
 song nobody has edited since shows the date of the `.pro` file it was made
 from, found through ProPresenter's registry or given with
-`--legacy haut=/path/to/the/old/folder`, as "edited or shown". Edits after
-the upgrade are dated from the workspace's own change history, leaving out
+`--legacy haut=/path/to/the/old/folder`, as "edited or shown"; where no
+such file is found, it shows only that it was not edited since the
+upgrade. Edits after the upgrade are dated from the workspace's own change
+history, leaving out
 what ProPresenter saves just from opening a song. Every command takes `--json`, and
 lyrics reach the terminal only with `dump --lyrics`. It needs Node 22.13 or
 later.
