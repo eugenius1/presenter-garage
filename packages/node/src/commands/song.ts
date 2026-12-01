@@ -32,11 +32,16 @@ export interface Group {
  *   copying where the file system's does not.
  * - `modified`: the file system's date, for a file that records none.
  * - `history`: the last change a person made to a ProPresenter 22 document,
- *   with the computer (`peer`) that made it.
+ *   with the computer (`peer`) that made it; opening the song is not one.
  * - `beforeUpgrade`: a ProPresenter 22 document nobody has edited since the
  *   upgrade, dated by the `.pro` file it was made from.
- * - `none`: nothing to go by. `notAfter` is then set for a ProPresenter 22
- *   document, which cannot have been edited after the upgrade.
+ * - `none`: nothing to go by.
+ *
+ * Only `history` ranks two versions (`laterOf()` in `compare.ts`): a `.pro`
+ * file's date moves when the song is shown, so the others are shown as
+ * "edited or shown" and decide nothing. `notAfter` is set for every
+ * ProPresenter 22 document nobody has edited since the upgrade, which
+ * cannot have been edited after it.
  */
 export interface Edited {
   at?: string;

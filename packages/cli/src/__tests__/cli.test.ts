@@ -131,14 +131,16 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
 
       const lamb = pair("Gloire a l_Agneau");
       // The underscore is the apostrophe, so this is no rename.
-      expect(lamb).toMatchObject({ bucket: "different", matchedBy: "id", content: "different", later: "a" });
-      // Untouched since the upgrade: dated by the file it was made from, found through the registry.
-      expect(lamb.b.edited).toEqual({ at: "2026-01-01T00:00:00.000Z", source: "beforeUpgrade" });
-      expect(lamb.proposed).toEqual({ pick: "a", reason: "bas edited later (2026-11-10 against 2026-01-01)" });
+      // bas's file says 10 Nov, but a .pro file's date moves whenever the song is shown: it decides nothing.
+      expect(lamb).toMatchObject({ bucket: "different", matchedBy: "id", content: "different", later: "unknown" });
+      // Untouched since the upgrade: dated by the file it was made from, found through the registry, for showing.
+      expect(lamb.b.edited).toEqual({ at: "2026-01-01T00:00:00.000Z", source: "beforeUpgrade", notAfter: "2026-11-07T16:50:47.000Z" });
+      expect(lamb.proposed).toEqual({ pick: "b", reason: "no edit dates since the upgrade to tell them apart; haut is the base" });
 
+      // Edited since the upgrade in haut, but bas has only a file's date to set against it.
       const edited = pair("Edited");
       expect(edited.b.edited).toEqual({ at: "2026-11-15T13:55:23.000Z", source: "history", peer: "42" });
-      expect(edited).toMatchObject({ bucket: "different", later: "b", proposed: { pick: "b" } });
+      expect(edited).toMatchObject({ bucket: "different", later: "unknown", proposed: { pick: "b" } });
 
       expect(pair("Same")).toMatchObject({ bucket: "identical", matchedBy: "name" });
       // Not dated by a file whose uuid or date says it is not the one the song was made from.
@@ -187,11 +189,12 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
     });
 
     it("lists what the library that is not the base has to offer, and what decided each, without lyrics", async () => {
-      expect(io.stdout).toContain("bas has something the ranking prefers in 1 song");
-      expect(io.stdout).toContain("Differences decided by rule breaks: tier 1 0, tier 2 0, tier 3 0; by edit date 2; haut by default 0; kept for you 0");
+      expect(io.stdout).toContain("bas has something the ranking prefers in 0 songs");
+      expect(io.stdout).toContain("Differences decided by rule breaks: tier 1 0, tier 2 0, tier 3 0; by edit date 0; haut by default 2; kept for you 0");
       const offers = capture();
-      expect(await run(["compare", `bas=${bas}`, `haut=${haut}`, "--out", path.join(tmp, "out-offers"), "--offers"], offers)).toBe(0);
-      expect(offers.stdout).toContain("Gloire a l'Agneau:\n  [Refrain] edit date (the date in the file)\n");
+      // haut as the one brought in: what it has the ranking prefers, by the base and nothing else, is not an offer.
+      expect(await run(["compare", `bas=${bas}`, `haut=${haut}`, "--out", path.join(tmp, "out-offers"), "--offers", "--prefer", "bas"], offers)).toBe(0);
+      expect(offers.stdout).toContain("\nhaut has nothing the ranking prefers.\n");
       expect(offers.stdout).not.toMatch(/Digne|Seulement|ligne/);
       const html = fs.readFileSync(path.join(runFolder(path.join(tmp, "out-offers")), "report.html"), "utf8");
       expect(html).toContain('"offersOnly":true');

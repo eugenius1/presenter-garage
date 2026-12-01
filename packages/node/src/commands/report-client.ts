@@ -154,7 +154,8 @@ export const CLIENT = String.raw`
     return el("div", null, [
       el("div", { "class": "side" }, [label, p.later === side ? el("span", { "class": "later", text: " · edited later" }) : null]),
       el("div", { text: song.file }),
-      el("div", { "class": "muted", text: "Edited " + date + " (" + SOURCES[e.source] + (e.peer ? ", computer " + e.peer : "") + ")" }),
+      // Only an edit in a workspace's history is called one: a .pro file's date moved whenever the song was shown.
+      el("div", { "class": "muted", text: (e.source === "history" || e.source === "none" ? "Edited " : "Dated ") + date + " (" + SOURCES[e.source] + (e.peer ? ", computer " + e.peer : "") + ")" }),
       el("div", { "class": "muted", text: "Rule breaks by tier: " + song.breaks.join(" · ") + (rules ? " (" + rules + ")" : "") }),
       song.id ? el("div", { "class": "muted", text: "ID " + song.id }) : null
     ]);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { openPresentation } from "@presenter-garage/core/lib/presentation";
-import { compareSongs, contentOf, laterOf, looseLine, offered, offersText, summarise, summaryText, type Pair } from "../commands/compare";
+import { compareSongs, contentOf, decidedByText, laterOf, looseLine, offered, offersText, summarise, summaryText, type Pair } from "../commands/compare";
 import { alignGroups, BREAK, sideBySide } from "../commands/diff";
 import type { RuleSet } from "@presenter-garage/core/lib/rules";
 import { nameKey, songOf, songText, type Edited, type Group, type Song } from "../commands/song";
@@ -88,17 +88,27 @@ describe("how two versions differ", () => {
 });
 
 describe("which side was edited later", () => {
-  it("compares dates where both have one", () => {
-    expect(laterOf({ at: "2026-01-02T00:00:00.000Z", source: "file" }, { at: "2026-01-01T00:00:00.000Z", source: "file" })).toBe("a");
-    expect(laterOf({ at: "2026-01-01T00:00:00.000Z", source: "file" }, { at: "2026-01-02T00:00:00.000Z", source: "history" })).toBe("b");
-    expect(laterOf({ at: "2026-01-01T00:00:00.000Z", source: "file" }, { at: "2026-01-01T00:00:00.000Z", source: "file" })).toBe("same");
+  it("compares dates where both have one from a workspace's history", () => {
+    const edit = (at: string): Edited => ({ at, source: "history", peer: "42" });
+    expect(laterOf(edit("2026-11-12T00:00:00.000Z"), edit("2026-11-11T00:00:00.000Z"))).toBe("a");
+    expect(laterOf(edit("2026-11-11T00:00:00.000Z"), edit("2026-11-12T00:00:00.000Z"))).toBe("b");
+    expect(laterOf(edit("2026-11-11T00:00:00.000Z"), edit("2026-11-11T00:00:00.000Z"))).toBe("same");
+  });
+
+  it("never ranks by a .pro file's date, which moves whenever the song is shown", () => {
+    for (const source of ["file", "modified", "beforeUpgrade"] as const) {
+      expect(laterOf({ at: "2026-11-20T00:00:00.000Z", source }, { at: "2026-11-10T00:00:00.000Z", source: "history" })).toBe("unknown");
+      expect(laterOf({ at: "2026-01-02T00:00:00.000Z", source }, { at: "2026-01-01T00:00:00.000Z", source })).toBe("unknown");
+    }
   });
 
   it("knows a workspace song nobody edited since the upgrade is older than an edit after it, and nothing more", () => {
     const untouched: Edited = { source: "none", notAfter: "2026-11-07T16:50:47.000Z" };
-    expect(laterOf({ at: "2026-11-10T00:00:00.000Z", source: "file" }, untouched)).toBe("a");
-    expect(laterOf(untouched, { at: "2026-11-10T00:00:00.000Z", source: "file" })).toBe("b");
-    expect(laterOf({ at: "2026-10-01T00:00:00.000Z", source: "file" }, untouched)).toBe("unknown");
+    const dated: Edited = { at: "2026-01-01T00:00:00.000Z", source: "beforeUpgrade", notAfter: "2026-11-07T16:50:47.000Z" };
+    const since: Edited = { at: "2026-11-10T00:00:00.000Z", source: "history" };
+    expect(laterOf(since, untouched)).toBe("a");
+    expect(laterOf(dated, since)).toBe("b");
+    expect(laterOf({ at: "2026-11-10T00:00:00.000Z", source: "file" }, untouched)).toBe("unknown");
     expect(laterOf({ source: "none" }, { source: "none" })).toBe("unknown");
   });
 });
@@ -168,7 +178,7 @@ describe("comparing two libraries", () => {
   });
 
   describe("proposes", () => {
-    const at = (iso: string): Edited => ({ at: iso, source: "file" });
+    const at = (iso: string): Edited => ({ at: iso, source: "history" });
     const clean = (edited: Edited) => song({ name: "S", groups: [VERSE] }, "Chants/S.pro", edited);
     const messy = (edited: Edited) => song({ name: "S", groups: [{ name: "Couplet 1", slides: [["Que ton nom ", "soit glorifié"]] }] }, "Chants/S.pro", edited);
 
@@ -222,7 +232,16 @@ describe("comparing two libraries", () => {
       const other = song({ name: "S", groups: [{ name: "Couplet 1", slides: [["Que ton nom", "soit béni"]] }] }, "Chants/S.pro", at("2026-03-04T00:00:00Z"));
       const pair = only(run([other], [clean(at("2025-01-01T00:00:00Z"))]));
       expect(pair.proposed).toEqual({ pick: "a", reason: "bas edited later (2026-03-04 against 2025-01-01)" });
-      expect(pair.differences?.map((d) => d.decidedBy)).toEqual([{ by: "date", source: "file" }]);
+      expect(pair.differences?.map((d) => d.decidedBy)).toEqual([{ by: "date", source: "history" }]);
+      expect(decidedByText(pair.differences![0].decidedBy, labels, "b")).toBe("edit date (the workspace's history)");
+      expect(only(run([clean(at("2025-01-01T00:00:00Z"))], [{ ...other, edited: at("2026-03-04T00:00:00Z") }])).proposed).toEqual({
+        pick: "b",
+        reason: "haut edited later (2026-03-04 against 2025-01-01)",
+      });
+      expect(only(run([{ ...other, edited: at("2026-03-04T00:00:00Z") }], [clean(at("2026-03-04T00:00:00Z"))])).proposed).toEqual({
+        pick: "b",
+        reason: "edited at the same time; haut is the base",
+      });
 
       const since = song({ name: "S", groups: [{ name: "Couplet 1", slides: [["Que ton nom", "soit béni"]] }] }, "Chants/S.pro", at("2026-11-10T00:00:00Z"));
       const untouched = clean({ source: "none", notAfter: "2026-11-07T16:50:47.000Z" });
@@ -236,7 +255,7 @@ describe("comparing two libraries", () => {
       const haut = song({ name: "S", groups: [{ name: "Couplet 1", slides: [["Que ton nom", "soit béni"]] }, worse] });
       const pair = only(run([bas], [haut]));
       expect(pair.differences?.map((d) => [d.group, d.pick, d.reason])).toEqual([
-        ["Couplet 1", "b", "no edit dates to tell them apart; haut is the base"],
+        ["Couplet 1", "b", "no edit dates since the upgrade to tell them apart; haut is the base"],
         ["Refrain", "a", "fewer tier 1 rule breaks: bas has 0, haut 1"],
       ]);
       expect(pair.proposed).toEqual({ pick: "b", reason: "haut is the base; take bas's version at 1 of 2 differences" });
@@ -294,11 +313,11 @@ describe("comparing two libraries", () => {
       const other = song({ name: "S", groups: [{ name: "Couplet 1", slides: [["Que ton nom", "soit béni"]] }] });
       expect(only(run([other], [clean({ source: "none" })])).proposed).toEqual({
         pick: "b",
-        reason: "no edit dates to tell them apart; haut is the base",
+        reason: "no edit dates since the upgrade to tell them apart; haut is the base",
       });
       expect(only(run([other], [clean({ source: "none" })], "elsewhere")).proposed).toEqual({
         pick: "a",
-        reason: "no edit dates to tell them apart; bas is the base",
+        reason: "no edit dates since the upgrade to tell them apart; bas is the base",
       });
     });
   });
