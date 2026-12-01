@@ -131,9 +131,10 @@ function layout(raw: RawDoc, doc: PresentationDoc): { groups: Group[]; places: G
   return { groups, places, groupOfSlide };
 }
 
-/** Where each of the song's pieces is, group for group and slide for slide as `songOf` gives them. */
-export function songPlaces(raw: RawDoc, doc: PresentationDoc): GroupPlace[] {
-  return layout(raw, doc).places;
+/** The song's groups as `songOf` gives them, and where each of their pieces is, group for group and slide for slide. */
+export function songPlaces(raw: RawDoc, doc: PresentationDoc): { groups: Group[]; places: GroupPlace[] } {
+  const { groups, places } = layout(raw, doc);
+  return { groups, places };
 }
 
 /** Turn a decoded presentation into a song. `edited` is the caller's: only it knows where the bytes came from. */

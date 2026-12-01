@@ -84,7 +84,8 @@ async function decide(choose: (item: string) => "a" | "b" | "skip" | undefined, 
       const items = Object.fromEntries(
         pair.differences.flatMap((d: any) => d.items.map((item: any) => [item.id, choose(item.id)]).filter(([, c]: any) => c))
       );
-      return { id: pair.id, name: "Gloire", pick: "a", fingerprint: pair.fingerprint, items };
+      // Version 1 kept a pick per song and nothing more.
+      return version === 1 ? { id: pair.id, name: "Gloire", pick: "a" } : { id: pair.id, name: "Gloire", pick: "a", fingerprint: pair.fingerprint, items };
     }),
   };
   const file = path.join(tmp, "decisions.json");
@@ -190,6 +191,88 @@ describe("a plan from decisions", () => {
       JSON.stringify({ format: "presenter-garage/decisions", version: 2, compare: { a: { label: "haut", root: haut }, b: { label: "bas", root: bas } }, decisions: [] })
     );
     await expect(readSyncInput(written.files.json, file)).rejects.toThrow(/the other way round/);
+  });
+});
+
+describe("a plan from decisions, the cases around it", () => {
+  /** Write decisions.json as given, beside a fresh compare.json, and read both back. */
+  async function input(decisions: (compare: any) => unknown[], version: 1 | 2 = 2) {
+    const [a, b] = await read();
+    const written = await writeCompare(path.join(tmp, "out"), a, b, { prefer: "haut", rules: { set: DEFAULT_RULES } as never });
+    const compare = JSON.parse(fs.readFileSync(written.files.json, "utf8"));
+    const file = path.join(tmp, "decisions.json");
+    const sides = { a: { label: "bas", root: compare.a.root }, b: { label: "haut", root: compare.b.root } };
+    fs.writeFileSync(file, JSON.stringify({ format: "presenter-garage/decisions", version, compare: sides, decisions: decisions(compare) }));
+    return { files: { compare: written.files.json, decisions: file }, compare, read: () => readSyncInput(written.files.json, file) };
+  }
+
+  it("refuses a decisions file whose picks are not ones it reads", async () => {
+    const bad = await input((c) => [{ id: c.pairs[0].id, pick: "a", items: { "0.0": "maybe" } }]);
+    await expect(bad.read()).rejects.toThrow(/decision 1 is not one this version reads/);
+    const v1 = await input((c) => [{ id: c.pairs[0].id, pick: "mixed" }], 1);
+    await expect(v1.read()).rejects.toThrow(/decision 1/);
+    const old = await input(() => []);
+    const { base: _base, ...compare } = old.compare;
+    fs.writeFileSync(old.files.compare, JSON.stringify(compare));
+    await expect(old.read()).rejects.toThrow(/does not say which library is the base/);
+    fs.writeFileSync(old.files.compare, JSON.stringify({ format: "presenter-garage/compare" }));
+    await expect(old.read()).rejects.toThrow(/is not a compare.json/);
+    fs.writeFileSync(old.files.decisions, "{}");
+    await expect(readSyncInput(path.join(tmp, "nothing.json"), old.files.decisions)).rejects.toThrow(/Could not read a compare.json/);
+  });
+
+  it("counts a song nobody decided on as undecided, every item of it", async () => {
+    const [a, b] = await read();
+    const result = await planSync(await (await input(() => [])).read(), a, b);
+    expect([result.planned, result.undecided]).toEqual([[], 5]);
+  });
+
+  it("lists what no plan can make: a song only the other side has, one it does not know, one decided on another comparison", async () => {
+    writeLibrary(path.join(bas, "Libraries"), { "Chants/Nouveau.pro": { name: "Nouveau", groups: [{ name: "V", slides: [["Neuf"]] }] } });
+    const run = await input((c) => [
+      { id: c.pairs.find((p: any) => p.bucket === "onlyA").id, name: "Nouveau", pick: "a", fingerprint: c.pairs.find((p: any) => p.bucket === "onlyA").fingerprint },
+      { id: "a:Chants/Gone.pro", name: "Gone", pick: "a" },
+      { id: c.pairs.find((p: any) => p.bucket !== "onlyA").id, name: "Gloire", pick: "a", fingerprint: "0000000000000000", items: {} },
+    ]);
+    const [a, b] = await read();
+    const result = await planSync(await run.read(), a, b);
+    expect(result.notPlanned.map((p) => [p.song, p.reason])).toEqual([
+      ["Nouveau", "only bas has this song: a new presentation cannot be made; copy the file in"],
+      ["Gone", "this comparison has no such song"],
+      ["Gloire", "it was decided on another comparison, whose versions of the song differ from this one's"],
+    ]);
+  });
+
+  it("refuses a song whose file changed after the libraries were read", async () => {
+    const decided = await decide(() => "a");
+    const [a, b] = await read();
+    writeLibrary(path.join(haut, "Libraries"), {
+      "Chants/Gloire.pro": { ...HAUT, groups: [{ name: "Couplet 1", slides: [["Que ton nom", "soit loué", "à jamais"], ["Pour toujours"]] }, ...HAUT.groups.slice(1)] },
+    });
+    const result = await planSync(decided, a, b);
+    expect(result.files).toEqual([]);
+    expect(new Set(result.notPlanned.map((p) => p.reason))).toEqual(new Set(["it has changed since it was read: compare the libraries again"]));
+  });
+
+  it("adds lines and macros the other side has, after the ones the base has", async () => {
+    const other: SongSpec = {
+      name: "Gloire",
+      uuid: UUID,
+      groups: [{ name: "Couplet 1", slides: [{ lines: ["Que ton nom", "soit glorifié", "à jamais"], macros: ["Bienvenue", "Louange"] }, ["Seul"]] }],
+    };
+    const mine: SongSpec = { name: "Gloire", uuid: UUID, groups: [{ name: "Couplet 1", slides: [{ lines: ["Que ton nom"], macros: ["Bienvenue"] }, ["Seul"]] }] };
+    writeLibrary(path.join(bas, "Libraries"), { "Chants/Gloire.pro": other });
+    writeLibrary(path.join(haut, "Libraries"), { "Chants/Gloire.pro": mine });
+    const result = await planSync(await decide(() => "a"), ...(await read()));
+    expect(result.notPlanned).toEqual([]);
+    expect(result.files[0].lines.map(({ fix }) => [fix.insert, fix.after])).toEqual([
+      ["after", "soit glorifié"],
+      ["after", "à jamais"],
+    ]);
+    const plan = newPlan(result.files);
+    await applyPlan([haut], plan, new Set([1, 2, 3]), path.join(tmp, "Backups"));
+    const [, b] = await read();
+    expect(b.songs[0].groups).toEqual((await read())[0].songs[0].groups);
   });
 });
 

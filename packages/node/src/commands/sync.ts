@@ -58,6 +58,19 @@ export interface DecisionsFile {
   decisions: Decision[];
 }
 
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const CHOICES: readonly unknown[] = ["a", "b", "skip"];
+
+/** A decision as `decisions.json` keeps one: an id, a pick, and in version 2 each item's pick and the pair's fingerprint. */
+function isDecision(d: unknown, version: 1 | 2): d is Decision {
+  if (!isObject(d) || typeof d.id !== "string") return false;
+  if (d.name !== undefined && typeof d.name !== "string") return false;
+  if (!CHOICES.includes(d.pick) && !(version === 2 && d.pick === "mixed")) return false;
+  if (d.fingerprint !== undefined && typeof d.fingerprint !== "string") return false;
+  if (d.items === undefined) return true;
+  return version === 2 && isObject(d.items) && Object.values(d.items).every((c) => CHOICES.includes(c));
+}
+
 export interface SyncInput {
   compare: CompareFile;
   decisions: DecisionsFile;
@@ -85,8 +98,15 @@ async function readJsonFile(file: string, what: string): Promise<unknown> {
  */
 export async function readSyncInput(compareFile: string, decisionsFile: string): Promise<SyncInput> {
   const compare = (await readJsonFile(compareFile, "a compare.json")) as CompareFile;
-  if (compare?.format !== "presenter-garage/compare" || !Array.isArray(compare.pairs)) {
-    throw new LibraryError(`${compareFile} is not a compare.json.`);
+  const isSide = (s: unknown) => isObject(s) && typeof s.label === "string" && typeof s.root === "string";
+  if (
+    compare?.format !== "presenter-garage/compare" ||
+    !isSide(compare.a) ||
+    !isSide(compare.b) ||
+    !Array.isArray(compare.pairs) ||
+    !compare.pairs.every((p) => isObject(p) && typeof p.id === "string" && typeof p.fingerprint === "string")
+  ) {
+    throw new LibraryError(`${compareFile} is not a compare.json, or was made by an older version: compare the libraries again.`);
   }
   if (compare.base !== "a" && compare.base !== "b") {
     throw new LibraryError(`${compareFile} does not say which library is the base: it was made by an older version. Compare the libraries again.`);
@@ -98,6 +118,9 @@ export async function readSyncInput(compareFile: string, decisionsFile: string):
   if (decisions.version !== 1 && decisions.version !== 2) {
     throw new LibraryError(`${decisionsFile} is version ${decisions.version} of decisions.json, which this version does not read.`);
   }
+  // Checked here rather than trusted: a hand-edited file must not take a change from a side nobody chose.
+  const bad = decisions.decisions.findIndex((d) => !isDecision(d, decisions.version));
+  if (bad >= 0) throw new LibraryError(`${decisionsFile}: decision ${bad + 1} is not one this version reads, so nothing was planned.`);
   const same = (x: { label: string; root: string } | undefined, y: { label: string; root: string }) => x?.label === y.label && x?.root === y.root;
   const c = decisions.compare;
   if (!same(c?.a, compare.a) || !same(c?.b, compare.b)) {
@@ -127,7 +150,7 @@ export interface SyncResult {
   notPlanned: (SyncEntry & { reason: string })[];
   /** Items and songs kept as the base has them or skipped: nothing to change. */
   kept: number;
-  /** Items no decision covers. */
+  /** Items no decision covers, a song with none counting as one. */
   undecided: number;
 }
 
@@ -211,6 +234,13 @@ export async function planSync({ compare, decisions }: SyncInput, a: Source, b: 
     if (list.length) units.set(file, list);
   }
 
+  // A song nobody decided on is undecided whole: every item of it, or the song where it has none.
+  const decidedIds = new Set(decisions.decisions.map((d) => d.id));
+  for (const pair of fresh.values()) {
+    if (pair.bucket === "identical" || decidedIds.has(pair.id)) continue;
+    result.undecided += Math.max(1, (pair.differences ?? []).reduce((sum, d) => sum + d.items.length, 0));
+  }
+
   const roots = [sources[base].root];
   let n = 0;
   for (const list of units.values()) {
@@ -227,13 +257,16 @@ export async function planSync({ compare, decisions }: SyncInput, a: Source, b: 
   return result;
 }
 
-/** Where each piece of the song is in its file as it reads now, refused if it no longer reads as the comparison saw it. */
+/**
+ * Where each piece of the song is in its file as it reads now, refused
+ * unless it reads, word for word, as the song the items were worked out
+ * from: a place found in a file changed since would name another line.
+ */
 async function placesNow(file: string, song: Song): Promise<GroupPlace[]> {
   const opened = openPresentation((await readFoundFile(file)).bytes);
-  if (opened.problem) throw new LibraryError(`${file} no longer opens: compare the libraries again`);
-  const places = songPlaces(opened.raw, opened.doc);
-  const counts = (groups: readonly { slides: readonly { lines: readonly unknown[] }[] }[]) => JSON.stringify(groups.map((g) => g.slides.map((s) => s.lines.length)));
-  if (counts(places) !== counts(song.groups)) throw new LibraryError("it has changed since it was read: compare the libraries again");
+  if (opened.problem) throw new LibraryError("it no longer opens: compare the libraries again");
+  const { groups, places } = songPlaces(opened.raw, opened.doc);
+  if (JSON.stringify(groups) !== JSON.stringify(song.groups)) throw new LibraryError("it has changed since it was read: compare the libraries again");
   return places;
 }
 
@@ -308,8 +341,9 @@ export function requestsFor(
 
 /**
  * One song's units planned together, as `planFiles` plans a file: all of
- * them if it can, and otherwise each on its own, the ones that can be made
- * kept and planned together, and each that cannot listed with why.
+ * them if it can, and otherwise each on its own, then those that can be
+ * made added one by one while the set still plans, and each left out listed
+ * with why.
  */
 async function planSong(roots: readonly string[], units: readonly Unit[]): Promise<{ file?: PlannedFile; refused: Map<Unit, string> }> {
   const refused = new Map<Unit, string>();
@@ -335,8 +369,18 @@ async function planSong(roots: readonly string[], units: readonly Unit[]): Promi
   if (good.length === 0) return { refused };
   const together = await attempt(good);
   if (typeof together !== "string") return { file: together, refused };
-  for (const unit of good) refused.set(unit, `it can be made on its own, but not with the song's other changes: ${together}`);
-  return { refused };
+  // Some cannot go together: each kept in turn while the set still plans, so one clash refuses only the item that clashes.
+  const kept: Unit[] = [];
+  let file: PlannedFile | undefined;
+  for (const unit of good) {
+    const tried = await attempt([...kept, unit]);
+    if (typeof tried === "string") refused.set(unit, `it can be made on its own, but not with the song's other changes: ${tried}`);
+    else {
+      kept.push(unit);
+      file = tried;
+    }
+  }
+  return { file, refused };
 }
 
 /** A planning error as a reason for one item: the file's path, which the entry already names, and the closing sentence left out. */
