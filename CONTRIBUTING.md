@@ -365,8 +365,13 @@ reading `\cb2\u212 ? ce nom` shows " ce nom" with a leading space — the
 escape is what separates `\cb2` from the text. Remove the escape and you have
 `\cb2 ce nom`, where that space is now the delimiter and the leading space is
 gone. `\qc\u212 ?abc` is worse: it becomes `\qcabc`, a different control word
-entirely. So a cut that leaves a control word exposed puts a delimiter space
-back, and only where the word has not already got one.
+entirely. So where an edit leaves a control word exposed to something that
+would run into it, a delimiter space goes back, and only where the word has
+not already got one. That is decided in one place, `applyEdits`, as it joins
+what it writes: an edit says only what to remove and what text to add. When
+each edit decided for itself, two edits meeting -- a removed line's break
+ending `\cf2`, then new text at the start of the next line -- each put a
+space back, and the line gained a leading one.
 
 **An escape owns its fallback character.** `\u233 ?` is seven source characters
 for one "é": the `?` is there for readers without Unicode and is swallowed on
@@ -377,14 +382,18 @@ when the é is deleted.
 in `packages/core/src/lib/rtf-edit.ts` splices in only what differs, so formatting
 elsewhere on the line survives, and `encodeRtfText` writes the text the way
 ProPresenter does. Three things it has to get right: an escape written in
-must carry exactly as many fallback characters as the `\ucN` in force there
-(`unicodeSkipAt`), or the reader eats the next real character or shows a
-"?"; text written straight after a control word needs a delimiter space, or
-"x" after `\cb2` becomes `\cb2x`; and an insertion is a zero-width edit that
+must carry exactly as many fallback characters as the `\ucN` in force there,
+which the reader records on every run of text, at every break and where
+each line's content ends, or the reader eats the next real character or
+shows a "?"; text written straight after a control word needs a delimiter
+space, or "x" after `\cb2` becomes `\cb2x`; and an insertion is a zero-width edit that
 `applyEdits` must never merge into a neighbouring removal, or a line edited
 next to a removed one loses its new text. Emptying the last line of a box is
 refused: a last line with neither text nor formatting is no line at all to a
-reader, so it would read back as a removal.
+reader, so it would read back as a removal. Text written into an empty last
+line -- a theme's placeholder -- goes where that line's content ends, inside
+the group it is in, not before the document's last brace: a placeholder
+written `\cf2{\b }}` would otherwise lose its bold.
 
 **Adding a line is an insertion that touches nothing.** `insertLineEdit`
 puts a new line at the old one's break, as a break of the same kind and the
@@ -392,7 +401,7 @@ text, rather than copying the old line's instructions: copied, they would
 restyle the line after it in a box that does not repeat them per line.
 Before a line, the new one goes after that line's formatting, and needs the
 delimiter the line's text did not when the line opens on an escape
-(`\cb2\u201 ?ternel`). Before an *empty* last line it goes before that line's
+(`\cb2\u201 ?ternel`), which `applyEdits` puts there. Before an *empty* last line it goes before that line's
 formatting instead, since text after it leaves nothing behind the break and
 the empty line vanishes -- the real-library test caught that on its first run.
 

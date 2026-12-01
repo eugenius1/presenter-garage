@@ -200,14 +200,14 @@ function planLine(
   if (kinds.includes("blankLine")) {
     // A blank line is removed outright: there is nothing on it to trim, and
     // leaving the paragraph behind is the problem being reported.
-    const edits = lineEdit(rtf, line);
+    const edits = lineEdit(line);
     return edits && { ...site, before: line.text, after: null, edits };
   }
 
   const cuts = kinds.flatMap((kind) => cutsFor(kind, line.text));
   if (cuts.length === 0) return null;
 
-  const edits = cutsToEdits(rtf, line, cuts);
+  const edits = cutsToEdits(line, cuts);
   if (edits === null) return null;
 
   return { ...site, before: line.text, after: preview(line.text, cuts), edits };
@@ -339,7 +339,7 @@ export function planLineEdits(doc: PresentationDoc, changes: readonly LineChange
       if (seen.has(key)) throw new EditError("duplicate", change);
       seen.add(key);
       if (change.text === line.text) throw new EditError("unchanged", change);
-      edits = change.text === null ? lineEdit(box.rtf, line) : replaceLineText(box.rtf, line, change.text);
+      edits = change.text === null ? lineEdit(line) : replaceLineText(box.rtf, line, change.text);
       if (edits === null && change.text === null) throw new EditError("lastLine", change);
     }
     if (edits === null) throw new EditError("unsupported", change);

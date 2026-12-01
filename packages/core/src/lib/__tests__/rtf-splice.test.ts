@@ -39,7 +39,7 @@ function checkSpans(source: string, line: RtfLine, where: string) {
 /** Remove one visible character and read the line back. */
 function afterDeleting(source: string, lineIndex: number, at: number): string {
   const line = extractLines(source)[lineIndex];
-  const edits = cutsToEdits(source, line, [{ start: at, end: at + 1 }]);
+  const edits = cutsToEdits(line, [{ start: at, end: at + 1 }]);
   expect(edits).not.toBeNull();
   return extractLines(applyEdits(source, edits!))[lineIndex].text;
 }
@@ -72,12 +72,14 @@ describe("source offsets", () => {
       index: 0,
       text: "ab",
       markupOnly: false,
-      spans: [{ textStart: 0, textEnd: 2, sourceStart: 0, sourceEnd: 9, plain: false }],
+      spans: [{ textStart: 0, textEnd: 2, sourceStart: 0, sourceEnd: 9, plain: false, uc: 1 }],
       sourceStart: 0,
       sourceEnd: 9,
+      contentEnd: 9,
+      contentUc: 1,
     };
-    expect(cutsToEdits("\\somesuch", line, [{ start: 0, end: 1 }])).toBeNull();
-    expect(cutsToEdits("\\somesuch", line, [{ start: 0, end: 2 }])).toEqual([
+    expect(cutsToEdits(line, [{ start: 0, end: 1 }])).toBeNull();
+    expect(cutsToEdits(line, [{ start: 0, end: 2 }])).toEqual([
       { start: 0, end: 9 },
     ]);
   });
@@ -93,7 +95,7 @@ describe("splicing", () => {
     const source = rtf("\\cf1\\strokec2\\cb3  Hello");
     const line = extractLines(source)[0];
     expect(line.text).toBe(" Hello");
-    const fixed = applyEdits(source, cutsToEdits(source, line, [{ start: 0, end: 1 }])!);
+    const fixed = applyEdits(source, cutsToEdits(line, [{ start: 0, end: 1 }])!);
     expect(extractLines(fixed)[0].text).toBe("Hello");
     // Everything the reader ignores has to survive, which is the whole reason
     // for splicing rather than rewriting.
@@ -107,7 +109,7 @@ describe("splicing", () => {
     const source = rtf("\\cb3 Que ton nom, ");
     const line = extractLines(source)[0];
     expect(line.text).toBe("Que ton nom, ");
-    const edits = cutsToEdits(source, line, [
+    const edits = cutsToEdits(line, [
       { start: 11, end: 13 },
       { start: 12, end: 13 },
     ])!;
@@ -118,7 +120,7 @@ describe("splicing", () => {
     const source = rtf("\\cb3 Above\\par\\pard\\li0\\qc\\fs200\\par\\pard\\cb3 Below");
     const lines = extractLines(source);
     expect(lines.map((l) => l.text)).toEqual(["Above", "", "Below"]);
-    const fixed = applyEdits(source, lineEdit(source, lines[1])!);
+    const fixed = applyEdits(source, lineEdit(lines[1])!);
     expect(extractLines(fixed).map((l) => l.text)).toEqual(["Above", "Below"]);
   });
 
@@ -127,14 +129,14 @@ describe("splicing", () => {
     // blank line are what "Below" is drawn in. Text-only verification would
     // never notice them going.
     const source = rtf("\\cb3 Above\\par \\cf2\\fs60 \\par Below");
-    const fixed = applyEdits(source, lineEdit(source, extractLines(source)[1])!);
+    const fixed = applyEdits(source, lineEdit(extractLines(source)[1])!);
     expect(extractLines(fixed).map((l) => l.text)).toEqual(["Above", "Below"]);
     expect(fixed).toContain("\\cf2\\fs60 Below");
   });
 
   it("keeps a removed line's groups balanced", () => {
     const source = rtf("\\cb3 Above\\par {\\cf2 \\par }Below");
-    const fixed = applyEdits(source, lineEdit(source, extractLines(source)[1])!);
+    const fixed = applyEdits(source, lineEdit(extractLines(source)[1])!);
     expect(extractLines(fixed).map((l) => l.text)).toEqual(["Above", "Below"]);
     expect(fixed.split("{").length).toBe(fixed.split("}").length);
   });
@@ -144,13 +146,13 @@ describe("splicing", () => {
     const source = rtf("\\cb3 Above\\par\\cf2  \\tab \\par Below");
     const lines = extractLines(source);
     expect(lines[1].text.trim()).toBe("");
-    const fixed = applyEdits(source, lineEdit(source, lines[1])!);
+    const fixed = applyEdits(source, lineEdit(lines[1])!);
     expect(extractLines(fixed).map((l) => l.text)).toEqual(["Above", "Below"]);
   });
 
   it("delimits a control word the removed break leaves exposed", () => {
     const source = rtf("\\cb3 Above\\par\\cf2\\par Below");
-    const fixed = applyEdits(source, lineEdit(source, extractLines(source)[1])!);
+    const fixed = applyEdits(source, lineEdit(extractLines(source)[1])!);
     expect(extractLines(fixed).map((l) => l.text)).toEqual(["Above", "Below"]);
   });
 
@@ -158,7 +160,7 @@ describe("splicing", () => {
     // The last line of a document has no break to take with it -- and is never
     // a gap between two others, so nothing ever asks.
     const source = rtf("\\cb3 Only");
-    expect(lineEdit(source, extractLines(source)[0])).toBeNull();
+    expect(lineEdit(extractLines(source)[0])).toBeNull();
   });
 
   it("puts a delimiter back when a cut leaves a control word exposed", () => {
@@ -168,7 +170,11 @@ describe("splicing", () => {
     const source = rtf("\\cb2\\u212 ? ce nom");
     const line = extractLines(source)[0];
     expect(line.text).toBe("\u00d4 ce nom");
-    const fixed = applyEdits(source, cutsToEdits(source, line, [{ start: 0, end: 1 }])!);
+    const edits = cutsToEdits(line, [{ start: 0, end: 1 }])!;
+    // The edit is the removal alone; the space is applyEdits' to put back.
+    expect(edits.every((e) => e.insert === undefined)).toBe(true);
+    const fixed = applyEdits(source, edits);
+    expect(fixed).toContain("\\cb2  ce nom");
     expect(extractLines(fixed)[0].text).toBe(" ce nom");
   });
 
@@ -176,7 +182,7 @@ describe("splicing", () => {
     // Two spaces here would be a leading space of their own making.
     const source = rtf("\\cb3 Hello");
     const line = extractLines(source)[0];
-    const fixed = applyEdits(source, cutsToEdits(source, line, [{ start: 0, end: 1 }])!);
+    const fixed = applyEdits(source, cutsToEdits(line, [{ start: 0, end: 1 }])!);
     expect(extractLines(fixed)[0].text).toBe("ello");
   });
 });
@@ -240,7 +246,7 @@ describe.skipIf(!hasRealLibrary)("every text box in a real library", () => {
 
       lines.forEach((line, index) => {
         for (let at = 0; at < line.text.length && failures.length < 5; at++) {
-          const edits = cutsToEdits(source, line, [{ start: at, end: at + 1 }]);
+          const edits = cutsToEdits(line, [{ start: at, end: at + 1 }]);
           if (edits === null) continue; // an indivisible unit: no fix offered
           const expected = [...before];
           expected[index] = line.text.slice(0, at) + line.text.slice(at + 1);
@@ -272,7 +278,7 @@ describe.skipIf(!hasRealLibrary)("every text box in a real library", () => {
         const trail = line.text.length - line.text.trimEnd().length;
         if (lead === 0 && trail === 0) return [];
         return (
-          cutsToEdits(source, line, [
+          cutsToEdits(line, [
             { start: 0, end: lead },
             { start: line.text.length - trail, end: line.text.length },
           ]) ?? []
@@ -300,7 +306,7 @@ describe("the synthetic presentation", () => {
       const before = lines.map((l) => l.text);
       lines.forEach((line, index) => {
         for (let at = 0; at < line.text.length; at++) {
-          const edits = cutsToEdits(box.rtf, line, [{ start: at, end: at + 1 }])!;
+          const edits = cutsToEdits(line, [{ start: at, end: at + 1 }])!;
           const expected = [...before];
           expected[index] = line.text.slice(0, at) + line.text.slice(at + 1);
           expect(extractLines(applyEdits(box.rtf, edits)).map((l) => l.text)).toEqual(expected);
