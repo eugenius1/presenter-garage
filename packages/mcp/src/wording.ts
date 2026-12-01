@@ -1,6 +1,6 @@
 import { createI18n } from "@presenter-garage/core/i18n/core";
 import type { LineFix } from "@presenter-garage/core/lib/fixes";
-import { canonical, colorName, type MacroRef, type SlidePlace, type StructureChange } from "@presenter-garage/core/lib/structure";
+import { canonical, colorName, type GroupLink, type MacroRef, type SlidePlace, type StructureChange } from "@presenter-garage/core/lib/structure";
 import type { PlannedFile } from "@presenter-garage/node/edits";
 
 /**
@@ -106,9 +106,11 @@ export function describeChange(change: StructureChange): string {
     const shown = colorName(before.color) === colorName(after.color) ? " (the same to the eye, set exactly)" : "";
     said.push(`Colour: ${colorName(before.color)} → ${colorName(after.color)}, as the configured group has it${shown}.`);
   }
-  if (before.link && !after.link) said.push(`No longer tied to configured group “${before.link.name ?? before.link.uuid}”, which it would no longer be.`);
+  // Said alike on both sides, though a workspace's group often keeps the uuid without the name a rename writes.
+  const tie = (link: GroupLink | undefined) => [link?.name && `“${link.name}”`, link?.uuid && `(${link.uuid})`].filter(Boolean).join(" ") || "none";
+  if (before.link && !after.link) said.push(`No longer tied to configured group ${tie(before.link)}, which it would no longer be.`);
   else if (after.link && canonical(after.link) !== canonical(before.link)) {
-    said.push(`Tied to configured group “${after.link.name}” (${after.link.uuid}) instead of “${before.link?.name ?? ""}” (${before.link?.uuid ?? "no uuid"}).`);
+    said.push(`Tied to configured group ${tie(after.link)} instead of ${tie(before.link)}.`);
   }
   said.push("Arrangements name groups by uuid, which does not change, so each keeps the group where it was.");
   return said.join(" ");
