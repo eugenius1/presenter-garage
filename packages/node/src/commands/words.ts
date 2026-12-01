@@ -89,7 +89,11 @@ export function wordMatches(
   const rb = read(bs);
   const postings = new Map<string, number[]>();
   rb.forEach((r, j) => {
-    for (const s of r.shingles) postings.set(s, [...(postings.get(s) ?? []), j]);
+    for (const s of r.shingles) {
+      const list = postings.get(s);
+      if (list) list.push(j);
+      else postings.set(s, [j]);
+    }
   });
   const candidates: { i: number; j: number; similarity: number }[] = [];
   ra.forEach((r, i) => {

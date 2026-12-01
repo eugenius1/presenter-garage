@@ -46,8 +46,10 @@ Commands:
   sources                       List the ProPresenter libraries and workspaces on this computer
   dump <source> --out <dir>     Write every song as JSON and as text
   dump <source> --lyrics        Print every song's text (JSON with --json)
-  compare <a> <b> --out <dir>   Match two libraries song by song; write compare.json,
-                                report.html and text views, and print a summary
+  compare <a> <b> --out <dir>   Match two libraries song by song, by ID, then name, then
+                                words (a match by words to be checked), flagging songs
+                                saved twice in either; write compare.json, report.html
+                                and text views, and print a summary
   check <source>                Every rule break, with two slides either side
                                 (with --json: where each is and what it says)
   duplicates <source> --out <dir>
