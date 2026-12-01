@@ -8,7 +8,7 @@ import { compareSongs } from "../commands/compare";
 import { itemsOf, lineRuns, macroSteps } from "../commands/items";
 import { writeCompare } from "../commands/output";
 import { DEFAULT_RULES } from "@presenter-garage/core/lib/rules";
-import { planSync, readSyncInput, syncText, type DecisionsFile } from "../commands/sync";
+import { planSync, readSyncInput, requestsFor, syncText, type DecisionsFile } from "../commands/sync";
 import { readSource } from "../commands/source";
 import { workspacePresentation } from "@presenter-garage/core/lib/__tests__/workspace-fixtures";
 import { proFile, sqlite, writeLibrary, type SongSpec } from "./songs";
@@ -121,6 +121,55 @@ describe("items", () => {
     expect(macroSteps(["A", "B"], ["A"])).toMatch(/come off/);
     expect(macroSteps(["A (off)"], ["A"])).toMatch(/switched off/);
     expect(macroSteps(["B"], ["A", "B"])).toMatch(/before one already/);
+  });
+});
+
+describe("what an item asks of the base", () => {
+  const labels = { a: "bas", b: "haut" };
+  const group = (name: string, slides: { lines: string[]; macros?: string[] }[]) => ({ name, slides: slides.map((s) => ({ macros: [], ...s })) });
+  const place = (slides: number[][], groupIndexes = [0]) => ({
+    groupIndexes,
+    slides: slides.map((lines, i) => ({ slideIndex: i, lines: lines.map((lineIndex) => ({ boxIndex: i, lineIndex })) })),
+  });
+
+  it("says why a name, a slide's text or its macros cannot be taken, from the words alone", () => {
+    const byName = (a: string, b: string) => itemsOf(0, group(a, [{ lines: ["x"] }]), group(b, [{ lines: ["x"] }]), "b", labels)[0].cannot;
+    expect(byName("Refrain", "")).toMatch(/no group in haut/);
+    expect(byName("", "Refrain")).toMatch(/cannot be renamed to no name/);
+    const [lines] = itemsOf(0, group("V", [{ lines: ["x", "y"] }]), group("V", [{ lines: [] }]), "b", labels);
+    expect(lines.cannot).toMatch(/no text in haut/);
+    const [macros] = itemsOf(0, group("V", [{ lines: ["x"], macros: [] }]), group("V", [{ lines: ["x"], macros: ["Louange"] }]), "b", labels);
+    expect(macros.cannot).toMatch(/come off the slide/);
+  });
+
+  it("refuses what only the other side has, and what has no place in the base", () => {
+    const a = group("V", [{ lines: ["x"] }]);
+    const b = group("V", [{ lines: ["y"] }]);
+    const item = (kind: string, more = {}) => ({ id: "0.0", label: "", kind, ...more }) as never;
+    expect(requestsFor(item("group", { side: "a" }), { a }, undefined, "b", "S.pro")).toMatch(/only the other library has this group/);
+    expect(requestsFor(item("slide", { side: "a", slide: 0 }), { a, b }, place([[0]]), "b", "S.pro")).toMatch(/only the other library has this slide/);
+    expect(requestsFor(item("name"), { a, b }, place([[0]], []), "b", "S.pro")).toMatch(/no group to rename/);
+    expect(requestsFor(item("macros", { slides: { a: 0, b: 0 } }), { b }, place([[0]]), "b", "S.pro")).toMatch(/not in both/);
+    expect(requestsFor(item("lines", { slides: { a: 0, b: 0 }, lines: { a: [0, 1], b: [0, 0] } }), { a }, place([[0]]), "b", "S.pro")).toMatch(/not in both/);
+    const empty = group("V", [{ lines: [] }]);
+    expect(
+      requestsFor(item("lines", { slides: { a: 0, b: 0 }, lines: { a: [0, 1], b: [0, 0] } }), { a, b: empty }, place([[]]), "b", "S.pro")
+    ).toMatch(/no line to put the words beside/);
+    expect(
+      requestsFor(item("macros", { slides: { a: 0, b: 0 } }), { a: group("V", [{ lines: ["x"], macros: ["A (off)"] }]), b }, place([[0]]), "b", "S.pro")
+    ).toMatch(/switched off/);
+  });
+
+  it("drops a group only the base has, slide by slide, then the group", () => {
+    const b = group("Fin", [{ lines: ["x"] }, { lines: ["y"] }]);
+    expect(requestsFor({ id: "0.0", label: "", kind: "group", side: "b" }, { b }, place([[0], [0]], [3]), "b", "S.pro")).toEqual({
+      edits: [],
+      changes: [
+        { path: "S.pro", kind: "removeSlide", slideIndex: 0 },
+        { path: "S.pro", kind: "removeSlide", slideIndex: 1 },
+        { path: "S.pro", kind: "dropGroup", groupIndex: 3 },
+      ],
+    });
   });
 });
 
