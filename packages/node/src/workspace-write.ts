@@ -20,7 +20,7 @@ import {
   stableJson,
   type WorkspaceEdit,
 } from "@presenter-garage/core/lib/workspace-edit";
-import { editDocument } from "./loro-edit";
+import { checkValues, editDocument } from "./loro-edit";
 import { LibraryError, LossyFile, UnsyncedDocument, WorkspaceRefused } from "./paths";
 import { backupPath, errorDetail, runFolder, same, sha256, writeBackups, type WriteOutcome } from "./write";
 import { hex, isOwnPath, openDatabase, type StoredDocument, type Workspace } from "./workspace";
@@ -559,6 +559,7 @@ function checkSnapshot(item: Ready, snapshot: Uint8Array, peer: bigint): Uint8Ar
     const version = doc.version().toJSON();
     if (!onlyPeerAdded(item.version, version, String(peer))) throw new WriteFailed("verifyFailed", "version vector");
     checkWorkspaceEdit(item.root, (doc.toJSON() as { root?: unknown }).root, item.edit, item.replacement.fixes);
+    checkValues(doc, item.edit.values);
     return encodeVersionVector(version);
   } catch (e) {
     throw failure(e);
@@ -589,6 +590,7 @@ export function rehearseWorkspaceEdit(snapshot: Uint8Array, fixes: readonly Line
     after.import(doc.export({ mode: "snapshot" }));
     if (!onlyPeerAdded(version, after.version().toJSON(), String(peer))) throw new FixError("verifyFailed");
     checkWorkspaceEdit(root, (after.toJSON() as { root?: unknown }).root, edit, fixes);
+    checkValues(after, edit.values);
   } finally {
     doc.free();
     after.free();

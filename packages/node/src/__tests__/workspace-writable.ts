@@ -45,9 +45,18 @@ export const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).dig
 type Json = any;
 
 /**
+ * Messages ProPresenter 22 keeps as one plain value rather than a map of
+ * their own, among those the write paths reach: an attribute's `range`, and
+ * a colour, a group's included (`Kind.group.color`). Seen in a real
+ * workspace's documents; it keeps more so (bounds, fonts, a path's points),
+ * none of which anything here writes.
+ */
+const PLAIN = new Set(["range", "color"]);
+
+/**
  * Fill a Loro map as ProPresenter does: every message and list a container
- * of its own, except an attribute's `range`, which it keeps as one value,
- * and a presentation's groups and slides a tree, as its JSON shows them to be.
+ * of its own, except those in `PLAIN`, and a presentation's groups and
+ * slides a tree, as its JSON shows them to be.
  */
 function fill(map: LoroMap, value: Record<string, Json>): void {
   for (const [key, v] of Object.entries(value)) {
@@ -56,7 +65,7 @@ function fill(map: LoroMap, value: Record<string, Json>): void {
       tree.enableFractionalIndex(0);
       fillTree(tree, v);
     } else if (Array.isArray(v)) fillList(map.setContainer(key, new LoroMovableList()), v);
-    else if (v && typeof v === "object" && !ArrayBuffer.isView(v) && key !== "range") fill(map.setContainer(key, new LoroMap()), v);
+    else if (v && typeof v === "object" && !ArrayBuffer.isView(v) && !PLAIN.has(key)) fill(map.setContainer(key, new LoroMap()), v);
     else map.set(key, v);
   }
 }

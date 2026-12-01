@@ -362,7 +362,7 @@ text: as values set in maps the document already has, by a new peer, in one
 commit, under the same lock, backup and checks. `structure.ts` in core plans
 each change from the converted message, as a text fix is planned, and
 `valueEdits()` in `workspace-edit.ts` says it again in the document's own
-terms, refusing (`lossy`) where the document does not hold exactly what the
+terms, refusing (`documentShape`) where the document does not hold exactly what the
 plan read.
 
 - **A group renamed.** The group is a node of `cue_group_placements`, a
@@ -371,9 +371,14 @@ plan read.
   is set too where there is one; whether ProPresenter keeps one on a group
   has not been looked for, and one that disagrees with the group's name is
   refused. When the new name is a configured group's, its
-  colour (the four channels of `Kind.group.color`) is copied from the
-  configured list. A group that stores no colour would need a new map for
-  one, so that rename is refused (`newContainer`) rather than made. Where the
+  colour is copied from the configured list. `Kind.group.color` is not a
+  map but one plain value holding the four channels, as ProPresenter keeps
+  every colour it was seen to (and an attribute's `range`), so it is
+  replaced whole, as a range is: only where it holds exactly the colour the
+  plan read and nothing beside its channels, never over a map, and checked
+  after the write to be a plain value still, which the JSON compared cannot
+  tell from a map. A group that stores no colour (`null`) is given one the
+  same way. Where the
   group is tied to a configured group (`application_group_identifier` and
   `application_group_name`, a bare uuid and a name), it is tied to the new
   one, or the tie is cut (`null` and `""`) for a name no configured group
@@ -387,13 +392,18 @@ plan read.
   (`parent_collection`), it records one the new macro is in. A uuid is
   written in the case of the one it replaces, upper-case in a workspace.
 
-That the groups are a `LoroTree`, and each message a map of its own, is
-inferred from the JSON a snapshot gives. So a plan with structural changes
-is rehearsed on the stored snapshot itself at plan time
+That the groups are a `LoroTree`, and each message a map of its own but a
+colour and a range, is inferred from the JSON a snapshot gives and was
+checked against a real workspace's documents, and the test workspace
+(`packages/node/src/__tests__/workspace-writable.ts`) is built the same
+way. The JSON shows a map and a plain value alike: a test workspace that
+made the colour a map hid that every rename to a new colour was refused in
+ProPresenter 22's own documents. So a plan with structural changes is
+rehearsed on the stored snapshot itself at plan time
 (`rehearseWorkspaceEdit()`): made in memory as applying will make it and
 checked as applying will check it, so a document shaped otherwise is
-refused before anybody is asked. Renaming needs ProPresenter's configured
-groups to be readable, or whether the new name brings a colour or a tie
+refused (`documentShape`) before anybody is asked. Renaming needs
+ProPresenter's configured groups to be readable, or whether the new name brings a colour or a tie
 cannot be told, and is refused without them.
 
 What is compared afterwards is the whole document, as for text: the new
@@ -417,7 +427,7 @@ slides, so they are more than values. Each is planned as the others are,
 from the converted message (`structure-plan.ts`), and said in the
 document's own terms by `structureOps()` in `workspace-structure.ts`, which
 finds every node and map it reaches where the conversion read it, or
-refuses (`lossy`).
+refuses (`documentShape`).
 
 - **A slide moved.** Its node in `cue_group_placements` moves into the
   group's node, before the node of the slide named (`moveBefore()`), or
