@@ -650,13 +650,15 @@ six:
   one by one -- a group's name, a slide, a run of lines, a slide's macros
   (`items.ts`) -- and writes `report.html` (`report.ts`, its script in `report-client.ts`), one file with
   its data and script inline so it opens from the disk and can be passed on.
-  `plan-sync` (`sync.ts`) reads the `decisions.json` the page saves, reads
-  both libraries again, refuses a song whose words changed since
-  (`fingerprint`), and plans each item taken from the other side into the
-  base through `planFiles()`, one song at a time and each item alone where
-  the song's changes together are refused, so one refusal costs only its
-  item; the plan becomes a review folder, which only `apply_slide_edits`
-  writes from.
+  `plan-sync` (`sync.ts`) reads the `decisions.json` the page saves, checking
+  every pick in it, reads both libraries again, refuses a song whose words
+  changed since (`fingerprint`, and the base's file once more as it is
+  planned), and plans each item taken from the other side into the
+  base through `planFiles()`, one song at a time; where the song's changes
+  together are refused, each is tried alone and those that can be made are
+  added one by one while the set still plans, so one refusal or one clash
+  costs only its item. The plan becomes a review folder, which only
+  `apply_slide_edits` writes from.
   The page builds its elements with `textContent`, never `innerHTML`: its
   data is lyrics. `duplicates` (`duplicates.ts`) groups one library's songs
   by their words, normalised further than `compare` does (accents and
