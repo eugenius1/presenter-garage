@@ -117,7 +117,11 @@ describe("items", () => {
   });
 
   it("make macros by swapping and adding, never by taking one off or switching it", () => {
-    expect(macroSteps(["A"], ["B", "C"])).toEqual({ swaps: [["A", "B"]], adds: ["C"] });
+    expect(macroSteps(["A", "B"], ["C", "D"])).toEqual({ swaps: [["A", "C"], ["B", "D"]], adds: [] });
+    expect(macroSteps(["A"], ["A", "B"])).toEqual({ swaps: [], adds: ["B"] });
+    // An added macro beside any other change to the slide's macros: the structure planner refuses it as a conflict.
+    expect(macroSteps(["A"], ["B", "C"])).toMatch(/beside another change/);
+    expect(macroSteps([], ["B", "C"])).toMatch(/beside another change/);
     expect(macroSteps(["A", "B"], ["A"])).toMatch(/come off/);
     expect(macroSteps(["A (off)"], ["A"])).toMatch(/switched off/);
     expect(macroSteps(["B"], ["A", "B"])).toMatch(/before one already/);

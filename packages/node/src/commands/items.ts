@@ -60,7 +60,9 @@ const OFF = " (off)";
 /**
  * The swaps and additions that make the macros `from` into `to`, or why
  * there are none: a macro that would have to go, which no change removes,
- * or one switched off, which no change switches.
+ * one switched off, which no change switches, or a macro added beside any
+ * other change to the slide's macros, which the structure planner refuses
+ * (an added macro goes after the slide's last, wherever the others leave it).
  */
 export function macroSteps(from: readonly string[], to: readonly string[]): MacroSteps | string {
   if ([...from, ...to].some((m) => m.endsWith(OFF))) return "a macro switched off on the slide, which the writer cannot switch";
@@ -75,6 +77,9 @@ export function macroSteps(from: readonly string[], to: readonly string[]): Macr
       adds.push(y!);
     } else if (y === undefined) return "a macro that would have to come off the slide, which the writer cannot take off";
     else if (x !== y) swaps.push([x, y]);
+  }
+  if (adds.length > 0 && adds.length + swaps.length > 1) {
+    return "a macro to add beside another change to the slide's macros, which one plan cannot make together";
   }
   return { swaps, adds };
 }
