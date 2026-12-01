@@ -395,7 +395,9 @@ export const en = {
           "a text box has formatting that cannot be moved with its text without guessing, so nothing was written",
         rolledBack: "another presentation in the same workspace could not be written, so none in it were",
         newContainer:
-          "the change would have to add something new inside a ProPresenter 22 document, such as a colour for a group that has none, a copied slide or an added macro, which is not done yet",
+          "the change would have to add something new inside a ProPresenter 22 document, such as a copied slide or an added macro, which is not done yet",
+        documentShape:
+          "this ProPresenter 22 document does not hold what the change edits where or as it was read, so it was left alone",
         unsynced:
           "this Cloud presentation has changes ProPresenter has not sent to Cloud yet. Open ProPresenter, let it sync, quit it, and try again",
         needsChange:

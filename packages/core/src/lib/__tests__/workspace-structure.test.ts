@@ -48,12 +48,10 @@ describe("a structural change in a workspace document", () => {
     const edit = planWorkspaceEdit(root, [], changes);
     const node = root.cue_group_placements[1];
     const group = ["cue_group_placements", { node: node.id }, "Kind", "group"];
+    // The colour one plain value, as ProPresenter keeps it: replaced whole.
     expect(edit.values).toEqual([
       { path: group, key: "name", value: "Refrain" },
-      { path: [...group, "color"], key: "red", value: 1 },
-      { path: [...group, "color"], key: "green", value: config.groups![2].rgba!.green },
-      { path: [...group, "color"], key: "blue", value: 0 },
-      { path: [...group, "color"], key: "alpha", value: 0.5 },
+      { path: group, key: "color", value: { red: 1, green: config.groups![2].rgba!.green, blue: 0, alpha: 0.5 } },
     ]);
     expect(valueAt(root, group)).toBe(node.meta.Kind.group);
 
@@ -62,12 +60,35 @@ describe("a structural change in a workspace document", () => {
     expect(readStructure(presentationFromWorkspace(after).message).groups[1].name).toBe("Refrain");
   });
 
-  it("refuses a colour for a group that stores none, which would need a new map", () => {
+  it("gives a group that stores no colour one, a value like any other", () => {
     const root = document();
     const changes = plan(root, [{ kind: "renameGroup", groupIndex: 1, name: "Refrain" }]);
-    expect(refusal(() => planWorkspaceEdit(root, [], changes))).toBe("newContainer");
+    const edit = planWorkspaceEdit(root, [], changes);
+    expect(edit.values.map(({ key, value }) => [key, value])).toEqual([
+      ["name", "Refrain"],
+      ["color", config.groups![2].rgba],
+    ]);
+    const after = editedRoot(root, edit.boxes, edit.values);
+    expect(() => checkWorkspaceEdit(root, after, edit, [])).not.toThrow();
+    expect(readStructure(presentationFromWorkspace(after).message).groups[1].color).toEqual(config.groups![2].rgba);
     // A name no configured group has brings no colour, so needs none.
     expect(planWorkspaceEdit(root, [], plan(root, [{ kind: "renameGroup", groupIndex: 1, name: "Pont" }])).values).toHaveLength(1);
+  });
+
+  it("refuses to replace a colour holding anything but the colour the plan read", () => {
+    const grey = { red: 0.5, green: 0.5, blue: 0.5, alpha: 1 };
+    const root = document((doc) => (doc.cue_groups[1].group.color = grey));
+    const changes = plan(root, [{ kind: "renameGroup", groupIndex: 1, name: "Refrain" }]);
+    const color = () => root.cue_group_placements[1].meta.Kind.group.color;
+    // Something beside the four channels, which replacing it whole would lose.
+    color().extra = 1;
+    expect(refusal(() => planWorkspaceEdit(root, [], changes))).toBe("documentShape");
+    delete color().extra;
+    // A channel that is not a number.
+    color().red = "0.5";
+    expect(refusal(() => planWorkspaceEdit(root, [], changes))).toBe("documentShape");
+    color().red = 0.5;
+    expect(() => planWorkspaceEdit(root, [], changes)).not.toThrow();
   });
 
   it("renames a name kept on the node itself too, and refuses one that disagrees with the group's", () => {
@@ -76,7 +97,7 @@ describe("a structural change in a workspace document", () => {
     const changes = plan(root, [{ kind: "renameGroup", groupIndex: 1, name: "Pont" }]);
     expect(planWorkspaceEdit(root, [], changes).values.map((v) => v.key)).toEqual(["name", "name"]);
     root.cue_group_placements[1].meta.name = "Something else";
-    expect(refusal(() => planWorkspaceEdit(root, [], changes))).toBe("lossy");
+    expect(refusal(() => planWorkspaceEdit(root, [], changes))).toBe("documentShape");
   });
 
   it("cuts a tie to a configured group by clearing it", () => {

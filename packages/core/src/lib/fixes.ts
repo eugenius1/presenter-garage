@@ -390,6 +390,9 @@ export function planLineEdits(doc: PresentationDoc, changes: readonly LineChange
  * moved with its text, or a line added to it, without a guess.
  * `newContainer`: a change to a ProPresenter 22 document would have to create
  * a container in it, which nothing here does (docs/propresenter-22-writing.md).
+ * `documentShape`: a ProPresenter 22 document does not hold what a change
+ * edits where, or as, the plan read it: a map missing, a node not where the
+ * conversion found it, a plain value where a map was expected or the reverse.
  * `unsynced`: a document of a ProPresenter Cloud workspace has changes Cloud
  * has not confirmed (its `last_shared_version_vector` lags its version
  * vector), so ProPresenter has to sync it first.
@@ -405,6 +408,7 @@ export type FixRefusal =
   | "stale"
   | "attributeRanges"
   | "newContainer"
+  | "documentShape"
   | "unsynced"
   | "needsChange";
 

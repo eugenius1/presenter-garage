@@ -1,3 +1,4 @@
+import { rgbaOf, type Rgba } from "./configuration";
 import { FixError } from "./fixes";
 import {
   canonical,
@@ -28,14 +29,18 @@ export type LoroKey = string | number | { node: string };
 
 /**
  * One value set in a map that is already there, for a structural change: a
- * group's name, a macro's uuid. Never a container, and never over one.
+ * group's name, a macro's uuid, a group's colour. Never a container, and
+ * never over one: a colour is a message ProPresenter keeps as one plain
+ * value, as it keeps an attribute's range, so it is replaced whole.
  */
 export interface ValueEdit {
   /** From the document's `root` to the map. */
   path: LoroKey[];
   key: string;
-  value: string | number | boolean | null;
+  value: string | number | boolean | null | Rgba;
 }
+
+const CHANNELS = ["red", "green", "blue", "alpha"] as const;
 
 /**
  * A structural change that is more than a value: a node of the tree of
@@ -125,17 +130,17 @@ const placements = (root: Json): Json[] => (Array.isArray(root?.cue_group_placem
 /** The group nodes, in the order the conversion numbers groups: anything else at the tree's top left out. */
 const groupNodes = (root: Json): Json[] => placements(root).filter((n: Json) => n?.meta?.Kind?.__tag === "group");
 
-/** A group's node, by the group's uuid: exactly one, or `lossy`. */
+/** A group's node, by the group's uuid: exactly one, or `documentShape`. */
 function groupNode(root: Json, uuid: string): Json {
   const found = groupNodes(root).filter((n) => sameUuid(n.meta.uuid ?? undefined, uuid));
-  if (found.length !== 1 || typeof found[0].id !== "string") throw new FixError("lossy");
+  if (found.length !== 1 || typeof found[0].id !== "string") throw new FixError("documentShape");
   return found[0];
 }
 
-/** A slide's node, by its cue's uuid: exactly one, in a group, or `lossy`. */
+/** A slide's node, by its cue's uuid: exactly one, in a group, or `documentShape`. */
 function cueNode(root: Json, cueUuid: string): Json {
   const found = groupNodes(root).flatMap((g) => (Array.isArray(g.children) ? g.children : []).filter((c: Json) => c?.meta?.uuid === cueUuid));
-  if (found.length !== 1 || typeof found[0].id !== "string" || found[0].meta?.Kind?.__tag !== "cue") throw new FixError("lossy");
+  if (found.length !== 1 || typeof found[0].id !== "string" || found[0].meta?.Kind?.__tag !== "cue") throw new FixError("documentShape");
   return found[0];
 }
 
@@ -152,14 +157,16 @@ export const namesUuid = (item: unknown, uuid: string) => typeof item === "strin
 /** Where a slide goes, in the tree: the group's node, and the node it goes before. */
 function treePlace(root: Json, place: SlidePlace): { parent: string; before?: string } {
   // Only a copy goes after a slide, and a copy is not made here.
-  if (place.afterCue !== undefined) throw new FixError("lossy");
+  if (place.afterCue !== undefined) throw new FixError("documentShape");
   return { parent: groupNode(root, place.groupUuid).id, ...(place.beforeCue !== undefined && { before: cueNode(root, place.beforeCue).id }) };
 }
 
 /**
  * A structural change that is more than values, in the document's own
  * terms, every container it reaches found where the conversion read it and
- * holding what the plan read. Throws `FixError("lossy")` otherwise.
+ * holding what the plan read. Throws `FixError("documentShape")` otherwise,
+ * and `FixError("lossy")` for a slide or group something else in the
+ * document names, which taking it out would leave naming nothing.
  */
 export function structureOps(root: Json, change: Exclude<StructureChange, { kind: "renameGroup" | "swapMacro" }>): StructureOp[] {
   switch (change.kind) {
@@ -171,7 +178,7 @@ export function structureOps(root: Json, change: Exclude<StructureChange, { kind
       throw new FixError("newContainer");
     case "removeSlide": {
       const key = cueKey(root, change.cueUuid);
-      if (key === undefined) throw new FixError("lossy");
+      if (key === undefined) throw new FixError("documentShape");
       // Named anywhere but by itself and its node, even in what the conversion leaves out: taken out, it would leave that naming nothing.
       const { cues, cue_group_placements: _tree, ...rest } = root;
       if (mentions(rest, change.cueUuid) || Object.entries(cues).some(([k, cue]) => k !== key && mentions(cue, change.cueUuid))) {
@@ -184,17 +191,17 @@ export function structureOps(root: Json, change: Exclude<StructureChange, { kind
     }
     case "dropGroup": {
       const node = groupNode(root, change.groupUuid);
-      if (Array.isArray(node.children) && node.children.length > 0 && change.leftBy.length === 0) throw new FixError("lossy");
+      if (Array.isArray(node.children) && node.children.length > 0 && change.leftBy.length === 0) throw new FixError("documentShape");
       const arrangements: Json[] = Array.isArray(root.arrangements) ? root.arrangements : [];
       const ops: StructureOp[] = [{ op: "deleteNode", node: node.id }];
       for (const { index, positions } of change.arrangements) {
         const arrangement = arrangements[index];
         const keys = ["group_identifiers_v2", "group_identifiers"].filter((k) => isObject(arrangement) && Array.isArray(arrangement[k]));
         // One list to read it by, as the conversion does; holding the group exactly where the plan read it, and nowhere else.
-        if (keys.length !== 1) throw new FixError("lossy");
+        if (keys.length !== 1) throw new FixError("documentShape");
         const list: Json[] = arrangement[keys[0]];
         const holds = list.flatMap((g, p) => (namesUuid(g, change.groupUuid) ? [p] : []));
-        if (canonical(holds) !== canonical(positions)) throw new FixError("lossy");
+        if (canonical(holds) !== canonical(positions)) throw new FixError("documentShape");
         ops.push({ op: "deleteUuids", path: ["arrangements", index], key: keys[0], uuid: change.groupUuid, count: positions.length });
       }
       // Named nowhere else, an arrangement the plan did not read it in included: taken out, it would leave that naming nothing.
@@ -216,10 +223,8 @@ export function structureOps(root: Json, change: Exclude<StructureChange, { kind
 /**
  * A structural change in the document's own terms: the values to set, each
  * in a map the document already has, holding exactly what the change was
- * planned against. Throws `FixError("lossy")` when the document is not
- * shaped as the conversion read it, and `FixError("newContainer")` when the
- * change would need a map it does not have, such as a colour for a group
- * that stores none.
+ * planned against. Throws `FixError("documentShape")` when the document is
+ * not shaped as the conversion read it.
  */
 export function valueEdits(root: Json, change: Extract<StructureChange, { kind: "renameGroup" | "swapMacro" }>): ValueEdit[] {
   const edits: ValueEdit[] = [];
@@ -231,28 +236,38 @@ export function valueEdits(root: Json, change: Extract<StructureChange, { kind: 
    */
   const set = (path: LoroKey[], key: string, was: unknown, value: ValueEdit["value"]) => {
     const map = valueAt(root, path);
-    if (!isObject(map)) throw new FixError("lossy");
+    if (!isObject(map)) throw new FixError("documentShape");
     const now = map[key];
     const empty = (v: unknown) => v === null || v === undefined || v === "";
     const holds = now === was || (was === undefined && empty(now)) || (was === "" && now === undefined);
-    if (!holds || isObject(now) || Array.isArray(now)) throw new FixError("lossy");
+    if (!holds || isObject(now) || Array.isArray(now)) throw new FixError("documentShape");
     if (now !== value && !(empty(now) && empty(value))) edits.push({ path, key, value });
   };
 
   if (change.kind === "renameGroup") {
     // The conversion numbers groups as the tree holds them, leaving out anything else at its top.
     const node = groupNodes(root)[change.groupIndex];
-    if (typeof node?.id !== "string" || (node.meta.uuid || undefined) !== change.groupUuid) throw new FixError("lossy");
+    if (typeof node?.id !== "string" || (node.meta.uuid || undefined) !== change.groupUuid) throw new FixError("documentShape");
     const meta: LoroKey[] = ["cue_group_placements", { node: node.id }];
     const group = [...meta, "Kind", "group"];
     set(group, "name", change.before.name, change.after.name);
     // A name kept beside the kind as well, as a playlist's node keeps one, follows it.
     if (typeof node.meta.name === "string") set(meta, "name", change.before.name, change.after.name);
     if (change.after.color && canonical(change.after.color) !== canonical(change.before.color)) {
-      if (!change.before.color || !isObject(valueAt(root, [...group, "color"]))) throw new FixError("newContainer");
-      for (const channel of ["red", "green", "blue", "alpha"] as const) {
-        set([...group, "color"], channel, valueAt(root, [...group, "color", channel]), change.after.color[channel]);
-      }
+      // One plain value, as ProPresenter keeps a colour: replaced whole, its
+      // four channels and nothing else, so it must hold exactly the colour
+      // the plan read and nothing beside it (none for a group without one).
+      // That it is a value and not a map is for the Loro side to see. The
+      // group's map is there: its name was set in it above.
+      const now = valueAt(root, [...group, "color"]);
+      const holds = change.before.color
+        ? isObject(now) &&
+          Object.entries(now).every(([k, v]) => (CHANNELS as readonly string[]).includes(k) && typeof v === "number") &&
+          canonical(rgbaOf(now)) === canonical(change.before.color)
+        : now === null || now === undefined;
+      if (!holds) throw new FixError("documentShape");
+      const { red, green, blue, alpha } = change.after.color;
+      edits.push({ path: group, key: "color", value: { red, green, blue, alpha } });
     }
     if (change.before.link || change.after.link) {
       set(group, "application_group_identifier", change.before.link?.uuid, change.after.link?.uuid ?? null);
@@ -265,7 +280,7 @@ export function valueEdits(root: Json, change: Extract<StructureChange, { kind: 
   const actionPath: LoroKey[] = ["cues", key ?? "", "actions", change.actionIndex];
   const action = valueAt(root, actionPath);
   const toId = key !== undefined && locate(action, ["macro", "identification"]);
-  if (!toId) throw new FixError("lossy");
+  if (!toId) throw new FixError("documentShape");
   const id = [...actionPath, ...toId];
   set(id, "parameter_uuid", change.before.uuid, change.after.uuid ?? null);
   set(id, "parameter_name", change.before.name, change.after.name);
