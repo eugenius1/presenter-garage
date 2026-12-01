@@ -23,6 +23,8 @@ export interface DocumentChange {
   /**
    * The presentation's own fields the change touched, `notes` or `cues`,
    * however deep inside them; `?` for an op whose place could not be traced.
+   * Empty for every change of a document none of whose changes could be an
+   * edit, where nothing asks.
    */
   fields: string[];
 }
@@ -63,17 +65,21 @@ export function historyOf(snapshot: Uint8Array, file: string): DocumentChange[] 
   const doc = new LoroDoc();
   try {
     doc.import(snapshot);
+    const all = [...doc.getAllChanges()].flatMap(([peer, list]) => list.map((change) => ({ peer, change })));
+    // Only a change with a time and no message can be an edit; where there is none, as in most songs,
+    // nothing needs its fields, and the import's whole content is not turned into JSON for nothing.
+    const asked = all.some(({ change }) => change.timestamp && !change.message);
     const changes: { peer: string; at?: Date; message?: string; ops: JsonOp[] }[] = [];
     const madeIn = new Map<ContainerID, { container: ContainerID; key?: string }>();
-    for (const [peer, list] of doc.getAllChanges()) {
-      for (const change of list) {
-        const ops = doc.exportJsonInIdSpan({ peer: peer as `${number}`, counter: change.counter, length: change.length }).flatMap((c) => c.ops);
-        for (const op of ops) {
-          const key = "key" in op.content ? (op.content.key as string) : undefined;
-          for (const made of containersIn(op.content)) madeIn.set(made, { container: op.container, key });
-        }
-        changes.push({ peer, at: change.timestamp ? new Date(change.timestamp * 1000) : undefined, message: change.message || undefined, ops });
+    for (const { peer, change } of all) {
+      const ops = asked
+        ? doc.exportJsonInIdSpan({ peer: peer as `${number}`, counter: change.counter, length: change.length }).flatMap((c) => c.ops)
+        : [];
+      for (const op of ops) {
+        const key = "key" in op.content ? (op.content.key as string) : undefined;
+        for (const made of containersIn(op.content)) madeIn.set(made, { container: op.container, key });
       }
+      changes.push({ peer, at: change.timestamp ? new Date(change.timestamp * 1000) : undefined, message: change.message || undefined, ops });
     }
     const fieldOf = (op: JsonOp): string => {
       let container = op.container;

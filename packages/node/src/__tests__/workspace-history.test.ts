@@ -13,7 +13,7 @@ import { historyOf, isEdit } from "../workspace-history";
 const T = (iso: string) => Date.parse(iso) / 1000;
 
 /** A presentation's history: the import, a migration, then `steps`, each committed by its own peer at its own time. */
-function history(steps: ((root: LoroMap) => void)[]) {
+function history(steps: ((root: LoroMap, doc: LoroDoc) => void)[]) {
   const doc = new LoroDoc();
   doc.setPeerId(1);
   const root = doc.getMap("root");
@@ -27,7 +27,7 @@ function history(steps: ((root: LoroMap) => void)[]) {
   doc.commit({ timestamp: T("2026-11-07T16:50:47Z"), message: "ProCore media identity migration" });
   steps.forEach((step, i) => {
     doc.setPeerId(100 + i);
-    step(root);
+    step(root, doc);
     doc.commit({ timestamp: T(`2026-11-${10 + i}T12:00:00Z`) });
   });
   const snapshot = doc.export({ mode: "snapshot" });
@@ -41,9 +41,14 @@ const open = (arrangement: string) => (root: LoroMap) => root.setContainer("sele
 describe("a document's history", () => {
   it("leaves out the import and the upgrade's named migrations", () => {
     const changes = history([]);
+    // With no change that could be an edit, nothing traces what any touched.
     expect(changes.map((c) => [c.message ?? null, c.fields, isEdit(c)])).toEqual([
-      [null, ["cues", "name", "selected_arrangement"], false],
-      ["ProCore media identity migration", ["value_array_migration_version"], false],
+      [null, [], false],
+      ["ProCore media identity migration", [], false],
+    ]);
+    expect(history([(root) => root.set("notes", "x")]).slice(0, 2).map((c) => c.fields)).toEqual([
+      ["cues", "name", "selected_arrangement"],
+      ["value_array_migration_version"],
     ]);
   });
 
@@ -73,5 +78,10 @@ describe("a document's history", () => {
       [["cues"], true],
       [["notes", "selected_arrangement"], true],
     ]);
+  });
+
+  it("counts a change it cannot trace to a field as an edit, rather than lose one", () => {
+    const elsewhere = (_root: LoroMap, doc: LoroDoc) => doc.getMap("other").set("x", "y");
+    expect(history([elsewhere]).slice(2).map((c) => [c.fields, isEdit(c)])).toEqual([[["?"], true]]);
   });
 });
