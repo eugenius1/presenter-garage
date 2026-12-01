@@ -253,7 +253,7 @@ song as shortcuts. Download your picks as `decisions.json`. It also writes
 `git diff --no-index --word-diff text/bas text/haut` works in a terminal,
 and `offers.txt`, the songs the library you are bringing in has something
 to offer in, each difference with what decided it; `--offers` prints that
-list too and opens the report on those songs.
+list too, and `report.html` starts with its Offers filter on.
 `plan-sync <compare> <decisions> --out <dir>` turns those picks into a plan
 for the base library, writing nothing to either: every difference you took
 from the other library becomes a change, a line replaced, removed or added,
