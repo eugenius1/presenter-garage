@@ -95,11 +95,8 @@ function makeEdit(doc: LoroDoc, { boxes, values, ops }: WorkspaceEdit, copying?:
       attribute.set("range", { ...range, start, end });
     }
   }
-  for (const op of ops) {
-    if (!isCopy(op)) structureOp(doc, op);
-    else if (copying) copyOp(doc, op, copying);
-    else throw new FixError("newContainer");
-  }
+  // A copy is made only through JSON (`copyThroughJson`), which passes `copying`.
+  for (const op of ops) (isCopy(op) ? copyOp(doc, op, copying!) : structureOp(doc, op));
 }
 
 /**
@@ -152,12 +149,10 @@ function prepared(node: TypedNode, renames: readonly [string, string][], sets: r
         return { ...n, value: renamed(n.value, renames) };
       case "Map":
         return { ...n, value: Object.fromEntries(Object.entries(n.value as Record<string, TypedNode>).map(([k, v]) => [k, rename(v)])) };
+      // A tree, a text or a counter is refused as `readKinds()` reads it: nothing ProPresenter keeps in a cue or an action.
       case "List":
       case "MovableList":
         return { ...n, value: (n.value as TypedNode[]).map(rename) };
-      default:
-        // A tree, a text or a counter: nothing ProPresenter keeps in a cue or an action.
-        throw new FixError("newContainer");
     }
   };
   const out = rename(node);
@@ -312,7 +307,7 @@ function treeOf(doc: LoroDoc): { tree: LoroTree; node: (id: string) => LoroTreeN
   };
 }
 
-function structureOp(doc: LoroDoc, op: Exclude<StructureOp, { op: "copyMap" | "copyNode" }>): void {
+function structureOp(doc: LoroDoc, op: StructureOp): void {
   switch (op.op) {
     case "moveNode": {
       const { node } = treeOf(doc);

@@ -82,6 +82,40 @@ describe("the kind of each number in a Loro document", () => {
   });
 });
 
+describe("Loro's JSON form, written with doubles", () => {
+  it("writes a double as one, whole, negative zero, huge or in a plain value or list, and refuses one not finite", () => {
+    const values = { a: d(1), z: d(-0), huge: d(1e21), tiny: d(1e-7), list: [d(2), "x"], nested: { deep: { n: d(3) } } };
+    const doc = docWith(values);
+    const read = readKinds(doc, [doc.getMap("root")])[0];
+    // A double that is not whole, or too big for an integer, is one whatever JavaScript writes, so it needs no mark.
+    const { z: _z, ...rest } = Object.fromEntries(Object.entries(read.value).map(([k, v]) => [k, (v as { value: unknown }).value]));
+    const { z: _zero, ...want } = values;
+    expect(rest).toEqual({ ...want, tiny: 1e-7, huge: 1e21 });
+    expect(typedSpelling(read.value.z)).toBe('{"type":"Value","value":"double:-0"}');
+    expect(Object.is(doc.getMap("root").get("z"), -0)).toBe(true);
+    expect(refusal(() => docWith({ inf: d(Infinity) }))).toBe("newContainer");
+  });
+
+  it("writes the items a list insert holds by their place, leaving those it is not asked for", () => {
+    const plain = new LoroDoc();
+    plain.setPeerId(1);
+    const list = plain.getMap("root").setContainer("list", new LoroMovableList());
+    list.insert(0, 1);
+    list.insert(1, 2);
+    list.insert(2, "s");
+    plain.commit();
+    const json = plain.exportJsonUpdates(undefined, undefined, false);
+    const id = list.id;
+    plain.free();
+    const doc = new LoroDoc();
+    doc.importJsonUpdates(jsonText(json, (cid, at) => (cid === id && at === 1 ? d(2) : undefined)));
+    expect(doc.toJSON().root.list).toEqual([1, 2, "s"]);
+    // The second a double, which no list a copy reads holds: refused as it is read.
+    expect(refusal(() => readKinds(doc, [doc.getMap("root")]))).toBe("newContainer");
+    expect(unmarked([d(1), { x: d(2) }])).toEqual([1, { x: 2 }]);
+  });
+});
+
 describe("guard 4 on a copy", () => {
   const op: StructureOp = { op: "copyMap", from: ["original"], to: [], key: "copy", renames: [], sets: [] };
 
