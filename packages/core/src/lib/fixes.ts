@@ -41,8 +41,9 @@ import { contextSlides, type ContextSlide } from "./slide-context";
 import type { RawDoc } from "./decode";
 import type { Finding } from "./rules";
 import { AttributeRangeError, rangesAfter, type LineStyling } from "./ranges";
-import { readStructure, sameStructure, StaleChange, type StructureChange } from "./structure";
-import { applyStructure, boxSources, expectStructure, reordered } from "./structure-apply";
+import { readStructure, sameStructure, StaleChange, type SlideAdd, type StructureChange } from "./structure";
+import { addedBoxes, applyStructure, boxSources, expectStructure, reordered } from "./structure-apply";
+import { newSlideWords, writeNewSlides } from "./new-slide";
 
 /**
  * Turning findings into edits.
@@ -485,17 +486,21 @@ export function applyFixes(bytes: Uint8Array, fixes: readonly LineFix[], changes
   }
   const structure = readStructure(doc);
   const expectedStructure = structural(() => expectStructure(structure, changes));
+  const words = newSlideWords(doc, before, changes);
 
   writeTextBoxes(doc, replacements, planned.moved);
   structural(() => applyStructure(doc, changes));
+  writeNewSlides(doc, words);
   const written = encodePresentation(doc);
 
   // The gate again, on the bytes handed back rather than the ones read.
   if (!checkPresentationFidelity(written).exportSafe) throw new FixError("lossy");
   const reread = decodePresentation(written);
   const slides = reordered(structure, expectedStructure, changes);
-  verifyLines(readPresentation(reread), before, fixes, slides);
-  verifyRanges(textBoxRanges(reread), planned, boxSources(before, slides));
+  const added = addedBoxes(before, expectedStructure, slides, changes);
+  verifyLines(readPresentation(reread), before, fixes, slides, added);
+  const addedRanges = new Map([...added].map(([boxIndex, add]) => [boxIndex, words.get(add)!.ranges]));
+  verifyRanges(textBoxRanges(reread), planned, boxSources(before, slides), addedRanges);
   if (!sameStructure(readStructure(reread), expectedStructure)) throw new FixError("verifyFailed");
   return written;
 }
@@ -543,11 +548,12 @@ export function presentationRanges(raw: RawDoc, before: PresentationDoc, fixes: 
 export function verifyRanges(
   after: ReadonlyMap<number, readonly AttributeRange[]>,
   planned: PlannedRanges,
-  sources: readonly number[] = [...planned.before.keys()]
+  sources: readonly number[] = [...planned.before.keys()],
+  added: ReadonlyMap<number, readonly AttributeRange[]> = new Map()
 ): void {
   if (after.size !== sources.length) throw new FixError("verifyFailed");
   for (const [boxIndex, source] of sources.entries()) {
-    const want = planned.moved.get(source) ?? planned.before.get(source) ?? [];
+    const want = added.get(boxIndex) ?? planned.moved.get(source) ?? planned.before.get(source) ?? [];
     const got = after.get(boxIndex);
     const same = (a: AttributeRange, b: AttributeRange) =>
       a.index === b.index && a.start === b.start && a.end === b.end && a.style === b.style;
@@ -626,13 +632,20 @@ export function structural<T>(step: () => T): T {
  * `before` with the fixes in: the edited lines as promised, and every other
  * line, in every box, exactly as it was.
  */
-export function verifyLines(after: PresentationDoc, before: PresentationDoc, fixes: readonly LineFix[], slides?: readonly number[]): void {
+export function verifyLines(
+  after: PresentationDoc,
+  before: PresentationDoc,
+  fixes: readonly LineFix[],
+  slides?: readonly number[],
+  added: ReadonlyMap<number, Pick<SlideAdd, "fixes">> = new Map()
+): void {
   const sources = boxSources(before, slides);
   if (after.textBoxes.length !== sources.length) throw new FixError("verifyFailed");
 
   for (const [boxIndex, source] of sources.entries()) {
     const box = before.textBoxes[source];
-    const want = expected(box, fixes.filter((f) => f.boxIndex === source));
+    // A new slide's box reads as its own edits leave its template's, not as the template's own do.
+    const want = expected(box, (added.get(boxIndex)?.fixes ?? fixes).filter((f) => f.boxIndex === source));
     const got = after.textBoxes[boxIndex];
 
     // Untouched boxes are checked too: an edit must not reach past its own.

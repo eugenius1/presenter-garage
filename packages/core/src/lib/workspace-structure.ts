@@ -87,11 +87,12 @@ export type StructureOp =
    */
   | { op: "copyNode"; node: string; parent: string; before?: string; after?: string; renames: [string, string][] };
 
-/** A value set in a copy, by the keys from the copy's own map: a macro added takes its macro's name and uuid so. */
+/** A value set in a copy, by the keys from the copy's own map: a macro added takes its macro's name and uuid so, a new slide its words. */
 export interface CopySet {
   path: LoroKey[];
   key: string;
-  value: string | boolean | null;
+  /** A plain value; a new slide's RTF is bytes, and its ranges plain objects as ProPresenter keeps them. */
+  value: string | boolean | null | Uint8Array | Record<string, unknown>;
 }
 
 /** A copy of a value, every string in it that names an old uuid of `renames` naming its new one, in the old one's case. */
@@ -215,7 +216,7 @@ export function treePlace(root: Json, place: SlidePlace, copy = false): { parent
  */
 export function structureOps(
   root: Json,
-  change: Exclude<StructureChange, { kind: "renameGroup" | "swapMacro" | "duplicateSlide" | "addMacro" }>
+  change: Exclude<StructureChange, { kind: "renameGroup" | "swapMacro" | "duplicateSlide" | "addMacro" | "addSlide" }>
 ): StructureOp[] {
   switch (change.kind) {
     case "moveSlide":

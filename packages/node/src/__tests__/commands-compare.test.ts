@@ -221,17 +221,10 @@ describe("comparing two libraries", () => {
           reason: "fewer tier 1 rule breaks: bas has 0, haut 1",
         },
       ]);
-      // Each a choice of its own: the line that differs, and the slide only bas has, which haut, the base, cannot be given.
+      // Each a choice of its own: the line that differs, and the slide only bas has, which haut, the base, can be given as a new slide.
       expect(pair.differences?.[0].items).toEqual([
         { id: "0.0", kind: "lines", slides: { a: 0, b: 0 }, lines: { a: [0, 1], b: [0, 1] }, label: "slide 1, line 1" },
-        {
-          id: "0.1",
-          kind: "slide",
-          side: "a",
-          slide: 1,
-          label: "slide 2, only in bas",
-          cannot: "only bas has this slide: a slide with its own words cannot be added; copy it in ProPresenter",
-        },
+        { id: "0.1", kind: "slide", side: "a", slide: 1, label: "slide 2, only in bas" },
       ]);
     });
 

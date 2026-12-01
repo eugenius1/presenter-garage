@@ -1,6 +1,7 @@
 import type { ConfiguredMacro } from "./configuration";
 import type { RawDoc } from "./decode";
-import { readPresentation } from "./presentation";
+import { EditError, planLineEdits, type LineChange, type LineFix } from "./fixes";
+import { readPresentation, type PresentationDoc, type TextBox } from "./presentation";
 import { hasLineControl } from "./rtf-edit";
 import {
   canonical,
@@ -88,6 +89,7 @@ export function planStructure(
     seen.add(key);
   };
   const doc = raw as any;
+  let presentation: PresentationDoc | undefined;
   const cueOf = (uuid: string) => doc.cues?.find((c: any) => uuidOf(c?.uuid) === uuid);
   const groupName = (slide: StructureSlide) => (slide.groupIndex === undefined ? undefined : structure.groups[slide.groupIndex]?.name || undefined);
   const slideOf = (request: StructureRequest & { slideIndex: number }) => {
@@ -99,8 +101,12 @@ export function planStructure(
     if (!placedOnce(structure)) throw new StructureError("placement", request);
   };
 
-  /** Where a slide moved or copied goes, from what was asked. */
-  const placeOf = (request: Extract<StructureRequest, { kind: "moveSlide" | "duplicateSlide" }>, slide: StructureSlide & { cueUuid: string }): SlidePlace => {
+  /** Where a slide moved or copied goes, from what was asked; a slide made from another, as a copy of it. */
+  const placeOf = (
+    request: Extract<StructureRequest, { kind: "moveSlide" | "duplicateSlide" | "addSlide" }>,
+    slide: StructureSlide & { cueUuid: string },
+    slideIndex: number
+  ): SlidePlace => {
     let groupIndex = request.toGroup;
     let beforeCue: string | undefined;
     let beforeSlide: number | undefined;
@@ -127,7 +133,7 @@ export function planStructure(
       groupUuid: group.uuid,
       groupName: group.name,
       ...(beforeCue !== undefined && { beforeCue, beforeSlide }),
-      ...(afterCue !== undefined && { afterCue, afterSlide: request.slideIndex }),
+      ...(afterCue !== undefined && { afterCue, afterSlide: slideIndex }),
       ...(beforeCue === undefined && afterCue === undefined && held.length > 0 && { afterSlide: held.at(-1) }),
     };
   };
@@ -223,13 +229,42 @@ export function planStructure(
         };
       }
 
+      case "addSlide": {
+        moving(request);
+        const slide = slideOf({ ...request, slideIndex: request.like });
+        const at = structure.groups[slide.groupIndex!];
+        if (!at.uuid) throw new StructureError("noUuid", request);
+        if (request.lines.length === 0 || request.lines.some(hasLineControl)) throw new StructureError("badText", request);
+        presentation ??= readPresentation(raw);
+        // The box holding its words, not a placeholder before it: the one the new words replace.
+        const boxes = presentation.textBoxes.filter((b) => b.slideIndex === request.like);
+        const box = boxes.find((b) => b.lines.some((line) => line.text.trim() !== "")) ?? boxes[0];
+        if (!box) throw new StructureError("noTextBox", request);
+        let fixes: LineFix[];
+        try {
+          fixes = planLineEdits(presentation, linesTo(box, request.lines));
+        } catch (e) {
+          if (e instanceof EditError) throw new StructureError("slideText", request);
+          throw e;
+        }
+        return {
+          kind: "addSlide",
+          template: { slideIndex: request.like, cueUuid: slide.cueUuid, boxIndex: box.boxIndex },
+          uuids: renaming(slide.cueUuid, ownUuids(cueOf(slide.cueUuid))),
+          lines: [...request.lines],
+          fixes,
+          to: placeOf(request, slide, request.like),
+          groupName: at.name || undefined,
+        };
+      }
+
       case "moveSlide":
       case "duplicateSlide": {
         moving(request);
         const slide = slideOf(request);
         const at = structure.groups[slide.groupIndex!];
         if (!at.uuid) throw new StructureError("noUuid", request);
-        const to = placeOf(request, slide);
+        const to = placeOf(request, slide, request.slideIndex);
         if (request.kind === "duplicateSlide") {
           const uuids = renaming(slide.cueUuid, ownUuids(cueOf(slide.cueUuid)));
           return {
@@ -310,18 +345,19 @@ export function planStructure(
     const request = requests[i];
     if (request.kind === "dropGroup") dropped.add(request.groupIndex);
   }
-  const copied = new Set(planned.flatMap((c) => (c?.kind === "duplicateSlide" ? [c.cueUuid] : [])));
+  const copied = new Set(planned.flatMap((c) => (c?.kind === "duplicateSlide" ? [c.cueUuid] : c?.kind === "addSlide" ? [c.template.cueUuid] : [])));
   // A macro added goes after the slide's last action, wherever another change to its macros leaves it: one such change to a slide.
   const macrosChanged = planned.flatMap((c) => (c?.kind === "addMacro" || c?.kind === "swapMacro" ? [c.cueUuid] : []));
   for (const [i, change] of planned.entries()) {
     const conflict = () => new StructureError("conflict", requests[i]);
     if (!change) continue;
-    const anchor = (change.kind === "moveSlide" || change.kind === "duplicateSlide") && (change.to.beforeCue ?? change.to.afterCue);
+    const anchor = (change.kind === "moveSlide" || change.kind === "duplicateSlide" || change.kind === "addSlide") && (change.to.beforeCue ?? change.to.afterCue);
     if (anchor && (moved.has(anchor) || removed.has(anchor))) {
       // Unless it is the slide itself, moved within its own group: refused as unchanged above.
       throw conflict();
     }
     if ((change.kind === "swapMacro" || change.kind === "addMacro" || change.kind === "duplicateSlide") && removed.has(change.cueUuid)) throw conflict();
+    if (change.kind === "addSlide" && removed.has(change.template.cueUuid)) throw conflict();
     if (change.kind === "addMacro" && copied.has(change.cueUuid)) throw conflict();
     if (change.kind === "addMacro" && macrosChanged.filter((c) => c === change.cueUuid).length > 1) throw conflict();
     if (change.kind === "renameGroup" && dropped.has(change.groupIndex)) throw conflict();
@@ -348,6 +384,25 @@ export function planStructure(
       }),
     };
   });
+}
+
+/**
+ * The line edits that make a box read `lines`: its lines replaced in order,
+ * those it has more of taken from its start rather than its end, which
+ * would leave the last line's break with nothing after it, and those it has
+ * fewer of added after its last.
+ */
+function linesTo(box: TextBox, lines: readonly string[]): LineChange[] {
+  const have = box.lines.map((line) => line.text);
+  const extra = Math.max(0, have.length - lines.length);
+  const changes: LineChange[] = [];
+  for (let i = 0; i < extra; i++) changes.push({ boxIndex: box.boxIndex, lineIndex: i, text: null });
+  for (let i = extra; i < have.length; i++) {
+    const text = lines[i - extra];
+    if (text !== have[i]) changes.push({ boxIndex: box.boxIndex, lineIndex: i, text });
+  }
+  for (const text of lines.slice(have.length)) changes.push({ boxIndex: box.boxIndex, lineIndex: have.length - 1, text, insert: "after" });
+  return changes;
 }
 
 /** The configured macro a request names, by name or uuid: exactly one, with a uuid. */
