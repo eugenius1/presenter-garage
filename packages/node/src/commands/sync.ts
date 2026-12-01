@@ -98,6 +98,12 @@ export async function planSync({ compare, decisions }: SyncInput, a: Source, b: 
       refuse("it was decided on another comparison, whose versions of the song differ from this one's");
       continue;
     }
+    // The id names the files the decision was made on, and the fingerprint hashes only words:
+    // a pair whose recorded files are not the ones its id names would plan into another copy.
+    if (pair && pair.id !== known.id) {
+      refuse("the comparison names other files for it than the ones it was decided on");
+      continue;
+    }
     if (!pair || pair.fingerprint !== known.fingerprint) {
       refuse("it has changed since the comparison: compare the libraries again");
       continue;
@@ -147,11 +153,13 @@ export async function planSync({ compare, decisions }: SyncInput, a: Source, b: 
     if (list.length) units.set(file, list);
   }
 
-  // A song nobody decided on is undecided whole: every item of it, or the song where it has none.
+  // A song nobody decided on is undecided whole: every item of it, or the song where it has none,
+  // as when one of its files is gone since the comparison and its items are no longer known.
   const decidedIds = new Set(decisions.decisions.map((d) => d.id));
-  for (const pair of fresh.values()) {
-    if (!pair || pair.bucket === "identical" || decidedIds.has(pair.id)) continue;
-    result.undecided += Math.max(1, (pair.differences ?? []).reduce((sum, d) => sum + d.items.length, 0));
+  for (const known of compare.pairs) {
+    const pair = fresh.get(known.id);
+    if ((pair ?? known).bucket === "identical" || decidedIds.has(known.id)) continue;
+    result.undecided += Math.max(1, (pair?.differences ?? []).reduce((sum, d) => sum + d.items.length, 0));
   }
 
   const roots = [sources[base].root];

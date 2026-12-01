@@ -229,6 +229,26 @@ describe("a plan from decisions", () => {
     expect(result.notPlanned.map((p) => p.reason)).toEqual(["it has changed since the comparison: compare the libraries again"]);
   });
 
+  it("refuses a decision whose comparison names other files than the ones it was decided on", async () => {
+    const input = await decide(() => "a");
+    // A copy of the base's song, word for word: only the file names tell them apart.
+    writeLibrary(path.join(haut, "Libraries"), { "Chants/Copie.pro": HAUT });
+    input.compare.pairs[0].b = { file: "Chants/Copie.pro" };
+    const [a, b] = await read();
+    const result = await planSync(input, a, b);
+    expect(result.files).toEqual([]);
+    expect(result.notPlanned.map((p) => p.reason)).toEqual(["the comparison names other files for it than the ones it was decided on"]);
+  });
+
+  it("counts a song nobody decided on as undecided when one of its files is gone", async () => {
+    const input = await decide(() => undefined);
+    input.decisions.decisions = [];
+    fs.rmSync(path.join(bas, "Libraries", "Chants", "Gloire.pro"));
+    const [a, b] = await read();
+    const result = await planSync(input, a, b);
+    expect([result.files, result.notPlanned, result.undecided]).toEqual([[], [], 1]);
+  });
+
   it("takes a version 1 file's pick for every item of the song", async () => {
     const input = await decide(() => undefined, 1);
     const [a, b] = await read();
