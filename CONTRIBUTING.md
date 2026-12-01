@@ -394,7 +394,9 @@ reader, so it would read back as a removal. Removing it instead takes the
 break before it and everything on it, its paragraph's formatting included
 (`lastLineEdit`): kept, that formatting would end the line above's paragraph
 and restyle it, since ProPresenter restates every paragraph's settings
-after its break. Removing a box's only line, or its last line with the one
+after its break. After a soft break (`\line`) the line is still the paragraph
+above's, so its formatting stays and only the break and the text go.
+Removing a box's only line, or its last line with the one
 before it, is refused (`onlyLine`, `lastLines`). Text written into an empty last
 line -- a theme's placeholder -- goes where that line's content ends, inside
 the group it is in, not before the document's last brace: a placeholder

@@ -200,6 +200,19 @@ describe("splicing", () => {
     expect(fixed.endsWith("Above}")).toBe(true);
   });
 
+  it("keeps the formatting of a last line after a soft break, which is the same paragraph", () => {
+    // `\line` does not end a paragraph: the `\qr` after it right-aligns
+    // "Above" too, so removing it would centre the line that stays.
+    const source = "{\\rtf1\\qc Above\\line\\qr Below\\par}";
+    const fixed = applyEdits(source, lastLineEdit(source, extractLines(source))!);
+    expect(fixed).toBe("{\\rtf1\\qc Above\\qr \\par}");
+    expect(extractLines(fixed).map((l) => l.text)).toEqual(["Above"]);
+    const bare = rtf("\\cb3 one\\line\\cf2 two");
+    const joined = applyEdits(bare, lastLineEdit(bare, extractLines(bare))!);
+    expect(joined.endsWith("\\cb3 one\\cf2 }")).toBe(true);
+    expect(extractLines(joined).map((l) => l.text)).toEqual(["one"]);
+  });
+
   it("will not remove the only line of a box", () => {
     const one = rtf("\\cb3 Only");
     expect(lastLineEdit(one, extractLines(one))).toBeNull();

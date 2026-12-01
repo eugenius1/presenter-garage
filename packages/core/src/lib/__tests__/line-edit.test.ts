@@ -333,7 +333,11 @@ describe("replacing a line's text", () => {
           const want = expected(source, index, after);
           // Emptying a bare last line is the one honest mismatch: it reads back
           // as no line at all, which planLineEdits refuses by reading it back.
-          const vanished = after === "" && line.breakStart === undefined && got.length === want.length - 1;
+          const vanished =
+            after === "" &&
+            line.breakStart === undefined &&
+            got.length === want.length - 1 &&
+            got.every((t, i) => t === want[i]);
           if (!vanished && (got.length !== want.length || got.some((t, i) => t !== want[i]))) {
             failures.push(`line ${index} → ${JSON.stringify(after)}: got ${JSON.stringify(got)}`);
           }
@@ -797,7 +801,7 @@ describe.skipIf(!hasRealLibrary)("writing into every line of a real library", ()
         const want = [...lines.slice(0, -2).map((l) => l.text), after];
         // Emptied, the line above becomes an empty last line, which reads as
         // no line at all only when nothing at all is left on it.
-        const vanished = after === "" && got.length === want.length - 1;
+        const vanished = after === "" && got.length === want.length - 1 && got.every((x, n) => x === want[n]);
         if (!vanished && (got.length !== want.length || got.some((x, n) => x !== want[n]))) {
           failures.push(`${file} → ${JSON.stringify(after)}: ${JSON.stringify(got.slice(-2))}`);
         }

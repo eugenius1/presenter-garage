@@ -213,6 +213,9 @@ export function lineEdit(line: RtfLine): SourceEdit[] | null {
   return [...text, { start: line.breakStart, end: line.breakEnd }];
 }
 
+/** Breaks that end a line but not its paragraph, whose settings run on across them. */
+const SOFT_BREAK = /^\\(?:line|page|column)(?![a-zA-Z])/;
+
 /**
  * Remove the last line of a box: the break before it, the one that ends the
  * line above, and everything on it up to where its content ends, or to the
@@ -235,12 +238,22 @@ export function lineEdit(line: RtfLine): SourceEdit[] | null {
  * break after the text and leave the formatting before it, which with
  * nothing after it reads as an empty line of its own.
  *
- * Returns null for a box of one line, which has no break before it.
+ * After a soft break -- `\line`, which ends a line but not its paragraph --
+ * the formatting stays and only the break and the text go. The last line is
+ * then the same paragraph as the line above, so a `\qr` on it right-aligns
+ * that line too, and taking it away would move a line that stays.
+ *
+ * Returns null for a box of one line, which has no break before it, and for
+ * a last line whose characters cannot be cut whole.
  */
 export function lastLineEdit(rtf: string, lines: readonly RtfLine[]): SourceEdit[] | null {
   const line = lines.at(-1);
   const above = lines.at(-2);
   if (!line || above?.breakStart === undefined) return null;
+  if (SOFT_BREAK.test(rtf.slice(above.breakStart, above.breakEnd))) {
+    const text = cutsToEdits(line, [{ start: 0, end: line.text.length }]);
+    return text && [{ start: above.breakStart, end: above.breakEnd! }, ...text];
+  }
 
   const start = above.breakStart;
   const end = line.breakEnd ?? line.contentEnd;
