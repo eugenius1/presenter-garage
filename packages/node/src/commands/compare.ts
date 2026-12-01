@@ -303,11 +303,12 @@ function propose(differences: readonly Difference[], options: CompareOptions): P
 
 /**
  * The differences where the library that is not the base has the version
- * the ranking prefers: what it has to offer. A group only it has is not
- * among them, since nothing ranked it; it is a person's to decide.
+ * the ranking prefers, by a rule or by an edit date: what it has to offer.
+ * A pick by default is not among them, nor a group only it has, since
+ * nothing ranked it; that is a person's to decide.
  */
 export function offered(pair: Pair, base: "a" | "b"): Difference[] {
-  return (pair.differences ?? []).filter((d) => d.pick !== base && !d.decide);
+  return (pair.differences ?? []).filter((d) => d.pick !== base && (d.decidedBy.by === "rules" || d.decidedBy.by === "date"));
 }
 
 /** A decider as a word or two, for the summary and the report. */
@@ -406,11 +407,15 @@ export function summaryText(s: Summary): string {
  * counts, no lyrics.
  */
 export function offersText(pairs: readonly Pair[], labels: { a: string; b: string }, base: "a" | "b"): string {
-  const lines: string[] = [];
-  for (const pair of pairs) {
+  const offering = pairs.flatMap((pair) => {
     const offers = offered(pair, base);
-    if (!offers.length) continue;
-    lines.push(`${(pair[base] ?? pair.a ?? pair.b)!.name}:`);
+    return offers.length ? [{ song: (pair[base] ?? pair.a ?? pair.b)!, offers }] : [];
+  });
+  // Two songs of one name, in different folders, are told apart by their file.
+  const names = countBy(offering, ({ song }) => song.name);
+  const lines: string[] = [];
+  for (const { song, offers } of offering) {
+    lines.push(names.get(song.name)! > 1 ? `${song.name} (${song.file}):` : `${song.name}:`);
     for (const d of offers) lines.push(`  [${d.group}] ${decidedByText(d.decidedBy, labels, base)}`);
   }
   return lines.join("\n");
