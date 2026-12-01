@@ -390,7 +390,12 @@ space, or "x" after `\cb2` becomes `\cb2x`; and an insertion is a zero-width edi
 `applyEdits` must never merge into a neighbouring removal, or a line edited
 next to a removed one loses its new text. Emptying the last line of a box is
 refused: a last line with neither text nor formatting is no line at all to a
-reader, so it would read back as a removal. Text written into an empty last
+reader, so it would read back as a removal. Removing it instead takes the
+break before it and everything on it, its paragraph's formatting included
+(`lastLineEdit`): kept, that formatting would end the line above's paragraph
+and restyle it, since ProPresenter restates every paragraph's settings
+after its break. Removing a box's only line, or its last line with the one
+before it, is refused (`onlyLine`, `lastLines`). Text written into an empty last
 line -- a theme's placeholder -- goes where that line's content ends, inside
 the group it is in, not before the document's last brace: a placeholder
 written `\cf2{\b }}` would otherwise lose its bold.

@@ -421,7 +421,9 @@ export const en = {
         duplicate: "two changes name the same line",
         unchanged: "the line already reads that",
         notOneLine: "the text holds a line break or another control character, so it cannot sit on one line",
-        lastLine: "the last line of a text box cannot be removed, only emptied",
+        onlyLine: "the only line of a text box cannot be removed, only emptied",
+        lastLines:
+          "the last line of a text box can be removed only while the line before it stays: remove the last line in one plan, then the line that is then last in another",
         emptyLine: "an added line needs some text: a blank line between two others is what the blank-line check reports",
         besideRemoved: "a line cannot be added beside a line the same plan removes, since it would take that line's formatting",
         unsupported: "the change would not read back as asked once written, so it is not offered",

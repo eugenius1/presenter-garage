@@ -1,3 +1,6 @@
+// Kept whole: one rule, how an edit to a line becomes a splice of its RTF,
+// and the one place the pieces of a splice are joined; split, each half
+// would have to know where the other decides delimiters and \ucN.
 import type { RtfLine } from "./rtf";
 
 /**
@@ -200,14 +203,65 @@ export function applyEdits(rtf: string, edits: readonly SourceEdit[]): string {
  * join the start of the next paragraph, which they were going to govern anyway.
  *
  * Returns null for a line nothing terminated -- the last of a document, which
- * has no break to take with it, and which is never a gap between two others
- * anyway -- and for one whose characters cannot be cut whole.
+ * has no break to take with it -- and for one whose characters cannot be cut
+ * whole. The last line of a box is removed by {@link lastLineEdit} instead.
  */
 export function lineEdit(line: RtfLine): SourceEdit[] | null {
   if (line.breakStart === undefined || line.breakEnd === undefined) return null;
   const text = cutsToEdits(line, [{ start: 0, end: line.text.length }]);
   if (text === null) return null;
   return [...text, { start: line.breakStart, end: line.breakEnd }];
+}
+
+/**
+ * Remove the last line of a box: the break before it, the one that ends the
+ * line above, and everything on it up to where its content ends, or to the
+ * end of its own break where one ends the box -- its paragraph's formatting
+ * as well as its text.
+ *
+ * Unlike {@link lineEdit}, the formatting goes too. With the break gone, the
+ * line above's paragraph runs on to the end of the document, and RTF applies
+ * a paragraph's settings as they stand where it ends: a `\pard\qr` left
+ * behind would right-align the line above, and ProPresenter restates every
+ * paragraph's settings after its break. Nothing follows the last line, so
+ * nothing else was governed by what it set.
+ *
+ * Every brace in that stretch that pairs with one inside it goes with it;
+ * one that pairs with a brace outside it -- closing a group the line above
+ * opened, or opening one closed after the text -- stays, so the groups stay
+ * balanced.
+ *
+ * A box ending in a break is no exception: {@link lineEdit} would take the
+ * break after the text and leave the formatting before it, which with
+ * nothing after it reads as an empty line of its own.
+ *
+ * Returns null for a box of one line, which has no break before it.
+ */
+export function lastLineEdit(rtf: string, lines: readonly RtfLine[]): SourceEdit[] | null {
+  const line = lines.at(-1);
+  const above = lines.at(-2);
+  if (!line || above?.breakStart === undefined) return null;
+
+  const start = above.breakStart;
+  const end = line.breakEnd ?? line.contentEnd;
+  const kept: number[] = [];
+  const opened: number[] = [];
+  for (let i = start; i < end; i++) {
+    // An escaped brace is text, and whatever follows a backslash is never a
+    // group's brace.
+    if (rtf[i] === "\\") i++;
+    else if (rtf[i] === "{") opened.push(i);
+    else if (rtf[i] === "}" && opened.pop() === undefined) kept.push(i);
+  }
+  kept.push(...opened);
+
+  const edits: SourceEdit[] = [];
+  let from = start;
+  for (const brace of [...kept, end]) {
+    if (brace > from) edits.push({ start: from, end: brace });
+    from = brace + 1;
+  }
+  return edits;
 }
 
 /**

@@ -6,6 +6,7 @@ import {
   applyEdits,
   encodeRtfText,
   insertLineEdit,
+  lastLineEdit,
   lineEdit,
   lineSplice,
   replaceLineText,
@@ -541,8 +542,18 @@ describe("planning line edits on a presentation", () => {
       expect(refuse([{ boxIndex: 0, lineIndex: 0, text: `two${brk}lines` }])).toBe("notOneLine");
       expect(refuse([{ boxIndex: 0, lineIndex: 0, text: `two${brk}lines`, insert: "after" }])).toBe("notOneLine");
     }
-    // The last line of a box has no break to take with it.
-    expect(refuse([{ boxIndex: 0, lineIndex: 1, text: null }])).toBe("lastLine");
+    // A box's only line: removed, the box would read as one empty line.
+    expect(refuse([{ boxIndex: 4, lineIndex: 0, text: null }])).toBe("onlyLine");
+    expect(refuse([{ boxIndex: 5, lineIndex: 0, text: null }])).toBe("onlyLine");
+    // The last line with the one before it: each alone takes a break the
+    // other needs, so together they leave the line before's formatting as an
+    // empty line. One plan for each, in turn.
+    expect(
+      refuse([
+        { boxIndex: 6, lineIndex: 1, text: null },
+        { boxIndex: 6, lineIndex: 2, text: null },
+      ])
+    ).toBe("lastLines");
     expect(
       refuse([
         { boxIndex: 0, lineIndex: 0, text: "a" },
@@ -562,6 +573,28 @@ describe("planning line edits on a presentation", () => {
       { boxIndex: 0, lineIndex: 1, text: "Néxyz" },
     ]);
     expect(extractLines(applyEdits(rtf, fixes.flatMap((f) => f.edits))).map((l) => l.text)).toEqual(["Néxyz"]);
+  });
+
+  it("removes the last line of a box with the break before it, alone or beside other changes", () => {
+    const fixes = planLineEdits(doc(), [
+      { boxIndex: 0, lineIndex: 1, text: null },
+      { boxIndex: 6, lineIndex: 2, text: null },
+      { boxIndex: 6, lineIndex: 1, text: "pour toujours" },
+      { boxIndex: 6, lineIndex: 1, text: "(bis)", insert: "after" },
+      { boxIndex: 7, lineIndex: 3, text: null },
+      { boxIndex: 7, lineIndex: 1, text: null },
+    ]);
+    const want = textLines(bytes());
+    want[0] = ["A tidy line"];
+    want[6] = ["Que ton nom,", "pour toujours", "(bis)"];
+    want[7] = ["Tu es saint;", "et je chanterai…"];
+    const written = applyFixes(bytes(), fixes);
+    expect(textLines(written)).toEqual(want);
+    // The removed line's own paragraph formatting went with it.
+    const box = readPresentation(decodePresentation(written)).textBoxes[0];
+    expect(box.rtf.endsWith("\\cb3 A tidy line}")).toBe(true);
+    // And any one of them alone, as a person may leave only that one ticked.
+    for (const fix of fixes) expect(() => applyFixes(bytes(), [fix])).not.toThrow();
   });
 
   it("refuses at plan time to empty a last line that would then not be read as a line", () => {
@@ -738,6 +771,35 @@ describe.skipIf(!hasRealLibrary)("writing into every line of a real library", ()
           if (got.length !== want.length || got.some((x, n) => x !== want[n])) {
             failures.push(`${file} line ${index} → ${JSON.stringify(after)}: ${JSON.stringify(got)}`);
           }
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+  }, 120_000);
+
+  it("removes the last line and rewrites the line above it, composed, and reads back exactly that", () => {
+    // The removal begins at the break that ends the line above, right where
+    // text added at its end goes.
+    const failures: string[] = [];
+    for (const { file, rtf: source } of sources) {
+      const lines = extractLines(source);
+      const removed = lastLineEdit(source, lines);
+      if (removed === null || failures.length >= 5) continue;
+      const above = lines.at(-2)!;
+      for (const after of [above.text + " é", "Né " + above.text, ""]) {
+        if (after === above.text) continue;
+        const written = replaceLineText(source, above, after);
+        if (written === null) {
+          failures.push(`${file}: refused ${JSON.stringify(after)}`);
+          continue;
+        }
+        const got = extractLines(applyEdits(source, [...removed, ...written])).map((l) => l.text);
+        const want = [...lines.slice(0, -2).map((l) => l.text), after];
+        // Emptied, the line above becomes an empty last line, which reads as
+        // no line at all only when nothing at all is left on it.
+        const vanished = after === "" && got.length === want.length - 1;
+        if (!vanished && (got.length !== want.length || got.some((x, n) => x !== want[n]))) {
+          failures.push(`${file} → ${JSON.stringify(after)}: ${JSON.stringify(got.slice(-2))}`);
         }
       }
     }

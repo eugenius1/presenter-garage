@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { decodeRtf, encodeRtf, extractLines, type RtfLine } from "../rtf";
-import { applyEdits, cutsToEdits, lineEdit } from "../rtf-edit";
+import { applyEdits, cutsToEdits, lastLineEdit, lineEdit } from "../rtf-edit";
 import { decodePresentation, readPresentation } from "../presentation";
 import { hasRealLibrary, libraryFiles, readLibraryFile } from "./corpus";
 import { rtfWithHeader as rtf, syntheticTextPresentation } from "./synthetic";
@@ -163,6 +163,58 @@ describe("splicing", () => {
     expect(lineEdit(extractLines(source)[0])).toBeNull();
   });
 
+  it("removes the last line with the break before it, and its paragraph's formatting with it", () => {
+    // ProPresenter restates every paragraph's formatting after its break. Left
+    // behind with the break gone, `\pard\qr\cf2` would restyle "Above": the
+    // paragraph it now ends in. Nothing follows the last line, so nothing
+    // else was governed by it.
+    const source = rtf("\\pard\\qc\\cb3 Above\\par\\pard\\qr\\cf2 Below");
+    const fixed = applyEdits(source, lastLineEdit(source, extractLines(source))!);
+    expect(fixed.endsWith("\\pard\\qc\\cb3 Above}")).toBe(true);
+    expect(extractLines(fixed).map((l) => l.text)).toEqual(["Above"]);
+  });
+
+  it("keeps the braces that close or open a group across the removed last line", () => {
+    const balanced = (s: string) => s.split("{").length === s.split("}").length;
+    // A group the line above opened, closed on the last line.
+    const closes = rtf("\\cb3 {\\b Above\\par }\\pard\\qr Below");
+    const closed = applyEdits(closes, lastLineEdit(closes, extractLines(closes))!);
+    expect(closed.endsWith("{\\b Above}}")).toBe(true);
+    // A group the last line opens, closed after its text.
+    const opens = rtf("\\cb3 Above\\par {\\b Below}");
+    const opened = applyEdits(opens, lastLineEdit(opens, extractLines(opens))!);
+    expect(opened.endsWith("Above{}}")).toBe(true);
+    // A group wholly on the last line, a hidden one included, goes whole.
+    const whole = rtf("\\cb3 Above\\par {\\*\\note x}{\\b Be}low");
+    expect(applyEdits(whole, lastLineEdit(whole, extractLines(whole))!).endsWith("Above}")).toBe(true);
+    for (const fixed of [closed, opened]) {
+      expect(balanced(fixed)).toBe(true);
+      expect(extractLines(fixed).map((l) => l.text)).toEqual(["Above"]);
+    }
+  });
+
+  it("removes an empty last line of formatting, as ProPresenter often ends a box", () => {
+    const source = rtf("\\pard\\cb3 Above\\par\\pard\\qc\\cb3 ");
+    const fixed = applyEdits(source, lastLineEdit(source, extractLines(source))!);
+    expect(extractLines(fixed).map((l) => l.text)).toEqual(["Above"]);
+    expect(fixed.endsWith("Above}")).toBe(true);
+  });
+
+  it("will not remove the only line of a box", () => {
+    const one = rtf("\\cb3 Only");
+    expect(lastLineEdit(one, extractLines(one))).toBeNull();
+  });
+
+  it("removes a last line that a break ends, with its formatting, as other writers end a box", () => {
+    // Taking only the line's own break would leave `\f1\b0\cf3` after the
+    // one before it: an empty line of formatting, still read as a line.
+    const source = rtf("\\cb3 one\\\ntwo\n\\f1\\b0\\cf3 \\\n");
+    expect(extractLines(source).map((l) => l.text)).toEqual(["one", "two"]);
+    const fixed = applyEdits(source, lastLineEdit(source, extractLines(source))!);
+    expect(fixed.endsWith("\\cb3 one}")).toBe(true);
+    expect(extractLines(fixed).map((l) => l.text)).toEqual(["one"]);
+  });
+
   it("puts a delimiter back when a cut leaves a control word exposed", () => {
     // The trap this whole module exists for, running backwards: `\cb2` has no
     // delimiter because the escape separates it from the text, so removing the
@@ -265,6 +317,25 @@ describe.skipIf(!hasRealLibrary)("every text box in a real library", () => {
     // Six hundred thousand splices and re-reads; well past the default limit,
     // and worth the seconds it costs.
   }, 120_000);
+
+  it("removes the last line of every box and changes nothing else", () => {
+    const failures: string[] = [];
+    let removed = 0;
+    for (const { file, rtf: source } of payloads) {
+      const lines = extractLines(source);
+      const edits = lastLineEdit(source, lines);
+      if (edits === null) continue;
+      removed++;
+      const want = lines.slice(0, -1).map((l) => l.text);
+      const got = extractLines(applyEdits(source, edits)).map((l) => l.text);
+      if (got.length !== want.length || got.some((t, n) => t !== want[n])) {
+        failures.push(`${file}: ${JSON.stringify(got.slice(-2))}`);
+      }
+      if (failures.length >= 5) break;
+    }
+    expect(failures).toEqual([]);
+    expect(removed).toBeGreaterThan(100);
+  });
 
   it("trims every line at once and changes nothing else", () => {
     // What a fix run actually does, rather than a synthetic single cut: every
