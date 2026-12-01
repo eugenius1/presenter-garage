@@ -84,4 +84,8 @@ describe("a document's history", () => {
     const elsewhere = (_root: LoroMap, doc: LoroDoc) => doc.getMap("other").set("x", "y");
     expect(history([elsewhere]).slice(2).map((c) => [c.fields, isEdit(c)])).toEqual([[["?"], true]]);
   });
+
+  it("says which file it could not read when the document is not one", () => {
+    expect(() => historyOf(new Uint8Array([1, 2, 3]), "Gloire.pro")).toThrow("Could not read Gloire.pro");
+  });
 });
