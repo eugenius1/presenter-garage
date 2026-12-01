@@ -42,15 +42,46 @@ function uuidsIn(value: unknown, skip: ReadonlySet<string> = new Set(), out = ne
 }
 
 /**
- * The checks a copy needs of what it copies: the uuids it is to give new
- * ones are exactly those the message gives things of its own (`stale`
- * otherwise, as for a `.pro` file), and every uuid in the document's maps
- * is one the message reads (`lossy` otherwise).
+ * How many times each of `uuids` (lower case) is in a value: as any string
+ * in the document's JSON, or in a decoded message only as a `UUID` field.
  */
-function checkUuids(message: unknown, renames: readonly [string, string][], ...maps: Json[]): void {
+function counted(value: unknown, uuids: ReadonlySet<string>, typed: boolean, out = new Map<string, number>()): Map<string, number> {
+  const add = (s: unknown) => {
+    const key = typeof s === "string" ? s.toLowerCase() : "";
+    if (uuids.has(key)) out.set(key, (out.get(key) ?? 0) + 1);
+  };
+  if (!typed) add(value);
+  if (!value || typeof value !== "object" || ArrayBuffer.isView(value)) return out;
+  if (typed && (value as { $type?: { fullName?: string } }).$type?.fullName === ".rv.data.UUID") {
+    add((value as { string?: unknown }).string);
+    return out;
+  }
+  for (const v of Object.values(value)) counted(v, uuids, typed, out);
+  return out;
+}
+
+/**
+ * The checks a copy needs of what it copies, `map` being the cue or action
+ * the message reads as `message`, and `node` the cue's node: the uuids it is
+ * to give new ones are exactly those the message gives things of its own
+ * (`stale` otherwise, as for a `.pro` file); every uuid in the document's
+ * maps is one the message reads (`lossy` otherwise); and each uuid it owns
+ * is in the map only where the message has a `UUID` field holding it, and
+ * in the node only as its `uuid`. A `.pro` file's copy renames those fields
+ * and nothing else, so a name that reads as the cue's own uuid keeps it;
+ * the document's JSON cannot tell such a name from a uuid, so a copy that
+ * would have to is refused (`newContainer`) rather than renamed.
+ */
+function checkUuids(message: unknown, renames: readonly [string, string][], map: Json, node?: Json): void {
   if (!message || !sameUuids(ownUuids(message), renames)) throw new FixError("stale");
   const read = uuidsIn(message);
-  for (const map of maps) for (const uuid of uuidsIn(map, REFERENCES)) if (!read.has(uuid)) throw new FixError("lossy");
+  for (const uuid of uuidsIn(map, REFERENCES)) if (!read.has(uuid)) throw new FixError("lossy");
+  if (node) for (const uuid of uuidsIn({ ...node, uuid: undefined })) if (!read.has(uuid)) throw new FixError("lossy");
+  const owned = new Set(renames.map(([old]) => old.toLowerCase()));
+  const fields = counted(message, owned, true);
+  const strings = counted(map, owned, false);
+  const beside = node ? counted({ ...node, uuid: undefined }, owned, false) : new Map();
+  if ([...owned].some((u) => (strings.get(u) ?? 0) !== (fields.get(u) ?? 0) || beside.has(u))) throw new FixError("newContainer");
 }
 
 /** Values to set in a copy at `path`: each in a map the copy holds, over nothing or a plain value, never a map or a list. */

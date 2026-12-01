@@ -89,6 +89,18 @@ describe("a slide copied in a workspace document", () => {
     expect(copyOps(media, message(media), change)).toHaveLength(2);
   });
 
+  it("refuses a copy holding its own uuid where the message has no uuid field, which a .pro file's copy would not rename", () => {
+    const root = bridge();
+    const change = planned(root, { kind: "duplicateSlide", slideIndex: 3 });
+    // A name that reads as the cue's own uuid: display text, which renaming every matching string would change.
+    root.cues[change.cueUuid].name = change.cueUuid;
+    expect(refusal(() => copyOps(root, message(root), change))).toBe("newContainer");
+    // The same uuid in the node beside its `uuid`.
+    const beside = bridge();
+    beside.cue_group_placements[1].children.find((n: Json) => n.meta.uuid === change.cueUuid).meta.note = change.cueUuid;
+    expect(refusal(() => copyOps(beside, message(beside), change))).toBe("newContainer");
+  });
+
   it("refuses a copy whose uuids are not the ones the cue gives its own, or whose new key is taken", () => {
     const root = bridge();
     const change = planned(root, { kind: "duplicateSlide", slideIndex: 3 });

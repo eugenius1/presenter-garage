@@ -41,9 +41,10 @@ describe.skipIf(!REAL_WORKSPACE)("copies in a real workspace", () => {
 
     const tally = { presentations: rows.length, slides: 0, copied: 0, macroTried: 0, macroAdded: 0 };
     const reasons: Record<string, number> = {};
+    // A refusal is a document the copy does not fit; anything else, or a copy that came back other than planned, is a bug.
     const refuse = (what: string, e: unknown) => {
-      const reason = e instanceof FixError || e instanceof StructureError ? `${what} ${e.reason}` : `${what} ${(e as Error).message}`;
-      reasons[reason] = (reasons[reason] ?? 0) + 1;
+      if (!(e instanceof FixError || e instanceof StructureError) || e.reason === "verifyFailed") throw e;
+      reasons[`${what} ${e.reason}`] = (reasons[`${what} ${e.reason}`] ?? 0) + 1;
     };
 
     for (const row of rows) {
@@ -65,7 +66,9 @@ describe.skipIf(!REAL_WORKSPACE)("copies in a real workspace", () => {
       try {
         if (requests.length > 0) rehearseWorkspaceEdit(snapshot, [], planStructure(message, requests, { macros }));
         tally.copied += requests.length;
-      } catch {
+      } catch (e) {
+        // Refused together for a reason one of them has: each alone says which. Never a read-back that failed.
+        if (!(e instanceof FixError || e instanceof StructureError) || e.reason === "verifyFailed") throw e;
         for (const request of requests) if (tryOne(request)) tally.copied++;
       }
       // A macro on the last slide that has none of it yet, as the Pause-at-end cleanup would add one.
@@ -77,7 +80,6 @@ describe.skipIf(!REAL_WORKSPACE)("copies in a real workspace", () => {
     }
 
     process.stderr.write(`${JSON.stringify({ tally, reasons }, null, 2)}\n`);
-    // Nothing refused because a copy came back other than planned: that would be a bug, not a document.
-    expect(Object.keys(reasons).filter((r) => r.endsWith("verifyFailed"))).toEqual([]);
+    expect(tally.copied).toBeGreaterThan(0);
   });
 });
