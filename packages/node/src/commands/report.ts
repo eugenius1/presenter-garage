@@ -51,6 +51,8 @@ export function reportHtml({ created, a, b, pairs, summary, prefer, offers }: Re
       id: pair.id,
       bucket: pair.bucket,
       matchedBy: pair.matchedBy,
+      similarity: pair.similarity,
+      copies: pair.copies,
       content: pair.content,
       later: pair.later,
       proposed: pair.proposed,
@@ -146,6 +148,8 @@ nav { margin-bottom: 12px; } #jump { max-width: min(60vw, 520px); }
 button.proposed:not(.chosen) { border-style: dashed; border-color: var(--accent); }
 .cannot { color: var(--muted); font-style: italic; }
 .badge.decided { margin-left: 8px; }
+.badge.words, .copies { background: var(--mark); color: var(--mark-fg); }
+.copies { border-radius: 4px; padding: 1px 6px; margin-top: 4px; }
 table.sbs { width: 100%; border-collapse: collapse; table-layout: fixed; }
 table.sbs th { text-align: left; font-size: 13px; color: var(--muted); padding: 4px 8px; border-bottom: 1px solid var(--line); }
 table.sbs td { vertical-align: top; padding: 8px; border-bottom: 1px solid var(--line); }

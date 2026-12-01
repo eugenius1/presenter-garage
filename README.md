@@ -234,7 +234,11 @@ npm run cli -- compare bas=/path/to/ProPresenter/Libraries haut=active --out pri
 A source is a folder of `.pro` files, a ProPresenter 22 workspace folder, or
 `active` (the workspace ProPresenter has open), with a label in front. Songs
 are matched by their internal ID, then by name, with `_` read as `'`, curly
-apostrophes as straight ones and accents however they were composed.
+apostrophes as straight ones and accents however they were composed, then
+by their words, as `duplicates` reads them (below): a song saved under
+another name, or a version that drifted. A match by words is marked with
+how alike the two are, for you to confirm they are one song. A song saved
+more than once within one library is flagged too, with its other copies.
 
 `compare` writes `report.html`, one song to a page with the two versions side
 by side, aligned by group and with every differing word marked, each

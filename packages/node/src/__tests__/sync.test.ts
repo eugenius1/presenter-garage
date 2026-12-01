@@ -82,7 +82,7 @@ async function decide(choose: (item: string) => "a" | "b" | "skip" | undefined, 
     compare: { a: { label: "bas", root: compare.a.root }, b: { label: "haut", root: compare.b.root } },
     decisions: compare.pairs.map((pair: any) => {
       const items = Object.fromEntries(
-        pair.differences.flatMap((d: any) => d.items.map((item: any) => [item.id, choose(item.id)]).filter(([, c]: any) => c))
+        (pair.differences ?? []).flatMap((d: any) => d.items.map((item: any) => [item.id, choose(item.id)]).filter(([, c]: any) => c))
       );
       // Version 1 kept a pick per song and nothing more.
       return version === 1 ? { id: pair.id, name: "Gloire", pick: "a" } : { id: pair.id, name: "Gloire", pick: "a", fingerprint: pair.fingerprint, items };
@@ -273,6 +273,35 @@ describe("a plan from decisions, the cases around it", () => {
     await applyPlan([haut], plan, new Set([1, 2, 3]), path.join(tmp, "Backups"));
     const [, b] = await read();
     expect(b.songs[0].groups).toEqual((await read())[0].songs[0].groups);
+  });
+});
+
+describe("songs matched by their words", () => {
+  const words = [["Adonaï tu es saint", "tu es digne de louange"], ["Nous t'adorons Seigneur", "pour toujours"]];
+  const adonai = (uuid: string, name: string, last = "pour toujours"): SongSpec => ({
+    name,
+    uuid,
+    groups: [{ name: "Refrain", slides: [words[0], [words[1][0], last]] }],
+  });
+
+  it("are paired and flagged for a person, with copies on one side named, and plan like any pair", async () => {
+    fs.rmSync(path.join(bas, "Libraries"), { recursive: true });
+    fs.rmSync(path.join(haut, "Libraries"), { recursive: true });
+    writeLibrary(path.join(bas, "Libraries"), {
+      "Chants/Adonai.pro": adonai("5a1e0000-0000-4000-8000-0000000000a1", "Adonai", "à jamais"),
+      "Chants/Adonai 2.pro": adonai("5a1e0000-0000-4000-8000-0000000000a2", "Adonai 2", "à jamais"),
+    });
+    writeLibrary(path.join(haut, "Libraries"), { "Chants/Tu es saint.pro": adonai("5a1e0000-0000-4000-8000-0000000000b1", "Tu es saint") });
+    const decided = await decide(() => "a");
+    const compare = JSON.parse(fs.readFileSync(path.join(tmp, "out", fs.readdirSync(path.join(tmp, "out")).at(-1)!, "compare.json"), "utf8"));
+    const matched = compare.pairs.find((p: any) => p.matchedBy === "words");
+    expect(matched).toMatchObject({ bucket: "renamed", a: { file: "Chants/Adonai 2.pro" }, b: { file: "Chants/Tu es saint.pro" } });
+    expect(matched.similarity).toBeGreaterThan(0.5);
+    expect(matched.copies).toEqual({ a: [{ name: "Adonai", file: "Chants/Adonai.pro", similarity: 1 }] });
+    expect(compare.summary).toMatchObject({ byWords: 1, duplicates: { a: { sets: 1, songs: 2 }, b: { sets: 0, songs: 0 } } });
+
+    const result = await planSync(decided, ...(await read()));
+    expect(result.files.map((f) => f.lines.map(({ fix }) => [fix.before, fix.after]))).toEqual([[["pour toujours", "à jamais"]]]);
   });
 });
 

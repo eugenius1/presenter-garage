@@ -17,6 +17,8 @@ function song(spec: SongSpec, file = `Chants/${spec.name}.pro`, edited: Edited =
 
 const VERSE = { name: "Couplet 1", slides: [["Que ton nom", "soit glorifié"], ["Pour toujours"]] };
 const CHORUS = { name: "Refrain", slides: [{ lines: ["Gloire à toi"], macros: ["Louange"] }] };
+/** Words no other song here shares, so nothing matches it by them. */
+const OTHER = { name: "Couplet", slides: [["Une tout autre chanson", "avec ses propres mots"]] };
 
 describe("a song", () => {
   it("is its groups in order, each slide's shown lines and macros, its uuid and its findings", () => {
@@ -150,9 +152,10 @@ describe("comparing two libraries", () => {
       [song({ name: "Psaume", groups: [VERSE] }, "DPS/Psaume.pro")],
       [song({ name: "Psaume", groups: [CHORUS] }, "Chants/Psaume.pro"), song({ name: "Psaume", groups: [VERSE] }, "DPS/Psaume.pro")]
     );
+    // Songs of one name in order of their paths.
     expect(pair.map((p) => [p.a?.file, p.b?.file, p.bucket])).toEqual([
-      ["DPS/Psaume.pro", "DPS/Psaume.pro", "identical"],
       [undefined, "Chants/Psaume.pro", "onlyB"],
+      ["DPS/Psaume.pro", "DPS/Psaume.pro", "identical"],
     ]);
   });
 
@@ -169,8 +172,30 @@ describe("comparing two libraries", () => {
     ]);
   });
 
+  it("then by words, a song under another name, for a person to confirm, the most alike first", () => {
+    const long = { name: "Couplet 1", slides: [["Que ton nom soit glorifié", "aux siècles des siècles"], ["Pour toujours et à jamais", "amen"]] };
+    const drifted = { ...long, slides: [["Que ton nom soit glorifié", "aux siècles des siècles"], ["Pour toujours et à jamais", "alléluia"]] };
+    const pairs = run(
+      [song({ name: "Gloire", groups: [long] }), song({ name: "Autre", groups: [OTHER] })],
+      [song({ name: "Gloria", groups: [drifted] }), song({ name: "Gloire (2)", groups: [long] })]
+    );
+    expect(pairs.map((p) => [p.a?.name, p.b?.name, p.matchedBy, p.bucket, p.similarity])).toEqual([
+      ["Autre", undefined, undefined, "onlyA", undefined],
+      ["Gloire", "Gloire (2)", "words", "renamed", 1],
+      [undefined, "Gloria", undefined, "onlyB", undefined],
+    ]);
+    const summary = summarise(pairs, { label: "bas", songs: 2, failures: 0 }, { label: "haut", songs: 2, failures: 0 }, "b");
+    expect(summary).toMatchObject({ matched: 1, byWords: 1 });
+    expect(summaryText(summary)).toContain("by words 1: check those are one song");
+  });
+
+  it("never matches by words what an ID or a name already matched, nor songs with too little in common", () => {
+    const pairs = run([song({ name: "S", groups: [VERSE] }), song({ name: "T", groups: [OTHER] })], [song({ name: "S", groups: [VERSE] }), song({ name: "U", groups: [CHORUS] })]);
+    expect(pairs.filter((p) => p.matchedBy === "words")).toEqual([]);
+  });
+
   it("lists what only one side has, proposing to keep it", () => {
-    const pairs = run([song({ name: "Only here", groups: [VERSE] })], [song({ name: "Only there", groups: [VERSE] })]);
+    const pairs = run([song({ name: "Only here", groups: [VERSE] })], [song({ name: "Only there", groups: [OTHER] })]);
     expect(pairs.map((p) => [p.bucket, p.proposed])).toEqual([
       ["onlyA", { pick: "a", reason: "only in bas" }],
       ["onlyB", { pick: "b", reason: "only in haut" }],
@@ -310,7 +335,7 @@ describe("comparing two libraries", () => {
   it("sums up in counts, without a word of the songs", () => {
     const pairs = run(
       [song({ name: "Same", groups: [VERSE] }), song({ name: "Spaced", groups: [VERSE] }), song({ name: "Gone", groups: [CHORUS] })],
-      [song({ name: "Same", groups: [VERSE] }), song({ name: "Spaced", groups: [{ ...VERSE, name: `Couplet${NBSP}1` }] }), song({ name: "New", groups: [CHORUS] })]
+      [song({ name: "Same", groups: [VERSE] }), song({ name: "Spaced", groups: [{ ...VERSE, name: `Couplet${NBSP}1` }] }), song({ name: "New", groups: [OTHER] })]
     );
     const summary = summarise(pairs, { label: "bas", songs: 3, failures: 0 }, { label: "haut", songs: 3, failures: 0 }, "b");
     expect(summary).toMatchObject({
@@ -320,7 +345,7 @@ describe("comparing two libraries", () => {
       later: { unknown: 1 },
     });
     const text = summaryText(summary);
-    expect(text).toContain("Matched 2 songs (by ID 0, by name 2)");
+    expect(text).toContain("Matched 2 songs (by ID 0, by name 2, by words 0)");
     expect(text).toContain("1 group names only");
     expect(text).toContain("Only in bas: 1 · only in haut: 1");
     expect(summary.decidedBy).toEqual({ tier1: 0, tier2: 0, tier3: 0, date: 0, base: 1, kept: 0 });

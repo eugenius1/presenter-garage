@@ -4,9 +4,10 @@ import { LibraryError } from "../library";
 import { playlistUses, readPresentationPlaylists } from "../playlists";
 import type { LoadedRules } from "../rules";
 import { checkJson, checkText, notes, rulesMeta, rulesText } from "./check";
-import { baseOf, compareSongs, offersText, summarise, type Pair, type Summary } from "./compare";
+import { baseOf, compareSongs, offersText, summarise, type OtherCopy, type Pair, type Summary } from "./compare";
 import { foundText, type Found } from "./discover";
 import { duplicatesText, findDuplicates, markersOf, MIN_SIMILARITY, type DuplicatesSummary } from "./duplicates";
+import { dice, shinglesOf, songWords } from "./words";
 import { writeOut } from "./out-folder";
 import { reportHtml } from "./report";
 import { songMeta, songText } from "./song";
@@ -100,11 +101,18 @@ export async function writeCompare(
   if (labelKey(a.label) === labelKey(b.label)) {
     throw new LibraryError(`The sources are labelled ${a.label} and ${b.label}, one folder to the file system: give them different labels.`);
   }
-  const pairs = compareSongs(a.songs, b.songs, { labels: { a: a.label, b: b.label }, prefer: options.prefer });
+  const markers = markersOf(options.rules.set);
+  const pairs = compareSongs(a.songs, b.songs, { labels: { a: a.label, b: b.label }, prefer: options.prefer, markers });
   const count = (s: Source) => ({ label: s.label, songs: s.songs.length, failures: s.failures.length });
   const labels = { a: a.label, b: b.label };
   const base = baseOf({ labels, prefer: options.prefer });
-  const summary = summarise(pairs, count(a), count(b), base);
+  // Each side's songs saved more than once, as the duplicate finder groups them: flagged on every pair holding one.
+  const within = { a: copiesWithin(a, markers), b: copiesWithin(b, markers) };
+  for (const pair of pairs) {
+    const copies = { a: pair.a && within.a.byFile.get(pair.a.file), b: pair.b && within.b.byFile.get(pair.b.file) };
+    if (copies.a || copies.b) pair.copies = { ...(copies.a && { a: copies.a }), ...(copies.b && { b: copies.b }) };
+  }
+  const summary = { ...summarise(pairs, count(a), count(b), base), duplicates: { a: within.a.counts, b: within.b.counts } };
   return writeOut(out, "compare", [...readFrom(a, b), ...libraries], async (folder) => {
     const claim = claimer();
     const textOf = new Map<Pair, { a?: string; b?: string }>();
@@ -144,6 +152,8 @@ export async function writeCompare(
         proposed: pair.proposed,
         differences: pair.differences,
         fingerprint: pair.fingerprint,
+        ...(pair.similarity !== undefined && { similarity: pair.similarity }),
+        ...(pair.copies && { copies: pair.copies }),
         text: textOf.get(pair),
         a: pair.a && songMeta(pair.a),
         b: pair.b && songMeta(pair.b),
@@ -163,6 +173,30 @@ export async function writeCompare(
       notes: [...notes(a, options.rules), ...b.ruleNotes.map((note) => `${b.label}: ${note}`)],
     };
   });
+}
+
+/**
+ * The songs of one source saved more than once, by their words: for each
+ * song in a set, the set's other songs, each with how alike its words are to
+ * that song's, and how many sets and songs there are.
+ */
+function copiesWithin(source: Source, markers: readonly RegExp[]): { byFile: Map<string, OtherCopy[]>; counts: { sets: number; songs: number } } {
+  const { sets, summary } = findDuplicates(source.songs, { markers });
+  const byFile = new Map<string, OtherCopy[]>();
+  const songs = new Map(source.songs.map((s) => [s.file, s]));
+  const shingles = (file: string) => shinglesOf(songWords(songs.get(file)!, markers));
+  for (const set of sets) {
+    const runs = new Map(set.copies.map((c) => [c.file, shingles(c.file)]));
+    for (const copy of set.copies) {
+      byFile.set(
+        copy.file,
+        set.copies
+          .filter((other) => other !== copy)
+          .map((other) => ({ name: other.name, file: other.file, similarity: Math.round(dice(runs.get(copy.file)!, runs.get(other.file)!) * 1000) / 1000 }))
+      );
+    }
+  }
+  return { byFile, counts: { sets: summary.sets, songs: summary.copies } };
 }
 
 export interface CheckWritten {

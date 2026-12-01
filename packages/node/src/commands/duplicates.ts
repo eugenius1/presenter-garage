@@ -1,8 +1,10 @@
-import { markerPattern, type RuleSet } from "@presenter-garage/core/lib/rules";
 import type { PlaylistUse } from "../playlists";
 import { laterOf } from "./compare";
 import { lcs } from "./diff";
 import type { Edited, Song } from "./song";
+import { COMMON_RUN, dice, lyricWords, MIN_SIMILARITY, shinglesOf } from "./words";
+
+export { lyricWords, markersOf, MIN_SIMILARITY } from "./words";
 
 /**
  * The songs in one library that are the same song saved more than once,
@@ -18,9 +20,6 @@ import type { Edited, Song } from "./song";
  * line two different songs share is a handful of runs among a hundred, and
  * a copy with an extra verse still shares nearly all of its own.
  */
-
-/** How alike two copies must be, from 0 to 1, to be reported as one song: one of two verses missing still is. */
-export const MIN_SIMILARITY = 0.5;
 
 /**
  * How a copy compares with the set's reference.
@@ -106,28 +105,6 @@ export interface DuplicatesOptions {
   uses?: ReadonlyMap<string, PlaylistUse[]>;
 }
 
-/** The line markers in a team's rules, each as an expression that removes every one from a line. */
-export function markersOf(set: RuleSet | undefined): RegExp[] {
-  return (set?.rules ?? []).flatMap((rule) => {
-    if (rule.check !== "line-marker" || !rule.markers.length) return [];
-    const pattern = markerPattern(rule.markers, rule.at ?? "end");
-    return [new RegExp(pattern.source, `${pattern.flags}g`)];
-  });
-}
-
-/** A line's words as the comparison reads them. */
-export function lyricWords(line: string, markers: readonly RegExp[] = []): string[] {
-  let text = line.normalize("NFC");
-  for (const marker of markers) text = text.replace(marker, " ");
-  return text
-    .normalize("NFD")
-    .replace(/\p{M}+/gu, "")
-    .replace(/[_’‘ʼ`´]/g, "'")
-    .toLocaleLowerCase("fr")
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean);
-}
-
 interface ReadGroup {
   name: string;
   /** The group's words, joined. */
@@ -146,8 +123,6 @@ interface Read {
   /** Each line key, with the line as first written. */
   lines: Map<string, string>;
 }
-
-const RUN = 3;
 
 function readSong(song: Song, markers: readonly RegExp[]): Read {
   const words: string[] = [];
@@ -171,28 +146,8 @@ function readSong(song: Song, markers: readonly RegExp[]): Read {
     words.push(...own);
     groups.push({ name: group.name, key: own.join(" ") });
   }
-  const shingles = new Set<string>();
-  if (words.length > 0 && words.length < RUN) shingles.add(words.join(" "));
-  for (let i = 0; i + RUN <= words.length; i++) shingles.add(words.slice(i, i + RUN).join(" "));
-  return { song, key: words.join(" "), shingles, groups, slides, lines: keyed };
+  return { song, key: words.join(" "), shingles: shinglesOf(words), groups, slides, lines: keyed };
 }
-
-function dice(a: Set<string>, b: Set<string>): number {
-  if (!a.size && !b.size) return 1;
-  const [small, large] = a.size <= b.size ? [a, b] : [b, a];
-  let shared = 0;
-  for (const s of small) if (large.has(s)) shared++;
-  return (2 * shared) / (a.size + b.size);
-}
-
-/**
- * A run shared by more songs than this is a phrase, not a song: it does not
- * suggest pairs, though it still counts once a pair is compared. So two songs
- * whose only runs in common are such phrases are never compared, however
- * short they are; it takes a library of hundreds of songs all holding one
- * line for that to matter.
- */
-const COMMON_RUN = 300;
 
 /**
  * Every set of songs that are one song. Songs with the same words are one

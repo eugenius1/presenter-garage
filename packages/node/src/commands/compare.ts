@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { alignGroups } from "./diff";
 import { itemsOf, type Item } from "./items";
+import { wordMatches } from "./words";
 import { nameKey, type Edited, type Group, type Song } from "./song";
 
 /**
@@ -67,7 +68,13 @@ export interface Pair {
   /** Stable across runs of the same two libraries: what a decision is filed under. */
   id: string;
   bucket: Bucket;
-  matchedBy?: "id" | "name";
+  /**
+   * `words`: neither uuid nor name matched, but the words are alike enough
+   * to be one song, `similarity` saying how alike. A person confirms it: two
+   * songs can share most of their words and still be two.
+   */
+  matchedBy?: MatchedBy;
+  similarity?: number;
   content?: Content;
   a?: Song;
   b?: Song;
@@ -81,12 +88,28 @@ export interface Pair {
    * about this pair refuses it once either version reads otherwise.
    */
   fingerprint: string;
+  /** The other songs on each side that are this side's song saved again, by their words (`findDuplicates()`). */
+  copies?: { a?: OtherCopy[]; b?: OtherCopy[] };
 }
+
+/** Another song of the same library with the same song's words. */
+export interface OtherCopy {
+  name: string;
+  file: string;
+  /** How alike its words are to this song's, 0 to 1. */
+  similarity: number;
+}
+
+export type MatchedBy = "id" | "name" | "words";
 
 export interface CompareOptions {
   labels: { a: string; b: string };
   /** The label whose version wins when nothing else tells two apart: the main library. */
   prefer?: string;
+  /** The team's line markers, from `markersOf()`, set aside as words are matched. */
+  markers?: readonly RegExp[];
+  /** How alike two songs' words must be to be matched by them; `MIN_SIMILARITY` by default. */
+  minSimilarity?: number;
 }
 
 export function compareSongs(as: readonly Song[], bs: readonly Song[], options: CompareOptions): Pair[] {
@@ -130,21 +153,42 @@ export function compareSongs(as: readonly Song[], bs: readonly Song[], options: 
       }
     }
   }
+  const left: Song[] = [];
   for (const a of unmatched) {
     const b = matched.get(a);
     if (b) pairs.push(pairOf(a, b, "name", options));
-    else pairs.push({ id: `a:${a.file}`, bucket: "onlyA", a, proposed: { pick: "a", reason: `only in ${options.labels.a}` }, fingerprint: fingerprintOf(a) });
-  }
-  for (const b of bs) {
-    if (!usedB.has(b)) {
-      pairs.push({ id: `b:${b.file}`, bucket: "onlyB", b, proposed: { pick: "b", reason: `only in ${options.labels.b}` }, fingerprint: fingerprintOf(undefined, b) });
-    }
+    else left.push(a);
   }
 
-  return pairs.sort((x, y) => (x.a ?? x.b)!.name.localeCompare((y.a ?? y.b)!.name, "fr"));
+  // Then by words, among what is left: a song saved under another name, or a version that drifted.
+  const byWords = new Map<Song, { b: Song; similarity: number }>();
+  for (const { a, b, similarity } of wordMatches(left, bs.filter((b) => !usedB.has(b)), options)) {
+    byWords.set(a, { b, similarity });
+    usedB.add(b);
+  }
+  for (const a of left) {
+    const match = byWords.get(a);
+    pairs.push(match ? pairOf(a, match.b, "words", options, match.similarity) : alone(a, "a", options));
+  }
+  for (const b of bs) if (!usedB.has(b)) pairs.push(alone(b, "b", options));
+
+  const first = (p: Pair) => (p.a ?? p.b)!;
+  return pairs.sort((x, y) => first(x).name.localeCompare(first(y).name, "fr") || first(x).file.localeCompare(first(y).file));
 }
 
-function pairOf(a: Song, b: Song, matchedBy: "id" | "name", options: CompareOptions): Pair {
+/** A song only one side has. */
+export function alone(song: Song, side: "a" | "b", options: CompareOptions): Pair {
+  return {
+    id: `${side}:${song.file}`,
+    bucket: side === "a" ? "onlyA" : "onlyB",
+    [side]: song,
+    proposed: { pick: side, reason: `only in ${options.labels[side]}` },
+    fingerprint: side === "a" ? fingerprintOf(song) : fingerprintOf(undefined, song),
+  };
+}
+
+/** Two songs set against each other, matched by `matchedBy`. */
+export function pairOf(a: Song, b: Song, matchedBy: MatchedBy, options: CompareOptions, similarity?: number): Pair {
   const content = contentOf(a.groups, b.groups);
   const renamed = nameKey(a.name) !== nameKey(b.name);
   const later = laterOf(a.edited, b.edited);
@@ -153,6 +197,7 @@ function pairOf(a: Song, b: Song, matchedBy: "id" | "name", options: CompareOpti
     id: `a:${a.file}|b:${b.file}`,
     bucket: renamed ? "renamed" : content,
     matchedBy,
+    ...(similarity !== undefined && { similarity }),
     content,
     a,
     b,
@@ -343,6 +388,10 @@ export interface Summary {
   matched: number;
   byId: number;
   byName: number;
+  /** Matched by their words alone: for a person to confirm. */
+  byWords: number;
+  /** Songs saved more than once within each side, by their words: sets, and the songs in them. */
+  duplicates?: { a: { sets: number; songs: number }; b: { sets: number; songs: number } };
   buckets: Record<Bucket, number>;
   /** The library a plan from the decisions writes into. */
   base: "a" | "b";
@@ -366,15 +415,17 @@ export function summarise(
   let offers = 0;
   let byId = 0;
   let byName = 0;
+  let byWords = 0;
   for (const pair of pairs) {
     buckets[pair.bucket]++;
     if (pair.matchedBy === "id") byId++;
     if (pair.matchedBy === "name") byName++;
+    if (pair.matchedBy === "words") byWords++;
     if (pair.later && pair.content !== "identical") later[pair.later]++;
     for (const d of pair.differences ?? []) decidedBy[deciderOf(d.decidedBy)]++;
     if (offered(pair, base).length > 0) offers++;
   }
-  return { a, b, base, matched: byId + byName, byId, byName, buckets, later, decidedBy, offers };
+  return { a, b, base, matched: byId + byName + byWords, byId, byName, byWords, buckets, later, decidedBy, offers };
 }
 
 /** The summary as a person reads it at a terminal. No lyrics, only counts. */
@@ -386,7 +437,13 @@ export function summaryText(s: Summary): string {
   const laterText = `${a.label} edited later: ${s.later.a}, ${b.label}: ${s.later.b}, same: ${s.later.same}, no dates: ${s.later.unknown}`;
   return [
     `${a.label}: ${a.songs} songs${a.failures ? `, ${a.failures} unreadable` : ""} · ${b.label}: ${b.songs} songs${b.failures ? `, ${b.failures} unreadable` : ""}`,
-    `Matched ${s.matched} songs (by ID ${s.byId}, by name ${s.byName})`,
+    `Matched ${s.matched} songs (by ID ${s.byId}, by name ${s.byName}, by words ${s.byWords}${s.byWords ? ": check those are one song" : ""})`,
+    ...(s.duplicates
+      ? [
+          `Saved more than once, by their words: in ${a.label} ${s.duplicates.a.sets} sets (${s.duplicates.a.songs} songs), ` +
+            `in ${b.label} ${s.duplicates.b.sets} sets (${s.duplicates.b.songs} songs)`,
+        ]
+      : []),
     `${pad(s.buckets.identical)} identical`,
     `${pad(s.buckets.spacing)} spacing or end punctuation only`,
     `${pad(s.buckets.groups)} group names only`,
