@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { openPresentation } from "@presenter-garage/core/lib/presentation";
-import { compareSongs, contentOf, laterOf, looseLine, offered, offersText, summarise, summaryText, type Pair } from "../commands/compare";
+import { compareSongs, contentOf, decidedByText, laterOf, looseLine, offered, offersText, summarise, summaryText, type Pair } from "../commands/compare";
 import { alignGroups, BREAK, sideBySide } from "../commands/diff";
 import type { RuleSet } from "@presenter-garage/core/lib/rules";
 import { nameKey, songOf, songText, type Edited, type Group, type Song } from "../commands/song";
@@ -233,6 +233,15 @@ describe("comparing two libraries", () => {
       const pair = only(run([other], [clean(at("2025-01-01T00:00:00Z"))]));
       expect(pair.proposed).toEqual({ pick: "a", reason: "bas edited later (2026-03-04 against 2025-01-01)" });
       expect(pair.differences?.map((d) => d.decidedBy)).toEqual([{ by: "date", source: "history" }]);
+      expect(decidedByText(pair.differences![0].decidedBy, labels, "b")).toBe("edit date (the workspace's history)");
+      expect(only(run([clean(at("2025-01-01T00:00:00Z"))], [{ ...other, edited: at("2026-03-04T00:00:00Z") }])).proposed).toEqual({
+        pick: "b",
+        reason: "haut edited later (2026-03-04 against 2025-01-01)",
+      });
+      expect(only(run([{ ...other, edited: at("2026-03-04T00:00:00Z") }], [clean(at("2026-03-04T00:00:00Z"))])).proposed).toEqual({
+        pick: "b",
+        reason: "edited at the same time; haut is the base",
+      });
 
       const since = song({ name: "S", groups: [{ name: "Couplet 1", slides: [["Que ton nom", "soit béni"]] }] }, "Chants/S.pro", at("2026-11-10T00:00:00Z"));
       const untouched = clean({ source: "none", notAfter: "2026-11-07T16:50:47.000Z" });
