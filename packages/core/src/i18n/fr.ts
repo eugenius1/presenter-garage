@@ -432,7 +432,9 @@ export const fr: Dictionary = {
         unchanged: "la ligne se lit déjà ainsi",
         notOneLine:
           "le texte contient un saut de ligne ou un autre caractère de contrôle : il ne tient pas sur une ligne",
-        lastLine: "la dernière ligne d’une zone de texte ne peut pas être supprimée, seulement vidée",
+        onlyLine: "la seule ligne d’une zone de texte ne peut pas être supprimée, seulement vidée",
+        lastLines:
+          "la dernière ligne d’une zone de texte ne peut être supprimée que si la ligne qui la précède reste : supprimez la dernière ligne dans un plan, puis celle qui est alors la dernière dans un autre ; si c’est alors la seule ligne de la zone, elle peut seulement être vidée",
         emptyLine:
           "une ligne ajoutée doit contenir du texte : une ligne vide entre deux autres est justement ce que signale la vérification des lignes vides",
         besideRemoved:

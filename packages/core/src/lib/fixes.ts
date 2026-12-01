@@ -29,6 +29,7 @@ import {
   cutsToEdits,
   hasLineControl,
   insertLineEdit,
+  lastLineEdit,
   lineEdit,
   replaceLineText,
   type InsertSide,
@@ -200,14 +201,14 @@ function planLine(
   if (kinds.includes("blankLine")) {
     // A blank line is removed outright: there is nothing on it to trim, and
     // leaving the paragraph behind is the problem being reported.
-    const edits = lineEdit(rtf, line);
+    const edits = lineEdit(line);
     return edits && { ...site, before: line.text, after: null, edits };
   }
 
   const cuts = kinds.flatMap((kind) => cutsFor(kind, line.text));
   if (cuts.length === 0) return null;
 
-  const edits = cutsToEdits(rtf, line, cuts);
+  const edits = cutsToEdits(line, cuts);
   if (edits === null) return null;
 
   return { ...site, before: line.text, after: preview(line.text, cuts), edits };
@@ -256,7 +257,12 @@ export interface LineChange {
  * - `duplicate`: two changes name the same line.
  * - `unchanged`: the line already reads that.
  * - `notOneLine`: the text holds a line break or another control character.
- * - `lastLine`: removing the last line of a box, which has no break to take with it.
+ * - `onlyLine`: removing the only line of a box, which would leave it reading
+ *   as one empty line; it can be emptied instead.
+ * - `lastLines`: removing the last line of a box together with the line
+ *   before it. Each alone takes a break the other relies on, so together
+ *   they would leave the line before's formatting as an empty line; they go
+ *   in two plans, the last line first.
  * - `emptyLine`: a line added with no text. A blank line between two others
  *   is what the blank-line check reports.
  * - `besideRemoved`: a line added beside a line the same plan removes, whose
@@ -270,7 +276,8 @@ export type EditRefusal =
   | "duplicate"
   | "unchanged"
   | "notOneLine"
-  | "lastLine"
+  | "onlyLine"
+  | "lastLines"
   | "emptyLine"
   | "besideRemoved"
   | "unsupported";
@@ -339,8 +346,11 @@ export function planLineEdits(doc: PresentationDoc, changes: readonly LineChange
       if (seen.has(key)) throw new EditError("duplicate", change);
       seen.add(key);
       if (change.text === line.text) throw new EditError("unchanged", change);
-      edits = change.text === null ? lineEdit(box.rtf, line) : replaceLineText(box.rtf, line, change.text);
-      if (edits === null && change.text === null) throw new EditError("lastLine", change);
+      if (change.text !== null) edits = replaceLineText(box.rtf, line, change.text);
+      else if (line.index < box.lines.length - 1) edits = lineEdit(line);
+      else if (box.lines.length === 1) throw new EditError("onlyLine", change);
+      else if (removed.has(fixKey({ boxIndex: box.boxIndex, lineIndex: line.index - 1 }))) throw new EditError("lastLines", change);
+      else edits = lastLineEdit(box.rtf, box.lines);
     }
     if (edits === null) throw new EditError("unsupported", change);
 

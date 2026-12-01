@@ -6,10 +6,10 @@ import {
   applyEdits,
   encodeRtfText,
   insertLineEdit,
+  lastLineEdit,
   lineEdit,
   lineSplice,
   replaceLineText,
-  unicodeSkipAt,
   type InsertSide,
   type SourceEdit,
 } from "../rtf-edit";
@@ -60,6 +60,11 @@ const TRICKY = [
   rtf("\\cb3 \\u-10240 ?\\u-10179 ?\\u-8704 ?\\u-10179 ?\\u-8704 ?\\u-9216 ?x"),
   rtf("\\cb3"),
   rtf("\\cb3 one\\line two\\line\\line four"),
+  // A hyphen straight after a bare control word, which a break written
+  // before it could take as its parameter.
+  rtf("\\cb2-5 degrees"),
+  // A control-symbol break, after which a space would be text.
+  rtf("\\cb3 a\\\n\\cb2\\u201 ?ternel"),
 ];
 
 /** What gets typed: plain, accented, reserved by RTF, a tab, a digit, past the BMP. */
@@ -73,6 +78,41 @@ describe("applying edits", () => {
       { start: 4, end: 5 },
     ];
     expect(applyEdits("abcdefg", edits)).toBe("aXg");
+  });
+
+  /** Remove the first `piece` of `source`. */
+  const without = (source: string, piece: string) => {
+    const start = source.indexOf(piece);
+    return applyEdits(source, [{ start, end: start + piece.length }]);
+  };
+
+  it("delimits a control word wherever a join leaves one bare before what would extend it", () => {
+    // A removal leaving `\qc` against a letter, against a space, against a
+    // hyphen, and an insertion of text after a bare word: one space each.
+    expect(without("\\qc\\u212 ?abc", "\\u212 ?")).toBe("\\qc abc");
+    expect(without("\\cb2\\u212 ? ce", "\\u212 ?")).toBe("\\cb2  ce");
+    expect(without("\\cb2\\u212 ?-5", "\\u212 ?")).toBe("\\cb2 -5");
+    expect(applyEdits("\\cb2\\u212 ?", [{ start: 4, end: 4, insert: "x" }])).toBe("\\cb2 x\\u212 ?");
+  });
+
+  it("adds nothing where nothing would extend the word, or the word has its delimiter", () => {
+    expect(without("\\cb2\\u212 ?\\par", "\\u212 ?")).toBe("\\cb2\\par");
+    expect(without("\\cb2\\u212 ?;", "\\u212 ?")).toBe("\\cb2;");
+    expect(applyEdits("\\cb2 a", [{ start: 5, end: 5, insert: "x" }])).toBe("\\cb2 xa");
+    // An escaped backslash before letters is text, not a control word.
+    expect(without("\\\\abc", "b")).toBe("\\\\ac");
+  });
+
+  it("puts one delimiter where two edits meet, however many of them would want one", () => {
+    // The break removed with a line ends `\cf2`; the new text written at the
+    // start of the next line follows it. One space between, not two.
+    const source = "{\\rtf1 \\cf0 abc\\cf2\\par\\u233 ?xyz}";
+    const lines = extractLines(source);
+    const edits = [...lineEdit(lines[0])!, ...replaceLineText(source, lines[1], "Néxyz")!];
+    expect(edits.every((e) => e.insert === undefined || !e.insert.startsWith(" "))).toBe(true);
+    const fixed = applyEdits(source, edits);
+    expect(fixed).toBe("{\\rtf1 \\cf0 \\cf2 N\\u233 ?xyz}");
+    expect(extractLines(fixed).map((l) => l.text)).toEqual(["Néxyz"]);
   });
 });
 
@@ -98,17 +138,28 @@ describe("encoding plain text", () => {
 });
 
 describe("the \\uc in force", () => {
-  it("defaults to one and follows the group stack", () => {
-    const source = "{\\rtf1\\uc2 a{\\uc0 b}c}";
-    expect(unicodeSkipAt(source, 1)).toBe(1);
-    expect(unicodeSkipAt(source, source.indexOf("a"))).toBe(2);
-    expect(unicodeSkipAt(source, source.indexOf("b"))).toBe(0);
-    expect(unicodeSkipAt(source, source.indexOf("c"))).toBe(2);
+  it("is written as the reader recorded it, wherever the text goes", () => {
+    // Under \uc2, inside a group setting \uc0, after it, and on a line of its
+    // own: each inserted "é" carries exactly as many fallbacks as are in force.
+    const source = "{\\rtf1\\uc2 a{\\uc0 b}c\\par{\\uc0 }\\par d}";
+    const typed = (lineIndex: number, after: string) => {
+      const line = extractLines(source)[lineIndex];
+      return applyEdits(source, replaceLineText(source, line, after)!);
+    };
+    expect(typed(0, "éabc")).toContain("\\uc2 \\u233 ??a");
+    expect(typed(0, "abéc")).toContain("{\\uc0 b\\u233 }");
+    expect(typed(0, "abcé")).toContain("c\\u233 ??\\par");
+    expect(typed(1, "é")).toContain("{\\uc0 }\\u233 ??\\par");
+    expect(typed(2, "dé")).toContain("d\\u233 ??}");
+    for (const [i, after] of [[0, "éabc"], [0, "abéc"], [1, "é"], [2, "dé"]] as const) {
+      expect(extractLines(typed(i, after))[i].text).toBe(after);
+    }
   });
 
   it("is not fooled by an escaped brace", () => {
     const source = "{\\rtf1\\uc2 \\{ a}";
-    expect(unicodeSkipAt(source, source.indexOf("a"))).toBe(2);
+    const fixed = applyEdits(source, replaceLineText(source, extractLines(source)[0], "{ aé")!);
+    expect(fixed).toBe("{\\rtf1\\uc2 \\{ a\\u233 ??}");
   });
 });
 
@@ -186,6 +237,24 @@ describe("replacing a line's text", () => {
     expect(extractLines(fixed).map((l) => l.text)).toEqual(["Hello"]);
   });
 
+  it("fills a placeholder whose formatting sits in a trailing group inside that group", () => {
+    // `\cf2{\b }}`: the document's last brace is not the one that closes it
+    // for the text. Written after `{\b }`, the text would not be bold.
+    const source = rtf("\\cf2{\\b }");
+    const fixed = applyEdits(source, replaceLineText(source, extractLines(source)[0], "Hello")!);
+    expect(fixed.endsWith("\\cf2{\\b Hello}}")).toBe(true);
+    expect(extractLines(fixed).map((l) => l.text)).toEqual(["Hello"]);
+    // And under the \uc that group sets, not the one outside it.
+    const uc = rtf("\\cf2{\\uc0\\b }", "\\uc2");
+    expect(applyEdits(uc, replaceLineText(uc, extractLines(uc)[0], "é")!).endsWith("{\\uc0\\b \\u233 }}")).toBe(true);
+  });
+
+  it("fills a box with nothing but its header after the header's tables", () => {
+    const source = "{\\rtf1\\ansi{\\fonttbl\\f0\\fnil ArialMT;}\n{\\*\\expandedcolortbl;;}\n}";
+    const fixed = applyEdits(source, replaceLineText(source, extractLines(source)[0], "Hello")!);
+    expect(fixed).toBe("{\\rtf1\\ansi{\\fonttbl\\f0\\fnil ArialMT;}\n{\\*\\expandedcolortbl;;}Hello\n}");
+  });
+
   it("writes into a blank line between two others", () => {
     const source = rtf("\\cb3 Above\\par\\pard\\li0\\qc\\fs200\\par\\pard\\cb3 Below");
     expect(edit(source, 1, "Middle")).toEqual(["Above", "Middle", "Below"]);
@@ -234,7 +303,7 @@ describe("replacing a line's text", () => {
     // lands where that removal ends. The two must not merge and lose the text.
     const source = "{\\rtf1 one\\par two}";
     const lines = extractLines(source);
-    const edits = [...lineEdit(source, lines[0])!, ...replaceLineText(source, lines[1], "Xtwo")!];
+    const edits = [...lineEdit(lines[0])!, ...replaceLineText(source, lines[1], "Xtwo")!];
     expect(extractLines(applyEdits(source, edits)).map((l) => l.text)).toEqual(["Xtwo"]);
   });
 
@@ -264,7 +333,11 @@ describe("replacing a line's text", () => {
           const want = expected(source, index, after);
           // Emptying a bare last line is the one honest mismatch: it reads back
           // as no line at all, which planLineEdits refuses by reading it back.
-          const vanished = after === "" && line.breakStart === undefined && got.length === want.length - 1;
+          const vanished =
+            after === "" &&
+            line.breakStart === undefined &&
+            got.length === want.length - 1 &&
+            got.every((t, i) => t === want[i]);
           if (!vanished && (got.length !== want.length || got.some((t, i) => t !== want[i]))) {
             failures.push(`line ${index} → ${JSON.stringify(after)}: got ${JSON.stringify(got)}`);
           }
@@ -325,6 +398,16 @@ describe("adding a line", () => {
     expect(add(source, 1, "before", ["new"])).toEqual(["one", "new", "two"]);
   });
 
+  it("after the last line, goes where its text ends, so it takes that text's formatting", () => {
+    const source = rtf("\\cb3 {\\b one}");
+    const fixed = applyEdits(source, [insertLineEdit(source, extractLines(source), 0, "after", "two")!]);
+    expect(fixed.endsWith("{\\b one\\par two}}")).toBe(true);
+    const placeholder = rtf("\\cf2{\\b }");
+    expect(applyEdits(placeholder, [insertLineEdit(placeholder, extractLines(placeholder), 0, "after", "two")!])).toContain(
+      "{\\b \\par two}}"
+    );
+  });
+
   it("uses \\par in a box with no break at all, as ProPresenter does", () => {
     const source = rtf("\\cb3 only");
     const fixed = applyEdits(source, [insertLineEdit(source, extractLines(source), 0, "after", "new")!]);
@@ -346,8 +429,10 @@ describe("adding a line", () => {
   it("before a line opening on an escape, delimits the word before it and leaves the break bare", () => {
     const source = rtf("\\cb2\\u201 ?ternel");
     const lines = extractLines(source);
-    expect(insertLineEdit(source, lines, 0, "before", "Gloire")!.insert).toBe(" Gloire\\par");
-    expect(insertLineEdit(source, lines, 0, "before", "À toi")!.insert).toBe("\\u192 ? toi\\par");
+    // Pure content: the delimiter `\cb2` needs before "Gloire" is applyEdits' to write.
+    expect(insertLineEdit(source, lines, 0, "before", "Gloire")!.insert).toBe("Gloire\\par ");
+    expect(insertLineEdit(source, lines, 0, "before", "À toi")!.insert).toBe("\\u192 ? toi\\par ");
+    expect(applyEdits(source, [insertLineEdit(source, lines, 0, "before", "Gloire")!])).toContain("\\cb2 Gloire\\par \\u201 ?ternel");
     for (const texts of [["Gloire"], ["Gloire", " à toi", "À lui", "5"]]) {
       expect(add(source, 0, "before", texts)).toEqual([...texts, "Éternel"]);
     }
@@ -380,12 +465,16 @@ describe("adding a line", () => {
     expect(insertLineEdit(source, lines, 0, "after", "two\nlines")).toBeNull();
     expect(insertLineEdit(source, lines, 1, "after", "x")).toBeNull();
     expect(insertLineEdit("", extractLines(""), 0, "after", "x")).toBeNull();
-    // A hyphen after a bare control word could become a new break's parameter.
+  });
+
+  it("goes before a line opening on a hyphen or after a control-symbol break, which it once refused", () => {
+    // A hyphen after a bare control word could have become a bare break's
+    // parameter, and a space after a control symbol is text, so a break could
+    // not end bare there. Breaks are now written with their delimiter.
     const hyphen = rtf("\\cb2-5 degrees");
-    expect(insertLineEdit(hyphen, extractLines(hyphen), 0, "before", "x")).toBeNull();
-    // A space after a control symbol is text, so the break cannot end bare.
+    expect(add(hyphen, 0, "before", ["x"])).toEqual(["x", "-5 degrees"]);
     const symbol = rtf("\\cb3 a\\\n\\cb2\\u201 ?ternel");
-    expect(insertLineEdit(symbol, extractLines(symbol), 1, "before", "x")).toBeNull();
+    expect(add(symbol, 1, "before", ["x", "y"])).toEqual(["a", "x", "y", "Éternel"]);
   });
 
   for (const [n, source] of TRICKY.entries()) {
@@ -457,8 +546,18 @@ describe("planning line edits on a presentation", () => {
       expect(refuse([{ boxIndex: 0, lineIndex: 0, text: `two${brk}lines` }])).toBe("notOneLine");
       expect(refuse([{ boxIndex: 0, lineIndex: 0, text: `two${brk}lines`, insert: "after" }])).toBe("notOneLine");
     }
-    // The last line of a box has no break to take with it.
-    expect(refuse([{ boxIndex: 0, lineIndex: 1, text: null }])).toBe("lastLine");
+    // A box's only line: removed, the box would read as one empty line.
+    expect(refuse([{ boxIndex: 4, lineIndex: 0, text: null }])).toBe("onlyLine");
+    expect(refuse([{ boxIndex: 5, lineIndex: 0, text: null }])).toBe("onlyLine");
+    // The last line with the one before it: each alone takes a break the
+    // other needs, so together they leave the line before's formatting as an
+    // empty line. One plan for each, in turn.
+    expect(
+      refuse([
+        { boxIndex: 6, lineIndex: 1, text: null },
+        { boxIndex: 6, lineIndex: 2, text: null },
+      ])
+    ).toBe("lastLines");
     expect(
       refuse([
         { boxIndex: 0, lineIndex: 0, text: "a" },
@@ -467,21 +566,39 @@ describe("planning line edits on a presentation", () => {
     ).toBe("duplicate");
   });
 
-  it("refuses at plan time a set that would not read back as asked", () => {
-    // Removing a line whose break ends in a control word, and writing at the
-    // start of the next, each put back a delimiter space: composed, the new
-    // line would gain a leading space. Caught before anybody is asked.
+  it("plans a removed line whose break ends in a control word beside text written at the start of the next", () => {
+    // Each edit once put back a delimiter of its own, and composed they gave
+    // the new line a leading space, which the read-back refused. Now the one
+    // place text is joined decides, so the pair plans, alone and together.
     const rtf = "{\\rtf1 \\cf0 abc\\cf2\\par\\u233 ?xyz}";
     const one = { name: "x", slideCount: 1, slides: [], textBoxes: [{ boxIndex: 0, slideIndex: 0, cueName: "1", lines: extractLines(rtf), rtf }] };
-    try {
-      planLineEdits(one, [
-        { boxIndex: 0, lineIndex: 0, text: null },
-        { boxIndex: 0, lineIndex: 1, text: "Néxyz" },
-      ]);
-      expect.unreachable();
-    } catch (e) {
-      expect((e as EditError).reason).toBe("unsupported");
-    }
+    const fixes = planLineEdits(one, [
+      { boxIndex: 0, lineIndex: 0, text: null },
+      { boxIndex: 0, lineIndex: 1, text: "Néxyz" },
+    ]);
+    expect(extractLines(applyEdits(rtf, fixes.flatMap((f) => f.edits))).map((l) => l.text)).toEqual(["Néxyz"]);
+  });
+
+  it("removes the last line of a box with the break before it, alone or beside other changes", () => {
+    const fixes = planLineEdits(doc(), [
+      { boxIndex: 0, lineIndex: 1, text: null },
+      { boxIndex: 6, lineIndex: 2, text: null },
+      { boxIndex: 6, lineIndex: 1, text: "pour toujours" },
+      { boxIndex: 6, lineIndex: 1, text: "(bis)", insert: "after" },
+      { boxIndex: 7, lineIndex: 3, text: null },
+      { boxIndex: 7, lineIndex: 1, text: null },
+    ]);
+    const want = textLines(bytes());
+    want[0] = ["A tidy line"];
+    want[6] = ["Que ton nom,", "pour toujours", "(bis)"];
+    want[7] = ["Tu es saint;", "et je chanterai…"];
+    const written = applyFixes(bytes(), fixes);
+    expect(textLines(written)).toEqual(want);
+    // The removed line's own paragraph formatting went with it.
+    const box = readPresentation(decodePresentation(written)).textBoxes[0];
+    expect(box.rtf.endsWith("\\cb3 A tidy line}")).toBe(true);
+    // And any one of them alone, as a person may leave only that one ticked.
+    for (const fix of fixes) expect(() => applyFixes(bytes(), [fix])).not.toThrow();
   });
 
   it("refuses at plan time to empty a last line that would then not be read as a line", () => {
@@ -633,6 +750,63 @@ describe.skipIf(!hasRealLibrary)("writing into every line of a real library", ()
       });
     }
 
+    expect(failures).toEqual([]);
+  }, 120_000);
+
+  it("removes a line and writes at either end of the next, composed, and reads back exactly that", () => {
+    // Where two edits meet: the removed line's break is followed straight
+    // away by the new text, so whether a delimiter goes between them is
+    // decided once, where the two are joined.
+    const failures: string[] = [];
+    for (const { file, rtf: source } of sources) {
+      const lines = extractLines(source);
+      const before = lines.map((l) => l.text);
+      for (let index = 0; index + 1 < lines.length && failures.length < 5; index++) {
+        const next = lines[index + 1];
+        for (const after of ["Né " + next.text, next.text + " é"]) {
+          const removed = lineEdit(lines[index]);
+          const written = replaceLineText(source, next, after);
+          if (removed === null || written === null) {
+            failures.push(`${file} line ${index}: refused`);
+            continue;
+          }
+          const got = extractLines(applyEdits(source, [...removed, ...written])).map((l) => l.text);
+          const want = [...before.slice(0, index), after, ...before.slice(index + 2)];
+          if (got.length !== want.length || got.some((x, n) => x !== want[n])) {
+            failures.push(`${file} line ${index} → ${JSON.stringify(after)}: ${JSON.stringify(got)}`);
+          }
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+  }, 120_000);
+
+  it("removes the last line and rewrites the line above it, composed, and reads back exactly that", () => {
+    // The removal begins at the break that ends the line above, right where
+    // text added at its end goes.
+    const failures: string[] = [];
+    for (const { file, rtf: source } of sources) {
+      const lines = extractLines(source);
+      const removed = lastLineEdit(source, lines);
+      if (removed === null || failures.length >= 5) continue;
+      const above = lines.at(-2)!;
+      for (const after of [above.text + " é", "Né " + above.text, ""]) {
+        if (after === above.text) continue;
+        const written = replaceLineText(source, above, after);
+        if (written === null) {
+          failures.push(`${file}: refused ${JSON.stringify(after)}`);
+          continue;
+        }
+        const got = extractLines(applyEdits(source, [...removed, ...written])).map((l) => l.text);
+        const want = [...lines.slice(0, -2).map((l) => l.text), after];
+        // Emptied, the line above becomes an empty last line, which reads as
+        // no line at all only when nothing at all is left on it.
+        const vanished = after === "" && got.length === want.length - 1 && got.every((x, n) => x === want[n]);
+        if (!vanished && (got.length !== want.length || got.some((x, n) => x !== want[n]))) {
+          failures.push(`${file} → ${JSON.stringify(after)}: ${JSON.stringify(got.slice(-2))}`);
+        }
+      }
+    }
     expect(failures).toEqual([]);
   }, 120_000);
 });

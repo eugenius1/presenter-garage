@@ -41,7 +41,7 @@ function song(slides: { group?: string; macros?: (string | SlideMacro)[]; lines?
               cueName: String(slideIndex + 1),
               groupName: s.group,
               rtf: "",
-              lines: s.lines.map((text, index) => ({ index, text, markupOnly: false, spans: [], sourceStart: 0, sourceEnd: 0 }) as RtfLine),
+              lines: s.lines.map((text, index) => ({ index, text, markupOnly: false, spans: [], sourceStart: 0, sourceEnd: 0, contentEnd: 0, contentUc: 1 }) as RtfLine),
             },
           ]
         : []

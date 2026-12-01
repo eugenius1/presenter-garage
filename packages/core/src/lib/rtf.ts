@@ -100,6 +100,13 @@ export interface RtfSpan {
   sourceEnd: number;
   /** Whether the source characters are literally the text characters. */
   plain: boolean;
+  /**
+   * The `\ucN` in force over the run: how many fallback characters a `\u`
+   * escape written beside it must carry. Too few, and a reader swallows the
+   * first characters after it as the fallback; too many, and a stray "?"
+   * shows. Recorded here so that a writer never has to scan for it again.
+   */
+  uc: number;
 }
 
 export interface RtfLine {
@@ -139,6 +146,21 @@ export interface RtfLine {
    */
   breakStart?: number;
   breakEnd?: number;
+  /** The `\ucN` in force at the break, when there is one. */
+  breakUc?: number;
+  /**
+   * Where the line's content ends: just after the last thing on it -- a
+   * character, a control word, a group the reader hides -- inside whatever
+   * group is open there, so before any brace that follows. On a line with
+   * nothing on it, where it starts.
+   *
+   * Where text typed at the end of an empty last line goes: a placeholder
+   * written `\cf2{\b }}` is bold for what is typed into it, and the brace
+   * after `\b ` is not where the document ends.
+   */
+  contentEnd: number;
+  /** The `\ucN` in force at `contentEnd`. */
+  contentUc: number;
 }
 
 interface ParseState {
@@ -146,6 +168,8 @@ interface ParseState {
   /** Whether anything at all appeared between this break and the last. */
   sawMarkup: boolean;
   spans: RtfSpan[];
+  contentEnd: number;
+  contentUc: number;
 }
 
 /**
@@ -156,7 +180,6 @@ interface ParseState {
  */
 export function extractLines(rtf: string): RtfLine[] {
   const lines: RtfLine[] = [];
-  let current: ParseState = { text: "", sawMarkup: false, spans: [] };
   /** Where the line being built begins, formatting included. */
   let lineStart = 0;
 
@@ -172,6 +195,14 @@ export function extractLines(rtf: string): RtfLine[] {
   // \ucN is scoped to its group, so the stack restores it on exit.
   const ucStack: number[] = [];
 
+  const fresh = (): ParseState => ({ text: "", sawMarkup: false, spans: [], contentEnd: lineStart, contentUc: unicodeSkip });
+  let current = fresh();
+  /** The line's content reaches `end`. */
+  const reach = (end: number) => {
+    current.contentEnd = end;
+    current.contentUc = unicodeSkip;
+  };
+
   const push = (s: string, start: number, end: number, plain: boolean) => {
     const last = current.spans[current.spans.length - 1];
     // Merge consecutive literal characters: a line of prose is one run, not
@@ -186,6 +217,7 @@ export function extractLines(rtf: string): RtfLine[] {
         sourceStart: start,
         sourceEnd: end,
         plain,
+        uc: unicodeSkip,
       });
     }
     current.text += s;
@@ -201,13 +233,17 @@ export function extractLines(rtf: string): RtfLine[] {
       sourceEnd: at ?? rtf.length,
       breakStart,
       breakEnd,
+      ...(breakStart !== undefined && { breakUc: unicodeSkip }),
+      contentEnd: current.contentEnd,
+      contentUc: current.contentUc,
     });
     lineStart = breakEnd ?? at ?? rtf.length;
-    current = { text: "", sawMarkup: false, spans: [] };
+    current = fresh();
   };
 
   const emit = (s: string, start: number, end: number, plain: boolean) => {
     if (skipping()) return;
+    reach(end);
     if (skipChars > 0) {
       // Characters standing in for a \u escape on readers without Unicode.
       const take = Math.min(skipChars, s.length);
@@ -234,10 +270,14 @@ export function extractLines(rtf: string): RtfLine[] {
     }
 
     if (ch === "}") {
+      const hidden = skipFrom.length === 1 && skipFrom[0] === depth;
       if (skipFrom.length && skipFrom[skipFrom.length - 1] === depth) skipFrom.pop();
       unicodeSkip = ucStack.pop() ?? 1;
       depth--;
       i++;
+      // A hidden group is part of the document all the same -- a font
+      // table, say -- so the content goes on past it, not before it.
+      if (hidden) reach(i);
       continue;
     }
 
@@ -264,6 +304,7 @@ export function extractLines(rtf: string): RtfLine[] {
         else if (next === "_") emit("‑", start, i, false);
         else if (next === "-") {
           // Optional hyphen: invisible unless the line wraps there.
+          if (!skipping()) reach(i);
         } else if (next === "*") {
           // `{\*\foo ...}` marks a group a reader may ignore wholesale.
           if (!skipping()) skipFrom.push(depth);
@@ -291,6 +332,7 @@ export function extractLines(rtf: string): RtfLine[] {
 
       if (word === "uc") {
         unicodeSkip = param ?? 1;
+        if (!skipping()) reach(i);
         continue;
       }
 
@@ -301,6 +343,7 @@ export function extractLines(rtf: string): RtfLine[] {
         if (!skipping()) {
           current.sawMarkup = true;
           push(String.fromCodePoint(code), start, i, false);
+          reach(i);
         }
         skipChars = unicodeSkip;
         continue;
@@ -319,7 +362,10 @@ export function extractLines(rtf: string): RtfLine[] {
       // Any other control word is formatting. Note that the line carries
       // *something*, which is what separates a blank line from a blank line
       // full of instructions.
-      if (!skipping()) current.sawMarkup = true;
+      if (!skipping()) {
+        current.sawMarkup = true;
+        reach(i);
+      }
       continue;
     }
 

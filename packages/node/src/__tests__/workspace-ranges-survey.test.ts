@@ -31,12 +31,12 @@ type Json = any;
 type Range = { start: number; end: number };
 
 /** The edits tried on every line of every box with ranges. */
-const EDITS: Record<string, (text: string, last: boolean) => string | null | undefined> = {
+const EDITS: Record<string, (text: string) => string | null | undefined> = {
   lengthen: (text) => `${text} x`,
   shorten: (text) => (text.length > 0 ? text.slice(0, -1) : undefined),
   prepend: (text) => `x ${text}`,
   rewrite: (text) => (text === "Changed line" ? undefined : "Changed line"),
-  remove: (_text, last) => (last ? undefined : null),
+  remove: () => null,
 };
 
 /** The rule this replaced: both ends of every range on a line's start or end, within the text. */
@@ -110,7 +110,7 @@ describe.skipIf(!REAL_WORKSPACE)("styling ranges in a real workspace", () => {
         for (const [name, make] of Object.entries(EDITS)) {
           edits[name] ??= { planned: 0, refused: 0 };
           for (const [i, text] of lines.entries()) {
-            const changed = make(text, i === lines.length - 1);
+            const changed = make(text);
             if (changed === undefined || changed === text) continue;
             const after = lines.map((t, k) => (k === i ? changed : t));
             try {
