@@ -257,10 +257,9 @@ export function valueEdits(root: Json, change: Extract<StructureChange, { kind: 
       // One plain value, as ProPresenter keeps a colour: replaced whole, its
       // four channels and nothing else, so it must hold exactly the colour
       // the plan read and nothing beside it (none for a group without one).
-      // That it is a value and not a map is for the Loro side to see.
-      const groupMap = valueAt(root, group);
-      if (!isObject(groupMap)) throw new FixError("documentShape");
-      const now = groupMap.color;
+      // That it is a value and not a map is for the Loro side to see. The
+      // group's map is there: its name was set in it above.
+      const now = valueAt(root, [...group, "color"]);
       const holds = change.before.color
         ? isObject(now) &&
           Object.entries(now).every(([k, v]) => (CHANNELS as readonly string[]).includes(k) && typeof v === "number") &&

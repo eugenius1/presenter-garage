@@ -13,5 +13,8 @@ describe("a planned group rename", () => {
     // A name kept without a uuid, and no tie at all.
     const nameOnly = rename({ link: { name: "Refrain" } }, {});
     expect(nameOnly.kind === "renameGroup" && [nameOnly.before.linkedTo, nameOnly.after.linkedTo]).toEqual(["Refrain", undefined]);
+    // A tie that keeps neither still says there is one.
+    const neither = rename({ link: {} }, {});
+    expect(neither.kind === "renameGroup" && neither.before.linkedTo).toBe("");
   });
 });
