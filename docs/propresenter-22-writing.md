@@ -1,8 +1,9 @@
 # Writing to a ProPresenter 22 workspace
 
 The MCP server writes slide text, and structural changes (*A group
-renamed, a macro swapped* and *Slides moved, copied and removed* below), into a **local** ProPresenter 22 workspace,
-while **ProPresenter is closed**. This is what was found out about doing that
+renamed, a macro swapped* and *Slides moved, copied and removed* below), into a
+ProPresenter 22 workspace, local or Cloud (*A Cloud workspace*, below), while
+**ProPresenter is closed**. This is what was found out about doing that
 and how it is done ([#52](https://github.com/eugenius1/presenter-garage/issues/52)).
 The format itself is in [propresenter-22-workspaces.md](propresenter-22-workspaces.md),
 and the four write guards every writing surface keeps are in
@@ -12,11 +13,12 @@ Everything below was found on ProPresenter 22.0.1 on macOS, on a local
 workspace of 474 presentations (518 documents), first on copies of its
 database and then, once ProPresenter had to be driven, on the workspace
 itself with a copy to restore from. A Cloud workspace was tried later, on
-one computer (*A Cloud workspace*, below); nothing on Windows. The code that does the writing was then run on the
-real workspace itself, with a backup to restore from: ProPresenter showed
-its edits with their ranges moved, found them by search, kept them through
-an edit of its own and a restart, and the write was refused while
-ProPresenter ran. See *What has been verified* below.
+one computer (*A Cloud workspace*, below), and the structural changes later
+still, on a test Cloud workspace; nothing on Windows. The code that does the
+writing was then run on the real workspace itself, with a backup to restore
+from: ProPresenter showed its edits with their ranges moved, found them by
+search, kept them through an edit of its own and a restart, and the write was
+refused while ProPresenter ran. See *What has been verified* below.
 
 ## What the experiments showed
 
@@ -411,14 +413,45 @@ snapshot must be the old one with exactly these values and nothing else,
 and the structure read through the conversion must be the planned one,
 every group, slide, arrangement and macro included.
 
-None of this has been opened in ProPresenter yet: that it shows the
-renamed group and the swapped macro, reads a colour channel copied from the
-configured list, honours a tie changed or cut, and keeps them through its
-own edits and a restart. A channel that is a whole number, `1` or `0`, is
-written as Loro's integer, not the double ProPresenter keeps it as:
-JavaScript numbers reach Loro as an integer when they are whole, and
-`loro-crdt` offers no way to ask for a double. The JSON a read-back compares
-shows both the same, so only ProPresenter can say whether it reads one.
+**Seen in ProPresenter 22.0.1** on macOS, on a test Cloud workspace on one
+computer, 2026-12-01
+([#100](https://github.com/eugenius1/presenter-garage/issues/100)), written
+through `plan_slide_edits` and `apply_slide_edits`:
+
+- A renamed group showed its new name. A swapped macro showed under its new
+  collection and ran, and the slides around it kept theirs. These stayed
+  through ProPresenter's own reordering and text edits in the same groups and
+  slides, and a restart.
+- A rename that changed the colour showed the new colour on every slide of
+  the group, and so did one that gave a colour to a group storing none. Both
+  stayed through a Cloud sync and a restart; no edit in ProPresenter was
+  tried on top of them. They were first refused at plan time, until
+  [#111](https://github.com/eugenius1/presenter-garage/pull/111).
+- **A colour channel written as an integer is read.** A channel that is a
+  whole number, `1` or `0`, is written as Loro's integer, not the double
+  ProPresenter keeps it as: JavaScript numbers reach Loro as an integer when
+  they are whole, and `loro-crdt` offers no way to ask for a double. The JSON
+  a read-back compares shows both the same, so only ProPresenter could say.
+  White, and an orange with red `1` and blue `0`, showed as written. This
+  says nothing about other `double` fields.
+
+**The colour a group shows is not always the one it stores.** ProPresenter
+22.0.1 showed a song's group in the colour of the configured group of the
+same name, tied or not. Two untied groups changed colour when only the
+configured groups of their names were recoloured, with the colours the song
+stored left as they were; with those configured groups renamed, the stored
+colours showed again. So to check a stored colour, first rename any
+configured group of the same name, or the check proves nothing.
+
+The tie has not been shown to play any part in that colour. In one test, the
+configured group that a song's group was tied to was renamed, keeping its
+uuid, to a name the song did not use, and recoloured; the song's group kept
+its stored colour. ProPresenter was not restarted during that test, and the
+tie stored the same name as its group, so a tie storing another name was not
+tried. A group seen to follow a configured group's colour, or to stop
+following it after a rename, is explained by the names alone. Ties changed
+and cut were among these writes, and their groups showed as planned; whether
+ProPresenter uses a tie for anything is not known.
 
 ### Slides moved, copied and removed, a group dropped, a macro added
 
@@ -448,16 +481,20 @@ refuses (`documentShape`).
 
 **A slide copied and a macro added are refused** (`newContainer`), in a
 workspace only; a `.pro` file takes both. Each would need new maps, a copy
-of the cue or action it copies, which is not what ProPresenter's library
-forbids if put under a key that holds nothing. What stops it is what the
-copy would hold. A JavaScript number reaches Loro as an integer when it is
-whole and as a double otherwise, and `loro-crdt` has no way to ask for a
-double. ProPresenter keeps a `double` field as a double even when it is
-whole -- an element at `0`, an opacity of `1` -- so every copy would turn
-dozens of them into integers, and the JSON a read-back compares shows both
-the same. Whether ProPresenter reads an integer where it wrote a double is
-the question a group renamed to a configured colour asks of one value; once
-it is answered, the copies can follow.
+of the cue or action it copies, and nothing here creates a container yet
+([#110](https://github.com/eugenius1/presenter-garage/issues/110)). A new
+map under a key that holds nothing is not what ProPresenter's library
+forbids (*Applying*, above), though ProPresenter has not been shown one.
+
+There is also what the copy would hold. A JavaScript number reaches Loro as
+an integer when it is whole and as a double otherwise, and `loro-crdt` has no
+way to ask for a double. ProPresenter keeps a `double` field as a double even
+when it is whole -- an element at `0`, an opacity of `1` -- so every copy
+would turn dozens of them into integers, and the JSON a read-back compares
+shows both the same. ProPresenter 22.0.1 reads an integer colour channel
+(*A group renamed, a macro swapped*, above). Whether it reads one in the
+other `double` fields a copy holds, such as positions, opacities and timings,
+has not been checked, and is to be checked on the copies themselves.
 
 The changes are made in a fixed order, whatever order they were asked in:
 first those that name a group or slide by place (renames, swaps), then the
@@ -475,9 +512,13 @@ out of the comparison once they are seen to be in increasing order, since
 Loro picks them. Every line of every box is read back where its slide now
 is.
 
-None of this has been opened in ProPresenter yet: that it shows a moved or
-removed slide where planned, drops a group from its arrangements, and keeps
-all of it through its own edits and a restart.
+**Seen in ProPresenter 22.0.1**, in the same check as renames and swaps
+(above): a slide moved to another group, to the end of one and within its own
+showed where planned, a removed slide was gone, and a dropped group was gone
+from the song and from its arrangement, which played through the other groups
+in order. All of it stayed through slides reordered and text edited in
+ProPresenter, and a restart. Copying a slide and adding a macro were refused
+at plan time, saying why.
 
 ### The four guards
 
@@ -592,6 +633,13 @@ Windows.
   Search found all three, an edit made in its editor to the same box kept
   ours, both survived a restart, and a write tried while it ran was refused
   at the lock. The store was restored from its backup afterwards.
+- **Structural changes, against ProPresenter 22.0.1 on macOS,** on a test
+  Cloud workspace on one computer: groups renamed, new colours included, a
+  macro swapped, slides moved and removed and a group dropped, and a write
+  tried while ProPresenter ran refused at the lock. What was seen, and how far
+  each was followed, is under *A group renamed, a macro swapped* and *Slides
+  moved, copied and removed*. Whether ProPresenter uses a tie for anything is
+  still unknown.
 - **Not at all:** Windows; a Cloud workspace on a second computer; a ProPresenter release other
   than 22.0.1. Another `schema_version` or `user_version` is refused until
   it has been checked.
