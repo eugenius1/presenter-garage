@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { LoroDoc, LoroTree } from "loro-crdt/base64";
+import { isContainer, LoroDoc, LoroMap, LoroTree, type TreeID } from "loro-crdt/base64";
 import { FixError } from "@presenter-garage/core/lib/fixes";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { decodeGroupsDocument, decodeMacrosDocument, readGroups, readMacros } from "@presenter-garage/core/lib/configuration";
@@ -12,6 +12,7 @@ import { syntheticGroupsFile, syntheticMacroSong, syntheticMacrosFile, textLines
 import { workspacePresentation } from "@presenter-garage/core/lib/__tests__/workspace-fixtures";
 import { openRoots } from "../library";
 import { workspaceAt, type Workspace } from "../workspace";
+import { checkValues } from "../loro-edit";
 import { readForPlanning, rehearseWorkspaceEdit, writeWorkspaceEdits, type WorkspaceReplacement } from "../workspace-write";
 import { openBackupDir } from "../write";
 import { sqlite, storeOf } from "./workspace-db";
@@ -20,7 +21,7 @@ import { createWritableWorkspace, putPresentation } from "./workspace-writable";
 /**
  * A group renamed and a macro swapped in a ProPresenter 22 workspace built
  * as a real one was seen to be: the groups and slides a Loro tree, every
- * message a map of its own. No real library data.
+ * message a map of its own but a colour, a plain value. No real library data.
  */
 
 type Json = any;
@@ -47,6 +48,13 @@ const snapshotOf = (name: string) => {
   db.close();
   return row.snapshot;
 };
+
+/** The map of the Chorus group's node in a document: the second group of the song. */
+function chorus(doc: LoroDoc): LoroMap {
+  const tree = doc.getMap("root").get("cue_group_placements") as LoroTree;
+  const id = (doc.toJSON().root.cue_group_placements as Json[])[1].id as TreeID;
+  return (tree.getNodeByID(id)!.data.get("Kind") as LoroMap).get("group") as LoroMap;
+}
 
 /** Plan as `plan_slide_edits` does, from the row read now. */
 async function plan(name: string, requests: StructureRequest[]): Promise<WorkspaceReplacement> {
@@ -102,8 +110,31 @@ describe.skipIf(!sqlite)("structural changes in a workspace", () => {
     old.import(fs.readFileSync(`${run.outcomes[0].backup}.loro`));
     const ids = (d: LoroDoc) => (d.toJSON().root.cue_group_placements as Json[]).map((n) => [n.id, n.children.map((c: Json) => c.id)]);
     expect(ids(doc)).toEqual(ids(old));
+    // The colour written as ProPresenter keeps one: one plain value, not a map.
+    expect(isContainer(chorus(old).get("color"))).toBe(false);
+    expect(isContainer(chorus(doc).get("color"))).toBe(false);
+    expect(chorus(doc).get("color")).toEqual(config.groups[2].rgba);
     doc.free();
     old.free();
+  });
+
+  it("refuses a colour kept as a map of its own, never writing a value over it", async () => {
+    const edit = await plan("Song", [{ kind: "renameGroup", groupIndex: 1, name: "Refrain" }]);
+    // The same document, its Chorus's colour a map holding the same channels: the same JSON.
+    const doc = new LoroDoc();
+    doc.import(snapshotOf("Song"));
+    const group = chorus(doc);
+    const color = group.get("color") as Record<string, number>;
+    const map = group.setContainer("color", new LoroMap());
+    for (const [channel, value] of Object.entries(color)) map.set(channel, value);
+    doc.commit();
+    const bytes = doc.export({ mode: "snapshot" });
+    // And the read-back half of it: a map where a value was set is refused even when its JSON matches.
+    expect(() => checkValues(doc, [{ path: ["cue_group_placements", { node: (doc.toJSON().root.cue_group_placements as Json[])[1].id }, "Kind", "group"], key: "color", value: color as never }])).toThrow(
+      new FixError("verifyFailed")
+    );
+    doc.free();
+    expect(() => rehearseWorkspaceEdit(bytes, [], edit.changes!)).toThrow(new FixError("documentShape"));
   });
 
   it("rehearses a change on the stored snapshot at plan time, refusing a document not shaped as its JSON reads", async () => {
@@ -115,7 +146,7 @@ describe.skipIf(!sqlite)("structural changes in a workspace", () => {
     flat.commit();
     const bytes = flat.export({ mode: "snapshot" });
     flat.free();
-    expect(() => rehearseWorkspaceEdit(bytes, [], edit.changes!)).toThrow(new FixError("lossy"));
+    expect(() => rehearseWorkspaceEdit(bytes, [], edit.changes!)).toThrow(new FixError("documentShape"));
   });
 
   it("refuses at the lock a change the document no longer holds, and writes nothing", async () => {

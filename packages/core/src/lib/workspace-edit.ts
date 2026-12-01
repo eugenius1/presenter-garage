@@ -131,8 +131,8 @@ function rangeOf(attribute: Json): { start: number; end: number } | undefined {
  *
  * `root` is the `root` of the document as it is about to be edited. Throws
  * `FixError("stale")` when a box no longer holds what the fix was planned
- * against, `FixError("lossy")` when a box the person was shown cannot be
- * found in the document holding exactly the RTF the plan read, and
+ * against, `FixError("documentShape")` when a box the person was shown
+ * cannot be found in the document holding exactly the RTF the plan read, and
  * `AttributeRangeError` when a box's ranges cannot be moved with its text,
  * or whether a line added to it takes one would be a guess (`rangesAfter`,
  * the rule a `.pro` file's ranges move by too). `changes`, the structural
@@ -153,13 +153,13 @@ export function planWorkspaceEdit(root: Json, fixes: readonly LineFix[], changes
   for (const [boxIndex, rtf] of replacements) {
     const box = before.textBoxes.find((b) => b.boxIndex === boxIndex)!;
     const path = loroPathOf(root, addresses.get(boxIndex));
-    if (!path) throw new FixError("lossy");
+    if (!path) throw new FixError("documentShape");
     // The conversion and the document have to agree about which box this
     // is, and the only proof is the box itself: the RTF the person was
     // shown, byte for byte, in the map about to be changed.
     const text = valueAt(root, path);
     if (!isObject(text) || !ArrayBuffer.isView(text.rtf_data) || decodeRtf(text.rtf_data) !== box.rtf) {
-      throw new FixError("lossy");
+      throw new FixError("documentShape");
     }
 
     const attributes: Json[] = Array.isArray(text.attributes?.custom_attributes) ? text.attributes.custom_attributes : [];

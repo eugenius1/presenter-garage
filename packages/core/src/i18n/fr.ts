@@ -407,7 +407,9 @@ export const fr: Dictionary = {
         rolledBack:
           "une autre présentation du même espace de travail n’a pas pu être écrite : aucune n’y a donc été écrite",
         newContainer:
-          "la modification devrait ajouter quelque chose de nouveau dans un document de ProPresenter 22, comme une couleur pour un groupe qui n’en a pas, une diapositive copiée ou une macro ajoutée, ce qui n’est pas encore fait",
+          "la modification devrait ajouter quelque chose de nouveau dans un document de ProPresenter 22, comme une diapositive copiée ou une macro ajoutée, ce qui n’est pas encore fait",
+        documentShape:
+          "ce document de ProPresenter 22 ne contient pas ce que la modification change à l’endroit ou sous la forme où il a été lu : il a donc été laissé tel quel",
         unsynced:
           "cette présentation Cloud a des modifications que ProPresenter n’a pas encore envoyées à Cloud. Ouvrez ProPresenter, laissez-le synchroniser, quittez-le, puis réessayez",
         needsChange:

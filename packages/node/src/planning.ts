@@ -121,10 +121,11 @@ export interface RequestedEdit extends LineChange {
 /** A structural change asked for in one presentation. */
 export type RequestedChange = StructureRequest & { path: string };
 
-const plannedGroup = (look: GroupLook): PlannedGroup => ({
-  name: look.name,
-  color: colorName(look.color),
-  ...(look.link && { linkedTo: look.link.name ?? look.link.uuid ?? "" }),
+const plannedGroup = ({ name, color, link }: GroupLook): PlannedGroup => ({
+  name,
+  color: colorName(color),
+  // "name (uuid)", or what the file keeps: a workspace's groups often keep no name, and a rename writes both.
+  ...(link && { linkedTo: link.name && link.uuid ? `${link.name} (${link.uuid})` : link.name || link.uuid || "" }),
 });
 
 const plannedPlace = (place: SlidePlace): PlannedPlace => ({

@@ -169,6 +169,10 @@ describe("changing a song's structure through the MCP server", () => {
     expect(describeChange(rename({ link: tie("1", "A") }, { link: tie("2", "B") }, [0]))).toContain(
       "Tied to configured group “B” (2) instead of “A” (1)."
     );
+    // A tie kept by uuid alone, as a workspace's groups often keep one.
+    expect(describeChange(rename({ link: { uuid: "1" } }, { link: tie("1", "B") }, [0]))).toContain("Tied to configured group “B” (1) instead of (1).");
+    expect(describeChange(rename({ link: { uuid: "1" } }, {}, []))).toContain("No longer tied to configured group (1),");
+    expect(describeChange(rename({}, { link: tie("1", "B") }, [0]))).toContain("Tied to configured group “B” (1) instead of none.");
     expect(
       describeChange({
         kind: "swapMacro",
