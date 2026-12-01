@@ -18,6 +18,7 @@ import { LibraryError } from "@presenter-garage/node/library";
 import { answer, CONFIRM_TIMEOUT_MS } from "./answer";
 import { refuseUnlessOpen, type Library, type OpenLibrary } from "./library";
 import { registerReviewTools, type ReviewApplyResult, type ReviewOptions } from "./review-tools";
+import { registerSyncTool } from "./sync-tools";
 import { beforeWriting, changeWhere, count, describeChange, lineSaid, lineWhere } from "./wording";
 
 export { describeChange } from "./wording";
@@ -440,5 +441,6 @@ export function registerEditTools(server: McpServer, library: Library, options: 
         };
       })
   );
-  return [plan, apply, ...reviews.tools];
+  const sync = registerSyncTool(server, reviews, editable);
+  return [plan, apply, sync, ...reviews.tools];
 }

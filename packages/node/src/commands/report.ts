@@ -1,4 +1,4 @@
-import type { Pair, Summary } from "./compare";
+import { baseOf, type Pair, type Summary } from "./compare";
 import { onItsOwn, sideBySide } from "./diff";
 import { songMeta } from "./song";
 import { sourceMeta, type Source } from "./source";
@@ -11,6 +11,11 @@ import { sourceMeta, type Source } from "./source";
  * computer as it is. It cannot write to the disk, so the person's picks
  * leave it as a `decisions.json` they download; they are kept in the
  * browser's storage meanwhile, and a downloaded file can be loaded back.
+ * A pick is made per item of a difference (`items.ts`): a group's name, a
+ * slide, a run of lines, a slide's macros, each from one side or skipped,
+ * with the whole group and the whole song as shortcuts that fill them.
+ * `plan-sync` and `plan_sync_edits` turn the file into a plan to review;
+ * the page itself never plans or writes anything.
  *
  * The page builds its elements from the data with `textContent`, never
  * `innerHTML`: the data is lyrics, and a line holding `<b>` is a line
@@ -23,13 +28,16 @@ export interface ReportInput {
   b: Source;
   pairs: readonly Pair[];
   summary: Summary;
+  /** The main library, which a plan from the decisions writes into. */
+  prefer: string;
 }
 
-export function reportHtml({ created, a, b, pairs, summary }: ReportInput): string {
+export function reportHtml({ created, a, b, pairs, summary, prefer }: ReportInput): string {
   const data = {
     format: "presenter-garage/compare-report",
     created,
     labels: { a: a.label, b: b.label },
+    base: baseOf({ labels: { a: a.label, b: b.label }, prefer }),
     sources: { a: sourceMeta(a), b: sourceMeta(b) },
     summary,
     pairs: pairs.map((pair) => ({
@@ -40,6 +48,7 @@ export function reportHtml({ created, a, b, pairs, summary }: ReportInput): stri
       later: pair.later,
       proposed: pair.proposed,
       differences: pair.differences,
+      fingerprint: pair.fingerprint,
       a: pair.a && songMeta(pair.a),
       b: pair.b && songMeta(pair.b),
       rows: pair.a && pair.b ? sideBySide(pair.a.groups, pair.b.groups) : onItsOwn((pair.a ?? pair.b)!.groups, pair.a ? "a" : "b"),
@@ -58,7 +67,7 @@ export function reportHtml({ created, a, b, pairs, summary }: ReportInput): stri
 </head>
 <body>
 <header>
-  <div class="title"><h1>${escapeHtml(a.label)} <span class="vs">and</span> ${escapeHtml(b.label)}</h1><span class="muted" id="created"></span></div>
+  <div class="title"><h1>${escapeHtml(a.label)} <span class="vs">and</span> ${escapeHtml(b.label)}</h1><span class="muted" id="created"></span><span class="muted" id="base"></span></div>
   <div class="filters">
     <label>Bucket <select id="f-bucket"></select></label>
     <label>Edited later <select id="f-later"></select></label>
@@ -120,6 +129,13 @@ nav { margin-bottom: 12px; } #jump { max-width: min(60vw, 520px); }
 .sbs tr.difference td { padding: 4px 10px; border-left: 3px solid var(--accent); background: var(--panel); }
 .proposal { margin: 8px 0; padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--panel); }
 .decide { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 14px; }
+.items { display: grid; gap: 4px; margin-top: 6px; }
+.item { display: flex; gap: 6px 10px; flex-wrap: wrap; align-items: center; font-size: 13px; }
+.item .what { min-width: 12em; }
+.item button, .choices button { font-size: 12px; padding: 1px 8px; }
+.choices { display: inline-flex; gap: 6px; margin-left: 8px; }
+button.proposed:not(.chosen) { border-style: dashed; border-color: var(--accent); }
+.cannot { color: var(--muted); font-style: italic; }
 table.sbs { width: 100%; border-collapse: collapse; table-layout: fixed; }
 table.sbs th { text-align: left; font-size: 13px; color: var(--muted); padding: 4px 8px; border-bottom: 1px solid var(--line); }
 table.sbs td { vertical-align: top; padding: 8px; border-bottom: 1px solid var(--line); }
@@ -156,9 +172,45 @@ const CLIENT = String.raw`
   // The same two libraries share one key, so a report written again keeps the picks made in the last one;
   // a pick's id names both files, and one for a song no longer there is simply not shown.
   var KEY = "presenter-garage-decisions:" + L.a + "=" + data.sources.a.root + ":" + L.b + "=" + data.sources.b.root;
+  // By pair id: each item's pick, by item id, and for a pair with no items (a song only one side has), the song's.
   var decisions = {};
   try { decisions = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { decisions = {}; }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(decisions)); } catch (e) { /* private window: kept for this visit only */ } }
+  var byId = {};
+  data.pairs.forEach(function (p) { byId[p.id] = p; });
+  function itemsOf(p) { return (p.differences || []).reduce(function (all, d) { return all.concat(d.items); }, []); }
+  // A whole song's pick fills every item; one kept by an earlier version of this page was only that.
+  function filled(p, pick) {
+    var state = { song: pick, items: {}, fingerprint: p.fingerprint };
+    itemsOf(p).forEach(function (it) { state.items[it.id] = pick; });
+    return state;
+  }
+  // An item is numbered within its song's words, so picks kept for a song that reads otherwise now were made on other items.
+  Object.keys(decisions).forEach(function (id) {
+    var p = byId[id];
+    if (!p) return;
+    if (typeof decisions[id] === "string") decisions[id] = filled(p, decisions[id]);
+    else if (decisions[id].fingerprint && decisions[id].fingerprint !== p.fingerprint) delete decisions[id];
+  });
+  function stateOf(p) { return decisions[p.id] || (decisions[p.id] = { items: {}, fingerprint: p.fingerprint }); }
+  function isDecided(p) {
+    var state = decisions[p.id];
+    if (!state) return false;
+    var items = itemsOf(p);
+    if (!items.length) return !!state.song;
+    return items.every(function (it) { return state.items[it.id]; });
+  }
+  // The song's pick as the file records it: one side, skip, or mixed where its items were taken from both.
+  function songPick(p) {
+    var state = decisions[p.id];
+    if (!state) return null;
+    var items = itemsOf(p);
+    if (!items.length) return state.song || null;
+    var picks = {};
+    items.forEach(function (it) { if (state.items[it.id]) picks[state.items[it.id]] = true; });
+    var keys = Object.keys(picks);
+    return keys.length > 1 ? "mixed" : keys.length ? keys[0] : null;
+  }
 
   function el(tag, attrs, children) {
     var node = document.createElement(tag);
@@ -208,6 +260,7 @@ const CLIENT = String.raw`
     Object.keys(BUCKETS).map(function (k) { return [k, BUCKETS[k] + " (" + counts[k] + ")"]; })));
   fillSelect($("f-later"), [["", "any"]].concat(Object.keys(LATER).map(function (k) { return [k, LATER[k]]; })));
   $("created").textContent = "compared " + data.created.slice(0, 16).replace("T", " ");
+  $("base").textContent = "· a plan from these decisions writes into " + L[data.base];
 
   var shown = [];
   var at = 0;
@@ -218,15 +271,15 @@ const CLIENT = String.raw`
     shown = data.pairs.filter(function (p) {
       if (bucket === "open" ? p.bucket === "identical" : bucket && p.bucket !== bucket) return false;
       if (later && p.later !== later) return false;
-      if (decided === "yes" && !decisions[p.id]) return false;
-      if (decided === "no" && decisions[p.id]) return false;
+      if (decided === "yes" && !isDecided(p)) return false;
+      if (decided === "no" && isDecided(p)) return false;
       if (q && nameOf(p).toLowerCase().indexOf(q) < 0 && (!p.b || p.b.name.toLowerCase().indexOf(q) < 0)) return false;
       return true;
     });
     var jump = $("jump");
     jump.textContent = "";
     shown.forEach(function (p, i) {
-      jump.appendChild(el("option", { value: String(i), text: (decisions[p.id] ? "✓ " : "") + nameOf(p) }));
+      jump.appendChild(el("option", { value: String(i), text: (isDecided(p) ? "✓ " : "") + nameOf(p) }));
     });
     var found = keepId ? shown.findIndex(function (p) { return p.id === keepId; }) : -1;
     at = found >= 0 ? found : Math.min(at, Math.max(shown.length - 1, 0));
@@ -237,7 +290,7 @@ const CLIENT = String.raw`
 
   function progress() {
     var open = data.pairs.filter(function (p) { return p.bucket !== "identical"; });
-    var done = open.filter(function (p) { return decisions[p.id]; }).length;
+    var done = open.filter(isDecided).length;
     $("progress").textContent = done + " of " + open.length + " decided";
   }
 
@@ -260,13 +313,31 @@ const CLIENT = String.raw`
 
   function choice(p, pick, text) {
     var b = el("button", { type: "button", text: text });
-    if (decisions[p.id] === pick) b.className = "chosen";
+    if (isDecided(p) && songPick(p) === pick) b.className = "chosen";
     b.addEventListener("click", function () { decide(p, pick); });
     return b;
   }
 
+  // One button per side and skip, for a set of items: chosen when every one of them has that pick.
+  function itemChoices(p, items, proposed) {
+    var state = decisions[p.id];
+    return ["a", "b", "skip"].map(function (pick) {
+      var b = el("button", { type: "button", text: pick === "skip" ? "skip" : L[pick] });
+      var all = state && items.every(function (it) { return state.items[it.id] === pick; });
+      b.className = (all ? "chosen" : "") + (pick === proposed ? " proposed" : "");
+      if (pick === proposed) b.title = "proposed";
+      b.addEventListener("click", function () {
+        var st = stateOf(p);
+        items.forEach(function (it) { st.items[it.id] = pick; });
+        save();
+        applyFilters(p.id);
+      });
+      return b;
+    });
+  }
+
   function decide(p, pick) {
-    if (pick) decisions[p.id] = pick; else delete decisions[p.id];
+    if (pick) decisions[p.id] = filled(p, pick); else delete decisions[p.id];
     save();
     // Filtered again, since a decision can take the song out of what is
     // shown; then on to the next song, or the one in its place.
@@ -309,8 +380,15 @@ const CLIENT = String.raw`
     p.rows.forEach(function (r, row) {
       var d = differences[row];
       if (d) {
+        var other = data.base === "a" ? "b" : "a";
+        var items = el("div", { "class": "items" }, d.items.map(function (it) {
+          return el("div", { "class": "item" }, [el("span", { "class": "what", text: it.label })].concat(itemChoices(p, [it], d.pick),
+            it.cannot ? [el("span", { "class": "cannot", text: "taking " + L[other] + " here cannot be written: " + it.cannot })] : []));
+        }));
         body.appendChild(el("tr", { "class": "difference" }, [el("td", { colspan: "2" }, [
-          el("strong", { text: (d.decide ? "Kept from " : "Take ") + L[d.pick] + " here. " }), d.reason
+          el("strong", { text: (d.decide ? "Kept from " : "Take ") + L[d.pick] + " here. " }), d.reason,
+          d.items.length > 1 ? el("span", { "class": "choices", title: "every choice in this group" }, itemChoices(p, d.items, d.pick)) : null,
+          items
         ])]));
       }
       body.appendChild(el("tr", null, [
@@ -336,27 +414,36 @@ const CLIENT = String.raw`
 
   $("accept-shown").addEventListener("click", function () {
     // A song with a group only one side has is a person's to decide, one song at a time.
-    var open = shown.filter(function (p) { return p.proposed && !p.proposed.decide && p.bucket !== "identical" && !decisions[p.id]; });
-    if (!open.length || !confirm("Accept the proposed pick for " + open.length + " undecided songs shown? Songs with a group only one side has are left for you.")) return;
-    open.forEach(function (p) { decisions[p.id] = p.proposed.pick; });
+    var open = shown.filter(function (p) { return p.proposed && p.bucket !== "identical" && !isDecided(p); });
+    if (!open.length || !confirm("Accept the proposed pick for every undecided choice in the " + open.length + " songs shown? A group only one side has is left for you.")) return;
+    open.forEach(function (p) {
+      var items = itemsOf(p);
+      if (!items.length) { if (!p.proposed.decide) decisions[p.id] = { song: p.proposed.pick, items: {}, fingerprint: p.fingerprint }; return; }
+      var state = stateOf(p);
+      p.differences.forEach(function (d) {
+        if (d.decide) return;
+        d.items.forEach(function (it) { if (!state.items[it.id]) state.items[it.id] = d.pick; });
+      });
+    });
     save();
     applyFilters(shown[at] && shown[at].id);
   });
 
   $("download").addEventListener("click", function () {
-    var list = data.pairs.filter(function (p) { return decisions[p.id]; }).map(function (p) {
-      var pick = decisions[p.id];
+    var list = data.pairs.filter(function (p) { return songPick(p); }).map(function (p) {
+      var pick = songPick(p);
       return {
-        id: p.id, name: nameOf(p), bucket: p.bucket, pick: pick, keep: pick === "skip" ? null : L[pick],
-        proposed: p.proposed ? p.proposed.pick : null,
+        id: p.id, name: nameOf(p), bucket: p.bucket, pick: pick, keep: pick === "skip" || pick === "mixed" ? null : L[pick], complete: isDecided(p),
+        proposed: p.proposed ? p.proposed.pick : null, fingerprint: p.fingerprint,
         a: p.a ? { file: p.a.file, id: p.a.id || null } : null,
-        b: p.b ? { file: p.b.file, id: p.b.id || null } : null
+        b: p.b ? { file: p.b.file, id: p.b.id || null } : null,
+        items: decisions[p.id].items
       };
     });
     var file = {
-      format: "presenter-garage/decisions", version: 1, decided: new Date().toISOString(),
-      compare: { created: data.created, a: { label: L.a, root: data.sources.a.root }, b: { label: L.b, root: data.sources.b.root } },
-      undecided: data.pairs.filter(function (p) { return p.bucket !== "identical" && !decisions[p.id]; }).length,
+      format: "presenter-garage/decisions", version: 2, decided: new Date().toISOString(),
+      compare: { created: data.created, a: { label: L.a, root: data.sources.a.root }, b: { label: L.b, root: data.sources.b.root }, base: data.base },
+      undecided: data.pairs.filter(function (p) { return p.bucket !== "identical" && !isDecided(p); }).length,
       decisions: list
     };
     var url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2) + "\n"], { type: "application/json" }));
@@ -383,11 +470,21 @@ const CLIENT = String.raw`
           ? "it was made with " + L.b + " and " + L.a + " the other way round"
           : "it is for another comparison (" + (c.a && c.a.label) + " against " + (c.b && c.b.label) + ")");
       }
-      var known = {}; data.pairs.forEach(function (p) { known[p.id] = p; });
       var applied = 0, unknown = 0;
+      var valid = function (p, pick) { return pick === "skip" || (pick === "a" && p.a) || (pick === "b" && p.b); };
       loaded.decisions.forEach(function (d) {
-        var p = known[d.id];
-        if (p && (d.pick === "skip" || (d.pick === "a" && p.a) || (d.pick === "b" && p.b))) { decisions[d.id] = d.pick; applied++; } else unknown++;
+        var p = byId[d.id];
+        // A song that reads otherwise now has other items: its picks were made on something else.
+        if (!p || (d.fingerprint && d.fingerprint !== p.fingerprint)) { unknown++; return; }
+        if (loaded.version === 1 || !d.items) {
+          if (valid(p, d.pick)) { decisions[d.id] = filled(p, d.pick); applied++; } else unknown++;
+          return;
+        }
+        var state = { items: {}, fingerprint: p.fingerprint };
+        if (valid(p, d.pick)) state.song = d.pick;
+        itemsOf(p).forEach(function (it) { if (valid(p, d.items[it.id])) state.items[it.id] = d.items[it.id]; });
+        decisions[d.id] = state;
+        applied++;
       });
       save();
       applyFilters(shown[at] && shown[at].id);

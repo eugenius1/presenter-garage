@@ -4,7 +4,7 @@ import { LibraryError } from "../library";
 import { playlistUses, readPresentationPlaylists } from "../playlists";
 import type { LoadedRules } from "../rules";
 import { checkJson, checkText, notes, rulesMeta, rulesText } from "./check";
-import { compareSongs, summarise, type Pair, type Summary } from "./compare";
+import { baseOf, compareSongs, summarise, type Pair, type Summary } from "./compare";
 import { foundText, type Found } from "./discover";
 import { duplicatesText, findDuplicates, markersOf, MIN_SIMILARITY, type DuplicatesSummary } from "./duplicates";
 import { writeOut } from "./out-folder";
@@ -130,6 +130,8 @@ export async function writeCompare(
       created,
       a: sourceMeta(a),
       b: sourceMeta(b),
+      /** The library a plan made from this comparison writes into. */
+      base: baseOf({ labels: { a: a.label, b: b.label }, prefer: options.prefer }),
       summary,
       pairs: pairs.map((pair) => ({
         id: pair.id,
@@ -139,13 +141,14 @@ export async function writeCompare(
         later: pair.later,
         proposed: pair.proposed,
         differences: pair.differences,
+        fingerprint: pair.fingerprint,
         text: textOf.get(pair),
         a: pair.a && songMeta(pair.a),
         b: pair.b && songMeta(pair.b),
       })),
     };
     const written = await folder.put("compare.json", json(document));
-    const report = await folder.put("report.html", reportHtml({ created, a, b, pairs, summary }));
+    const report = await folder.put("report.html", reportHtml({ created, a, b, pairs, summary, prefer: options.prefer }));
     return {
       out: folder.dir,
       files: { json: written, report, text },

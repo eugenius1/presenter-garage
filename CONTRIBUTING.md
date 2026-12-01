@@ -634,8 +634,8 @@ six:
 - **`mcp`** (`presenter-garage-mcp`, published to npm): the MCP server.
 - **`cli`** (`@presenter-garage/cli`, private): the `presenter-garage`
   command, `npm run cli -- <command>` from a checkout, `cli.ts` parsing the
-  arguments and printing. Read-only so far: `sources`, `dump`, `compare`,
-  `check`, `duplicates` and `rules check`, whose work is all in `packages/node/src/commands/`
+  arguments and printing. Read-only: `sources`, `dump`, `compare`,
+  `check`, `duplicates`, `rules check` and `plan-sync`, whose work is all in `packages/node/src/commands/`
   so that the MCP server's tools run the same code and write the same files.
   They read through `node` as the server does, a workspace only through
   `openDatabase()`. `check` (`check.ts`) prints each rule break with two
@@ -644,8 +644,19 @@ six:
   the rules, tier by tier, then the edit dates, then the base library (a
   group only one side has is kept and left to a person, never dropped), lays
   them side by side with every differing word
-  marked (`diff.ts`), and writes `report.html` (`report.ts`), one file with
+  marked (`diff.ts`), breaks each difference into items a person chooses
+  one by one -- a group's name, a slide, a run of lines, a slide's macros
+  (`items.ts`) -- and writes `report.html` (`report.ts`), one file with
   its data and script inline so it opens from the disk and can be passed on.
+  `plan-sync` (`sync.ts`) reads the `decisions.json` the page saves, checking
+  every pick in it, reads both libraries again, refuses a song whose words
+  changed since (`fingerprint`, and the base's file once more as it is
+  planned), and plans each item taken from the other side into the
+  base through `planFiles()`, one song at a time; where the song's changes
+  together are refused, each is tried alone and those that can be made are
+  added one by one while the set still plans, so one refusal or one clash
+  costs only its item. The plan becomes a review folder, which only
+  `apply_slide_edits` writes from.
   The page builds its elements with `textContent`, never `innerHTML`: its
   data is lyrics. `duplicates` (`duplicates.ts`) groups one library's songs
   by their words, normalised further than `compare` does (accents and
@@ -701,7 +712,8 @@ kept in a folder of its own, shown to the person on a page the server
 serves on 127.0.0.1 (`review-server.ts`; the page is `review-page.ts`,
 drawn from what `review-view.ts` builds, and written beside the review as a
 read-only `review.html` too), and applied from
-the choices they saved there. `wording.ts` says each change the same way in
+the choices they saved there; `sync-tools.ts` makes such a review from a
+comparison's decisions. `wording.ts` says each change the same way in
 the form and on the page. `out-tools.ts` offers the command line's commands as tools
 (`find_libraries`, `dump_library`, `compare_libraries`, `find_duplicate_songs`, `check_rules`, and
 `check_presentations` given `out`), which write to a folder through

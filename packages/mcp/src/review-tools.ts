@@ -105,6 +105,10 @@ export interface ReviewTools {
   /** The tools only reviews have, offered and withdrawn with the other editing tools. */
   tools: RegisteredTool[];
   plan(open: OpenLibrary & { backupDir: string }, edits: RequestedEdit[], structural: RequestedChange[], out: string, signal: AbortSignal): Promise<unknown>;
+  /** Where plans' hashes are recorded, for a review made elsewhere and then shown with `present`. */
+  reviewsDir: string;
+  /** Put a review already made in front of the person, as `plan` does its own. */
+  present(review: Review, signal: AbortSignal): Promise<Record<string, unknown>>;
   apply(folder: string, signal: AbortSignal): Promise<ReviewApplyResult>;
 }
 
@@ -224,6 +228,12 @@ export function registerReviewTools(
     async plan(open, edits, structural, out, signal) {
       const files = await planFiles([open.root], edits, structural, MAX_REVIEW_LINES);
       const review = await createReview(absoluteFolder(out, "the review"), [open.root], newPlan(files), { root: open.root, backupDir: open.backupDir }, reviewsDir);
+      return this.present(review, signal);
+    },
+
+    reviewsDir,
+
+    async present(review, signal) {
       const file = await snapshot(review.folder);
       const url = await host.serve(review.folder);
       const shown = await show(url, signal);

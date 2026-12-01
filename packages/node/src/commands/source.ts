@@ -50,6 +50,8 @@ export interface Source {
   /** The folder read, resolved. */
   root: string;
   kind: "workspace" | "folder";
+  /** Every song is under `Libraries/`, which each song's `file` leaves out. */
+  libraries: boolean;
   songs: Song[];
   /** Files that would not read; reported, never fatal. */
   failures: SongFailure[];
@@ -76,6 +78,12 @@ export async function activeWorkspace(registry?: string): Promise<string> {
 export interface ReadOptions {
   /** The folder of `.pro` files a workspace was made from, for edit dates before the upgrade. */
   legacy?: string;
+  /**
+   * Leave the songs nobody has edited since the upgrade undated rather than
+   * read that folder for their dates: for a caller that needs the words
+   * alone, which would otherwise read a whole library more.
+   */
+  undated?: boolean;
   /** Told each file as it is read, for a progress line. */
   progress?: (done: number, total: number) => void;
   /** The rules to check each song against; the default text checks when absent. */
@@ -159,7 +167,7 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
   options.progress?.(files.length, files.length);
 
   const legacy = workspace ? (options.legacy ?? (await madeFrom(root))) : undefined;
-  if (legacy && undated.length) await dateFromLegacy(undated, legacy, upgradedAt);
+  if (legacy && undated.length && !options.undated) await dateFromLegacy(undated, legacy, upgradedAt);
   for (const song of undated) {
     if (song.edited.source === "none" && upgradedAt) song.edited.notAfter = upgradedAt;
   }
@@ -168,6 +176,7 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
     label: spec.label,
     root,
     kind: workspace ? "workspace" : "folder",
+    libraries: strip,
     songs,
     failures,
     truncated,
@@ -233,6 +242,10 @@ export function legacyMatcher(before: readonly Song[]): (song: Song) => Song | u
     return song.id && atPath?.id ? undefined : atPath;
   };
 }
+
+/** Where a song of the source is: the path the library code reads it by. */
+export const songPath = (source: Pick<Source, "root" | "libraries">, song: Pick<Song, "file">) =>
+  path.join(source.root, ...(source.libraries ? ["Libraries"] : []), ...song.file.split("/"));
 
 /** A source without its songs' words: what JSON an agent reads says about it. */
 export function sourceMeta(source: Source) {

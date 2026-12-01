@@ -100,7 +100,11 @@ Structural changes are planned by the MCP server's `plan_slide_edits`
 `removeSlides`, `dropGroups`) and go through the same `applyPlan()`,
 `applyFixes()` and `stageWorkspaceEdits()` as text, never a path beside them.
 So does a plan made with `out`, which the person chooses on a review page
-rather than in a form: only the way guard 3 is asked differs.
+rather than in a form: only the way guard 3 is asked differs. A plan made
+from a comparison's `decisions.json` (`plan_sync_edits`, the command line's
+`plan-sync`, both through `planSync()` in
+`packages/node/src/commands/sync.ts`) is such a review and nothing more:
+the decisions file is a proposal, never guard 3.
 
 A workspace is written only while ProPresenter is closed: the store is taken
 with an exclusive lock, refused while ProPresenter has it open, because a
