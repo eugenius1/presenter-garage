@@ -41,9 +41,23 @@ export interface Proposal {
  * then 2, then 3, so tier 3 (the last cleanup, often broken on nearly every
  * slide) decides only where the others tie.
  */
+/**
+ * What settled a difference, in the ranking's order: fewer rule breaks of a
+ * tier, the later edit date (and where that date came from), or the base
+ * because nothing else told the two apart. `kept` is a group only one side
+ * has, which nothing ranks: it is kept and left to a person. Spelling and
+ * grammar are not judged here; a person or an agent reading the two does.
+ */
+export type DecidedBy =
+  | { by: "rules"; tier: 1 | 2 | 3 }
+  | { by: "date"; source: Edited["source"] }
+  | { by: "base" }
+  | { by: "kept" };
+
 export interface Difference extends Proposal {
   row: number;
   group: string;
+  decidedBy: DecidedBy;
   breaks: { a: [number, number, number]; b: [number, number, number] };
   /** What the difference breaks into, each a choice of its own. */
   items: Item[];
@@ -220,14 +234,14 @@ function differencesOf(a: Song, b: Song, later: Later, options: CompareOptions):
     // left for a person to decide.
     if (!ga || !gb) {
       const keep = ga ? "a" : "b";
-      differences.push({ row, group, breaks, items, pick: keep, reason: `only ${labels[keep]} has this group: kept, for you to decide`, decide: true });
+      differences.push({ row, group, decidedBy: { by: "kept" }, breaks, items, pick: keep, reason: `only ${labels[keep]} has this group: kept, for you to decide`, decide: true });
       return;
     }
     for (const tier of [0, 1, 2] as const) {
       if (breaks.a[tier] !== breaks.b[tier]) {
         const pick = breaks.a[tier] < breaks.b[tier] ? "a" : "b";
         const other = pick === "a" ? "b" : "a";
-        differences.push({ row, group, breaks, items, pick, reason: `fewer tier ${tier + 1} rule breaks: ${labels[pick]} has ${breaks[pick][tier]}, ${labels[other]} ${breaks[other][tier]}` });
+        differences.push({ row, group, decidedBy: { by: "rules", tier: (tier + 1) as 1 | 2 | 3 }, breaks, items, pick, reason: `fewer tier ${tier + 1} rule breaks: ${labels[pick]} has ${breaks[pick][tier]}, ${labels[other]} ${breaks[other][tier]}` });
         return;
       }
     }
@@ -236,6 +250,7 @@ function differencesOf(a: Song, b: Song, later: Later, options: CompareOptions):
       differences.push({
         row,
         group,
+        decidedBy: { by: "date", source: (later === "a" ? a.edited : b.edited).source },
         breaks,
         items,
         pick: later,
@@ -244,7 +259,7 @@ function differencesOf(a: Song, b: Song, later: Later, options: CompareOptions):
       return;
     }
     const why = later === "same" ? "edited at the same time" : "no edit dates to tell them apart";
-    differences.push({ row, group, breaks, items, pick: base, reason: `${why}; ${labels[base]} is the base` });
+    differences.push({ row, group, decidedBy: { by: "base" }, breaks, items, pick: base, reason: `${why}; ${labels[base]} is the base` });
   });
   return differences;
 }
@@ -275,6 +290,43 @@ function propose(differences: readonly Difference[], options: CompareOptions): P
   return { pick: base, reason: `${labels[base]} is the base; take ${labels[other]}'s version at ${taken.length} of ${differences.length} differences${keptNote}`, ...decide };
 }
 
+/**
+ * The differences where the library that is not the base has the version
+ * the ranking prefers, by a rule or by an edit date: what it has to offer.
+ * A pick by default is not among them, nor a group only it has, since
+ * nothing ranked it; that is a person's to decide.
+ */
+export function offered(pair: Pair, base: "a" | "b"): Difference[] {
+  return (pair.differences ?? []).filter((d) => d.pick !== base && (d.decidedBy.by === "rules" || d.decidedBy.by === "date"));
+}
+
+/** A decider as a word or two, for the summary and the report. */
+export function decidedByText(d: DecidedBy, labels: { a: string; b: string }, base: "a" | "b"): string {
+  switch (d.by) {
+    case "rules":
+      return `rule breaks, tier ${d.tier}`;
+    case "date":
+      return `edit date (${DATE_SOURCES[d.source]})`;
+    case "base":
+      return `${labels[base]} by default`;
+    case "kept":
+      return "nothing: kept for you to decide";
+  }
+}
+
+/** Where an edit date came from, in words: the report's side panel says it the same way. */
+export const DATE_SOURCES: Record<Edited["source"], string> = {
+  file: "the date in the file",
+  modified: "the file's date on disk",
+  history: "the workspace's history",
+  beforeUpgrade: "before the upgrade, from the .pro file",
+  none: "unknown",
+};
+
+/** Every kind of decider, as the summary counts them. */
+export type Decider = "tier1" | "tier2" | "tier3" | "date" | "base" | "kept";
+const deciderOf = (d: DecidedBy): Decider => (d.by === "rules" ? `tier${d.tier}` : d.by);
+
 export interface Summary {
   a: { label: string; songs: number; failures: number };
   b: { label: string; songs: number; failures: number };
@@ -282,13 +334,26 @@ export interface Summary {
   byId: number;
   byName: number;
   buckets: Record<Bucket, number>;
+  /** The library a plan from the decisions writes into. */
+  base: "a" | "b";
   /** Over the pairs that differ (not identical, matched): who edited later. */
   later: Record<Later, number>;
+  /** Every difference, by what decided it. */
+  decidedBy: Record<Decider, number>;
+  /** The songs where the library that is not the base has a difference the ranking prefers: `offered()`. */
+  offers: number;
 }
 
-export function summarise(pairs: readonly Pair[], a: { label: string; songs: number; failures: number }, b: typeof a): Summary {
+export function summarise(
+  pairs: readonly Pair[],
+  a: { label: string; songs: number; failures: number },
+  b: typeof a,
+  base: "a" | "b"
+): Summary {
   const buckets = Object.fromEntries(BUCKETS.map((k) => [k, 0])) as Record<Bucket, number>;
   const later: Record<Later, number> = { a: 0, b: 0, same: 0, unknown: 0 };
+  const decidedBy: Record<Decider, number> = { tier1: 0, tier2: 0, tier3: 0, date: 0, base: 0, kept: 0 };
+  let offers = 0;
   let byId = 0;
   let byName = 0;
   for (const pair of pairs) {
@@ -296,14 +361,18 @@ export function summarise(pairs: readonly Pair[], a: { label: string; songs: num
     if (pair.matchedBy === "id") byId++;
     if (pair.matchedBy === "name") byName++;
     if (pair.later && pair.content !== "identical") later[pair.later]++;
+    for (const d of pair.differences ?? []) decidedBy[deciderOf(d.decidedBy)]++;
+    if (offered(pair, base).length > 0) offers++;
   }
-  return { a, b, matched: byId + byName, byId, byName, buckets, later };
+  return { a, b, base, matched: byId + byName, byId, byName, buckets, later, decidedBy, offers };
 }
 
 /** The summary as a person reads it at a terminal. No lyrics, only counts. */
 export function summaryText(s: Summary): string {
   const pad = (n: number) => String(n).padStart(5);
   const { a, b } = s;
+  const d = s.decidedBy;
+  const other = s.base === "a" ? "b" : "a";
   const laterText = `${a.label} edited later: ${s.later.a}, ${b.label}: ${s.later.b}, same: ${s.later.same}, no dates: ${s.later.unknown}`;
   return [
     `${a.label}: ${a.songs} songs${a.failures ? `, ${a.failures} unreadable` : ""} · ${b.label}: ${b.songs} songs${b.failures ? `, ${b.failures} unreadable` : ""}`,
@@ -315,7 +384,30 @@ export function summaryText(s: Summary): string {
     `${pad(s.buckets.renamed)} renamed`,
     `      (of the ones that differ, ${laterText})`,
     `Only in ${a.label}: ${s.buckets.onlyA} · only in ${b.label}: ${s.buckets.onlyB}`,
+    `Differences decided by rule breaks: tier 1 ${d.tier1}, tier 2 ${d.tier2}, tier 3 ${d.tier3}; by edit date ${d.date}; ` +
+      `${s[s.base].label} by default ${d.base}; kept for you ${d.kept}`,
+    `${s[other].label} has something the ranking prefers in ${s.offers} ${s.offers === 1 ? "song" : "songs"}`,
   ].join("\n");
+}
+
+/**
+ * The songs the library that is not the base has something to offer in,
+ * each difference it is preferred at with what decided it: group names and
+ * counts, no lyrics.
+ */
+export function offersText(pairs: readonly Pair[], labels: { a: string; b: string }, base: "a" | "b"): string {
+  const offering = pairs.flatMap((pair) => {
+    const offers = offered(pair, base);
+    return offers.length ? [{ song: (pair[base] ?? pair.a ?? pair.b)!, offers }] : [];
+  });
+  // Two songs of one name, in different folders, are told apart by their file.
+  const names = countBy(offering, ({ song }) => song.name);
+  const lines: string[] = [];
+  for (const { song, offers } of offering) {
+    lines.push(names.get(song.name)! > 1 ? `${song.name} (${song.file}):` : `${song.name}:`);
+    for (const d of offers) lines.push(`  [${d.group}] ${decidedByText(d.decidedBy, labels, base)}`);
+  }
+  return lines.join("\n");
 }
 
 function groupBy<T, K>(items: readonly T[], key: (item: T) => K | undefined): Map<K, T[]> {

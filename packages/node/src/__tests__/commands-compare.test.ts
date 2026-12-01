@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { openPresentation } from "@presenter-garage/core/lib/presentation";
-import { compareSongs, contentOf, laterOf, looseLine, summarise, summaryText, type Pair } from "../commands/compare";
+import { compareSongs, contentOf, laterOf, looseLine, offered, offersText, summarise, summaryText, type Pair } from "../commands/compare";
 import { alignGroups, BREAK, sideBySide } from "../commands/diff";
 import type { RuleSet } from "@presenter-garage/core/lib/rules";
 import { nameKey, songOf, songText, type Edited, type Group, type Song } from "../commands/song";
@@ -177,7 +177,14 @@ describe("comparing two libraries", () => {
       expect(pair.later).toBe("b");
       expect(pair.proposed).toEqual({ pick: "a", reason: "fewer tier 1 rule breaks: bas has 0, haut 1" });
       expect(pair.differences?.map(({ items: _items, ...d }) => d)).toEqual([
-        { row: 0, group: "Couplet 1", breaks: { a: [0, 0, 0], b: [1, 0, 0] }, pick: "a", reason: "fewer tier 1 rule breaks: bas has 0, haut 1" },
+        {
+          row: 0,
+          group: "Couplet 1",
+          decidedBy: { by: "rules", tier: 1 },
+          breaks: { a: [0, 0, 0], b: [1, 0, 0] },
+          pick: "a",
+          reason: "fewer tier 1 rule breaks: bas has 0, haut 1",
+        },
       ]);
       // Each a choice of its own: the line that differs, and the slide only bas has, which haut, the base, cannot be given.
       expect(pair.differences?.[0].items).toEqual([
@@ -215,6 +222,7 @@ describe("comparing two libraries", () => {
       const other = song({ name: "S", groups: [{ name: "Couplet 1", slides: [["Que ton nom", "soit béni"]] }] }, "Chants/S.pro", at("2026-03-04T00:00:00Z"));
       const pair = only(run([other], [clean(at("2025-01-01T00:00:00Z"))]));
       expect(pair.proposed).toEqual({ pick: "a", reason: "bas edited later (2026-03-04 against 2025-01-01)" });
+      expect(pair.differences?.map((d) => d.decidedBy)).toEqual([{ by: "date", source: "file" }]);
 
       const since = song({ name: "S", groups: [{ name: "Couplet 1", slides: [["Que ton nom", "soit béni"]] }] }, "Chants/S.pro", at("2026-11-10T00:00:00Z"));
       const untouched = clean({ source: "none", notAfter: "2026-11-07T16:50:47.000Z" });
@@ -232,6 +240,17 @@ describe("comparing two libraries", () => {
         ["Refrain", "a", "fewer tier 1 rule breaks: bas has 0, haut 1"],
       ]);
       expect(pair.proposed).toEqual({ pick: "b", reason: "haut is the base; take bas's version at 1 of 2 differences" });
+      expect(pair.differences?.map((d) => d.decidedBy)).toEqual([{ by: "base" }, { by: "rules", tier: 1 }]);
+      // bas, which is not the base, has the better Refrain to offer.
+      expect(offered(pair, "b").map((d) => d.group)).toEqual(["Refrain"]);
+      expect(offersText([pair], labels, "b")).toBe("S:\n  [Refrain] rule breaks, tier 1");
+      // haut's Couplet 1 is kept by default, not ranked: nothing haut has to offer, whichever side is asked about.
+      expect(offered(pair, "a")).toEqual([]);
+      // Two songs of one name in different folders are told apart by their file.
+      const elsewhere = { ...pair, b: { ...pair.b!, file: "Archives/S.pro" } };
+      expect(offersText([pair, elsewhere], labels, "b")).toBe(
+        "S (Chants/S.pro):\n  [Refrain] rule breaks, tier 1\nS (Archives/S.pro):\n  [Refrain] rule breaks, tier 1"
+      );
     });
 
     it("keeps a group only one side has, whatever its breaks, and leaves it to a person", () => {
@@ -241,6 +260,9 @@ describe("comparing two libraries", () => {
         ["Pont", "b", "only haut has this group: kept, for you to decide"],
       ]);
       expect(pair.differences?.[0].decide).toBe(true);
+      expect(pair.differences?.[0].decidedBy).toEqual({ by: "kept" });
+      // Kept, not ranked: not something bas, or haut, has to offer.
+      expect(offered(pair, "a")).toEqual([]);
     });
 
     it("keeps a group only the side that is not the base has, too", () => {
@@ -286,7 +308,7 @@ describe("comparing two libraries", () => {
       [song({ name: "Same", groups: [VERSE] }), song({ name: "Spaced", groups: [VERSE] }), song({ name: "Gone", groups: [CHORUS] })],
       [song({ name: "Same", groups: [VERSE] }), song({ name: "Spaced", groups: [{ ...VERSE, name: `Couplet${NBSP}1` }] }), song({ name: "New", groups: [CHORUS] })]
     );
-    const summary = summarise(pairs, { label: "bas", songs: 3, failures: 0 }, { label: "haut", songs: 3, failures: 0 });
+    const summary = summarise(pairs, { label: "bas", songs: 3, failures: 0 }, { label: "haut", songs: 3, failures: 0 }, "b");
     expect(summary).toMatchObject({
       matched: 2,
       byName: 2,
@@ -297,6 +319,9 @@ describe("comparing two libraries", () => {
     expect(text).toContain("Matched 2 songs (by ID 0, by name 2)");
     expect(text).toContain("1 group names only");
     expect(text).toContain("Only in bas: 1 · only in haut: 1");
+    expect(summary.decidedBy).toEqual({ tier1: 0, tier2: 0, tier3: 0, date: 0, base: 1, kept: 0 });
+    expect(text).toContain("Differences decided by rule breaks: tier 1 0, tier 2 0, tier 3 0; by edit date 0; haut by default 1; kept for you 0");
+    expect(text).toContain("bas has something the ranking prefers in 0 songs");
     expect(text).not.toContain("glorifié");
   });
 });
