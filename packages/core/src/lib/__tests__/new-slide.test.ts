@@ -81,6 +81,8 @@ describe("a new slide with its own words", () => {
     expect(refusal(() => plan(song(), [{ kind: "addSlide", like: 0, lines: [] }]))).toBe("badText");
     expect(refusal(() => plan(song(), [{ kind: "addSlide", like: 0, lines: ["one\ntwo"] }]))).toBe("badText");
     expect(refusal(() => plan(song(), [{ kind: "addSlide", like: 99, lines: ["x"] }]))).toBe("noSuchSlide");
+    // Words the box cannot be made to read as a text edit would: an empty line added after its last, which reads back as none.
+    expect(refusal(() => plan(song(), [{ kind: "addSlide", like: 0, lines: ["A tidy line", "And another", ""] }]))).toBe("slideText");
     expect(refusal(() => plan(song(), [{ kind: "addSlide", like: 3, lines: ["x"] }, { kind: "removeSlide", slideIndex: 3 }]))).toBe("conflict");
   });
 

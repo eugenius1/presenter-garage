@@ -7,7 +7,7 @@ import { readPresentation } from "../presentation";
 import { presentationFromWorkspace } from "../workspace";
 import { copyOps } from "../workspace-copy";
 import { checkWorkspaceEdit, editedRoot, planWorkspaceEdit } from "../workspace-edit";
-import { syntheticBridgeSong, syntheticGroupsFile, syntheticMacrosFile } from "./synthetic";
+import { capsByLine, syntheticBridgeSong, syntheticGroupsFile, syntheticMacrosFile, withAttributes } from "./synthetic";
 import { workspacePresentation } from "./workspace-fixtures";
 
 /**
@@ -145,17 +145,21 @@ describe("a macro added in a workspace document", () => {
 
 describe("a new slide in a workspace document", () => {
   it("copies its template's cue and node, its box given the new words' RTF and every range, and reads back as planned", () => {
-    const root = bridge();
+    // All Caps over each line of the template's box, which the new words take too.
+    const root = workspacePresentation(withAttributes(syntheticBridgeSong(), { 0: capsByLine(["A tidy line", "And another"]) }));
     const change = planned(root, { kind: "addSlide", like: 0, lines: ["Fresh words", "Second", "Third"] });
     const edit = planWorkspaceEdit(root, [], [change]);
     const [copy] = edit.ops;
     expect(copy).toMatchObject({ op: "copyMap", key: change.uuids[0][1] });
-    expect((copy as { sets: { key: string }[] }).sets.map((s) => s.key)[0]).toBe("rtf_data");
+    expect((copy as { sets: { key: string }[] }).sets.map((s) => s.key)).toEqual(["rtf_data", "range", "range"]);
     const after = asLoroWrites(editedRoot(root, edit.boxes, edit.values, edit.ops));
     expect(() => checkWorkspaceEdit(root, after, edit, [])).not.toThrow();
     const read = readPresentation(message(after));
     expect(read.textBoxes.filter((b) => b.slideIndex === 1).flatMap((b) => b.lines.map((l) => l.text))).toEqual(["Fresh words", "Second", "Third"]);
     expect(read.textBoxes.filter((b) => b.slideIndex === 0).flatMap((b) => b.lines.map((l) => l.text))).toEqual(["A tidy line", "And another"]);
+    // Words found in another cue than the one copied are refused.
+    const words = { edit: { ...(edit.boxes[0] ?? { boxIndex: 0, rtf: new Uint8Array(), ranges: [], cutBack: [] }), path: ["cues", "elsewhere"] }, ranges: [] };
+    expect(refusal(() => copyOps(root, message(root), change, words as never))).toBe("documentShape");
     // The words the plan promised and nothing else: the template's own words in the new slide are not.
     const wrong = structuredClone(after);
     wrong.cues[change.uuids[0][1]] = structuredClone(after.cues[change.template.cueUuid]);

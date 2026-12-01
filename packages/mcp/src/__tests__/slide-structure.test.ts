@@ -134,3 +134,35 @@ describe("arranging a song's slides through the MCP server", () => {
     expect(conflict.text).toMatch(/slide 0: another change in the plan moves, removes or drops what this one needs/);
   });
 });
+
+describe("adding a slide with its own words through the MCP server", () => {
+  it("plans it with what it reads and what it is made from, asks, and writes it", async () => {
+    const plan = { addSlides: [{ path: SONG, like: 3, lines: ["Brand new", "Second line"], beforeSlide: 5 }] };
+    const planned = (await call("plan_slide_edits", plan)).json();
+    expect(planned.files[0].changes).toEqual([
+      {
+        n: 1,
+        kind: "addSlide",
+        like: 3,
+        group: "Chorus",
+        lines: ["Brand new", "Second line"],
+        was: expect.any(Array),
+        to: { groupIndex: 1, group: "Chorus", beforeSlide: 5 },
+      },
+    ]);
+    const { planId } = planned;
+    const result = (await call("apply_slide_edits", { planId })).json();
+    const said = Object.values(form(asked[0]).requestedSchema.properties);
+    expect(said[0].title).toBe("1. Macro Song (new slide in Chorus)");
+    expect(said[0].description).toMatch(/^Slide added: a new slide in group “Chorus”, before slide 6, reading “Brand new ⏎ Second line”\. It is made from slide 4/);
+    expect(said.map((p) => p.description).join("\n")).toContain("a new slide: Brand new ⏎ Second line");
+    expect(result).toMatchObject({ answer: "accept", files: [{ written: true }] });
+    const now = readPresentation(read());
+    expect(now.textBoxes.filter((b) => b.slideIndex === 5).flatMap((b) => b.lines.map((l) => l.text))).toEqual(["Brand new", "Second line"]);
+  });
+
+  it("refuses a new slide without words, saying which", async () => {
+    const refused = await call("plan_slide_edits", { addSlides: [{ path: SONG, like: 3, lines: ["one\u0007"] }] });
+    expect(refused.text).toMatch(/a new slide like slide 3: a new slide needs at least one line/);
+  });
+});

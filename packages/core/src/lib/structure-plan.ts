@@ -244,8 +244,7 @@ export function planStructure(
         try {
           fixes = planLineEdits(presentation, linesTo(box, request.lines));
         } catch (e) {
-          if (e instanceof EditError) throw new StructureError("slideText", request);
-          throw e;
+          throw e instanceof EditError ? new StructureError("slideText", request) : e;
         }
         return {
           kind: "addSlide",
