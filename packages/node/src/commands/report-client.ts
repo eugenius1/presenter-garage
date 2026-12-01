@@ -157,7 +157,11 @@ export const CLIENT = String.raw`
       // Only an edit in a workspace's history is called one: a .pro file's date moved whenever the song was shown.
       el("div", { "class": "muted", text: (e.source === "history" || e.source === "none" ? "Edited " : "Dated ") + date + " (" + SOURCES[e.source] + (e.peer ? ", computer " + e.peer : "") + ")" }),
       el("div", { "class": "muted", text: "Rule breaks by tier: " + song.breaks.join(" · ") + (rules ? " (" + rules + ")" : "") }),
-      song.id ? el("div", { "class": "muted", text: "ID " + song.id }) : null
+      song.id ? el("div", { "class": "muted", text: "ID " + song.id }) : null,
+      // The same song saved again in this library, as the duplicate finder groups them.
+      p.copies && p.copies[side] ? el("div", { "class": "copies", text: label + " also has this song as " + p.copies[side].map(function (c) {
+        return c.file + " (" + Math.round(c.similarity * 100) + "% alike)";
+      }).join(", ") }) : null
     ]);
   }
 
@@ -208,7 +212,9 @@ export const CLIENT = String.raw`
     root.appendChild(el("div", null, [
       el("span", { "class": "badge", text: BUCKETS[p.bucket] }),
       p.content && p.bucket === "renamed" ? el("span", { "class": "badge", text: "words: " + BUCKETS[p.content] }) : null,
-      p.matchedBy ? el("span", { "class": "badge", text: "matched by " + (p.matchedBy === "id" ? "ID" : "name") }) : null
+      p.matchedBy === "words"
+        ? el("span", { "class": "badge words", text: "matched by words, " + Math.round(p.similarity * 100) + "% alike: check they are one song" })
+        : p.matchedBy ? el("span", { "class": "badge", text: "matched by " + (p.matchedBy === "id" ? "ID" : "name") }) : null
     ]));
     root.appendChild(el("div", { "class": "meta" }, [sideMeta(p, "a"), sideMeta(p, "b")]));
     if (p.proposed) {

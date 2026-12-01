@@ -112,7 +112,7 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
 
     it("prints a summary of counts and paths, and no lyrics", () => {
       expect(io.stdout).toContain("bas: 4 songs, 1 unreadable · haut: 4 songs, 1 unreadable");
-      expect(io.stdout).toContain("Matched 3 songs (by ID 2, by name 1)");
+      expect(io.stdout).toContain("Matched 3 songs (by ID 2, by name 1, by words 0)");
       expect(io.stdout).toContain("Only in bas: 1 · only in haut: 1");
       expect(io.stdout).toContain("Chants/Chords.pro: This is a text file");
       expect(io.stdout).toContain("not downloaded to this computer yet");

@@ -1,4 +1,3 @@
-import fs from "node:fs/promises";
 import path from "node:path";
 import { openPresentation } from "@presenter-garage/core/lib/presentation";
 import { LibraryError } from "../library";
@@ -6,7 +5,7 @@ import { WorkspaceRefused } from "../paths";
 import { planFiles, readWithHash, type RequestedChange, type RequestedEdit } from "../planning";
 import { MAX_REVIEW_LINES, newPlan, type PlannedFile } from "../plans";
 import { createReview, type Review } from "../review";
-import { compareSongs } from "./compare";
+import { alone, pairOf, type Pair } from "./compare";
 import { alignGroups } from "./diff";
 import { writeOut } from "./out-folder";
 import { macroSteps, type Item, type Side } from "./items";
@@ -28,111 +27,9 @@ import { songPath, type Source } from "./source";
  * with the reason, never dropped in silence.
  */
 
-/** What a comparison's `compare.json` holds that a plan needs. */
-export interface CompareFile {
-  format: "presenter-garage/compare";
-  created: string;
-  a: { label: string; root: string; kind: Source["kind"]; legacy?: string };
-  b: { label: string; root: string; kind: Source["kind"]; legacy?: string };
-  base: Side;
-  pairs: { id: string; fingerprint: string }[];
-}
+import type { Choice, ComparedPair, SyncInput } from "./sync-input";
 
-export type Choice = Side | "skip";
-
-/** One song's decision as `decisions.json` keeps it: the song's pick, and in version 2 each item's. */
-export interface Decision {
-  id: string;
-  name?: string;
-  /** For the whole song; `mixed` where its items were taken from both. */
-  pick: Choice | "mixed";
-  /** The pair's fingerprint when it was decided. */
-  fingerprint?: string;
-  items?: Record<string, Choice>;
-}
-
-export interface DecisionsFile {
-  format: "presenter-garage/decisions";
-  version: 1 | 2;
-  compare: { a: { label: string; root: string }; b: { label: string; root: string } };
-  decisions: Decision[];
-}
-
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-const CHOICES: readonly unknown[] = ["a", "b", "skip"];
-
-/** A decision as `decisions.json` keeps one: an id, a pick, and in version 2 each item's pick and the pair's fingerprint. */
-function isDecision(d: unknown, version: 1 | 2): d is Decision {
-  if (!isObject(d) || typeof d.id !== "string") return false;
-  if (d.name !== undefined && typeof d.name !== "string") return false;
-  if (!CHOICES.includes(d.pick) && !(version === 2 && d.pick === "mixed")) return false;
-  if (d.fingerprint !== undefined && typeof d.fingerprint !== "string") return false;
-  if (d.items === undefined) return true;
-  return version === 2 && isObject(d.items) && Object.values(d.items).every((c) => CHOICES.includes(c));
-}
-
-export interface SyncInput {
-  compare: CompareFile;
-  decisions: DecisionsFile;
-}
-
-async function readJsonFile(file: string, what: string): Promise<unknown> {
-  let text: string;
-  try {
-    text = await fs.readFile(file, "utf8");
-  } catch (e) {
-    throw new LibraryError(`Could not read ${what} at ${file}: ${(e as NodeJS.ErrnoException).code ?? (e as Error).message}`);
-  }
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new LibraryError(`${file} is not JSON, so it is not ${what}.`);
-  }
-}
-
-/**
- * The comparison and the decisions made on it, each checked to be what it
- * says, and the decisions to be about this comparison's two libraries the
- * same way round: a pick is "a" or "b", so the other way round it would
- * take every change from the wrong side.
- */
-export async function readSyncInput(compareFile: string, decisionsFile: string): Promise<SyncInput> {
-  const compare = (await readJsonFile(compareFile, "a compare.json")) as CompareFile;
-  const isSide = (s: unknown) => isObject(s) && typeof s.label === "string" && typeof s.root === "string";
-  if (
-    compare?.format !== "presenter-garage/compare" ||
-    !isSide(compare.a) ||
-    !isSide(compare.b) ||
-    !Array.isArray(compare.pairs) ||
-    !compare.pairs.every((p) => isObject(p) && typeof p.id === "string" && typeof p.fingerprint === "string")
-  ) {
-    throw new LibraryError(`${compareFile} is not a compare.json, or was made by an older version: compare the libraries again.`);
-  }
-  if (compare.base !== "a" && compare.base !== "b") {
-    throw new LibraryError(`${compareFile} does not say which library is the base: it was made by an older version. Compare the libraries again.`);
-  }
-  const decisions = (await readJsonFile(decisionsFile, "a decisions.json")) as DecisionsFile;
-  if (decisions?.format !== "presenter-garage/decisions" || !Array.isArray(decisions.decisions)) {
-    throw new LibraryError(`${decisionsFile} is not a decisions.json.`);
-  }
-  if (decisions.version !== 1 && decisions.version !== 2) {
-    throw new LibraryError(`${decisionsFile} is version ${decisions.version} of decisions.json, which this version does not read.`);
-  }
-  // Checked here rather than trusted: a hand-edited file must not take a change from a side nobody chose.
-  const bad = decisions.decisions.findIndex((d) => !isDecision(d, decisions.version));
-  if (bad >= 0) throw new LibraryError(`${decisionsFile}: decision ${bad + 1} is not one this version reads, so nothing was planned.`);
-  const same = (x: { label: string; root: string } | undefined, y: { label: string; root: string }) => x?.label === y.label && x?.root === y.root;
-  const c = decisions.compare;
-  if (!same(c?.a, compare.a) || !same(c?.b, compare.b)) {
-    const swapped = same(c?.a, compare.b) && same(c?.b, compare.a);
-    throw new LibraryError(
-      swapped
-        ? `${decisionsFile} was made with ${compare.b.label} and ${compare.a.label} the other way round, so nothing was planned.`
-        : `${decisionsFile} is about another comparison (${c?.a?.label} against ${c?.b?.label}), so nothing was planned.`
-    );
-  }
-  return { compare, decisions };
-}
+export { readSyncInput, type Choice, type ComparedPair, type CompareFile, type Decision, type DecisionsFile, type SyncInput } from "./sync-input";
 
 /** One item, or one song with no items, the plan took or left. */
 export interface SyncEntry {
@@ -169,7 +66,18 @@ export async function planSync({ compare, decisions }: SyncInput, a: Source, b: 
   const other: Side = base === "a" ? "b" : "a";
   const sources = { a, b };
   const labels = { a: a.label, b: b.label };
-  const fresh = new Map(compareSongs(a.songs, b.songs, { labels, prefer: labels[base] }).map((p) => [p.id, p]));
+  // Each pair as compare.json matched it, rebuilt from its files as they read now: matching again,
+  // by words or with other rules, could set another song against it.
+  const byFile = { a: new Map(a.songs.map((s) => [s.file, s])), b: new Map(b.songs.map((s) => [s.file, s])) };
+  const options = { labels, prefer: labels[base] };
+  const rebuilt = (known: ComparedPair): Pair | undefined => {
+    const sa = known.a && byFile.a.get(known.a.file);
+    const sb = known.b && byFile.b.get(known.b.file);
+    if ((known.a && !sa) || (known.b && !sb)) return undefined;
+    if (sa && sb) return pairOf(sa, sb, known.matchedBy ?? "name", options, known.similarity);
+    return sa ? alone(sa, "a", options) : alone(sb!, "b", options);
+  };
+  const fresh = new Map(compare.pairs.map((p) => [p.id, rebuilt(p)]));
   const compared = new Map(compare.pairs.map((p) => [p.id, p]));
   const result: SyncResult = { files: [], planned: [], notPlanned: [], kept: 0, undecided: 0 };
   const units = new Map<string, Unit[]>();
@@ -188,6 +96,12 @@ export async function planSync({ compare, decisions }: SyncInput, a: Source, b: 
     }
     if (decision.fingerprint !== undefined && decision.fingerprint !== known.fingerprint) {
       refuse("it was decided on another comparison, whose versions of the song differ from this one's");
+      continue;
+    }
+    // The id names the files the decision was made on, and the fingerprint hashes only words:
+    // a pair whose recorded files are not the ones its id names would plan into another copy.
+    if (pair && pair.id !== known.id) {
+      refuse("the comparison names other files for it than the ones it was decided on");
       continue;
     }
     if (!pair || pair.fingerprint !== known.fingerprint) {
@@ -239,11 +153,13 @@ export async function planSync({ compare, decisions }: SyncInput, a: Source, b: 
     if (list.length) units.set(file, list);
   }
 
-  // A song nobody decided on is undecided whole: every item of it, or the song where it has none.
+  // A song nobody decided on is undecided whole: every item of it, or the song where it has none,
+  // as when one of its files is gone since the comparison and its items are no longer known.
   const decidedIds = new Set(decisions.decisions.map((d) => d.id));
-  for (const pair of fresh.values()) {
-    if (pair.bucket === "identical" || decidedIds.has(pair.id)) continue;
-    result.undecided += Math.max(1, (pair.differences ?? []).reduce((sum, d) => sum + d.items.length, 0));
+  for (const known of compare.pairs) {
+    const pair = fresh.get(known.id);
+    if ((pair ?? known).bucket === "identical" || decidedIds.has(known.id)) continue;
+    result.undecided += Math.max(1, (pair?.differences ?? []).reduce((sum, d) => sum + d.items.length, 0));
   }
 
   const roots = [sources[base].root];

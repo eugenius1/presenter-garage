@@ -640,7 +640,11 @@ six:
   They read through `node` as the server does, a workspace only through
   `openDatabase()`. `check` (`check.ts`) prints each rule break with two
   slides either side. `compare` matches songs
-  (`compare.ts`), proposes a version for each place two versions differ by
+  (`compare.ts`) by uuid, then name, then words (`wordMatches()` in
+  `words.ts`, the duplicate finder's scoring, each song in one pair, the most
+  alike first, marked `words` with its `similarity` for a person to
+  confirm), flags a song saved more than once within one side
+  (`findDuplicates()`, as `copies`), proposes a version for each place two versions differ by
   the rules, tier by tier, then the edit dates from a workspace's history
   since the upgrade (`laterOf()`; a `.pro` file's date, which moves when a
   song is shown, never decides, and neither does opening a song, which
@@ -653,7 +657,7 @@ six:
   one by one -- a group's name, a slide, a run of lines, a slide's macros
   (`items.ts`) -- and writes `report.html` (`report.ts`, its script in `report-client.ts`), one file with
   its data and script inline so it opens from the disk and can be passed on.
-  `plan-sync` (`sync.ts`) reads the `decisions.json` the page saves, checking
+  `plan-sync` (`sync.ts`) reads the `decisions.json` the page saves, checking (`sync-input.ts`)
   every pick in it, reads both libraries again, refuses a song whose words
   changed since (`fingerprint`, and the base's file once more as it is
   planned), and plans each item taken from the other side into the
@@ -663,8 +667,11 @@ six:
   costs only its item. The plan becomes a review folder, which only
   `apply_slide_edits` writes from.
   The page builds its elements with `textContent`, never `innerHTML`: its
-  data is lyrics. `duplicates` (`duplicates.ts`) groups one library's songs
-  by their words, normalised further than `compare` does (accents and
+  data is lyrics. A plan made from decisions rebuilds each pair from the
+  files compare.json names rather than matching again, which by words or
+  with other rules could set another song against it. `duplicates`
+  (`duplicates.ts`, its word reading and scoring in `words.ts`) groups one
+  library's songs by their words, normalised further than `compare` does (accents and
   punctuation dropped, `_` read as `'`, the rules' line markers removed,
   line and slide breaks ignored), and scores how alike two are by the
   three-word runs they share, so one shared chorus line does not make two
