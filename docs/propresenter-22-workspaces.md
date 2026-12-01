@@ -187,10 +187,12 @@ And these in particular documents:
   `index`, `fractional_index`, `meta` and `children` -- is exactly what Loro
   gives for a `LoroTree`, which is taken to be what it is, `meta` being the
   node's own map (`LoroTreeNode.data`) and a group's name and colour in
-  `meta.Kind.group`. That is inferred from the JSON, not yet seen in a real
-  snapshot's containers; a write that finds otherwise is refused at plan
-  time (*A group renamed, a macro swapped* in
-  [propresenter-22-writing.md](propresenter-22-writing.md)).
+  `meta.Kind.group`. That was inferred from the JSON, and writes made that
+  way into a test Cloud workspace's documents have since shown as planned in
+  ProPresenter 22.0.1.
+  A group's `color` there is one plain value, not a map. A write that finds a
+  document shaped otherwise is refused at plan time (*A group renamed, a macro
+  swapped* in [propresenter-22-writing.md](propresenter-22-writing.md)).
 - **Playlists.** One tree of nodes whose `meta.Kind` is `group`, `playlist`
   or `item`, with `meta.name` and `meta.uuid`; the one top node is the old
   root. Children are in display order.
@@ -232,8 +234,8 @@ The comparison is a test, skipped without a library to run it on: see
   suggests, never met.
 - **Writing anything but a presentation.** Slide text, a group's name,
   colour and tie to a configured group, a group dropped, a slide moved or
-  removed, and which macro a slide triggers are written into a local
-  workspace while ProPresenter is closed, as
+  removed, and which macro a slide triggers are written into a workspace
+  while ProPresenter is closed, as
   [propresenter-22-writing.md](propresenter-22-writing.md) describes.
   Nothing else is: playlists, the media bin and restyling stay read-only.
 - **Writing to a Cloud document Cloud has not caught up with.** A Cloud
