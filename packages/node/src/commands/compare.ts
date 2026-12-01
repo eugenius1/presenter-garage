@@ -257,7 +257,7 @@ function differencesOf(a: Song, b: Song, later: Later, options: CompareOptions):
       }
     }
     if (later === "a" || later === "b") {
-      const date = (e: Edited) => editedAt(e)?.slice(0, 10) ?? `not after ${e.notAfter?.slice(0, 10)}`;
+      const date = (e: Edited) => editedAt(e)?.slice(0, 10) ?? (e.notAfter ? `not after ${e.notAfter.slice(0, 10)}` : "no date");
       differences.push({
         row,
         group,

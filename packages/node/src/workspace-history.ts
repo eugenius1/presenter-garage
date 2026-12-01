@@ -21,8 +21,9 @@ export interface DocumentChange {
   at?: Date;
   message?: string;
   /**
-   * The presentation's own fields the change touched, `notes` or `cues`,
-   * however deep inside them; `?` for an op whose place could not be traced.
+   * The presentation's own fields the change touched, each a key of its
+   * root (`name`, `cues`, `selected_arrangement`...), however deep inside
+   * them; `?` for an op whose place could not be traced.
    * Empty for every change of a document none of whose changes could be an
    * edit, where nothing asks.
    */
