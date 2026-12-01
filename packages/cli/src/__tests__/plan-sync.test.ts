@@ -83,8 +83,8 @@ describe("plan-sync", () => {
     const review = io.stdout.match(/^Review: (.*)$/m)![1];
     expect(fs.readdirSync(review).sort()).toEqual(["choices.json", "plan.json", "runs.json", "sync.json", "sync.txt"]);
     expect(fs.readFileSync(path.join(haut, "Libraries", "Chants", "Gloire.pro"))).toEqual(before);
-    // The plan's hash is kept in the app's own folder, here the temporary home.
-    expect(fs.readdirSync(path.join(tmp, "home"), { recursive: true }).join("\n")).toMatch(/Reviews/);
+    // The plan's hash is kept in the app's own folder, here the temporary home: `Reviews`, or `reviews` on Linux.
+    expect(fs.readdirSync(path.join(tmp, "home"), { recursive: true }).join("\n")).toMatch(/reviews/i);
   });
 
   it("writes only the report when nothing is taken, and answers in JSON", async () => {
