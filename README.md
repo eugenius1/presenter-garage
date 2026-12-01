@@ -213,11 +213,15 @@ claude mcp add presenter-garage -- node "$PWD/packages/mcp/dist/presenter-garage
 `presenter-garage` reads two ProPresenter libraries, matches their songs and
 sorts each pair by how far apart the two versions are: identical, spacing or
 end punctuation only, group names only, real differences, renamed, or only
-on one side. For each pair it gives both edit dates, which side was edited
+on one side. For each pair it gives both dates, which side was edited
 later, and, for each place the two differ, the version it would take there,
 with the reason: fewer breaks of your rules (tier 1, then tier 2, then
-tier 3), then the later edit, then the library you call the main one
-(`--prefer`), which is the base everything else is merged into. A group only
+tier 3), then the later edit in a ProPresenter 22 workspace's own history
+since the upgrade, then the library you call the main one (`--prefer`),
+which is the base everything else is merged into. A `.pro` file's date
+never decides: ProPresenter 20 and 21 moved it whenever a song was shown, so
+it is shown as "edited or shown" and nothing more. Spelling and grammar are
+yours, or your assistant's, to judge. A group only
 one version has is never proposed for dropping: it is kept, and the song is
 left for you to decide. It never writes to a library.
 
@@ -284,10 +288,11 @@ lyrics; `duplicates.json` adds, for a variant, the lines that differ, up to
 changes nothing: removing a copy is yours to do in ProPresenter.
 
 ProPresenter 22 records no edit dates from before the upgrade, so a workspace
-song nobody has edited since is dated from the `.pro` file it was made from,
-found through ProPresenter's registry or given with
-`--legacy haut=/path/to/the/old/folder`. Edits after the upgrade are dated
-from the workspace's own change history. Every command takes `--json`, and
+song nobody has edited since shows the date of the `.pro` file it was made
+from, found through ProPresenter's registry or given with
+`--legacy haut=/path/to/the/old/folder`, as "edited or shown". Edits after
+the upgrade are dated from the workspace's own change history, leaving out
+what ProPresenter saves just from opening a song. Every command takes `--json`, and
 lyrics reach the terminal only with `dump --lyrics`. It needs Node 22.13 or
 later.
 

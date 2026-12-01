@@ -143,7 +143,8 @@ export function registerOutTools(
       title: "Compare two libraries song by song",
       description:
         "Match the songs of the library open now with another library's, by uuid then by name, and for each " +
-        "place two versions differ propose one by the team's rules, then by which was edited later, then by the " +
+        "place two versions differ propose one by the team's rules, then by which was edited later in a ProPresenter 22 " +
+          "workspace's history since the upgrade (a .pro file's date never decides), then by the " +
         "preferred library. The person is asked, by their app, to let the other library be read; nothing is read " +
         "unless they do. Writes to a new folder in `out` compare.json (every pair, where they differ and what is proposed, " +
         "without the words), report.html (both versions side by side, every differing word marked), offers.txt (the songs " +

@@ -16,6 +16,7 @@ import {
   type Converted,
 } from "@presenter-garage/core/lib/workspace";
 import { isInside, LibraryError, type FoundFile, type FoundTheme } from "./paths";
+import { historyOf, type DocumentChange } from "./workspace-history";
 
 /**
  * A ProPresenter 22 workspace on disk, read as though it were the folder of
@@ -59,24 +60,7 @@ export interface StoredDocument {
   available: boolean;
 }
 
-/**
- * One change in a document's history.
- *
- * The upgrade's own changes are told apart from a person's by what they
- * carry: the import is stamped with no time at all (peer 1, timestamp 0),
- * and ProPresenter's later migrations each name themselves in a message
- * ("ProCore media identity migration"), where an edit made in the editor has
- * a time and no message. Seen across all 1,227 presentations of a real Cloud
- * workspace.
- */
-export interface DocumentChange {
-  peer: string;
-  at?: Date;
-  message?: string;
-}
-
-/** Whether a change is one a person made in ProPresenter, rather than the upgrade's own. */
-export const isEdit = (change: DocumentChange): boolean => change.at !== undefined && change.message === undefined;
+export { isEdit, type DocumentChange } from "./workspace-history";
 
 /**
  * One spelling for a path however it was composed, cased or separated. The
@@ -675,28 +659,5 @@ export async function registeredWorkspaces(dir: string = workspacesDir()): Promi
     });
   } catch {
     return [];
-  }
-}
-
-/** Every change a snapshot records, oldest first. */
-function historyOf(snapshot: Uint8Array, file: string): DocumentChange[] {
-  const doc = new LoroDoc();
-  try {
-    doc.import(snapshot);
-    const changes: DocumentChange[] = [];
-    for (const [peer, list] of doc.getAllChanges()) {
-      for (const change of list) {
-        changes.push({
-          peer,
-          at: change.timestamp ? new Date(change.timestamp * 1000) : undefined,
-          message: change.message || undefined,
-        });
-      }
-    }
-    return changes.sort((a, b) => (a.at?.getTime() ?? 0) - (b.at?.getTime() ?? 0));
-  } catch (e) {
-    throw new LibraryError(`Could not read ${file}: ${(e as Error).message}`);
-  } finally {
-    doc.free();
   }
 }

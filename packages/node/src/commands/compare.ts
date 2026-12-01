@@ -191,14 +191,25 @@ export function contentOf(a: readonly Group[], b: readonly Group[]): Content {
 }
 
 /**
- * Which side was edited later. A ProPresenter 22 document no one has edited
- * since the upgrade has no date, but cannot be later than the upgrade, which
- * is enough against a `.pro` file edited after it.
+ * When a version was last edited, as far as the ranking trusts it: only a
+ * date from a ProPresenter 22 workspace's own history of edits. A `.pro`
+ * file's date is never one. ProPresenter 20 and 21 moved it whenever a song
+ * was shown -- in 493 of 919 files of one library and 367 of 619 of another
+ * it equals the date last shown to the minute, and is never earlier -- so it
+ * says "edited or shown", which is shown in the report and decides nothing.
+ */
+export const editedAt = (e: Edited): string | undefined => (e.source === "history" ? e.at : undefined);
+
+/**
+ * Which side was edited later, by `editedAt()`. A ProPresenter 22 document
+ * no one has edited since the upgrade has no such date, but cannot be later
+ * than the upgrade, which is enough against one edited after it.
  */
 export function laterOf(a: Edited, b: Edited): Later {
-  if (a.at && b.at) return a.at > b.at ? "a" : a.at < b.at ? "b" : "same";
-  if (a.at && b.notAfter && a.at > b.notAfter) return "a";
-  if (b.at && a.notAfter && b.at > a.notAfter) return "b";
+  const [x, y] = [editedAt(a), editedAt(b)];
+  if (x && y) return x > y ? "a" : x < y ? "b" : "same";
+  if (x && b.notAfter && x > b.notAfter) return "a";
+  if (y && a.notAfter && y > a.notAfter) return "b";
   return "unknown";
 }
 
@@ -210,7 +221,7 @@ export function baseOf({ labels, prefer }: CompareOptions): "a" | "b" {
 /**
  * Each place the versions differ, and which to take there, in the order the
  * plan settles a conflict: fewer rule breaks in that group, tier 1, then 2,
- * then 3, then the later edit where both dates are known, then the base. A
+ * then 3, then the later edit since the upgrade (`laterOf()`), then the base. A
  * group only one side has is kept and flagged for a person. Spelling is not
  * judged here: that is for a person reading the two.
  */
@@ -246,7 +257,7 @@ function differencesOf(a: Song, b: Song, later: Later, options: CompareOptions):
       }
     }
     if (later === "a" || later === "b") {
-      const date = (e: Edited) => (e.at ? e.at.slice(0, 10) : `not after ${e.notAfter?.slice(0, 10)}`);
+      const date = (e: Edited) => editedAt(e)?.slice(0, 10) ?? `not after ${e.notAfter?.slice(0, 10)}`;
       differences.push({
         row,
         group,
@@ -258,7 +269,7 @@ function differencesOf(a: Song, b: Song, later: Later, options: CompareOptions):
       });
       return;
     }
-    const why = later === "same" ? "edited at the same time" : "no edit dates to tell them apart";
+    const why = later === "same" ? "edited at the same time" : "no edit dates since the upgrade to tell them apart";
     differences.push({ row, group, decidedBy: { by: "base" }, breaks, items, pick: base, reason: `${why}; ${labels[base]} is the base` });
   });
   return differences;
@@ -315,10 +326,10 @@ export function decidedByText(d: DecidedBy, labels: { a: string; b: string }, ba
 
 /** Where an edit date came from, in words: the report's side panel says it the same way. */
 export const DATE_SOURCES: Record<Edited["source"], string> = {
-  file: "the date in the file",
-  modified: "the file's date on disk",
+  file: "edited or shown, by the .pro file; never decides",
+  modified: "edited or shown, by the file's date on disk; never decides",
   history: "the workspace's history",
-  beforeUpgrade: "before the upgrade, from the .pro file",
+  beforeUpgrade: "edited or shown before the upgrade, by the .pro file; never decides",
   none: "unknown",
 };
 

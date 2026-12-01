@@ -54,7 +54,7 @@ describe.skipIf(!REAL_WORKSPACE || !REAL_LEGACY)("a real workspace against the l
     // fixtures in cli.test.ts.
     skip(untouched.length === 0, "no song is untouched since the upgrade");
     expect(untouched.filter((p) => p.content !== "identical").map((p) => p.b!.file)).toEqual([]);
-    // Dated by the very file it was made from.
-    for (const pair of untouched) expect(pair.later).toBe("same");
+    // Dated by the very file it was made from, which is shown and decides nothing.
+    for (const pair of untouched) expect([pair.b!.edited.at, pair.later]).toEqual([pair.a!.edited.at, "unknown"]);
   }, 300_000);
 });

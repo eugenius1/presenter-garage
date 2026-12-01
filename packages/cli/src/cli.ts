@@ -79,8 +79,9 @@ Options:
                           holding, a library the run reads
   --json                  Print JSON instead of text, for scripts and agents
   --prefer <label>        The main library, kept when nothing else decides (default: haut)
-  --legacy <label>=<dir>  The .pro folder a workspace was made from, for edit dates before
-                          the upgrade (default: what ProPresenter's registry says, if present)
+  --legacy <label>=<dir>  The .pro folder a workspace was made from, for the dates songs show
+                          from before the upgrade, which never decide (default: what
+                          ProPresenter's registry says, if present)
   --rules <file>          A rules.json or RULES.md, or a folder holding them (default: the
                           current folder's, then Documents/ProPresenter's, then the text checks)
   --lang <en|fr>          The language rule breaks are reported in (default: the system's)

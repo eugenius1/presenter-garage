@@ -168,9 +168,8 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
 
   const legacy = workspace ? (options.legacy ?? (await madeFrom(root))) : undefined;
   if (legacy && undated.length && !options.undated) await dateFromLegacy(undated, legacy, upgradedAt);
-  for (const song of undated) {
-    if (song.edited.source === "none" && upgradedAt) song.edited.notAfter = upgradedAt;
-  }
+  // Dated from its old file or not, nobody has edited it since the upgrade: that is what ranks it.
+  if (upgradedAt) for (const song of undated) song.edited.notAfter = upgradedAt;
 
   return {
     label: spec.label,
