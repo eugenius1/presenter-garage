@@ -3,6 +3,7 @@ import { decodeGroupsDocument, decodeMacrosDocument, readGroups, readMacros } fr
 import { FixError } from "../fixes";
 import { readStructure, type StructureChange, type StructureConfiguration, type StructureRequest } from "../structure";
 import { planStructure } from "../structure-plan";
+import { readPresentation } from "../presentation";
 import { presentationFromWorkspace } from "../workspace";
 import { copyOps } from "../workspace-copy";
 import { checkWorkspaceEdit, editedRoot, planWorkspaceEdit } from "../workspace-edit";
@@ -139,5 +140,25 @@ describe("a macro added in a workspace document", () => {
     const named = bridge();
     named.cues[change.template.cueUuid].actions[change.template.actionIndex].name = { text: "x" };
     expect(refusal(() => copyOps(named, message(root), change))).toBe("documentShape");
+  });
+});
+
+describe("a new slide in a workspace document", () => {
+  it("copies its template's cue and node, its box given the new words' RTF and every range, and reads back as planned", () => {
+    const root = bridge();
+    const change = planned(root, { kind: "addSlide", like: 0, lines: ["Fresh words", "Second", "Third"] });
+    const edit = planWorkspaceEdit(root, [], [change]);
+    const [copy] = edit.ops;
+    expect(copy).toMatchObject({ op: "copyMap", key: change.uuids[0][1] });
+    expect((copy as { sets: { key: string }[] }).sets.map((s) => s.key)[0]).toBe("rtf_data");
+    const after = asLoroWrites(editedRoot(root, edit.boxes, edit.values, edit.ops));
+    expect(() => checkWorkspaceEdit(root, after, edit, [])).not.toThrow();
+    const read = readPresentation(message(after));
+    expect(read.textBoxes.filter((b) => b.slideIndex === 1).flatMap((b) => b.lines.map((l) => l.text))).toEqual(["Fresh words", "Second", "Third"]);
+    expect(read.textBoxes.filter((b) => b.slideIndex === 0).flatMap((b) => b.lines.map((l) => l.text))).toEqual(["A tidy line", "And another"]);
+    // The words the plan promised and nothing else: the template's own words in the new slide are not.
+    const wrong = structuredClone(after);
+    wrong.cues[change.uuids[0][1]] = structuredClone(after.cues[change.template.cueUuid]);
+    expect(refusal(() => checkWorkspaceEdit(root, wrong, edit, []))).toBe("verifyFailed");
   });
 });

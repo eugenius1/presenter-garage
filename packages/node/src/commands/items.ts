@@ -84,7 +84,7 @@ export function macroSteps(from: readonly string[], to: readonly string[]): Macr
   return { swaps, adds };
 }
 
-const slideKey = (slide: Slide) => JSON.stringify(slide);
+export const slideKey = (slide: Slide) => JSON.stringify(slide);
 
 /** "line 2" or "lines 2–4", counted from 1, of a run `[from, to)`. */
 function linesLabel([from, to]: [number, number]): string {
@@ -134,7 +134,8 @@ export function itemsOf(row: number, ga: Group | undefined, gb: Group | undefine
         side,
         slide,
         label: `slide ${slide + 1}, only in ${labels[side]}`,
-        ...(side === other && { cannot: `only ${labels[other]} has this slide: a slide with its own words cannot be added; copy it in ProPresenter` }),
+        ...(side === other &&
+          (sa ?? sb)!.lines.length === 0 && { cannot: `the slide has no text in ${labels[other]}, and a slide is added by its words` }),
       });
       continue;
     }

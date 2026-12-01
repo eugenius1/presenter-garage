@@ -26,6 +26,8 @@ export function changeWhere(change: StructureChange): string {
       return `slide ${change.slideIndex + 1}, ${change.from.groupName} → ${change.to.groupName}`;
     case "removeSlide":
       return `slide ${change.slideIndex + 1}, ${change.groupName}`;
+    case "addSlide":
+      return `new slide in ${change.to.groupName}`;
     default:
       return [`slide ${change.slideIndex + 1}`, change.groupName].filter(Boolean).join(", ");
   }
@@ -67,6 +69,14 @@ export function describeChange(change: StructureChange): string {
         `Slide copied: a new slide in ${placeSaid(change.to)}, the same as slide ${change.slideIndex + 1} ` +
         "as it will read once any other change to it that is ticked here is made, with uuids of its own. Slide " +
         `${change.slideIndex + 1} stays where it is.`
+      );
+    case "addSlide":
+      return (
+        `Slide added: a new slide in ${placeSaid(change.to)}, reading ${linesSaid(change.lines)}. It is made from slide ` +
+        `${change.template.slideIndex + 1}, as that slide will read once any other change to it ticked here is made: its look, its ` +
+        "macros and any other text box as they are, with uuids of its own, and the first of its text boxes holding words given these instead " +
+        `of ${linesSaid(change.fixes.length === 0 ? change.lines : [...new Set(change.fixes.filter((f) => !f.insert).map((f) => f.before))])}. Slide ` +
+        `${change.template.slideIndex + 1} stays as it is.`
       );
     case "removeSlide": {
       const macros = change.macros.length > 0 ? ` It triggers ${change.macros.map((m) => `“${m}”`).join(", ")}, which go with it.` : "";
