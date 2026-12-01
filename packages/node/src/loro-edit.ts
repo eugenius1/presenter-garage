@@ -1,14 +1,16 @@
 import { isContainer, LoroDoc, LoroList, LoroMap, LoroMovableList, LoroTree, type Container, type LoroTreeNode, type TreeID } from "loro-crdt/base64";
-import { FixError } from "@presenter-garage/core/lib/fixes";
+import { FixError, type LineFix } from "@presenter-garage/core/lib/fixes";
 import { isObject } from "@presenter-garage/core/lib/workspace";
-import { type LoroKey, type StructureOp, type ValueEdit, type WorkspaceEdit } from "@presenter-garage/core/lib/workspace-edit";
-import { namesUuid } from "@presenter-garage/core/lib/workspace-structure";
+import { checkWorkspaceEdit, type CopySet, type LoroKey, type StructureOp, type ValueEdit, type WorkspaceEdit } from "@presenter-garage/core/lib/workspace-edit";
+import { namesUuid, renamed } from "@presenter-garage/core/lib/workspace-structure";
+import { jsonText, readKinds, scoped, track, typedSpelling, unmarked, type TypedNode } from "./loro-kinds";
 
 /**
  * An edit made on a ProPresenter 22 presentation's Loro document itself,
  * as `workspace-edit.ts` in core says it: the one place this package
  * changes a document. `workspace-write.ts` calls it inside the store's lock,
- * and at plan time on a copy in memory, and checks what it made both times.
+ * and at plan time on a copy in memory, and checks what it made both times
+ * (`checkEdited`).
  */
 
 /**
@@ -17,35 +19,74 @@ import { namesUuid } from "@presenter-garage/core/lib/workspace-structure";
  * own map, the one `toJSON()` calls `meta`.
  */
 export function containerAt(doc: LoroDoc, path: readonly LoroKey[]): Container | undefined {
-  let at: Container = doc.getMap("root");
+  let at: Container = track(doc.getMap("root"));
   for (const key of path) {
     let next: unknown;
-    if (typeof key === "object") next = at instanceof LoroTree ? at.getNodeByID(key.node as TreeID)?.data : undefined;
-    else if (at instanceof LoroMap) next = at.get(String(key));
-    else if (at instanceof LoroMovableList || at instanceof LoroList) next = at.get(Number(key));
+    if (typeof key === "object") next = at instanceof LoroTree ? track(track(at.getNodeByID(key.node as TreeID))?.data) : undefined;
+    else if (at instanceof LoroMap) next = track(at.get(String(key)));
+    else if (at instanceof LoroMovableList || at instanceof LoroList) next = track(at.get(Number(key)));
     if (!isContainer(next)) return undefined;
     at = next;
   }
   return at;
 }
 
+/** How an edit is committed: as ProPresenter's own changes are, with a time, and a message saying whose it is. */
+export interface CommitOptions {
+  message?: string;
+  timestamp?: boolean;
+}
+
+/** The commit the write path makes, at plan time as when it writes. */
+export const COMMIT: CommitOptions = { message: "Presenter Garage: slide edits", timestamp: true };
+
+const isCopy = (op: StructureOp) => op.op === "copyMap" || op.op === "copyNode";
+
 /**
- * Make the edit on the Loro document itself: values set in maps that are
- * already there, never over a container; then the boxes; then the
- * structural ops, in order.
+ * Make the edit on the Loro document itself and commit it, as one change by
+ * the document's peer: values set in maps that are already there, never
+ * over a container; then the boxes; then the structural ops, in order.
  *
- * No container is created. The rule found in ProPresenter 22.0.1's ProCore
- * library forbids creating one under a key that already holds one (a log
- * message found with `strings`; see "Edit" in
- * docs/propresenter-22-writing.md); under a new key, as a slide copied
- * would need, it is untried, and `StructureOp` says why that is not done.
+ * A copy is the only op that creates containers, each under a key that
+ * holds nothing or at the end of a list: the rule found in ProPresenter
+ * 22.0.1's ProCore library forbids creating one under a key that already
+ * holds one (a log message found with `strings`; see "Edit" in
+ * docs/propresenter-22-writing.md). And it is the only op that writes
+ * numbers it did not plan, every one a double in a ProPresenter document.
+ * `loro-crdt`'s JavaScript API writes a whole number as an integer, but its
+ * JSON form says which a number is, so an edit with a copy is made on a
+ * fork of the document, read as JSON, every number copied written back as
+ * the kind it was copied from, and imported as the peer's own change
+ * (`copyThroughJson`). That form cannot hold bytes, so the bytes it would
+ * set, a box's new RTF and each byte string a copy holds, are set after it
+ * by the same peer.
  */
-export function editDocument(doc: LoroDoc, { boxes, values, ops }: WorkspaceEdit): void {
+export function editDocument(doc: LoroDoc, edit: WorkspaceEdit, commit: CommitOptions = {}): void {
+  doc.setRecordTimestamp(commit.timestamp ?? false);
+  scoped(() => (edit.ops.some(isCopy) ? copyThroughJson(doc, edit, commit) : makeEdit(doc, edit)));
+  doc.commit({ message: commit.message });
+}
+
+/** What copies copy, and what they make, in an edit made through JSON. */
+interface Copying {
+  /** The document as the values and boxes leave it: what a copy copies, a line edited on a slide copied included. */
+  source: LoroDoc;
+  /** What each copy op copies, read from `source` with every whole double marked. */
+  originals: Map<StructureOp, TypedNode>;
+  /** Each container a copy made, by its id, with what it holds, every whole double marked. */
+  made: Map<string, TypedNode>;
+  /** Bytes to set once the rest is in, which Loro's JSON cannot hold: in a map by its id, under a key. */
+  bytes: { cid: string; key: string; value: Uint8Array }[];
+}
+
+/** The edit, made in order; with `copying`, a box's bytes left for later and copies made. */
+function makeEdit(doc: LoroDoc, { boxes, values, ops }: WorkspaceEdit, copying?: Copying): void {
   for (const { path, key, value } of values) setValue(containerAt(doc, path), key, value);
   for (const box of boxes) {
     const text = containerAt(doc, box.path);
     if (!(text instanceof LoroMap)) throw new FixError("documentShape");
-    text.set("rtf_data", box.rtf);
+    if (copying) copying.bytes.push({ cid: text.id, key: "rtf_data", value: box.rtf });
+    else text.set("rtf_data", box.rtf);
     for (const { index, start, end } of box.ranges) {
       const attribute = containerAt(doc, [...box.path, "attributes", "custom_attributes", index]);
       const range = attribute instanceof LoroMap ? attribute.get("range") : undefined;
@@ -54,7 +95,138 @@ export function editDocument(doc: LoroDoc, { boxes, values, ops }: WorkspaceEdit
       attribute.set("range", { ...range, start, end });
     }
   }
-  for (const op of ops) structureOp(doc, op);
+  for (const op of ops) {
+    if (!isCopy(op)) structureOp(doc, op);
+    else if (copying) copyOp(doc, op, copying);
+    else throw new FixError("newContainer");
+  }
+}
+
+/**
+ * An edit with copies in it: made on a fork by the same peer, read as
+ * Loro's JSON, every number a copy holds written as the kind it was copied
+ * from, and imported into the document; then the bytes. Throws
+ * `FixError("newContainer")` for a copy that cannot be made so.
+ */
+function copyThroughJson(doc: LoroDoc, edit: WorkspaceEdit, commit: CommitOptions): void {
+  // What the copies copy: the document as the values and boxes leave it,
+  // since a slide copied keeps a line edited on it in the same plan.
+  const source = doc.fork();
+  const work = doc.fork();
+  try {
+    makeEdit(source, { ...edit, ops: [] });
+    source.commit();
+    const copies = edit.ops.filter(isCopy) as CopyOp[];
+    const kinds = readKinds(source, copies.map((op) => originalOf(source, op) ?? fail("documentShape")));
+    const copying: Copying = { source, originals: new Map(copies.map((op, i) => [op, kinds[i]])), made: new Map(), bytes: [] };
+    work.setPeerId(doc.peerIdStr);
+    work.setRecordTimestamp(commit.timestamp ?? false);
+    makeEdit(work, edit, copying);
+    work.commit({ message: commit.message });
+
+    const json = work.exportJsonUpdates(doc.oplogVersion(), undefined, false);
+    const status = doc.importJsonUpdates(
+      jsonText(json, (cid, at) => {
+        const node = copying.made.get(cid);
+        const child = node?.type === "Map" ? node.value[at] : Array.isArray(node?.value) ? node.value[Number(at)] : undefined;
+        return child?.type === "Value" ? child.value : undefined;
+      })
+    );
+    if (status.pending) throw new FixError("verifyFailed");
+    for (const { cid, key, value } of copying.bytes) {
+      const map = track(doc.getContainerById(cid as never));
+      if (!(map instanceof LoroMap)) throw new FixError("documentShape");
+      map.set(key, value);
+    }
+  } finally {
+    source.free();
+    work.free();
+  }
+}
+
+/** A typed node with every string naming an old uuid naming its new one, and `sets` made in it. */
+function prepared(node: TypedNode, renames: readonly [string, string][], sets: readonly CopySet[] = []): TypedNode {
+  const rename = (n: TypedNode): TypedNode => {
+    switch (n.type) {
+      case "Value":
+        return { ...n, value: renamed(n.value, renames) };
+      case "Map":
+        return { ...n, value: Object.fromEntries(Object.entries(n.value as Record<string, TypedNode>).map(([k, v]) => [k, rename(v)])) };
+      case "List":
+      case "MovableList":
+        return { ...n, value: (n.value as TypedNode[]).map(rename) };
+      default:
+        // A tree, a text or a counter: nothing ProPresenter keeps in a cue or an action.
+        throw new FixError("newContainer");
+    }
+  };
+  const out = rename(node);
+  for (const { path, key, value } of sets) {
+    let map: TypedNode | undefined = out;
+    for (const step of path) map = map?.type === "Map" ? map.value[String(step)] : undefined;
+    const now = map?.type === "Map" ? (map.value as Record<string, TypedNode>)[key] : undefined;
+    if (map?.type !== "Map" || (now && now.type !== "Value")) throw new FixError("documentShape");
+    (map.value as Record<string, TypedNode>)[key] = { type: "Value", value };
+  }
+  return out;
+}
+
+/** Fill a new map or list with what a typed node holds, every container a new one of the same kind. */
+function fill(container: LoroMap | LoroList | LoroMovableList, node: TypedNode, copying: Copying): void {
+  copying.made.set(container.id, node);
+  const entries: [string | number, TypedNode][] =
+    container instanceof LoroMap ? Object.entries(node.value as Record<string, TypedNode>) : (node.value as TypedNode[]).map((v, i) => [i, v]);
+  for (const [key, child] of entries) {
+    if (child.type === "Value") {
+      if (ArrayBuffer.isView(child.value)) {
+        // Left out of the JSON, which cannot hold bytes: set once it is in.
+        if (!(container instanceof LoroMap)) throw new FixError("newContainer");
+        copying.bytes.push({ cid: container.id, key: String(key), value: child.value as Uint8Array });
+      } else if (container instanceof LoroMap) container.set(String(key), unmarked(child.value));
+      else container.insert(Number(key), unmarked(child.value));
+      continue;
+    }
+    const made =
+      child.type === "Map" ? new LoroMap() : child.type === "MovableList" ? new LoroMovableList() : child.type === "List" ? new LoroList() : undefined;
+    if (!made) throw new FixError("newContainer");
+    const attached = track(container instanceof LoroMap ? container.setContainer(String(key), made) : container.insertContainer(Number(key), made));
+    fill(attached, child, copying);
+  }
+}
+
+type CopyOp = Extract<StructureOp, { op: "copyMap" | "copyNode" }>;
+
+const fail = (reason: "documentShape" | "verifyFailed"): never => {
+  throw new FixError(reason);
+};
+
+/** The map a copy op copies: the one at its path, or its node's own. */
+function originalOf(doc: LoroDoc, op: CopyOp): LoroMap | undefined {
+  if (op.op === "copyMap") {
+    const from = containerAt(doc, op.from);
+    return from instanceof LoroMap ? from : undefined;
+  }
+  return track(treeOf(doc).node(op.node).data);
+}
+
+/** A copy made: a map put where nothing is, or a node put in the tree, holding what its original holds. */
+function copyOp(doc: LoroDoc, op: CopyOp, copying: Copying): void {
+  const original = copying.originals.get(op)!;
+  if (op.op === "copyMap") {
+    const into = containerAt(doc, op.to);
+    const node = prepared(original, op.renames, op.sets);
+    let map: LoroMap;
+    if (into instanceof LoroMap && typeof op.key === "string" && track(into.get(op.key)) === undefined) map = track(into.setContainer(op.key, new LoroMap()));
+    else if ((into instanceof LoroMovableList || into instanceof LoroList) && op.key === into.length) map = track(into.insertContainer(op.key, new LoroMap()));
+    else throw new FixError("documentShape");
+    return fill(map, node, copying);
+  }
+  const { node } = treeOf(doc);
+  const children = (node(op.parent).children() ?? []).map(track);
+  const anchor = children.findIndex((child) => child.id === (op.before ?? op.after));
+  if ((op.before ?? op.after) !== undefined && anchor < 0) throw new FixError("documentShape");
+  const at = op.before !== undefined ? anchor : op.after !== undefined ? anchor + 1 : children.length;
+  fill(track(track(node(op.parent).createNode(at)).data), prepared(original, op.renames), copying);
 }
 
 /**
@@ -63,7 +235,7 @@ export function editDocument(doc: LoroDoc, { boxes, values, ops }: WorkspaceEdit
  * makes no container of it.
  */
 function setValue(map: Container | undefined, key: string, value: unknown): void {
-  if (!(map instanceof LoroMap) || isContainer(map.get(key))) throw new FixError("documentShape");
+  if (!(map instanceof LoroMap) || isContainer(track(map.get(key)))) throw new FixError("documentShape");
   map.set(key, value as never);
 }
 
@@ -76,8 +248,54 @@ function setValue(map: Container | undefined, key: string, value: unknown): void
 export function checkValues(doc: LoroDoc, values: readonly ValueEdit[]): void {
   for (const { path, key } of values) {
     const map = containerAt(doc, path);
-    if (map instanceof LoroMap && isContainer(map.get(key))) throw new FixError("verifyFailed");
+    if (map instanceof LoroMap && isContainer(track(map.get(key)))) throw new FixError("verifyFailed");
   }
+}
+
+/**
+ * Guard 4's half for copies, which the JSON cannot see: every copy, read
+ * back, holds what its original holds as the plan has it copied, renamed
+ * and set, in containers of the same kinds, a plain value wherever that
+ * holds one, and every number of the same kind, integer or double. Throws
+ * `FixError("verifyFailed")` otherwise, or `newContainer` for an original
+ * whose kinds cannot be told.
+ */
+export function checkCopies(doc: LoroDoc, ops: readonly StructureOp[]): void {
+  const copies = ops.filter(isCopy) as CopyOp[];
+  if (copies.length === 0) return;
+  const pairs = copies.map((op): [LoroMap, LoroMap] => {
+    const original = originalOf(doc, op) ?? fail("verifyFailed");
+    if (op.op === "copyMap") {
+      const copy = containerAt(doc, [...op.to, op.key]);
+      return [copy instanceof LoroMap ? copy : fail("verifyFailed"), original];
+    }
+    const tree = containerAt(doc, ["cue_group_placements"]) as LoroTree;
+    const uuid = renamed(original.get("uuid"), op.renames);
+    const found = tree
+      .getNodes()
+      .map(track)
+      .filter((n) => !tree.isNodeDeleted(n.id) && n.id !== op.node && track(n.data).get("uuid") === uuid);
+    return [found.length === 1 ? track(found[0].data) : fail("verifyFailed"), original];
+  });
+  const kinds = readKinds(doc, pairs.flat());
+  for (const [i, op] of copies.entries()) {
+    const sets = op.op === "copyMap" ? op.sets : [];
+    if (typedSpelling(kinds[2 * i]) !== typedSpelling(prepared(kinds[2 * i + 1], op.renames, sets))) throw new FixError("verifyFailed");
+  }
+}
+
+/**
+ * Guard 4 on an edited document, decoded afresh: `checkWorkspaceEdit()` on
+ * its JSON, given the document's `root` as it was (`before`); every value
+ * set a plain value (`checkValues`); every copy made as its original, every
+ * number of the same kind (`checkCopies`). Throws `FixError("verifyFailed")`.
+ */
+export function checkEdited(doc: LoroDoc, before: unknown, edit: WorkspaceEdit, fixes: readonly LineFix[]): void {
+  checkWorkspaceEdit(before, (doc.toJSON() as { root?: unknown }).root, edit, fixes);
+  scoped(() => {
+    checkValues(doc, edit.values);
+    checkCopies(doc, edit.ops);
+  });
 }
 
 /** The tree of a presentation's groups and slides, and a node of it by id. */
@@ -87,14 +305,14 @@ function treeOf(doc: LoroDoc): { tree: LoroTree; node: (id: string) => LoroTreeN
   return {
     tree,
     node: (id) => {
-      const found = tree.getNodeByID(id as TreeID);
+      const found = track(tree.getNodeByID(id as TreeID));
       if (!found || tree.isNodeDeleted(id as TreeID)) throw new FixError("documentShape");
       return found;
     },
   };
 }
 
-function structureOp(doc: LoroDoc, op: StructureOp): void {
+function structureOp(doc: LoroDoc, op: Exclude<StructureOp, { op: "copyMap" | "copyNode" }>): void {
   switch (op.op) {
     case "moveNode": {
       const { node } = treeOf(doc);
@@ -104,19 +322,19 @@ function structureOp(doc: LoroDoc, op: StructureOp): void {
     }
     case "deleteNode": {
       const { tree, node } = treeOf(doc);
-      if ((node(op.node).children() ?? []).length > 0) throw new FixError("documentShape");
+      if ((node(op.node).children() ?? []).map(track).length > 0) throw new FixError("documentShape");
       tree.delete(op.node as TreeID);
       return;
     }
     case "deleteEntry": {
       const map = containerAt(doc, op.path);
-      if (!(map instanceof LoroMap) || map.get(op.key) === undefined) throw new FixError("documentShape");
+      if (!(map instanceof LoroMap) || track(map.get(op.key)) === undefined) throw new FixError("documentShape");
       map.delete(op.key);
       return;
     }
     case "deleteUuids": {
       const map = containerAt(doc, op.path);
-      const list = map instanceof LoroMap ? map.get(op.key) : undefined;
+      const list = map instanceof LoroMap ? track(map.get(op.key)) : undefined;
       if (list instanceof LoroList || list instanceof LoroMovableList) {
         const at = list.toArray().flatMap((item, p) => (namesUuid(item, op.uuid) ? [p] : []));
         if (at.length !== op.count) throw new FixError("documentShape");

@@ -11,7 +11,6 @@ import { encodePresentation } from "@presenter-garage/core/lib/presentation";
 import { presentationFromWorkspace } from "@presenter-garage/core/lib/workspace";
 import { AttributeRangeError } from "@presenter-garage/core/lib/ranges";
 import {
-  checkWorkspaceEdit,
   coversVersion,
   decodeVersionVector,
   encodeVersionVector,
@@ -20,7 +19,7 @@ import {
   stableJson,
   type WorkspaceEdit,
 } from "@presenter-garage/core/lib/workspace-edit";
-import { checkValues, editDocument } from "./loro-edit";
+import { checkEdited, COMMIT, editDocument } from "./loro-edit";
 import { LibraryError, LossyFile, UnsyncedDocument, WorkspaceRefused } from "./paths";
 import { backupPath, errorDetail, runFolder, same, sha256, writeBackups, type WriteOutcome } from "./write";
 import { hex, isOwnPath, openDatabase, type StoredDocument, type Workspace } from "./workspace";
@@ -558,8 +557,7 @@ function checkSnapshot(item: Ready, snapshot: Uint8Array, peer: bigint): Uint8Ar
     doc.import(snapshot);
     const version = doc.version().toJSON();
     if (!onlyPeerAdded(item.version, version, String(peer))) throw new WriteFailed("verifyFailed", "version vector");
-    checkWorkspaceEdit(item.root, (doc.toJSON() as { root?: unknown }).root, item.edit, item.replacement.fixes);
-    checkValues(doc, item.edit.values);
+    checkEdited(doc, item.root, item.edit, item.replacement.fixes);
     return encodeVersionVector(version);
   } catch (e) {
     throw failure(e);
@@ -585,12 +583,10 @@ export function rehearseWorkspaceEdit(snapshot: Uint8Array, fixes: readonly Line
     const version = doc.version().toJSON();
     const peer = newPeer(version);
     doc.setPeerId(peer);
-    editDocument(doc, edit);
-    doc.commit();
+    editDocument(doc, edit, COMMIT);
     after.import(doc.export({ mode: "snapshot" }));
     if (!onlyPeerAdded(version, after.version().toJSON(), String(peer))) throw new FixError("verifyFailed");
-    checkWorkspaceEdit(root, (after.toJSON() as { root?: unknown }).root, edit, fixes);
-    checkValues(after, edit.values);
+    checkEdited(after, root, edit, fixes);
   } finally {
     doc.free();
     after.free();
@@ -605,10 +601,8 @@ function writeOne(db: Database, item: Ready, hooks: WriteHooks | undefined): Uin
   try {
     doc.import(item.row.snapshot);
     doc.setPeerId(peer);
-    // As ProPresenter's own changes carry one.
-    doc.setRecordTimestamp(true);
-    editDocument(doc, item.edit);
-    doc.commit({ message: "Presenter Garage: slide edits" });
+    // With a time and a message, as ProPresenter's own changes carry them.
+    editDocument(doc, item.edit, COMMIT);
     snapshot = doc.export({ mode: "snapshot" });
   } catch (e) {
     throw failure(e);

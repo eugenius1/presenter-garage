@@ -18,6 +18,19 @@ import { decodePresentation } from "../presentation";
 
 type Json = any;
 
+/**
+ * The keys of each object made here whose field is a `double` or a `float`:
+ * Loro's doubles in a real document, whole ones included, where every other
+ * number is Loro's integer. JSON cannot tell them apart, so a fixture that
+ * builds a Loro document asks (`isDoubleField`).
+ */
+const doubleFields = new WeakMap<object, Set<string>>();
+
+/** Whether `key` of an object `workspacePresentation()` made is a `double` or `float` field. */
+export const isDoubleField = (holder: object, key: string) => doubleFields.get(holder)?.has(key) ?? false;
+
+const isDouble = (field: protobuf.Field) => field.type === "double" || field.type === "float";
+
 /** Bare lower-case strings, as the new format stores every UUID. */
 const bare = (uuid: Json): string | null => (uuid?.string ? String(uuid.string).toLowerCase() : null);
 
@@ -28,6 +41,7 @@ function toWorkspace(type: protobuf.Type, message: Json): Json {
     const chosen = oneof.fieldsArray.find((f) => message[f.name] !== undefined && message[f.name] !== null);
     oneof.fieldsArray.forEach((f) => inOneof.add(f.name));
     out[oneof.name] = chosen ? { __tag: chosen.name, [chosen.name]: valueOf(chosen, message[chosen.name]) } : { __tag: null };
+    if (chosen && isDouble(chosen)) doubleFields.set(out[oneof.name], new Set([chosen.name]));
   }
   for (const field of type.fieldsArray) {
     if (inOneof.has(field.name)) continue;
@@ -35,6 +49,7 @@ function toWorkspace(type: protobuf.Type, message: Json): Json {
     if (field.repeated) out[field.name] = (v ?? []).map((x: Json) => valueOf(field, x));
     else out[field.name] = v === undefined || v === null ? null : valueOf(field, v);
   }
+  doubleFields.set(out, new Set(type.fieldsArray.filter((f) => !inOneof.has(f.name) && isDouble(f)).map((f) => f.name)));
   return out;
 }
 
@@ -78,21 +93,27 @@ export function workspacePresentation(bytes: Uint8Array): Json {
   const Presentation = messageType("rv.data.Presentation");
   const Cue = messageType("rv.data.Cue");
   const Group = messageType("rv.data.Group");
-  const { cues: _cues, cue_groups: _groups, ...root } = toWorkspace(Presentation, message);
+  const whole = toWorkspace(Presentation, message);
+  const { cues: _cues, cue_groups: _groups, ...root } = whole;
+  doubleFields.set(root, doubleFields.get(whole)!);
 
   // Stored keyed by uuid and in no order: the order is the placements' alone.
   const cues: Record<string, Json> = {};
   for (const cue of [...(message.cues ?? [])].reverse()) cues[bare(cue.uuid)!] = toWorkspace(Cue, cue);
 
   const placements = (message.cue_groups ?? []).map((g: Json, i: number) => {
-    const { uuid, ...group } = toWorkspace(Group, g.group ?? {});
+    const made = toWorkspace(Group, g.group ?? {});
+    const { uuid, ...group } = made;
+    doubleFields.set(group, doubleFields.get(made)!);
     return node(null, i, { uuid, Kind: { __tag: "group", group } }, (id) =>
       (g.cue_identifiers ?? []).map((cue: Json, j: number) =>
         node(id, j, { uuid: bare(cue), Kind: { __tag: "cue", cue: {} } }, () => [])
       )
     );
   });
-  return { ...root, cues, cue_group_placements: placements, value_array_migration_version: "1" };
+  const out = { ...root, cues, cue_group_placements: placements, value_array_migration_version: "1" };
+  doubleFields.set(out, doubleFields.get(root)!);
+  return out;
 }
 
 /** The `root` of a playlist snapshot holding what `bytes`, a `Playlists/Library` or `Playlists/Media` file, holds. */

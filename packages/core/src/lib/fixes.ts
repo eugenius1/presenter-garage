@@ -388,8 +388,11 @@ export function planLineEdits(doc: PresentationDoc, changes: readonly LineChange
  * Why a file was not written. Carries a code; the interface supplies the words.
  * `attributeRanges` is an `AttributeRangeError`: a box's ranges cannot be
  * moved with its text, or a line added to it, without a guess.
- * `newContainer`: a change to a ProPresenter 22 document would have to create
- * a container in it, which nothing here does (docs/propresenter-22-writing.md).
+ * `newContainer`: a slide copied or a macro added in a ProPresenter 22
+ * document would copy something that cannot be copied exactly, every number
+ * of the kind it is: a value holding whole numbers of both of Loro's kinds,
+ * a whole number in a list, or a container of a kind no copy makes
+ * (`packages/node/src/loro-kinds.ts`, docs/propresenter-22-writing.md).
  * `documentShape`: a ProPresenter 22 document does not hold what a change
  * edits where, or as, the plan read it: a map missing, a node not where the
  * conversion found it, a plain value where a map was expected or the reverse.

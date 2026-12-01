@@ -1,0 +1,131 @@
+import { describe, expect, it } from "vitest";
+import { decodeGroupsDocument, decodeMacrosDocument, readGroups, readMacros } from "../configuration";
+import { FixError } from "../fixes";
+import { readStructure, type StructureChange, type StructureConfiguration, type StructureRequest } from "../structure";
+import { planStructure } from "../structure-plan";
+import { presentationFromWorkspace } from "../workspace";
+import { copyOps } from "../workspace-copy";
+import { checkWorkspaceEdit, editedRoot, planWorkspaceEdit } from "../workspace-edit";
+import { syntheticBridgeSong, syntheticGroupsFile, syntheticMacrosFile } from "./synthetic";
+import { workspacePresentation } from "./workspace-fixtures";
+
+/**
+ * A slide copied and a macro added, said in a ProPresenter 22 document's
+ * own terms: copies of maps it holds, put where nothing is. The Loro half,
+ * and the kinds of the numbers a copy holds, are tested in `packages/node`.
+ */
+
+type Json = any;
+
+const config: StructureConfiguration = {
+  groups: readGroups(decodeGroupsDocument(syntheticGroupsFile())),
+  macros: readMacros(decodeMacrosDocument(syntheticMacrosFile())),
+};
+
+const refusal = (fn: () => unknown) => {
+  try {
+    fn();
+  } catch (e) {
+    if (e instanceof FixError) return e.reason;
+    throw e;
+  }
+  return undefined;
+};
+
+const bridge = (): Json => workspacePresentation(syntheticBridgeSong());
+const message = (root: Json) => presentationFromWorkspace(root).message;
+
+function planned<R extends StructureRequest>(root: Json, request: R): Extract<StructureChange, { kind: R["kind"] }> {
+  return planStructure(message(root), [request], config)[0] as Extract<StructureChange, { kind: R["kind"] }>;
+}
+
+/** What Loro would write, said as the JSON: the copy's node with an id of Loro's, and every touched parent's children indexed in order. */
+function asLoroWrites(after: Json): Json {
+  const out = structuredClone(after);
+  for (const group of out.cue_group_placements) {
+    if (!(group.children as Json[]).some((node) => String(node.id).startsWith("new:"))) continue;
+    for (const [i, node] of (group.children as Json[]).entries()) {
+      if (String(node.id).startsWith("new:")) node.id = `${900 + i}@7`;
+      node.fractional_index = `8${String(i).padStart(3, "0")}`;
+    }
+  }
+  return out;
+}
+
+describe("a slide copied in a workspace document", () => {
+  it("copies the cue under its new uuid and its node beside the original, and reads back as planned", () => {
+    const root = bridge();
+    const change = planned(root, { kind: "duplicateSlide", slideIndex: 3 });
+    const edit = planWorkspaceEdit(root, [], [change]);
+    expect(edit.ops.map((op) => op.op)).toEqual(["copyMap", "copyNode"]);
+    const newUuid = change.uuids[0][1];
+    expect(edit.ops[0]).toMatchObject({ from: ["cues", change.cueUuid], to: ["cues"], key: newUuid });
+
+    const after = asLoroWrites(editedRoot(root, edit.boxes, edit.values, edit.ops));
+    expect(() => checkWorkspaceEdit(root, after, edit, [])).not.toThrow();
+    const slides = readStructure(message(after)).slides.map((s) => s.cueUuid);
+    expect(slides.slice(3, 5)).toEqual([change.cueUuid, newUuid]);
+    // Every uuid the cue owns renamed, its macro's left as it is.
+    const copy = JSON.stringify(after.cues[newUuid]);
+    for (const [old, now] of change.uuids) {
+      expect(copy).not.toContain(old);
+      expect(copy).toContain(now);
+    }
+
+    // A copy that is not where the plan put it, or another node changed besides, is not what was promised.
+    const wrong = asLoroWrites(editedRoot(root, edit.boxes, edit.values, edit.ops));
+    wrong.cue_group_placements[1].children.reverse();
+    expect(refusal(() => checkWorkspaceEdit(root, wrong, edit, []))).toBe("verifyFailed");
+  });
+
+  it("refuses a copy whose cue holds a uuid the conversion does not read, which could be its own or another's", () => {
+    const root = bridge();
+    const change = planned(root, { kind: "duplicateSlide", slideIndex: 3 });
+    root.cues[change.cueUuid].mystery = "0F0F0F0F-0000-4000-8000-000000000001";
+    expect(refusal(() => copyOps(root, message(root), change))).toBe("lossy");
+    // A media file in ProPresenter 22's media store is named so, and is referred to by the copy as by its original.
+    const media = bridge();
+    media.cues[change.cueUuid].asset_id = "0F0F0F0F-0000-4000-8000-000000000001";
+    expect(copyOps(media, message(media), change)).toHaveLength(2);
+  });
+
+  it("refuses a copy whose uuids are not the ones the cue gives its own, or whose new key is taken", () => {
+    const root = bridge();
+    const change = planned(root, { kind: "duplicateSlide", slideIndex: 3 });
+    expect(refusal(() => copyOps(root, message(root), { ...change, uuids: change.uuids.slice(0, -1) }))).toBe("stale");
+    const taken = bridge();
+    taken.cues[change.uuids[0][1].toUpperCase()] = {};
+    expect(refusal(() => copyOps(taken, message(bridge()), change))).toBe("documentShape");
+  });
+});
+
+describe("a macro added in a workspace document", () => {
+  it("copies a macro action after the slide's last, naming the new macro, and reads back as planned", () => {
+    const root = bridge();
+    const change = planned(root, { kind: "addMacro", slideIndex: 6, macro: "Bienvenue" });
+    const edit = planWorkspaceEdit(root, [], [change]);
+    expect(edit.ops).toHaveLength(1);
+    const after = editedRoot(root, edit.boxes, edit.values, edit.ops);
+    expect(() => checkWorkspaceEdit(root, after, edit, [])).not.toThrow();
+    const action = after.cues[change.cueUuid].actions[change.actionIndex];
+    expect(action.name).toBe("Bienvenue");
+    expect(action.ActionTypeData.macro.identification.parameter_name).toBe("Bienvenue");
+    expect(action.uuid).toBe(change.uuids[0][1]);
+  });
+
+  it("refuses when the slide's actions are not the ones planned, or the action copied does not trigger a macro", () => {
+    const root = bridge();
+    const change = planned(root, { kind: "addMacro", slideIndex: 6, macro: "Bienvenue" });
+    const more = bridge();
+    more.cues[change.cueUuid].actions.push({});
+    expect(refusal(() => copyOps(more, message(root), change))).toBe("stale");
+    const noMacro = bridge();
+    const template = noMacro.cues[change.template.cueUuid].actions[change.template.actionIndex];
+    template.ActionTypeData = { __tag: "slide", slide: {} };
+    expect(refusal(() => copyOps(noMacro, message(root), change))).toBe("documentShape");
+    // A value to set that is a map in the action copied: set over, it would replace a container.
+    const named = bridge();
+    named.cues[change.template.cueUuid].actions[change.template.actionIndex].name = { text: "x" };
+    expect(refusal(() => copyOps(named, message(root), change))).toBe("documentShape");
+  });
+});
