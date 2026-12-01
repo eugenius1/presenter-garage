@@ -153,6 +153,10 @@ describe("what an item asks of the base", () => {
     const b = group("V", [{ lines: ["one"] }, { lines: ["three"] }]);
     const item = { id: "0.0", label: "", kind: "slide", side: "a", slide: 1 } as never;
     const at = place([[0], [0]], [4]);
+    expect(requestsFor(item, { a, b }, undefined, "b", "S.pro")).toMatch(/in no group in the base library/);
+    expect(requestsFor(item, { a, b: group("V", []) }, place([]), "b", "S.pro")).toMatch(/no slide in the base library/);
+    const blank = { id: "0.0", label: "", kind: "slide", side: "a", slide: 0 } as never;
+    expect(requestsFor(blank, { a: group("V", [{ lines: [] }]), b }, at, "b", "S.pro")).toMatch(/no text/);
     // No slide of the base's group triggers Louange, which a new slide takes from the slide it is made from.
     expect(requestsFor(item, { a, b }, at, "b", "S.pro")).toMatch(/same macros/);
     const plain = group("V", [{ lines: ["one"] }, { lines: ["two", "lines"] }, { lines: ["three"] }]);
