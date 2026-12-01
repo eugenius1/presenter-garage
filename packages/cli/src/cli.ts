@@ -85,8 +85,8 @@ Options:
                           current folder's, then Documents/ProPresenter's, then the text checks)
   --lang <en|fr>          The language rule breaks are reported in (default: the system's)
   --offers                With compare, list the songs the library that is not the base has a
-                          difference the ranking prefers in, each with what decided it, and
-                          open report.html on them
+                          difference the ranking prefers in, each with what decided it; the
+                          report.html written starts with its Offers filter on
   --lyrics                With check --json, include each broken line
   --min-similarity <0-1>  With duplicates, how alike two songs' words must be to be one song
                           (default 0.5)

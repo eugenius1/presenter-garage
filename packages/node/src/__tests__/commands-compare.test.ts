@@ -244,7 +244,13 @@ describe("comparing two libraries", () => {
       // bas, which is not the base, has the better Refrain to offer.
       expect(offered(pair, "b").map((d) => d.group)).toEqual(["Refrain"]);
       expect(offersText([pair], labels, "b")).toBe("S:\n  [Refrain] rule breaks, tier 1");
-      expect(offered(pair, "a").map((d) => d.group)).toEqual(["Couplet 1"]);
+      // haut's Couplet 1 is kept by default, not ranked: nothing haut has to offer, whichever side is asked about.
+      expect(offered(pair, "a")).toEqual([]);
+      // Two songs of one name in different folders are told apart by their file.
+      const elsewhere = { ...pair, b: { ...pair.b!, file: "Archives/S.pro" } };
+      expect(offersText([pair, elsewhere], labels, "b")).toBe(
+        "S (Chants/S.pro):\n  [Refrain] rule breaks, tier 1\nS (Archives/S.pro):\n  [Refrain] rule breaks, tier 1"
+      );
     });
 
     it("keeps a group only one side has, whatever its breaks, and leaves it to a person", () => {
