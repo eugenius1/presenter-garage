@@ -146,7 +146,8 @@ export function registerOutTools(
         "place two versions differ propose one by the team's rules, then by which was edited later, then by the " +
         "preferred library. The person is asked, by their app, to let the other library be read; nothing is read " +
         "unless they do. Writes to a new folder in `out` compare.json (every pair, where they differ and what is proposed, " +
-        "without the words), report.html (both versions side by side, every differing word marked) and " +
+        "without the words), report.html (both versions side by side, every differing word marked), offers.txt (the songs " +
+          "the library that is not the base has a difference the ranking prefers in, each with what decided it) and " +
         "text/<label>/ (a text file per song, for `git diff --no-index --word-diff`). Answers with counts and " +
         "paths: no lyrics.",
       inputSchema: {

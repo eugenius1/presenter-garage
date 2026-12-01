@@ -1,4 +1,4 @@
-import { baseOf, decidedByText, offered, type Pair, type Summary } from "./compare";
+import { baseOf, DATE_SOURCES, decidedByText, offered, type Pair, type Summary } from "./compare";
 import { onItsOwn, sideBySide } from "./diff";
 import { CLIENT } from "./report-client";
 import { songMeta } from "./song";
@@ -44,6 +44,7 @@ export function reportHtml({ created, a, b, pairs, summary, prefer, offers }: Re
     labels,
     base,
     offersOnly: offers === true,
+    dateSources: DATE_SOURCES,
     sources: { a: sourceMeta(a), b: sourceMeta(b) },
     summary,
     pairs: pairs.map((pair) => ({

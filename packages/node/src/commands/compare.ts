@@ -309,11 +309,12 @@ export function decidedByText(d: DecidedBy, labels: { a: string; b: string }, ba
     case "base":
       return `${labels[base]} by default`;
     case "kept":
-      return "kept for you to decide";
+      return "nothing: kept for you to decide";
   }
 }
 
-const DATE_SOURCES: Record<Edited["source"], string> = {
+/** Where an edit date came from, in words: the report's side panel says it the same way. */
+export const DATE_SOURCES: Record<Edited["source"], string> = {
   file: "the date in the file",
   modified: "the file's date on disk",
   history: "the workspace's history",
@@ -384,7 +385,7 @@ export function summaryText(s: Summary): string {
     `Only in ${a.label}: ${s.buckets.onlyA} · only in ${b.label}: ${s.buckets.onlyB}`,
     `Differences decided by rule breaks: tier 1 ${d.tier1}, tier 2 ${d.tier2}, tier 3 ${d.tier3}; by edit date ${d.date}; ` +
       `${s[s.base].label} by default ${d.base}; kept for you ${d.kept}`,
-    `${s[other].label} has something the ranking prefers in ${s.offers} songs`,
+    `${s[other].label} has something the ranking prefers in ${s.offers} ${s.offers === 1 ? "song" : "songs"}`,
   ].join("\n");
 }
 

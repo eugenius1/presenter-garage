@@ -13,8 +13,7 @@ export const CLIENT = String.raw`
     different: "real differences", renamed: "renamed", onlyA: "only in " + L.a, onlyB: "only in " + L.b
   };
   var LATER = { a: L.a + " edited later", b: L.b + " edited later", same: "same time", unknown: "no dates" };
-  var SOURCES = { file: "date in the file", modified: "file's date on disk", history: "change history",
-    beforeUpgrade: "before the upgrade, from the .pro file", none: "unknown" };
+  var SOURCES = data.dateSources;
   // The same two libraries share one key, so a report written again keeps the picks made in the last one;
   // a pick's id names both files, and one for a song no longer there is simply not shown.
   var KEY = "presenter-garage-decisions:" + L.a + "=" + data.sources.a.root + ":" + L.b + "=" + data.sources.b.root;
