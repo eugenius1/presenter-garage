@@ -188,11 +188,11 @@ every presentation of the run:
 6. **Edit** the Loro document, never the conversion: a new random 63-bit
    peer id that the document has never seen, `rtf_data` set on the text
    element's map, each moved or widened range set as a new value on its
-   attribute's map, and one commit with a timestamp, as ProPresenter's own carry. Only
-   values are set, in containers that are already there, and tree nodes,
-   map entries and list items taken out or moved; no container is created
-   at all, which is stricter by choice than the one rule found, and is why a
-   slide is not copied nor a macro added in a workspace (*Slides moved,
+   attribute's map, and one commit with a timestamp, as ProPresenter's own carry. Values
+   are set in containers that are already there, and tree nodes, map
+   entries and list items taken out or moved. The one change that creates
+   containers is a copy -- a slide copied, a macro added -- and it puts each
+   under a key that holds nothing, or at the end of a list (*Slides moved,
    copied and removed*, below).
    That rule was found by running `strings` on ProPresenter 22.0.1's
    ProCore library (`ProCore.framework`), where a log message says an
@@ -202,12 +202,10 @@ every presentation of the run:
    messages around it are ProPresenter repairing such an orphan: grafting
    its elements back into the surviving container, or else keeping its
    edits out of the document it serves. A container under a key that holds
-   none, as a new slide or a new action would need, is not what the message
-   forbids, but has not been tried against ProPresenter. A range is set
-   from JavaScript integers, which Loro stores as its 64-bit integer type.
-   That ProPresenter wrote its own the same way, rather than as floating
-   point, has not been checked byte for byte: only that both read back as
-   the same whole numbers.
+   none, as a new slide or a new action needs, is not what the message
+   forbids, but has not yet been shown to ProPresenter. A range is set
+   from JavaScript integers, which Loro stores as its 64-bit integer type,
+   as ProPresenter stores its own (*What a copy holds*, below).
 7. **Check** the new snapshot (guard 4, below).
 8. **Write** `snapshot`, `sha256`, `byte_count`, `version_vector` (as
    `encodeVersionVector()` writes it) and `updated_at_ms`,
@@ -455,8 +453,9 @@ ProPresenter uses a tie for anything is not known.
 
 ### Slides moved, copied and removed, a group dropped, a macro added
 
-A slide moved or removed and a group dropped change the tree of groups and
-slides, so they are more than values. Each is planned as the others are,
+A slide moved, copied or removed, a macro added and a group dropped change
+the tree of groups and slides or the slide's actions, so they are more than
+values. Each is planned as the others are,
 from the converted message (`structure-plan.ts`), and said in the
 document's own terms by `structureOps()` in `workspace-structure.ts`, which
 finds every node and map it reaches where the conversion read it, or
@@ -479,26 +478,94 @@ refuses (`documentShape`).
   nothing but its arrangements names it; one chosen without a change it
   waits on refuses the presentation (`needsChange`).
 
-**A slide copied and a macro added are refused** (`newContainer`), in a
-workspace only; a `.pro` file takes both. Each would need new maps, a copy
-of the cue or action it copies, and nothing here creates a container yet
-([#110](https://github.com/eugenius1/presenter-garage/issues/110)). A new
-map under a key that holds nothing is not what ProPresenter's library
-forbids (*Applying*, above), though ProPresenter has not been shown one.
+- **A slide copied.** Its cue, in `cues`, is copied whole under the copy's
+  new uuid, and its node into the group's node: right after the slide it
+  copies, before the slide named, or after the group's last child. Every
+  uuid the cue gives something of its own -- the cue, each action, each
+  element, each build, as a `.pro` file's copy renames them -- is a new one
+  wherever it appears in the copy, in the case it was written in; a uuid it
+  only refers to, a macro's or a media file's, is copied as it is. Which is
+  which is told by the message the conversion makes, so a cue holding a
+  uuid the conversion does not read, in a field it leaves out, is refused
+  (`lossy`): nobody can say whether the copy should own it.
+- **A macro added.** An action that triggers a macro is copied from the
+  presentation, one triggering the same macro if any slide has one, or else
+  the first macro action there is, and put at the end of the slide's
+  actions, with new uuids for what it owns, enabled, named after the macro,
+  and recording the macro's uuid and name, and its collection where the
+  action copied records one. Each of those is set over a plain value or
+  nothing, never over a map.
 
-There is also what the copy would hold. A JavaScript number reaches Loro as
-an integer when it is whole and as a double otherwise, and `loro-crdt` has no
-way to ask for a double. ProPresenter keeps a `double` field as a double even
-when it is whole -- an element at `0`, an opacity of `1` -- so every copy
-would turn dozens of them into integers, and the JSON a read-back compares
-shows both the same. ProPresenter 22.0.1 reads an integer colour channel
-(*A group renamed, a macro swapped*, above). Whether it reads one in the
-other `double` fields a copy holds, such as positions, opacities and timings,
-has not been checked, and is to be checked on the copies themselves.
+Both are planned by `copyOps()` in `workspace-copy.ts`, which finds the
+cue, node or action where the conversion read it and holding what the plan
+read, and refuses (`documentShape`) a copy that would go anywhere but under
+a key that holds nothing or at the end of the slide's actions.
+
+#### What a copy holds
+
+A copy holds every container its original holds as a new container of the
+same kind -- a map, a movable list -- and every plain value as the same
+plain value, `range`, `color`, `bounds` and the rest of what ProPresenter
+keeps as one value included. Its numbers are what took most finding out.
+
+ProPresenter keeps a number as Loro's 64-bit integer or as its double, as
+the message's field is one or the other: a range's ends, an enum or a
+`shape`'s type as integers, a colour's channels, a position, a size or an
+opacity as doubles, whole ones included. Across the 474 presentations of a
+real workspace that was 268,637 single numbers held as integers and 399,594
+whole ones as doubles, and every plain object holding whole numbers of one
+kind or the other by its key (`range`, `shape`, `chord_chart`, `local_url`
+all integers; `color`, `bounds`, `point`, `size`, `font` and the like with
+doubles). `loro-crdt`'s JavaScript API reads both as numbers and writes a
+whole one as an integer, so a copy made through it would have turned every
+whole double into an integer, and the JSON a read-back compares shows both
+the same.
+
+So the kinds are read, and written, around that API
+(`packages/node/src/loro-kinds.ts`):
+
+- **Read** by what Loro does with two values the same, which compares the
+  value itself, its kinds included: setting a key to the value it holds
+  makes no change, and the difference between two versions (`diff()`)
+  leaves out a key set to what it held. On a fork, each value holding a
+  whole number is set as JavaScript writes it: one that makes no change is
+  integers throughout. Each that does is set again through Loro's JSON form
+  with every whole number a double, and one the difference then leaves out
+  is doubles throughout. A value that is neither holds both kinds at once,
+  and its copy is refused (`newContainer`), as is a whole number in a list,
+  which no real document holds. `toContainerTreeJson()` cannot tell them: it
+  writes every number as a double.
+- **Written** through Loro's JSON form, which writes `1.0` as a double and
+  `1` as an integer, checked byte for byte on what Loro encodes and on 80,000
+  random doubles read back exactly. The whole edit is made on a fork of the
+  document by the same peer, read back as that JSON, every number a copy
+  holds written as the kind it was copied from, and imported into the
+  document as that peer's change. The JSON form cannot hold bytes (it gives
+  them back as a list), so the bytes the edit sets -- a box's new RTF, each
+  `rtf_data` a copy holds -- are set after it, by the same peer, in the same
+  commit.
+
+A copy is made from the presentation as the edit's values and boxes leave
+it, so a slide copied with a line edited on it in the same plan holds the
+edited line, as in a `.pro` file.
+
+Guard 4 then reads each copy back from the new snapshot, decoded afresh:
+the same values as its original, renamed and set as planned, in containers
+of the same kinds, a plain value wherever the original holds one, and
+every number of the same kind (`checkCopies()` in `loro-edit.ts`), beside
+the comparison of the whole document's JSON. A copy of a slide whose words
+or numbers differ in any of these is not written.
+
+That ProPresenter reads an integer where it keeps a double is shown for a
+group's colour channels only (*A group renamed, a macro swapped*, above).
+A copy writes none: every number in it is of the kind its original holds.
+What ProPresenter does with a copied cue or action, a new map under a key
+that held nothing, is still to be seen.
 
 The changes are made in a fixed order, whatever order they were asked in:
-first those that name a group or slide by place (renames, swaps), then the
-slides moved and removed in the order asked, each naming every slide and
+first those that name a group or slide by place (renames, swaps, macros
+added), then the slides moved, copied and removed in the order asked, each
+naming every slide and
 group by uuid, then the groups dropped. No change may place a slide beside
 one another change moves or removes, or rename a group another drops, so
 any of them can be left unticked and the rest still read back as planned;
@@ -509,8 +576,9 @@ Guard 4 compares the whole new document with the old one plus exactly
 these operations, as for text: the JSON `toJSON()` gives, the
 `fractional_index` of the children of every node an operation changed left
 out of the comparison once they are seen to be in increasing order, since
-Loro picks them. Every line of every box is read back where its slide now
-is.
+Loro picks them, and a copied node known by the uuid it holds, since Loro
+picks its id too. Every line of every box is read back where its slide now
+is, a copied slide's against its original's.
 
 **Seen in ProPresenter 22.0.1**, in the same check as renames and swaps
 (above): a slide moved to another group, to the end of one and within its own
@@ -518,16 +586,18 @@ showed where planned, a removed slide was gone, and a dropped group was gone
 from the song and from its arrangement, which played through the other groups
 in order. All of it stayed through slides reordered and text edited in
 ProPresenter, and a restart. Copying a slide and adding a macro were refused
-at plan time, saying why.
+at plan time then, saying why: both were written later
+([#110](https://github.com/eugenius1/presenter-garage/issues/110)), and have
+not been opened in ProPresenter yet.
 
 ### The four guards
 
 | Guard | How it is kept |
 | --- | --- |
-| 1. The fidelity gate passes on that document | `gate()`, at plan time and again inside the lock at apply time: the `sha256` beside the snapshot is its hash; the snapshot imports, exports and imports again to identical JSON, version vector and frontiers; and `encodeVersionVector()` of its version vector is byte for byte the stored `version_vector`, which shows the bookkeeping is understood for this row. `checkWritableWorkspace()`: the workspace's one row in the registry beside it has the `schema_version` checked against (`22.9.0`); for a Cloud workspace (a `cloud_uuid` in that row, or an `imprint.cloud` in its folder), `syncedWithCloud()` at plan time and again inside the lock: the row's `last_shared_version_vector` decodes and covers its version vector, and `last_shared_version_vector_absence_reason` is `NULL`; the store's `user_version` is `9`. And every box the person was shown is found in the Loro document holding exactly the RTF the plan read, with every one of its ranges mapped through the edit without a guess; and every structural change a value in a map the document already holds, holding exactly what the plan read (`valueEdits()`), none set over a container; or a node of the tree moved or deleted, an entry deleted, or a group's uuid taken out of an arrangement, every node and map found where the conversion read it and holding what the plan read (`structureOps()`), and never a container created. Anything else refuses that document |
+| 1. The fidelity gate passes on that document | `gate()`, at plan time and again inside the lock at apply time: the `sha256` beside the snapshot is its hash; the snapshot imports, exports and imports again to identical JSON, version vector and frontiers; and `encodeVersionVector()` of its version vector is byte for byte the stored `version_vector`, which shows the bookkeeping is understood for this row. `checkWritableWorkspace()`: the workspace's one row in the registry beside it has the `schema_version` checked against (`22.9.0`); for a Cloud workspace (a `cloud_uuid` in that row, or an `imprint.cloud` in its folder), `syncedWithCloud()` at plan time and again inside the lock: the row's `last_shared_version_vector` decodes and covers its version vector, and `last_shared_version_vector_absence_reason` is `NULL`; the store's `user_version` is `9`. And every box the person was shown is found in the Loro document holding exactly the RTF the plan read, with every one of its ranges mapped through the edit without a guess; and every structural change a value in a map the document already holds, holding exactly what the plan read (`valueEdits()`), none set over a container; or a node of the tree moved or deleted, an entry deleted, or a group's uuid taken out of an arrangement, every node and map found where the conversion read it and holding what the plan read (`structureOps()`); or a cue, its node or a macro action copied, found where the conversion read it, put under a key that holds nothing or at the end of the slide's actions, every uuid it owns told by the conversion and given a new one, every value set in it set over a plain value or nothing (`copyOps()` in `workspace-copy.ts`), and every number in it of a kind that can be told (`readKinds()` in `packages/node/src/loro-kinds.ts`). Anything else refuses that document |
 | 2. A backup exists before anything changes | Inside the lock, before the first `UPDATE`, each row about to change is written to the backup folder as three files at the path its `.pro` file had: `<name>.pro.loro`, the snapshot as stored; `<name>.pro.row.json`, the other columns, bytes as hex; and `<name>.pro`, the conversion, for a person to read. Each is read back and compared and its folders flushed (`writeBackups()`, shared with the `.pro` path). If one cannot be made, here or in any other root of the call, the run is rolled back and nothing is written in any of them |
 | 3. A person saw every change and chose it | `apply_slide_edits` takes a plan id, and the server asks through MCP elicitation, one tick box per line and per structural change, each structural change as it is and as it would be: a group's name, colour and tie, a macro and its collection, where a slide is and where it goes, what a removed slide says, the arrangements a dropped group leaves. Each line also says what it does to the styling on it, every range whose text on that line changes, as the text it covers before and after, and for an added line the styling it takes (`describeStyling()` in `packages/node/src/styling.ts`), and whether a range past the end of the box is cut back. The confirmation says to quit ProPresenter first |
-| 4. The result is read back and compared | Three times. The new snapshot, before it is written: decoded afresh, it must be the old document with exactly the planned `rtf_data`, ranges and structural values and nothing else (`checkWorkspaceEdit()`), its version vector the old one plus our one peer (`onlyPeerAdded()`), every line of every box, read through the conversion, what was promised (`verifyLines()`, which `applyFixes()` uses too), the whole structure -- every group, the order of the slides, every arrangement, the macros on every slide -- what was promised (`sameStructure()`, which `applyFixes()` uses too), and every range of every edited box the right way round and within its text, which a plan holding a wrong range would otherwise pass. The row, read back on the same connection before `COMMIT`, checked the same way. And the store reopened read-only after it. A mismatch before `COMMIT` rolls the run back |
+| 4. The result is read back and compared | Three times. The new snapshot, before it is written: decoded afresh, it must be the old document with exactly the planned `rtf_data`, ranges, structural values and copies and nothing else (`checkWorkspaceEdit()`), every copy holding its original's values in containers of the same kinds with every number of the same kind, integer or double, which that JSON cannot show (`checkCopies()`), its version vector the old one plus our one peer (`onlyPeerAdded()`), every line of every box, read through the conversion, what was promised (`verifyLines()`, which `applyFixes()` uses too), the whole structure -- every group, the order of the slides, every arrangement, the macros on every slide -- what was promised (`sameStructure()`, which `applyFixes()` uses too), and every range of every edited box the right way round and within its text, which a plan holding a wrong range would otherwise pass. The row, read back on the same connection before `COMMIT`, checked the same way. And the store reopened read-only after it. A mismatch before `COMMIT` rolls the run back |
 
 One place this differs from the design the experiments led to: that design
 had a mismatch found after `COMMIT` put the backed-up rows back. It is
@@ -649,6 +719,13 @@ Windows.
   shows the new line with its neighbour's look, that a capitalization range
   widened over two lines puts both in capitals, and that it keeps both
   through its own edits and a restart.
+- **Not in ProPresenter yet:** a slide copied and a macro added. Held by the
+  same tests, on built databases whose numbers are integers and doubles as
+  ProPresenter's are. On a copy of the real workspace, every one of its 7,929
+  slides was copied, a song at a time, and checked as a write checks it
+  (`workspace-copy-survey.test.ts`); a macro was added on a test workspace,
+  where a song with no macro action to copy is refused (`noTemplate`), as in
+  a `.pro` file. ProPresenter has not been shown a copied cue or action yet.
 
 ### What it does not do
 

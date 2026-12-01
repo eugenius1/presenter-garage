@@ -5,6 +5,7 @@ import { decodeRtf, encodeRtf } from "./rtf";
 import { inOrder, readStructure, sameStructure, type PresentationStructure, type StructureChange } from "./structure";
 import { boxSources, expectStructure, reordered } from "./structure-apply";
 import { isObject, presentationFromWorkspace } from "./workspace";
+import { copyOps } from "./workspace-copy";
 import {
   applyOps,
   comparable,
@@ -79,8 +80,10 @@ export interface WorkspaceEdit {
 export {
   cueKey,
   locate,
+  renamed,
   treeNode,
   valueAt,
+  type CopySet,
   type LoroKey,
   type StructureOp,
   type ValueEdit,
@@ -136,7 +139,8 @@ function rangeOf(attribute: Json): { start: number; end: number } | undefined {
  * `AttributeRangeError` when a box's ranges cannot be moved with its text,
  * or whether a line added to it takes one would be a guess (`rangesAfter`,
  * the rule a `.pro` file's ranges move by too). `changes`, the structural
- * ones, are said as values to set (`valueEdits`); one that no longer
+ * ones, are said as values to set (`valueEdits`), tree, map and list
+ * operations (`structureOps`) and copies (`copyOps`); one that no longer
  * describes the document is `stale` too.
  */
 export function planWorkspaceEdit(root: Json, fixes: readonly LineFix[], changes: readonly StructureChange[] = []): WorkspaceEdit {
@@ -183,6 +187,7 @@ export function planWorkspaceEdit(root: Json, fixes: readonly LineFix[], changes
   const ops: StructureOp[] = [];
   for (const change of inOrder(changes)) {
     if (change.kind === "renameGroup" || change.kind === "swapMacro") values.push(...valueEdits(root, change));
+    else if (change.kind === "duplicateSlide" || change.kind === "addMacro") ops.push(...copyOps(root, message, change));
     else ops.push(...structureOps(root, change));
   }
   const slides = reordered(structure, expected, changes);
@@ -235,6 +240,8 @@ export function stableJson(value: Json): string {
  * `after`, the `root` of the edited document decoded afresh, is `before`
  * with exactly the planned edit and nothing else, and every line of every
  * box reads as promised through the same conversion the plan was read with.
+ * The kind of each number a copy holds, which `toJSON()` cannot show, is
+ * `checkCopies()`'s in `packages/node/src/loro-edit.ts`.
  */
 export function checkWorkspaceEdit(before: Json, after: Json, edit: WorkspaceEdit, fixes: readonly LineFix[]): void {
   if (stableJson(editedRoot(before, edit.boxes, edit.values, edit.ops)) !== stableJson(comparable(before, after, edit.ops))) {

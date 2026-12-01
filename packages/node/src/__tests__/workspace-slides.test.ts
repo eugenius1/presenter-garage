@@ -4,7 +4,7 @@ import path from "node:path";
 import { LoroDoc, LoroMap, LoroMovableList, LoroTree } from "loro-crdt/base64";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { decodeGroupsDocument, decodeMacrosDocument, readGroups, readMacros } from "@presenter-garage/core/lib/configuration";
-import { FixError } from "@presenter-garage/core/lib/fixes";
+import { FixError, planLineEdits } from "@presenter-garage/core/lib/fixes";
 import { decodePresentation, openPresentation, readPresentation } from "@presenter-garage/core/lib/presentation";
 import { readStructure, type StructureChange, type StructureRequest } from "@presenter-garage/core/lib/structure";
 import { planStructure } from "@presenter-garage/core/lib/structure-plan";
@@ -12,18 +12,20 @@ import { syntheticBridgeSong, syntheticGroupsFile, syntheticMacrosFile } from "@
 import { workspacePresentation } from "@presenter-garage/core/lib/__tests__/workspace-fixtures";
 import { openRoots } from "../library";
 import { workspaceAt, type Workspace } from "../workspace";
+import { readKinds, typedSpelling } from "../loro-kinds";
 import { readForPlanning, rehearseWorkspaceEdit, writeWorkspaceEdits, type WorkspaceReplacement } from "../workspace-write";
 import { openBackupDir } from "../write";
 import { sqlite, storeOf } from "./workspace-db";
 import { createWritableWorkspace, putPresentation } from "./workspace-writable";
 
 /**
- * Slides moved and removed and a group dropped in a ProPresenter 22
- * workspace built as a real one was seen to be: the tree of groups and
- * slides, a map for every message, a list for every list. The edit is made
- * on the Loro document itself and read back three times by the write path;
- * these tests read it once more, their own way. A slide copied or a macro
- * added is refused there, not made.
+ * Slides moved, copied and removed, a macro added and a group dropped in a
+ * ProPresenter 22 workspace built as a real one was seen to be: the tree of
+ * groups and slides, a map for every message but those kept as one value, a
+ * list for every list, and every number Loro's integer or its double as its
+ * field is one or the other. The edit is made on the Loro document itself
+ * and read back three times by the write path; these tests read it once
+ * more, their own way.
  */
 
 type Json = any;
@@ -136,12 +138,80 @@ describe.skipIf(!sqlite)("slides moved, copied and removed in a workspace", () =
     expect(structure.arrangements.map((a) => a.groups)).toEqual([[structure.groups[0].uuid, structure.groups[0].uuid], [structure.groups[0].uuid]]);
   });
 
-  it("refuses to copy a slide or add a macro, which would make new maps", async () => {
-    const snapshot = snapshotOf("Song");
-    for (const request of [{ kind: "duplicateSlide", slideIndex: 3 }, { kind: "addMacro", slideIndex: 5, macro: "Louange" }] as StructureRequest[]) {
-      const edit = await plan("Song", [request]);
-      expect(() => rehearseWorkspaceEdit(snapshot, [], edit.changes!), request.kind).toThrow(new FixError("newContainer"));
-    }
+  it("copies slides and adds a macro, each a new map holding what its original holds, every number of the same kind", async () => {
+    const before = await read("Song");
+    const other = snapshotOf("Other");
+    const edit = await plan("Song", [
+      { kind: "duplicateSlide", slideIndex: 3 },
+      { kind: "duplicateSlide", slideIndex: 0, toGroup: 1, beforeSlide: 4 },
+      { kind: "addMacro", slideIndex: 5, macro: "Bienvenue" },
+    ]);
+    expect(() => rehearseWorkspaceEdit(snapshotOf("Song"), [], edit.changes!)).not.toThrow();
+    const run = await write([edit]);
+    expect(run.outcomes.map((o) => [o.written, o.reason, o.detail])).toEqual([[true, undefined, undefined]]);
+
+    const after = await read("Song");
+    const was = slides(before);
+    const now = slides(after);
+    // Each copy where it was put, with its original's text; everything else as it was.
+    expect(now).toEqual([was[0], was[1], was[2], was[3], was[3], ["Chorus: Clean", was[0][1]], ...was.slice(4)]);
+    const structure = readStructure(after);
+    const copies = edit.changes!.flatMap((c) => (c.kind === "duplicateSlide" ? [c.uuids[0][1]] : []));
+    expect(copies.map((uuid) => structure.slides.findIndex((s) => s.cueUuid === uuid))).toEqual([4, 5]);
+    expect(structure.slides[7].macros.map((m) => m.name)).toEqual([...readStructure(before).slides[5].macros.map((m) => m.name), "Bienvenue"]);
+    expect(Buffer.from(snapshotOf("Other")).equals(Buffer.from(other))).toBe(true);
+
+    const doc = new LoroDoc();
+    doc.import(snapshotOf("Song"));
+    const cues = doc.getMap("root").get("cues") as LoroMap;
+    const original = edit.changes!.find((c) => c.kind === "duplicateSlide")!;
+    const copy = cues.get(copies[0]) as LoroMap;
+    expect(copy).toBeInstanceOf(LoroMap);
+    // The copy holds its original's every value, whole doubles still doubles, bar the uuids it owns.
+    const rename = (spelling: string) => original.uuids.reduce((s, [old, now]) => s.split(old).join(now), spelling);
+    const kinds = typedSpelling(readKinds(doc, [copy])[0]);
+    expect(kinds).toBe(rename(typedSpelling(readKinds(doc, [cues.get(original.cueUuid) as LoroMap])[0])));
+    expect(kinds).toMatch(/"double:0"/);
+    expect(kinds).toMatch(/"int:\d+"/);
+    doc.free();
+  });
+
+  it("writes a copy beside moves, a removal, a drop and a rename, every op going through Loro's JSON form", async () => {
+    const before = await read("Song");
+    const edit = await plan("Song", [...REQUESTS, { kind: "duplicateSlide", slideIndex: 2 }, { kind: "renameGroup", groupIndex: 1, name: "Refrain" }]);
+    const run = await write([edit]);
+    expect(run.outcomes.map((o) => [o.written, o.reason, o.detail])).toEqual([[true, undefined, undefined]]);
+    const was = Object.fromEntries(slides(before).map(([name, text]) => [String(name).split(": ")[1], text]));
+    const couplet = "Couplet\u00a01";
+    expect(slides(await read("Song"))).toEqual([
+      [`${couplet}: Clean`, was.Clean],
+      ["Refrain: Trailing", was.Trailing],
+      ["Refrain: Trailing", was.Trailing],
+      ["Refrain: Gap", was.Gap],
+      ["Refrain: Leading", was.Leading],
+      ["Refrain: Doubled", was.Doubled],
+      ["Refrain: Comma", was.Comma],
+      ["Refrain: Punctuation", was.Punctuation],
+    ]);
+  });
+
+  it("copies a slide with a line edited on it in the same plan, the copy holding the edited line", async () => {
+    const edit = await plan("Song", [{ kind: "duplicateSlide", slideIndex: 3 }]);
+    const document = (await ws.find(path.join(root, "Libraries", "Default", "Song.pro")))!;
+    const doc = readPresentation(decodePresentation((await readForPlanning(ws, document)).bytes));
+    const box = doc.textBoxes.find((b) => b.slideIndex === 3)!;
+    const fixes = planLineEdits(doc, [{ boxIndex: box.boxIndex, lineIndex: 0, text: "Edited before copying" }]);
+    const run = await write([{ ...edit, fixes }]);
+    expect(run.outcomes.map((o) => [o.written, o.reason, o.detail])).toEqual([[true, undefined, undefined]]);
+    const after = slides(await read("Song"));
+    expect(after[3][1]).toEqual(after[4][1]);
+    expect((after[4][1] as string[])[0]).toBe("Edited before copying");
+  });
+
+  it("refuses a copy placed before a slide another change removes, and each alone plans", async () => {
+    await expect(plan("Song", [{ kind: "duplicateSlide", slideIndex: 0, beforeSlide: 2 }, { kind: "removeSlide", slideIndex: 2 }])).rejects.toThrow(/conflict/);
+    const edit = await plan("Song", [{ kind: "duplicateSlide", slideIndex: 1 }, { kind: "addMacro", slideIndex: 6, macro: "Bienvenue" }]);
+    for (const change of edit.changes!) expect(() => rehearseWorkspaceEdit(snapshotOf("Song"), [], [change]), change.kind).not.toThrow();
   });
 
   it("rehearses at plan time, every change on its own as well as together", async () => {
