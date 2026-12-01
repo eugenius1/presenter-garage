@@ -1,9 +1,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { openPresentation } from "@presenter-garage/core/lib/presentation";
-import { LibraryError, readFoundFile } from "../library";
+import { LibraryError } from "../library";
 import { WorkspaceRefused } from "../paths";
-import { planFiles, type RequestedChange, type RequestedEdit } from "../planning";
+import { planFiles, readWithHash, type RequestedChange, type RequestedEdit } from "../planning";
 import { MAX_REVIEW_LINES, newPlan, type PlannedFile } from "../plans";
 import { createReview, type Review } from "../review";
 import { compareSongs } from "./compare";
@@ -173,6 +173,8 @@ export async function planSync({ compare, decisions }: SyncInput, a: Source, b: 
   const compared = new Map(compare.pairs.map((p) => [p.id, p]));
   const result: SyncResult = { files: [], planned: [], notPlanned: [], kept: 0, undecided: 0 };
   const units = new Map<string, Unit[]>();
+  // The hash of each file as its places were found, which every plan of it must have been made from.
+  const hashes = new Map<string, string>();
 
   for (const decision of decisions.decisions) {
     const pair = fresh.get(decision.id);
@@ -215,7 +217,10 @@ export async function planSync({ compare, decisions }: SyncInput, a: Source, b: 
     const file = songPath(sources[base], target);
     let places: GroupPlace[];
     try {
-      places = await placesNow(file, target);
+      let sha256: string;
+      ({ places, sha256 } = await placesNow(file, target));
+      if (hashes.has(file) && hashes.get(file) !== sha256) throw new LibraryError(CHANGED);
+      hashes.set(file, sha256);
     } catch (e) {
       if (!(e instanceof LibraryError)) throw e;
       for (const item of taken) refuse(e.message, item);
@@ -243,8 +248,11 @@ export async function planSync({ compare, decisions }: SyncInput, a: Source, b: 
 
   const roots = [sources[base].root];
   let n = 0;
-  for (const list of units.values()) {
-    const { file, refused } = await planSong(roots, list);
+  for (const [songFile, list] of units) {
+    const { file, refused } = await planSong(roots, list, hashes.get(songFile)!).catch((e) => {
+      if (!(e instanceof Changed)) throw e;
+      return { file: undefined, refused: new Map(list.map((unit) => [unit, CHANGED])) };
+    });
     for (const [unit, reason] of refused) result.notPlanned.push({ pair: unit.pair, song: unit.song, item: unit.item, label: unit.label, reason });
     for (const unit of list) if (!refused.has(unit)) result.planned.push({ pair: unit.pair, song: unit.song, item: unit.item, label: unit.label });
     if (!file) continue;
@@ -257,17 +265,25 @@ export async function planSync({ compare, decisions }: SyncInput, a: Source, b: 
   return result;
 }
 
+const CHANGED = "it has changed since it was read: compare the libraries again";
+
+/** A file that no longer reads as it did when its places were found: every item of it refused. */
+class Changed extends Error {}
+
 /**
  * Where each piece of the song is in its file as it reads now, refused
  * unless it reads, word for word, as the song the items were worked out
  * from: a place found in a file changed since would name another line.
+ * With the hash of that read, which a plan made from a later read must
+ * match, or the places would be put on another version of the file.
  */
-async function placesNow(file: string, song: Song): Promise<GroupPlace[]> {
-  const opened = openPresentation((await readFoundFile(file)).bytes);
+async function placesNow(file: string, song: Song): Promise<{ places: GroupPlace[]; sha256: string }> {
+  const { bytes, sha256 } = await readWithHash(file);
+  const opened = openPresentation(bytes);
   if (opened.problem) throw new LibraryError("it no longer opens: compare the libraries again");
   const { groups, places } = songPlaces(opened.raw, opened.doc);
-  if (JSON.stringify(groups) !== JSON.stringify(song.groups)) throw new LibraryError("it has changed since it was read: compare the libraries again");
-  return places;
+  if (JSON.stringify(groups) !== JSON.stringify(song.groups)) throw new LibraryError(CHANGED);
+  return { places, sha256 };
 }
 
 /**
@@ -343,19 +359,26 @@ export function requestsFor(
  * One song's units planned together, as `planFiles` plans a file: all of
  * them if it can, and otherwise each on its own, then those that can be
  * made added one by one while the set still plans, and each left out listed
- * with why.
+ * with why. Every plan must be of the file as it read when the units'
+ * places were found (`sha256`): a file changed in between refuses them all.
  */
-async function planSong(roots: readonly string[], units: readonly Unit[]): Promise<{ file?: PlannedFile; refused: Map<Unit, string> }> {
+async function planSong(
+  roots: readonly string[],
+  units: readonly Unit[],
+  sha256: string
+): Promise<{ file?: PlannedFile; refused: Map<Unit, string> }> {
   const refused = new Map<Unit, string>();
   const attempt = async (some: readonly Unit[]): Promise<PlannedFile | string> => {
+    let file: PlannedFile;
     try {
-      const [file] = await planFiles(roots, some.flatMap((u) => u.edits), some.flatMap((u) => u.changes), MAX_REVIEW_LINES);
-      return file;
+      [file] = await planFiles(roots, some.flatMap((u) => u.edits), some.flatMap((u) => u.changes), MAX_REVIEW_LINES);
     } catch (e) {
       // A workspace that cannot be written at all refuses the whole run, as it would any plan.
       if (!(e instanceof LibraryError) || e instanceof WorkspaceRefused) throw e;
       return reasonOf(e.message);
     }
+    if (file.sha256 !== sha256) throw new Changed();
+    return file;
   };
   const all = await attempt(units);
   if (typeof all !== "string") return { file: all, refused };
