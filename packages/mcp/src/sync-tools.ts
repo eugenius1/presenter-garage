@@ -85,10 +85,12 @@ export function registerSyncTool(
         if (reply.action !== "accept") return { answer: reply.action };
         if (signal.aborted) throw new LibraryError("The call was cancelled before the answer came back, so nothing was planned.");
         const roots = { [base]: open.root, [other]: otherRoot } as Record<"a" | "b", string>;
-        const a = await readSource({ label: input.compare.a.label, path: roots.a });
-        const b = await readSource({ label: input.compare.b.label, path: roots.b });
+        // The words alone: no edit dates, so no older library read for them.
+        const a = await readSource({ label: input.compare.a.label, path: roots.a }, { undated: true });
+        const b = await readSource({ label: input.compare.b.label, path: roots.b }, { undated: true });
         const result = await planSync(input, a, b);
-        const written = await writeSync(dir, result, [a.root, b.root], { root: open.root, backupDir: open.backupDir }, reviews.reviewsDir);
+        const libraries = [a.root, b.root, ...[a.legacy, b.legacy].filter((l) => l !== undefined)];
+        const written = await writeSync(dir, result, libraries, { root: open.root, backupDir: open.backupDir }, reviews.reviewsDir);
         const shown = written.review ? await reviews.present(written.review, signal) : { out: written.out };
         return { answer: "accept", ...shown, sync: written.summary, report: written.files };
       })

@@ -181,15 +181,18 @@ const CLIENT = String.raw`
   function itemsOf(p) { return (p.differences || []).reduce(function (all, d) { return all.concat(d.items); }, []); }
   // A whole song's pick fills every item; one kept by an earlier version of this page was only that.
   function filled(p, pick) {
-    var state = { song: pick, items: {} };
+    var state = { song: pick, items: {}, fingerprint: p.fingerprint };
     itemsOf(p).forEach(function (it) { state.items[it.id] = pick; });
     return state;
   }
+  // An item is numbered within its song's words, so picks kept for a song that reads otherwise now were made on other items.
   Object.keys(decisions).forEach(function (id) {
-    if (!byId[id]) return;
-    if (typeof decisions[id] === "string") decisions[id] = filled(byId[id], decisions[id]);
+    var p = byId[id];
+    if (!p) return;
+    if (typeof decisions[id] === "string") decisions[id] = filled(p, decisions[id]);
+    else if (decisions[id].fingerprint && decisions[id].fingerprint !== p.fingerprint) delete decisions[id];
   });
-  function stateOf(p) { return decisions[p.id] || (decisions[p.id] = { items: {} }); }
+  function stateOf(p) { return decisions[p.id] || (decisions[p.id] = { items: {}, fingerprint: p.fingerprint }); }
   function isDecided(p) {
     var state = decisions[p.id];
     if (!state) return false;
@@ -206,7 +209,7 @@ const CLIENT = String.raw`
     var picks = {};
     items.forEach(function (it) { if (state.items[it.id]) picks[state.items[it.id]] = true; });
     var keys = Object.keys(picks);
-    return keys.length === 1 && isDecided(p) ? keys[0] : keys.length ? "mixed" : null;
+    return keys.length > 1 ? "mixed" : keys.length ? keys[0] : null;
   }
 
   function el(tag, attrs, children) {
@@ -310,7 +313,7 @@ const CLIENT = String.raw`
 
   function choice(p, pick, text) {
     var b = el("button", { type: "button", text: text });
-    if (songPick(p) === pick) b.className = "chosen";
+    if (isDecided(p) && songPick(p) === pick) b.className = "chosen";
     b.addEventListener("click", function () { decide(p, pick); });
     return b;
   }
@@ -415,7 +418,7 @@ const CLIENT = String.raw`
     if (!open.length || !confirm("Accept the proposed pick for every undecided choice in the " + open.length + " songs shown? A group only one side has is left for you.")) return;
     open.forEach(function (p) {
       var items = itemsOf(p);
-      if (!items.length) { if (!p.proposed.decide) decisions[p.id] = { song: p.proposed.pick, items: {} }; return; }
+      if (!items.length) { if (!p.proposed.decide) decisions[p.id] = { song: p.proposed.pick, items: {}, fingerprint: p.fingerprint }; return; }
       var state = stateOf(p);
       p.differences.forEach(function (d) {
         if (d.decide) return;
@@ -430,7 +433,7 @@ const CLIENT = String.raw`
     var list = data.pairs.filter(function (p) { return songPick(p); }).map(function (p) {
       var pick = songPick(p);
       return {
-        id: p.id, name: nameOf(p), bucket: p.bucket, pick: pick, keep: pick === "skip" || pick === "mixed" ? null : L[pick],
+        id: p.id, name: nameOf(p), bucket: p.bucket, pick: pick, keep: pick === "skip" || pick === "mixed" ? null : L[pick], complete: isDecided(p),
         proposed: p.proposed ? p.proposed.pick : null, fingerprint: p.fingerprint,
         a: p.a ? { file: p.a.file, id: p.a.id || null } : null,
         b: p.b ? { file: p.b.file, id: p.b.id || null } : null,
@@ -477,7 +480,7 @@ const CLIENT = String.raw`
           if (valid(p, d.pick)) { decisions[d.id] = filled(p, d.pick); applied++; } else unknown++;
           return;
         }
-        var state = { items: {} };
+        var state = { items: {}, fingerprint: p.fingerprint };
         if (valid(p, d.pick)) state.song = d.pick;
         itemsOf(p).forEach(function (it) { if (valid(p, d.items[it.id])) state.items[it.id] = d.items[it.id]; });
         decisions[d.id] = state;

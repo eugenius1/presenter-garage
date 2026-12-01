@@ -219,8 +219,8 @@ function systemLanguage() {
   return detectLanguage(tags.filter((t): t is string => !!t && t !== "C" && t !== "POSIX").map((t) => t.replace("_", "-")));
 }
 
-async function read(spec: SourceSpec, legacy: Map<string, string>, io: Io, rules?: LoadedRules): Promise<Source> {
-  const options: ReadOptions = { legacy: legacy.get(spec.label), rules: rules?.set };
+async function read(spec: SourceSpec, legacy: Map<string, string>, io: Io, rules?: LoadedRules, more: ReadOptions = {}): Promise<Source> {
+  const options: ReadOptions = { legacy: legacy.get(spec.label), rules: rules?.set, ...more };
   if (io.interactive) {
     options.progress = (done, total) => {
       if (done === 0 || done === total || done % 25 === 0) io.err(`\rReading ${spec.label}: ${done} of ${total}`);
@@ -346,8 +346,8 @@ async function planSyncCommand(compare: string, decisions: string, options: { ou
   const input = await readSyncInput(compareFile, decisions);
   const { a: metaA, b: metaB, base } = input.compare;
   // Read as they are now, without rules: the items a person chose from depend on the words alone.
-  const a = await read({ label: metaA.label, path: metaA.root }, new Map(), io);
-  const b = await read({ label: metaB.label, path: metaB.root }, new Map(), io);
+  const a = await read({ label: metaA.label, path: metaA.root }, new Map(), io, undefined, { undated: true });
+  const b = await read({ label: metaB.label, path: metaB.root }, new Map(), io, undefined, { undated: true });
   const result = await planSync(input, a, b);
   const root = { a, b }[base].root;
   const backupDir = await openBackupDir(options.backupDir ?? defaultBackupDir(), [a.root, b.root]);

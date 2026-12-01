@@ -78,6 +78,12 @@ export async function activeWorkspace(registry?: string): Promise<string> {
 export interface ReadOptions {
   /** The folder of `.pro` files a workspace was made from, for edit dates before the upgrade. */
   legacy?: string;
+  /**
+   * Leave the songs nobody has edited since the upgrade undated rather than
+   * read that folder for their dates: for a caller that needs the words
+   * alone, which would otherwise read a whole library more.
+   */
+  undated?: boolean;
   /** Told each file as it is read, for a progress line. */
   progress?: (done: number, total: number) => void;
   /** The rules to check each song against; the default text checks when absent. */
@@ -161,7 +167,7 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
   options.progress?.(files.length, files.length);
 
   const legacy = workspace ? (options.legacy ?? (await madeFrom(root))) : undefined;
-  if (legacy && undated.length) await dateFromLegacy(undated, legacy, upgradedAt);
+  if (legacy && undated.length && !options.undated) await dateFromLegacy(undated, legacy, upgradedAt);
   for (const song of undated) {
     if (song.edited.source === "none" && upgradedAt) song.edited.notAfter = upgradedAt;
   }
