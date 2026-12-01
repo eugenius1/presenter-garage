@@ -1,0 +1,216 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { syntheticGroupsFile, syntheticMacrosFile } from "@presenter-garage/core/lib/__tests__/synthetic";
+import { applyPlan, newPlan } from "../edits";
+import { compareSongs } from "../commands/compare";
+import { itemsOf, lineRuns, macroSteps } from "../commands/items";
+import { writeCompare } from "../commands/output";
+import { DEFAULT_RULES } from "@presenter-garage/core/lib/rules";
+import { planSync, readSyncInput, syncText, type DecisionsFile } from "../commands/sync";
+import { readSource } from "../commands/source";
+import { workspacePresentation } from "@presenter-garage/core/lib/__tests__/workspace-fixtures";
+import { proFile, sqlite, writeLibrary, type SongSpec } from "./songs";
+import { createWritableWorkspace, putPresentation } from "./workspace-writable";
+
+/**
+ * From a person's decisions on a comparison to a plan for the base library:
+ * every item taken from the other side planned as a change to the base's
+ * file, and what cannot be planned listed with why. Then the plan applied,
+ * as apply_slide_edits applies a review, to show the base ends up reading
+ * as the other side wherever it was asked to.
+ */
+
+const UUID = "5a1e0000-0000-4000-8000-000000000001";
+
+/** bas: the library brought in. */
+const BAS: SongSpec = {
+  name: "Gloire",
+  uuid: UUID,
+  groups: [
+    { name: "Couplet 1", slides: [["Que ton nom", "soit glorifié"], ["Pour toujours"]] },
+    { name: "Refrain", slides: [{ lines: ["Gloire à toi"], macros: ["Louange"] }] },
+    { name: "Pont", slides: [["Seulement ici"]] },
+  ],
+};
+
+/** haut: the base, which the plan writes into. */
+const HAUT: SongSpec = {
+  name: "Gloire",
+  uuid: UUID,
+  groups: [
+    { name: "Couplet 1", slides: [["Que ton nom", "soit béni", "à jamais"], ["Pour toujours"]] },
+    { name: "Chorus", slides: [{ lines: ["Gloire à toi"], macros: ["Bienvenue"] }] },
+    { name: "Pont", slides: [["Seulement ici"], ["De trop"]] },
+    { name: "Fin", slides: [["Amen"]] },
+  ],
+};
+
+let tmp: string;
+let bas: string;
+let haut: string;
+
+/** A ProPresenter folder: the song under Libraries, and the configured groups and macros beside it. */
+function library(dir: string, spec: SongSpec) {
+  writeLibrary(path.join(dir, "Libraries"), { "Chants/Gloire.pro": spec });
+  fs.mkdirSync(path.join(dir, "Configuration"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "Configuration", "Groups"), syntheticGroupsFile());
+  fs.writeFileSync(path.join(dir, "Configuration", "Macros"), syntheticMacrosFile());
+}
+
+beforeEach(() => {
+  tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pg-sync-")));
+  bas = path.join(tmp, "bas");
+  haut = path.join(tmp, "haut");
+  library(bas, BAS);
+  library(haut, HAUT);
+});
+
+afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+const read = () => Promise.all([readSource({ label: "bas", path: bas }), readSource({ label: "haut", path: haut })]);
+
+/** compare.json for the two, and a decisions.json taking `choose(itemId)` for each item. */
+async function decide(choose: (item: string) => "a" | "b" | "skip" | undefined, version: 1 | 2 = 2) {
+  const [a, b] = await read();
+  const written = await writeCompare(path.join(tmp, "out"), a, b, { prefer: "haut", rules: { set: DEFAULT_RULES } as never });
+  const compare = JSON.parse(fs.readFileSync(written.files.json, "utf8"));
+  const decisions: DecisionsFile = {
+    format: "presenter-garage/decisions",
+    version,
+    compare: { a: { label: "bas", root: compare.a.root }, b: { label: "haut", root: compare.b.root } },
+    decisions: compare.pairs.map((pair: any) => {
+      const items = Object.fromEntries(
+        pair.differences.flatMap((d: any) => d.items.map((item: any) => [item.id, choose(item.id)]).filter(([, c]: any) => c))
+      );
+      return { id: pair.id, name: "Gloire", pick: "a", fingerprint: pair.fingerprint, items };
+    }),
+  };
+  const file = path.join(tmp, "decisions.json");
+  fs.writeFileSync(file, JSON.stringify(decisions));
+  return readSyncInput(written.files.json, file);
+}
+
+describe("items", () => {
+  it("are each run of lines, a group's name, a slide or a group only one side has, and a slide's macros", async () => {
+    const [a, b] = await read();
+    const [pair] = compareSongs(a.songs, b.songs, { labels: { a: "bas", b: "haut" }, prefer: "haut" });
+    expect(pair.differences!.flatMap((d) => d.items.map((i) => [i.id, i.kind, i.label, i.cannot ?? null]))).toEqual([
+      ["0.0", "lines", "slide 1, lines 2–3", null],
+      ["1.0", "name", "group name", null],
+      ["1.1", "macros", "slide 1, macros", null],
+      ["2.0", "slide", "slide 2, only in haut", null],
+      ["3.0", "group", "the whole group", null],
+    ]);
+  });
+
+  it("say what only the other side has cannot be written", () => {
+    const [item] = itemsOf(4, { name: "Pont", slides: [{ lines: ["x"], macros: [] }] }, undefined, "b", { a: "bas", b: "haut" });
+    expect(item.cannot).toMatch(/only bas has this group/);
+  });
+
+  it("run between the lines both slides share", () => {
+    expect(lineRuns(["a", "b", "c"], ["a", "x", "y", "c"])).toEqual([{ a: [1, 2], b: [1, 3] }]);
+    expect(lineRuns(["a", "b"], ["a", "b", "c"])).toEqual([{ a: [2, 2], b: [2, 3] }]);
+  });
+
+  it("make macros by swapping and adding, never by taking one off or switching it", () => {
+    expect(macroSteps(["A"], ["B", "C"])).toEqual({ swaps: [["A", "B"]], adds: ["C"] });
+    expect(macroSteps(["A", "B"], ["A"])).toMatch(/come off/);
+    expect(macroSteps(["A (off)"], ["A"])).toMatch(/switched off/);
+    expect(macroSteps(["B"], ["A", "B"])).toMatch(/before one already/);
+  });
+});
+
+describe("a plan from decisions", () => {
+  it("plans every item taken from the other side into the base, and applied, the base reads as the other side", async () => {
+    const input = await decide(() => "a");
+    const [a, b] = await read();
+    const result = await planSync(input, a, b);
+    expect(result.notPlanned).toEqual([]);
+    expect(result.planned.map((p) => p.item)).toEqual(["0.0", "1.0", "1.1", "2.0", "3.0"]);
+    const [file] = result.files;
+    expect(file.path).toBe(path.join(haut, "Libraries", "Chants", "Gloire.pro"));
+    expect(file.lines.map(({ fix }) => [fix.before, fix.after])).toEqual([
+      ["soit béni", null],
+      ["à jamais", "soit glorifié"],
+    ]);
+    expect(file.changes.map(({ change }) => change.kind).sort()).toEqual(["dropGroup", "removeSlide", "removeSlide", "renameGroup", "swapMacro"]);
+    expect([...file.lines, ...file.changes].map(({ n }) => n).sort((x, y) => x - y)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+
+    const plan = newPlan(result.files);
+    const run = await applyPlan([b.root], plan, new Set([1, 2, 3, 4, 5, 6, 7]), path.join(tmp, "Backups"));
+    expect(run.files.map((f) => f.written)).toEqual([true]);
+    const [after] = (await readSource({ label: "haut", path: haut })).songs;
+    expect(after.groups).toEqual(a.songs[0].groups);
+  });
+
+  it("leaves what keeps the base or is skipped, and counts what is undecided", async () => {
+    const input = await decide((id) => (id === "1.0" ? "a" : id === "0.0" ? "b" : id === "2.0" ? "skip" : undefined));
+    const [a, b] = await read();
+    const result = await planSync(input, a, b);
+    expect(result.planned.map((p) => p.item)).toEqual(["1.0"]);
+    expect([result.kept, result.undecided]).toEqual([2, 2]);
+    expect(syncText(result)).toMatch(/^Planned 1 choices as 1 changes in 1 presentations; 0 could not be planned, 2 keep/);
+  });
+
+  it("lists what the file refuses, with why, and plans the rest", async () => {
+    // No configured macros: the swap cannot be planned, and nothing else waits on it.
+    fs.rmSync(path.join(haut, "Configuration", "Macros"));
+    const input = await decide(() => "a");
+    const [a, b] = await read();
+    const result = await planSync(input, a, b);
+    expect(result.notPlanned.map((p) => [p.item, p.label])).toEqual([["1.1", "slide 1, macros"]]);
+    expect(result.notPlanned[0].reason).not.toMatch(/Gloire\.pro|Nothing was planned/);
+    expect(result.planned.map((p) => p.item)).toEqual(["0.0", "1.0", "2.0", "3.0"]);
+  });
+
+  it("refuses a song that changed since the comparison", async () => {
+    const input = await decide(() => "a");
+    writeLibrary(path.join(haut, "Libraries"), { "Chants/Gloire.pro": { ...HAUT, groups: HAUT.groups.slice(0, 2) } });
+    const [a, b] = await read();
+    const result = await planSync(input, a, b);
+    expect(result.files).toEqual([]);
+    expect(result.notPlanned.map((p) => p.reason)).toEqual(["it has changed since the comparison: compare the libraries again"]);
+  });
+
+  it("takes a version 1 file's pick for every item of the song", async () => {
+    const input = await decide(() => undefined, 1);
+    const [a, b] = await read();
+    expect((await planSync(input, a, b)).planned).toHaveLength(5);
+  });
+
+  it("refuses decisions made the other way round", async () => {
+    const [a, b] = await read();
+    const written = await writeCompare(path.join(tmp, "out"), a, b, { prefer: "haut", rules: { set: DEFAULT_RULES } as never });
+    const file = path.join(tmp, "swapped.json");
+    fs.writeFileSync(
+      file,
+      JSON.stringify({ format: "presenter-garage/decisions", version: 2, compare: { a: { label: "haut", root: haut }, b: { label: "bas", root: bas } }, decisions: [] })
+    );
+    await expect(readSyncInput(written.files.json, file)).rejects.toThrow(/the other way round/);
+  });
+});
+
+describe.skipIf(!sqlite)("a plan into a ProPresenter 22 workspace", () => {
+  it("plans the same items into the workspace's document, listing what a workspace cannot have with why", async () => {
+    haut = createWritableWorkspace(path.join(tmp, "pp22"));
+    putPresentation(haut, "Gloire", workspacePresentation(proFile(HAUT)));
+    const input = await decide(() => "a");
+    const [a, b] = await read();
+    expect(b.kind).toBe("workspace");
+    const result = await planSync(input, a, b);
+    expect(result.files.map((f) => f.workspace !== undefined)).toEqual([true]);
+    expect(result.files[0].lines.map(({ fix }) => [fix.before, fix.after])).toEqual([
+      ["soit béni", null],
+      ["à jamais", "soit glorifié"],
+    ]);
+    // No configured lists in this workspace: the rename and the swap are refused, with why, and the rest planned.
+    expect(result.planned.map((p) => p.item)).toEqual(["0.0", "2.0", "3.0"]);
+    expect(result.notPlanned.map((p) => [p.item, p.reason])).toEqual([
+      ["1.0", expect.stringMatching(/group/)],
+      ["1.1", expect.stringMatching(/macro/)],
+    ]);
+  });
+});

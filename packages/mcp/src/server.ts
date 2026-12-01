@@ -114,7 +114,8 @@ export function createServer(start: OpenLibrary | { problem: string }, options: 
             ? "Slide text can be edited, and the slides arranged -- a group renamed or dropped, a macro swapped or added, a slide moved, copied or removed -- with plan_slide_edits then " +
               "apply_slide_edits; the person is asked to confirm every change before anything is written, and each " +
               "file is backed up first. For a bigger cleanup, or a client that cannot ask its user, plan with `out`: the " +
-              "person chooses on a review page and can come back to it later. Their choices and notes are theirs: never " +
+              "person chooses on a review page and can come back to it later. The decisions a person saved from " +
+              "compare_libraries' report become such a review with plan_sync_edits. Their choices and notes are theirs: never " +
               "tick, untick or note anything for them, and never edit a review folder's files."
             : "Slide text cannot be edited in this library, since it cannot be backed up; the notes say why.") +
         rulesInstruction({ ...options, readOnly: !editing }) +

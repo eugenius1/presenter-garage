@@ -44,8 +44,17 @@ const groupKey = (name: string) => name.replace(/[\s   ]+/g, " ").trim().to
  * group beside it, and what is left over stands alone.
  */
 export function alignGroups(a: readonly Group[], b: readonly Group[]): [Group | undefined, Group | undefined][] {
-  const anchors = lcs(a.map((g) => groupKey(g.name)), b.map((g) => groupKey(g.name)));
-  const rows: [Group | undefined, Group | undefined][] = [];
+  return alignBy(a, b, (g) => groupKey(g.name));
+}
+
+/**
+ * Pair two lists as `alignGroups` pairs groups: what has the same key lined
+ * up in order (the longest such run), what is left between two of those set
+ * against each other in order, and the rest standing alone.
+ */
+export function alignBy<T>(a: readonly T[], b: readonly T[], key: (item: T) => string): [T | undefined, T | undefined][] {
+  const anchors = lcs(a.map(key), b.map(key));
+  const rows: [T | undefined, T | undefined][] = [];
   let i = 0;
   let j = 0;
   for (const [ai, bj] of [...anchors, [a.length, b.length] as [number, number]]) {

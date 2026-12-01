@@ -50,6 +50,8 @@ export interface Source {
   /** The folder read, resolved. */
   root: string;
   kind: "workspace" | "folder";
+  /** Every song is under `Libraries/`, which each song's `file` leaves out. */
+  libraries: boolean;
   songs: Song[];
   /** Files that would not read; reported, never fatal. */
   failures: SongFailure[];
@@ -168,6 +170,7 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
     label: spec.label,
     root,
     kind: workspace ? "workspace" : "folder",
+    libraries: strip,
     songs,
     failures,
     truncated,
@@ -233,6 +236,10 @@ export function legacyMatcher(before: readonly Song[]): (song: Song) => Song | u
     return song.id && atPath?.id ? undefined : atPath;
   };
 }
+
+/** Where a song of the source is: the path the library code reads it by. */
+export const songPath = (source: Pick<Source, "root" | "libraries">, song: Pick<Song, "file">) =>
+  path.join(source.root, ...(source.libraries ? ["Libraries"] : []), ...song.file.split("/"));
 
 /** A source without its songs' words: what JSON an agent reads says about it. */
 export function sourceMeta(source: Source) {

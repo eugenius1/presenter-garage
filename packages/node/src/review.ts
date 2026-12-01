@@ -101,14 +101,17 @@ export const changeNumbers = (plan: Plan) => plan.files.flatMap((file) => [...fi
 
 /**
  * Make a review folder for `plan` inside `out`, every change ticked, and
- * record the plan's hash in `reviewsDir`. Returns the folder.
+ * record the plan's hash in `reviewsDir`. Returns the folder. `extra` is
+ * more files to put beside the plan, by name, written once like it: what a
+ * plan made from decisions could not take, say.
  */
 export async function createReview(
   out: string,
   roots: readonly string[],
   plan: Plan,
   made: { root: string; backupDir: string },
-  reviewsDir: string
+  reviewsDir: string,
+  extra: Readonly<Record<string, string>> = {}
 ): Promise<Review> {
   const recorded = await openReviewsDir(reviewsDir, roots);
   const body: PlanFile = { version: 1, root: made.root, backupDir: made.backupDir, plan };
@@ -119,6 +122,10 @@ export async function createReview(
     await folder.put(PLAN, bytes);
     await folder.put(CHOICES, JSON.stringify(choices));
     await folder.put(RUNS, "[]");
+    for (const [name, text] of Object.entries(extra)) {
+      if ([PLAN, CHOICES, RUNS, SNAPSHOT].includes(name)) throw new Error(`${name} is a review's own file.`);
+      await folder.put(name, text);
+    }
     const real = await fs.realpath(folder.dir);
     // Last, so a hash is never recorded for a folder that was not finished.
     await fs.writeFile(path.join(recorded, hash), JSON.stringify({ folder: real }), { flag: "wx", mode: 0o600 });

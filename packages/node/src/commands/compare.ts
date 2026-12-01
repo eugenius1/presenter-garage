@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { alignGroups } from "./diff";
+import { itemsOf, type Item } from "./items";
 import { nameKey, type Edited, type Group, type Song } from "./song";
 
 /**
@@ -43,6 +45,8 @@ export interface Difference extends Proposal {
   row: number;
   group: string;
   breaks: { a: [number, number, number]; b: [number, number, number] };
+  /** What the difference breaks into, each a choice of its own. */
+  items: Item[];
 }
 
 export interface Pair {
@@ -58,6 +62,11 @@ export interface Pair {
   proposed?: Proposal;
   /** For a pair whose words differ: each place they differ, with the version proposed there. */
   differences?: Difference[];
+  /**
+   * Of both versions' words, groups and macros: a plan made from decisions
+   * about this pair refuses it once either version reads otherwise.
+   */
+  fingerprint: string;
 }
 
 export interface CompareOptions {
@@ -110,11 +119,11 @@ export function compareSongs(as: readonly Song[], bs: readonly Song[], options: 
   for (const a of unmatched) {
     const b = matched.get(a);
     if (b) pairs.push(pairOf(a, b, "name", options));
-    else pairs.push({ id: `a:${a.file}`, bucket: "onlyA", a, proposed: { pick: "a", reason: `only in ${options.labels.a}` } });
+    else pairs.push({ id: `a:${a.file}`, bucket: "onlyA", a, proposed: { pick: "a", reason: `only in ${options.labels.a}` }, fingerprint: fingerprintOf(a) });
   }
   for (const b of bs) {
     if (!usedB.has(b)) {
-      pairs.push({ id: `b:${b.file}`, bucket: "onlyB", b, proposed: { pick: "b", reason: `only in ${options.labels.b}` } });
+      pairs.push({ id: `b:${b.file}`, bucket: "onlyB", b, proposed: { pick: "b", reason: `only in ${options.labels.b}` }, fingerprint: fingerprintOf(undefined, b) });
     }
   }
 
@@ -136,7 +145,16 @@ function pairOf(a: Song, b: Song, matchedBy: "id" | "name", options: CompareOpti
     later,
     proposed: differences && propose(differences, options),
     differences,
+    fingerprint: fingerprintOf(a, b),
   };
+}
+
+/** What `Pair.fingerprint` is: both versions' groups, hashed, short enough to read. */
+export function fingerprintOf(a?: Song, b?: Song): string {
+  return createHash("sha256")
+    .update(JSON.stringify([a?.groups ?? null, b?.groups ?? null]))
+    .digest("hex")
+    .slice(0, 16);
 }
 
 const SPACES = /[\s   ]+/g;
@@ -171,7 +189,7 @@ export function laterOf(a: Edited, b: Edited): Later {
 }
 
 /** Which side is the base, the library the merge is made into: the main one, or the first named. */
-function baseOf({ labels, prefer }: CompareOptions): "a" | "b" {
+export function baseOf({ labels, prefer }: CompareOptions): "a" | "b" {
   return prefer === labels.b ? "b" : "a";
 }
 
@@ -196,19 +214,20 @@ function differencesOf(a: Song, b: Song, later: Later, options: CompareOptions):
     if (JSON.stringify(ga) === JSON.stringify(gb)) return;
     const breaks = { a: breaksIn(a, ga), b: breaksIn(b, gb) };
     const group = (ga ?? gb)!.name;
+    const items = itemsOf(row, ga, gb, base, labels);
     // A group only one side has is never proposed for dropping, by its breaks,
     // its dates or the base: losing a verse is not a tidy-up. It is kept and
     // left for a person to decide.
     if (!ga || !gb) {
       const keep = ga ? "a" : "b";
-      differences.push({ row, group, breaks, pick: keep, reason: `only ${labels[keep]} has this group: kept, for you to decide`, decide: true });
+      differences.push({ row, group, breaks, items, pick: keep, reason: `only ${labels[keep]} has this group: kept, for you to decide`, decide: true });
       return;
     }
     for (const tier of [0, 1, 2] as const) {
       if (breaks.a[tier] !== breaks.b[tier]) {
         const pick = breaks.a[tier] < breaks.b[tier] ? "a" : "b";
         const other = pick === "a" ? "b" : "a";
-        differences.push({ row, group, breaks, pick, reason: `fewer tier ${tier + 1} rule breaks: ${labels[pick]} has ${breaks[pick][tier]}, ${labels[other]} ${breaks[other][tier]}` });
+        differences.push({ row, group, breaks, items, pick, reason: `fewer tier ${tier + 1} rule breaks: ${labels[pick]} has ${breaks[pick][tier]}, ${labels[other]} ${breaks[other][tier]}` });
         return;
       }
     }
@@ -218,13 +237,14 @@ function differencesOf(a: Song, b: Song, later: Later, options: CompareOptions):
         row,
         group,
         breaks,
+        items,
         pick: later,
         reason: `${labels[later]} edited later (${date(later === "a" ? a.edited : b.edited)} against ${date(later === "a" ? b.edited : a.edited)})`,
       });
       return;
     }
     const why = later === "same" ? "edited at the same time" : "no edit dates to tell them apart";
-    differences.push({ row, group, breaks, pick: base, reason: `${why}; ${labels[base]} is the base` });
+    differences.push({ row, group, breaks, items, pick: base, reason: `${why}; ${labels[base]} is the base` });
   });
   return differences;
 }

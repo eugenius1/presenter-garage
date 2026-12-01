@@ -234,10 +234,23 @@ apostrophes as straight ones and accents however they were composed.
 
 `compare` writes `report.html`, one song to a page with the two versions side
 by side, aligned by group and with every differing word marked. Filter by
-bucket, by who edited later and by whether you have decided, keep one side
-or the other, and download your picks as `decisions.json`. It also writes
+bucket, by who edited later and by whether you have decided, and choose
+each difference from one side or the other, or skip it: a group's name, a
+slide, a run of lines, a slide's macros, with the whole group and the whole
+song as shortcuts. Download your picks as `decisions.json`. It also writes
 `compare.json` and a text view of every song, so
 `git diff --no-index --word-diff text/bas text/haut` works in a terminal.
+`plan-sync <compare> <decisions> --out <dir>` turns those picks into a plan
+for the base library, writing nothing to either: every difference you took
+from the other library becomes a change, a line replaced, removed or added,
+a group renamed or dropped, a slide removed, a macro swapped or added. The
+plan is a review folder; ask the MCP server, with the base library open, to
+`open_review` it, tick there what to write, and `apply_slide_edits` writes
+it, under the same four guards as any edit. Your picks are a proposal, not
+the approval: nothing is written until you tick it on that page. What cannot
+be planned, a slide or group only the other library has, or a change the
+file refuses, is listed with why in `sync.txt`. Through the MCP server,
+`plan_sync_edits` does the same in one step.
 `dump <source> --out <dir>` writes every song of one library as JSON and text.
 `sources`, `check` and `rules check` take `--out` too, and then write what they
 would print there. Each run makes a new folder of its own inside `--out`,
@@ -335,7 +348,8 @@ behind everything written, English and French, and light, dark or system
 appearance. Also the **MCP server**, which reads everything the app does and
 edits slide text line by line under the same four write guards in
 [AGENTS.md](AGENTS.md), and the **command line**, which compares two libraries
-and writes a report to review them in; turning that review into edits is next.
+and writes a report to review them in, and turns the choices made there into
+a plan to tick and apply.
 
 ## Contributing
 

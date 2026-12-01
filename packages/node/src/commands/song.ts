@@ -2,6 +2,7 @@ import type { RawDoc } from "@presenter-garage/core/lib/decode";
 import { macroNames } from "@presenter-garage/core/lib/slide-context";
 import { presentationName } from "../presentations";
 import { hasText, readDetails, shownBounds, type PresentationDoc } from "@presenter-garage/core/lib/presentation";
+import { readStructure } from "@presenter-garage/core/lib/structure";
 import { checkRules, countByTier, DEFAULT_RULES, type Finding, type RuleConfiguration, type RuleSet } from "@presenter-garage/core/lib/rules";
 
 /**
@@ -72,29 +73,68 @@ export interface SongRules {
   library?: string;
 }
 
-/** Turn a decoded presentation into a song. `edited` is the caller's: only it knows where the bytes came from. */
-export function songOf(file: string, raw: RawDoc, doc: PresentationDoc, edited: Edited, rules: SongRules = { set: DEFAULT_RULES }): Song {
-  const name = presentationName(file);
-  const linesBySlide = new Map<number, string[]>();
+/**
+ * Where a song's pieces are in its presentation: for each group, the stored
+ * groups it is made of (two in a row with one name are one group to a
+ * person), and for each slide, its index and where each of its lines is.
+ * What a plan names to change one; kept apart from `Group`, which is what
+ * is on screen, so that two libraries storing one song differently still
+ * compare equal.
+ */
+export interface GroupPlace {
+  /** In the stored group order; none for slides no group holds. */
+  groupIndexes: number[];
+  slides: SlidePlace[];
+}
+
+export interface SlidePlace {
+  slideIndex: number;
+  /** Each of the slide's `lines`, in order. */
+  lines: { boxIndex: number; lineIndex: number }[];
+}
+
+/** A song's groups as on screen, and where each piece of them is, built in one walk so the two cannot disagree. */
+function layout(raw: RawDoc, doc: PresentationDoc): { groups: Group[]; places: GroupPlace[]; groupOfSlide: number[] } {
+  const linesBySlide = new Map<number, { text: string; boxIndex: number; lineIndex: number }[]>();
   for (const box of doc.textBoxes) {
     if (!hasText(box)) continue;
     const texts = box.lines.map((line) => line.text);
     const [first, last] = shownBounds(texts);
-    linesBySlide.set(box.slideIndex, [...(linesBySlide.get(box.slideIndex) ?? []), ...texts.slice(first, last + 1)]);
+    const shown = texts.slice(first, last + 1).map((text, k) => ({ text, boxIndex: box.boxIndex, lineIndex: first + k }));
+    linesBySlide.set(box.slideIndex, [...(linesBySlide.get(box.slideIndex) ?? []), ...shown]);
   }
+  const stored = readStructure(raw).slides;
 
   const groups: Group[] = [];
+  const places: GroupPlace[] = [];
   const groupOfSlide: number[] = [];
   for (const slide of doc.slides) {
     const groupName = slide.groupName ?? "";
     let group = groups.at(-1);
-    if (!group || group.name !== groupName) groups.push((group = { name: groupName, slides: [] }));
+    if (!group || group.name !== groupName) {
+      groups.push((group = { name: groupName, slides: [] }));
+      places.push({ groupIndexes: [], slides: [] });
+    }
+    const place = places.at(-1)!;
+    const groupIndex = stored[slide.slideIndex]?.groupIndex;
+    if (groupIndex !== undefined && !place.groupIndexes.includes(groupIndex)) place.groupIndexes.push(groupIndex);
     groupOfSlide.push(groups.length - 1);
-    group.slides.push({
-      lines: linesBySlide.get(slide.slideIndex) ?? [],
-      macros: macroNames(slide.macros),
-    });
+    const lines = linesBySlide.get(slide.slideIndex) ?? [];
+    group.slides.push({ lines: lines.map((l) => l.text), macros: macroNames(slide.macros) });
+    place.slides.push({ slideIndex: slide.slideIndex, lines: lines.map(({ boxIndex, lineIndex }) => ({ boxIndex, lineIndex })) });
   }
+  return { groups, places, groupOfSlide };
+}
+
+/** Where each of the song's pieces is, group for group and slide for slide as `songOf` gives them. */
+export function songPlaces(raw: RawDoc, doc: PresentationDoc): GroupPlace[] {
+  return layout(raw, doc).places;
+}
+
+/** Turn a decoded presentation into a song. `edited` is the caller's: only it knows where the bytes came from. */
+export function songOf(file: string, raw: RawDoc, doc: PresentationDoc, edited: Edited, rules: SongRules = { set: DEFAULT_RULES }): Song {
+  const name = presentationName(file);
+  const { groups, groupOfSlide } = layout(raw, doc);
 
   const findings = checkRules(doc, rules.set, { song: name, library: rules.library }, rules.config).map((f) => ({
     ...f,

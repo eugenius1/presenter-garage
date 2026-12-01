@@ -1,3 +1,5 @@
+import fs from "node:fs/promises";
+import path from "node:path";
 import { parseArgs } from "node:util";
 import { createI18n, detectLanguage, isLang, type I18n } from "@presenter-garage/core/i18n/core";
 import { LibraryError } from "@presenter-garage/node/library";
@@ -8,6 +10,9 @@ import { discover, foundText } from "@presenter-garage/node/commands/discover";
 import { summaryLine } from "@presenter-garage/node/commands/duplicates";
 import { knownLibraries, labelKey, writeCheck, writeCompare, writeDump, writeDuplicates, writeRulesCheck, writeSources } from "@presenter-garage/node/commands/output";
 import { songText } from "@presenter-garage/node/commands/song";
+import { planSync, readSyncInput, syncText, writeSync } from "@presenter-garage/node/commands/sync";
+import { defaultReviewsDir } from "@presenter-garage/node/review";
+import { defaultBackupDir, openBackupDir } from "@presenter-garage/node/write";
 import {
   failuresText,
   parseSource,
@@ -50,6 +55,13 @@ Commands:
                                 copies and variants apart, with the playlists using each;
                                 write duplicates.json and duplicates.txt
   rules check [<file>]          Read the rules, and say whether they are older than RULES.md
+  plan-sync <compare> <decisions> --out <dir>
+                                Plan the changes a report's decisions.json takes from the
+                                other library into the base one, writing nothing to either:
+                                a review folder to open with the MCP server's open_review,
+                                where a person ticks each change before apply_slide_edits
+                                writes it, and sync.json and sync.txt saying what could not
+                                be planned and why
 
 With --out, sources, check and rules check write what they would print to
 files there too, and print only counts and paths.
@@ -75,6 +87,8 @@ Options:
   --lyrics                With check --json, include each broken line
   --min-similarity <0-1>  With duplicates, how alike two songs' words must be to be one song
                           (default 0.5)
+  --backup-dir <dir>      With plan-sync, the backup folder the MCP server that applies the
+                          review uses (default: the app's own)
   --help                  This text
 
 Nothing is ever written to a library or workspace.`;
@@ -96,6 +110,7 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
         rules: { type: "string" },
         lang: { type: "string" },
         "min-similarity": { type: "string" },
+        "backup-dir": { type: "string" },
         help: { type: "boolean", short: "h", default: false },
       },
     });
@@ -139,6 +154,10 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
         const minSimilarity = similarity(values["min-similarity"]);
         return await duplicates(parseSource(args[0]), { out: values.out, json: values.json, legacy, rules: await rules(), minSimilarity }, io);
       }
+      case "plan-sync":
+        if (args.length !== 2) throw new UsageError("plan-sync takes a compare.json (or its folder) and a decisions.json.");
+        if (!values.out) throw new UsageError("plan-sync needs --out <dir>.");
+        return await planSyncCommand(args[0], args[1], { out: values.out, json: values.json, backupDir: values["backup-dir"] }, io);
       case "rules": {
         if (args[0] !== "check" || args.length > 2) throw new UsageError("rules takes check, and a file if it is not the one found.");
         const loaded = await loadRules(await findRules(args[1] ?? values.rules));
@@ -321,6 +340,36 @@ async function duplicates(
   );
   return 0;
 }
+
+async function planSyncCommand(compare: string, decisions: string, options: { out: string; json: boolean; backupDir?: string }, io: Io): Promise<number> {
+  const compareFile = (await isFolder(compare)) ? path.join(compare, "compare.json") : compare;
+  const input = await readSyncInput(compareFile, decisions);
+  const { a: metaA, b: metaB, base } = input.compare;
+  // Read as they are now, without rules: the items a person chose from depend on the words alone.
+  const a = await read({ label: metaA.label, path: metaA.root }, new Map(), io);
+  const b = await read({ label: metaB.label, path: metaB.root }, new Map(), io);
+  const result = await planSync(input, a, b);
+  const root = { a, b }[base].root;
+  const backupDir = await openBackupDir(options.backupDir ?? defaultBackupDir(), [a.root, b.root]);
+  const written = await writeSync(options.out, result, [a.root, b.root, ...[a.legacy, b.legacy].filter((l) => l !== undefined)], { root, backupDir }, defaultReviewsDir());
+  if (options.json) {
+    const { review: _review, ...rest } = written;
+    io.out(JSON.stringify(rest, null, 2));
+  } else {
+    io.out(
+      [
+        syncText(result),
+        written.review
+          ? `Review: ${written.out}\nNothing is written yet. With ${root} open in the MCP server, ask it to open_review this folder; ` +
+            "tick there what to write, then apply_slide_edits writes it."
+          : `Nothing to review. Report: ${written.out}`,
+      ].join("\n")
+    );
+  }
+  return 0;
+}
+
+const isFolder = async (p: string) => (await fs.stat(p).catch(() => undefined))?.isDirectory() === true;
 
 /** A path as a POSIX shell reads it back, whatever spaces or quotes it holds. */
 const shellQuote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
