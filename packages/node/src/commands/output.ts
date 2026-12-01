@@ -4,7 +4,7 @@ import { LibraryError } from "../library";
 import { playlistUses, readPresentationPlaylists } from "../playlists";
 import type { LoadedRules } from "../rules";
 import { checkJson, checkText, notes, rulesMeta, rulesText } from "./check";
-import { baseOf, compareSongs, summarise, type Pair, type Summary } from "./compare";
+import { baseOf, compareSongs, offersText, summarise, type Pair, type Summary } from "./compare";
 import { foundText, type Found } from "./discover";
 import { duplicatesText, findDuplicates, markersOf, MIN_SIMILARITY, type DuplicatesSummary } from "./duplicates";
 import { writeOut } from "./out-folder";
@@ -72,7 +72,7 @@ export async function writeDump(out: string, source: Source, libraries: readonly
 
 export interface CompareWritten {
   out: string;
-  files: { json: string; report: string; text: { a: string; b: string } };
+  files: { json: string; report: string; offers: string; text: { a: string; b: string } };
   summary: Summary;
   rules: ReturnType<typeof rulesMeta>;
   a: SourceCounts;
@@ -94,7 +94,7 @@ export async function writeCompare(
   out: string,
   a: Source,
   b: Source,
-  options: { prefer: string; rules: LoadedRules },
+  options: { prefer: string; rules: LoadedRules; offers?: boolean },
   libraries: readonly string[] = []
 ): Promise<CompareWritten> {
   if (labelKey(a.label) === labelKey(b.label)) {
@@ -102,7 +102,9 @@ export async function writeCompare(
   }
   const pairs = compareSongs(a.songs, b.songs, { labels: { a: a.label, b: b.label }, prefer: options.prefer });
   const count = (s: Source) => ({ label: s.label, songs: s.songs.length, failures: s.failures.length });
-  const summary = summarise(pairs, count(a), count(b));
+  const labels = { a: a.label, b: b.label };
+  const base = baseOf({ labels, prefer: options.prefer });
+  const summary = summarise(pairs, count(a), count(b), base);
   return writeOut(out, "compare", [...readFrom(a, b), ...libraries], async (folder) => {
     const claim = claimer();
     const textOf = new Map<Pair, { a?: string; b?: string }>();
@@ -131,7 +133,7 @@ export async function writeCompare(
       a: sourceMeta(a),
       b: sourceMeta(b),
       /** The library a plan made from this comparison writes into. */
-      base: baseOf({ labels: { a: a.label, b: b.label }, prefer: options.prefer }),
+      base,
       summary,
       pairs: pairs.map((pair) => ({
         id: pair.id,
@@ -148,10 +150,12 @@ export async function writeCompare(
       })),
     };
     const written = await folder.put("compare.json", json(document));
-    const report = await folder.put("report.html", reportHtml({ created, a, b, pairs, summary, prefer: options.prefer }));
+    const report = await folder.put("report.html", reportHtml({ created, a, b, pairs, summary, prefer: options.prefer, offers: options.offers }));
+    const nothing = `${labels[base === "a" ? "b" : "a"]} has nothing the ranking prefers.`;
+    const offers = await folder.put("offers.txt", `${offersText(pairs, labels, base) || nothing}\n`);
     return {
       out: folder.dir,
-      files: { json: written, report, text },
+      files: { json: written, report, offers, text },
       summary,
       rules: rulesMeta(options.rules),
       a: sourceCounts(a),

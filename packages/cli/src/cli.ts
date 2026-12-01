@@ -84,6 +84,9 @@ Options:
   --rules <file>          A rules.json or RULES.md, or a folder holding them (default: the
                           current folder's, then Documents/ProPresenter's, then the text checks)
   --lang <en|fr>          The language rule breaks are reported in (default: the system's)
+  --offers                With compare, list the songs the library that is not the base has a
+                          difference the ranking prefers in, each with what decided it, and
+                          open report.html on them
   --lyrics                With check --json, include each broken line
   --min-similarity <0-1>  With duplicates, how alike two songs' words must be to be one song
                           (default 0.5)
@@ -107,6 +110,7 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
         prefer: { type: "string", default: "haut" },
         legacy: { type: "string", multiple: true, default: [] },
         lyrics: { type: "boolean", default: false },
+        offers: { type: "boolean", default: false },
         rules: { type: "string" },
         lang: { type: "string" },
         "min-similarity": { type: "string" },
@@ -144,7 +148,7 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
       case "compare":
         if (args.length !== 2) throw new UsageError("compare takes two sources.");
         if (!values.out) throw new UsageError("compare needs --out <dir>.");
-        return await compare(args.map(parseSource) as [SourceSpec, SourceSpec], { out: values.out, json: values.json, prefer: values.prefer, legacy, rules: await rules() }, io);
+        return await compare(args.map(parseSource) as [SourceSpec, SourceSpec], { out: values.out, json: values.json, prefer: values.prefer, legacy, rules: await rules(), offers: values.offers }, io);
       case "check":
         if (args.length !== 1) throw new UsageError("check takes one source.");
         return await check(parseSource(args[0]), { out: values.out, json: values.json, lyrics: values.lyrics, legacy, rules: await rules(), i18n }, io);
@@ -256,7 +260,7 @@ async function dump(
 
 async function compare(
   specs: [SourceSpec, SourceSpec],
-  options: { out: string; json: boolean; prefer: string; legacy: Map<string, string>; rules: LoadedRules },
+  options: { out: string; json: boolean; prefer: string; legacy: Map<string, string>; rules: LoadedRules; offers: boolean },
   io: Io
 ): Promise<number> {
   if (labelKey(specs[0].label) === labelKey(specs[1].label)) {
@@ -266,17 +270,19 @@ async function compare(
   }
   const a = await read(specs[0], options.legacy, io, options.rules);
   const b = await read(specs[1], options.legacy, io, options.rules);
-  const written = await writeCompare(options.out, a, b, { prefer: options.prefer, rules: options.rules });
+  const written = await writeCompare(options.out, a, b, { prefer: options.prefer, rules: options.rules, offers: options.offers });
   // Counts and paths only: every pair, without its words, is in compare.json.
   if (options.json) io.out(JSON.stringify(written, null, 2));
   else {
     io.out(
       [
         summaryText(written.summary) + failuresText(a) + failuresText(b),
+        ...(options.offers ? ["", (await fs.readFile(written.files.offers, "utf8")).trimEnd(), ""] : []),
         ...written.notes,
         `Folder: ${written.out}`,
         `Report: ${written.files.report}`,
         `Data:   ${written.files.json}`,
+        `Offers: ${written.files.offers}`,
         `Text:   git diff --no-index --word-diff ${shellQuote(written.files.text.a)} ${shellQuote(written.files.text.b)}`,
       ].join("\n")
     );

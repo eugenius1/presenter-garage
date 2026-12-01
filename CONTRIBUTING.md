@@ -644,9 +644,11 @@ six:
   the rules, tier by tier, then the edit dates, then the base library (a
   group only one side has is kept and left to a person, never dropped), lays
   them side by side with every differing word
-  marked (`diff.ts`), breaks each difference into items a person chooses
+  marked (`diff.ts`), says what decided each difference (`decidedBy`) and
+  which songs the library that is not the base has something to offer in
+  (`offered()`, written to `offers.txt`), breaks each difference into items a person chooses
   one by one -- a group's name, a slide, a run of lines, a slide's macros
-  (`items.ts`) -- and writes `report.html` (`report.ts`), one file with
+  (`items.ts`) -- and writes `report.html` (`report.ts`, its script in `report-client.ts`), one file with
   its data and script inline so it opens from the disk and can be passed on.
   `plan-sync` (`sync.ts`) reads the `decisions.json` the page saves, reads
   both libraries again, refuses a song whose words changed since

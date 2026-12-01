@@ -233,13 +233,19 @@ are matched by their internal ID, then by name, with `_` read as `'`, curly
 apostrophes as straight ones and accents however they were composed.
 
 `compare` writes `report.html`, one song to a page with the two versions side
-by side, aligned by group and with every differing word marked. Filter by
-bucket, by who edited later and by whether you have decided, and choose
+by side, aligned by group and with every differing word marked, each
+difference saying what decided the version proposed there: rule breaks of
+a tier, the edit date, or the base library by default. Filter by bucket, by
+who edited later, by whether you have decided, and to the songs where the
+library you are bringing in has a difference the ranking prefers, and choose
 each difference from one side or the other, or skip it: a group's name, a
 slide, a run of lines, a slide's macros, with the whole group and the whole
 song as shortcuts. Download your picks as `decisions.json`. It also writes
 `compare.json` and a text view of every song, so
-`git diff --no-index --word-diff text/bas text/haut` works in a terminal.
+`git diff --no-index --word-diff text/bas text/haut` works in a terminal,
+and `offers.txt`, the songs the library you are bringing in has something
+to offer in, each difference with what decided it; `--offers` prints that
+list too and opens the report on those songs.
 `plan-sync <compare> <decisions> --out <dir>` turns those picks into a plan
 for the base library, writing nothing to either: every difference you took
 from the other library becomes a change, a line replaced, removed or added,

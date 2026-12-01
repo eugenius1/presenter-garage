@@ -186,6 +186,17 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
       expect(tree(next)).toEqual(tree(out).filter((f) => f !== "text/bas/notes.txt"));
     });
 
+    it("lists what the library that is not the base has to offer, and what decided each, without lyrics", async () => {
+      expect(io.stdout).toContain("bas has something the ranking prefers in 1 songs");
+      expect(io.stdout).toContain("Differences decided by rule breaks: tier 1 0, tier 2 0, tier 3 0; by edit date 2; haut by default 0; kept for you 0");
+      const offers = capture();
+      expect(await run(["compare", `bas=${bas}`, `haut=${haut}`, "--out", path.join(tmp, "out-offers"), "--offers"], offers)).toBe(0);
+      expect(offers.stdout).toContain("Gloire a l'Agneau:\n  [Refrain] edit date (the date in the file)\n");
+      expect(offers.stdout).not.toMatch(/Digne|Seulement|ligne/);
+      const html = fs.readFileSync(path.join(runFolder(path.join(tmp, "out-offers")), "report.html"), "utf8");
+      expect(html).toContain('"offersOnly":true');
+    });
+
     it("answers in JSON for an agent", async () => {
       const json = capture();
       expect(await run(["compare", `bas=${bas}`, `haut=${haut}`, "--out", path.join(tmp, "out-json"), "--json"], json)).toBe(0);
