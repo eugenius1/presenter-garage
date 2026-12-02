@@ -303,17 +303,27 @@ export function checkWorkspaceEdit(before: Json, after: Json, edit: WorkspaceEdi
   // Every range of every edited box within its text and the right way round,
   // whatever the plan said: a backwards range matches a plan that has one.
   const sources = boxSources(edit.before, edit.slides);
-  for (const box of edit.boxes) {
-    // Where the box is now: a removed slide's box is gone, and a copied one's ranges are the ones checked here, copied.
-    const now = sources.indexOf(box.boxIndex);
-    if (now < 0) continue;
-    const lines = read.textBoxes[now]?.lines ?? [];
-    const length = lines.map((line) => line.text).join("\n").length;
-    const attributes = valueAt(after, box.path)?.attributes?.custom_attributes;
+  const within = (now: number, path: readonly LoroKey[]) => {
+    const length = (read.textBoxes[now]?.lines ?? []).map((line) => line.text).join("\n").length;
+    const attributes = valueAt(after, path)?.attributes?.custom_attributes;
     for (const attribute of Array.isArray(attributes) ? attributes : []) {
       const range = rangeOf(attribute);
       if (range && !(range.start >= 0 && range.start <= range.end && range.end <= length)) throw new FixError("verifyFailed");
     }
+  };
+  for (const box of edit.boxes) {
+    // Every place the box is now, a copy's included, which reads as it does: a removed slide's box is in none. A new
+    // slide made from it reads its own words, its ranges its own, so it is checked below against them, never here,
+    // wherever it stands beside its template.
+    for (const [now, source] of sources.entries()) if (source === box.boxIndex && !edit.added?.has(now)) within(now, box.path);
+  }
+  const copies = edit.ops.flatMap((op) => (op.op === "copyMap" ? [op] : []));
+  for (const [now, add] of edit.added ?? []) {
+    // The new slide's box, in the copy of its template's cue: where the copy set its words. The document was found
+    // above to hold exactly the copies planned, and the structure the new slide, so the copy and its words are there.
+    const copy = copies.find((op) => op.key === add.uuids[0][1])!;
+    const words = copy.sets.find((set) => set.key === "rtf_data")!;
+    within(now, [...copy.to, copy.key, ...words.path]);
   }
 }
 
