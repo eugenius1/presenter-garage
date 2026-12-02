@@ -1,3 +1,7 @@
+// Kept whole: a plan as made and as shown. Planning each file's edits and
+// saying them as the plan reports them (`plannedChange`) are read together by
+// both surfaces that plan; split, a new kind of change could be planned and not shown.
+
 import path from "node:path";
 import { createI18n } from "@presenter-garage/core/i18n/core";
 import type { ApplyRefusal, ChosenFile } from "@presenter-garage/core/lib/desktop";
@@ -89,6 +93,8 @@ export type PlannedChange =
   | { n: number; kind: "addMacro"; slideIndex: number; group?: string; macro: string; collection?: string }
   | { n: number; kind: "moveSlide"; slideIndex: number; from: PlannedPlace; to: PlannedPlace }
   | { n: number; kind: "duplicateSlide"; slideIndex: number; group?: string; to: PlannedPlace }
+  /** A new slide made from slide `like`, the first of its text boxes holding words reading `lines` instead of `was`. */
+  | { n: number; kind: "addSlide"; like: number; group?: string; lines: string[]; was: string[]; to: PlannedPlace }
   | { n: number; kind: "removeSlide"; slideIndex: number; group: string; lines: string[]; macros: string[] }
   | {
       n: number;
@@ -168,6 +174,17 @@ export function plannedChange(n: number, change: StructureChange): PlannedChange
       return { n, kind: "moveSlide", slideIndex: change.slideIndex, from: plannedPlace(change.from), to: plannedPlace(change.to) };
     case "duplicateSlide":
       return { n, kind: "duplicateSlide", slideIndex: change.slideIndex, ...group(change.groupName), to: plannedPlace(change.to) };
+    case "addSlide":
+      return {
+        n,
+        kind: "addSlide",
+        like: change.template.slideIndex,
+        ...group(change.groupName),
+        lines: change.lines,
+        // What the template's box reads, which the new slide's does not: the lines its edits replace or take out.
+        was: [...new Set(change.fixes.filter((fix) => !fix.insert).map((fix) => fix.before))],
+        to: plannedPlace(change.to),
+      };
     case "removeSlide":
       return { n, kind: "removeSlide", slideIndex: change.slideIndex, group: change.groupName, lines: change.lines, macros: change.macros };
     case "dropGroup":
@@ -208,6 +225,8 @@ function requestSite(request: StructureRequest): string {
       return `slide ${request.slideIndex}, macro “${request.from}”`;
     case "addMacro":
       return `slide ${request.slideIndex}, macro “${request.macro}”`;
+    case "addSlide":
+      return `a new slide like slide ${request.like}`;
     default:
       return `slide ${request.slideIndex}`;
   }

@@ -1,5 +1,10 @@
+// Kept whole: one vocabulary. What a structural change is, the requests it is
+// planned from and the refusals it can meet are read together by every
+// writer; split, each kind's shape would sit apart from its refusals.
+
 import { rgbaOf, type ConfiguredGroup, type ConfiguredMacro, type Rgba } from "./configuration";
 import type { RawDoc } from "./decode";
+import type { LineFix } from "./fixes";
 import { formatColor } from "./model";
 import { slidesInOrder } from "./presentation";
 
@@ -237,6 +242,29 @@ export interface SlideDuplicate {
   to: SlidePlace;
 }
 
+/**
+ * A new slide with its own words: a copy of a slide the presentation has,
+ * its look, its macros and every text box but one as they are, and that one
+ * box, the first holding any words (or else the first), reading `lines`.
+ * Put in a group as a copy is.
+ */
+export interface SlideAdd {
+  kind: "addSlide";
+  /** The slide it is made from, and the text box given the new words, by `TextBox.boxIndex`. */
+  template: { slideIndex: number; cueUuid: string; boxIndex: number };
+  /** As `SlideDuplicate.uuids`: what the template owns, each with the new slide's, the cue's first. */
+  uuids: [string, string][];
+  lines: string[];
+  /**
+   * The edits that make the template's box read `lines`, planned against it
+   * as any text is: what is written into the new slide's box instead, the
+   * template's own left as it is.
+   */
+  fixes: LineFix[];
+  to: SlidePlace;
+  groupName?: string;
+}
+
 /** A slide taken out of the presentation, and out of its group. */
 export interface SlideRemoval {
   kind: "removeSlide";
@@ -266,7 +294,7 @@ export interface GroupDrop {
 }
 
 /** A change to a presentation that is not slide text. */
-export type StructureChange = GroupRename | MacroSwap | MacroAdd | SlideMove | SlideDuplicate | SlideRemoval | GroupDrop;
+export type StructureChange = GroupRename | MacroSwap | MacroAdd | SlideMove | SlideDuplicate | SlideAdd | SlideRemoval | GroupDrop;
 
 /** A structural change as asked for, by a model or a person, before it is planned. */
 export type StructureRequest =
@@ -282,6 +310,11 @@ export type StructureRequest =
   | { kind: "moveSlide"; slideIndex: number; toGroup?: number; beforeSlide?: number }
   /** As a move; with neither, right after the slide it copies. */
   | { kind: "duplicateSlide"; slideIndex: number; toGroup?: number; beforeSlide?: number }
+  /**
+   * A new slide reading `lines`, made from slide `like`, the first of its
+   * text boxes holding words given the new ones: placed as a copy of `like` would be.
+   */
+  | { kind: "addSlide"; like: number; lines: string[]; toGroup?: number; beforeSlide?: number }
   | { kind: "removeSlide"; slideIndex: number }
   | { kind: "dropGroup"; groupIndex: number };
 
@@ -302,10 +335,13 @@ export type StructureRequest =
  * - `unknownMacro`: no configured macro has that name or uuid.
  * - `macroCollection`: the slide records which collection its macro is in, and the new macro is in none that has a uuid.
  * - `noTemplate`: no slide of the presentation triggers a macro, so how a macro action is stored cannot be copied from one.
+ * - `noTextBox`: the slide a new one is made from has no text box to give the words.
+ * - `badText`: a new slide's words are none, or a line holds a line break or another control character.
+ * - `slideText`: the text box a new slide is made from cannot be made to read its words (`EditError`).
  * - `placement`: the presentation's slides are not each in exactly one group, once, so where a slide is or goes is not plain.
  * - `noUuid`: a slide or group the change needs to name has no uuid.
  * - `noPlace`: no place was given for the slide, or the slide to put it before is not in the group named.
- * - `conflict`: one change needs a slide or group as another change leaves it: a slide placed beside one that is moved or removed (a copy placed after its own slide included), a slide copied or given a macro that is removed, or copied as well as given a macro, a slide given a macro whose macros another change also changes, a group renamed that is dropped.
+ * - `conflict`: one change needs a slide or group as another change leaves it: a slide placed beside one that is moved or removed (a copy placed after its own slide included), a slide copied or given a macro that is removed, or copied as well as given a macro, a new slide's template whose macro is swapped, a slide given a macro whose macros another change also changes, a group renamed that is dropped.
  * - `referenced`: something else in the presentation names the slide or group to take out, which would be left naming nothing.
  * - `notEmpty`: the group to drop still holds slides once the plan's other changes are made.
  */
@@ -325,6 +361,9 @@ export type StructureRefusal =
   | "unknownMacro"
   | "macroCollection"
   | "noTemplate"
+  | "noTextBox"
+  | "badText"
+  | "slideText"
   | "placement"
   | "noUuid"
   | "noPlace"
@@ -394,6 +433,7 @@ const PHASE: Record<StructureChange["kind"], number> = {
   addMacro: 0,
   moveSlide: 1,
   duplicateSlide: 1,
+  addSlide: 1,
   removeSlide: 1,
   dropGroup: 2,
 };
@@ -409,6 +449,8 @@ export function changeSlides(change: StructureChange): number[] {
     case "moveSlide":
     case "duplicateSlide":
       return [change.slideIndex, ...[change.to.beforeSlide ?? change.to.afterSlide].filter((i): i is number => i !== undefined)];
+    case "addSlide":
+      return [change.template.slideIndex, ...[change.to.beforeSlide ?? change.to.afterSlide].filter((i): i is number => i !== undefined && i !== change.template.slideIndex)];
     default:
       return [change.slideIndex];
   }

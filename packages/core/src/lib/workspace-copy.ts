@@ -1,6 +1,7 @@
 import type { RawDoc } from "./decode";
 import { FixError } from "./fixes";
-import { ownUuids, sameUuid, sameUuids, uuidOf, type MacroAdd, type SlideDuplicate } from "./structure";
+import { ownUuids, sameUuid, sameUuids, uuidOf, type MacroAdd, type SlideAdd, type SlideDuplicate } from "./structure";
+import type { BoxWords } from "./workspace-edit";
 import { isObject } from "./workspace";
 import { cueKey, cueNode, locate, treePlace, valueAt, type CopySet, type LoroKey, type StructureOp } from "./workspace-structure";
 
@@ -95,26 +96,44 @@ function sets(copied: Json, path: LoroKey[], values: Record<string, CopySet["val
 }
 
 /**
+ * What a new slide's box is given, in the copy of its template's cue: the
+ * RTF its words make, and every attribute's range where they put it, each
+ * one plain value replaced whole, as a box edit sets them. `words` is the
+ * template's box as `boxEdit()` says those words leave it, found in the cue
+ * under `key`.
+ */
+function wordsSets(key: string, words: BoxWords | undefined): CopySet[] {
+  const path = words?.edit.path;
+  if (!path || path[0] !== "cues" || path[1] !== key) throw new FixError("documentShape");
+  const text = path.slice(2);
+  return [
+    { path: text, key: "rtf_data", value: words.edit.rtf },
+    ...words.ranges.map(({ index, range }) => ({ path: [...text, "attributes", "custom_attributes", index], key: "range", value: range })),
+  ];
+}
+
+/**
  * A slide copied or a macro added, as copies of maps the document holds:
  * each found where the conversion read it, holding what the plan read, and
  * put where nothing is. Throws `FixError("documentShape")` otherwise,
  * `FixError("stale")` where the message no longer holds what the change
  * was planned against, and `FixError("lossy")` as the file's comment says.
  */
-export function copyOps(root: Json, message: RawDoc, change: SlideDuplicate | MacroAdd): StructureOp[] {
+export function copyOps(root: Json, message: RawDoc, change: SlideDuplicate | SlideAdd | MacroAdd, words?: BoxWords): StructureOp[] {
   const cues: Json[] = (message as Json).cues ?? [];
   const cueOf = (uuid: string) => cues.find((c) => uuidOf(c?.uuid) === uuid);
-  const key = cueKey(root, change.cueUuid);
+  const original = change.kind === "addSlide" ? change.template.cueUuid : change.cueUuid;
+  const key = cueKey(root, original);
   if (key === undefined) throw new FixError("documentShape");
 
-  if (change.kind === "duplicateSlide") {
-    const node = cueNode(root, change.cueUuid);
-    checkUuids(cueOf(change.cueUuid), change.uuids, root.cues[key], node.meta);
+  if (change.kind === "duplicateSlide" || change.kind === "addSlide") {
+    const node = cueNode(root, original);
+    checkUuids(cueOf(original), change.uuids, root.cues[key], node.meta);
     const newKey = change.uuids[0][1];
     // Nothing under the new key, nor a node holding the new uuid: a copy goes where nothing is.
     if (cueKey(root, newKey) !== undefined || Object.keys(root.cues).some((k) => sameUuid(k, newKey))) throw new FixError("documentShape");
     return [
-      { op: "copyMap", from: ["cues", key], to: ["cues"], key: newKey, renames: change.uuids, sets: [] },
+      { op: "copyMap", from: ["cues", key], to: ["cues"], key: newKey, renames: change.uuids, sets: change.kind === "addSlide" ? wordsSets(key, words) : [] },
       { op: "copyNode", node: node.id, ...treePlace(root, change.to, true), renames: change.uuids },
     ];
   }
