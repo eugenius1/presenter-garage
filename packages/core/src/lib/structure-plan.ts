@@ -345,6 +345,8 @@ export function planStructure(
     if (request.kind === "dropGroup") dropped.add(request.groupIndex);
   }
   const copied = new Set(planned.flatMap((c) => (c?.kind === "duplicateSlide" ? [c.cueUuid] : c?.kind === "addSlide" ? [c.template.cueUuid] : [])));
+  // A new slide takes its template's macros, which it was chosen for: a swap on the template would change them under it.
+  const templates = new Set(planned.flatMap((c) => (c?.kind === "addSlide" ? [c.template.cueUuid] : [])));
   // A macro added goes after the slide's last action, wherever another change to its macros leaves it: one such change to a slide.
   const macrosChanged = planned.flatMap((c) => (c?.kind === "addMacro" || c?.kind === "swapMacro" ? [c.cueUuid] : []));
   for (const [i, change] of planned.entries()) {
@@ -358,6 +360,7 @@ export function planStructure(
     if ((change.kind === "swapMacro" || change.kind === "addMacro" || change.kind === "duplicateSlide") && removed.has(change.cueUuid)) throw conflict();
     if (change.kind === "addSlide" && removed.has(change.template.cueUuid)) throw conflict();
     if (change.kind === "addMacro" && copied.has(change.cueUuid)) throw conflict();
+    if (change.kind === "swapMacro" && templates.has(change.cueUuid)) throw conflict();
     if (change.kind === "addMacro" && macrosChanged.filter((c) => c === change.cueUuid).length > 1) throw conflict();
     if (change.kind === "renameGroup" && dropped.has(change.groupIndex)) throw conflict();
   }
