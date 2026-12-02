@@ -84,6 +84,10 @@ describe("a new slide with its own words", () => {
     // Words the box cannot be made to read as a text edit would: an empty line added after its last, which reads back as none.
     expect(refusal(() => plan(song(), [{ kind: "addSlide", like: 0, lines: ["A tidy line", "And another", ""] }]))).toBe("slideText");
     expect(refusal(() => plan(song(), [{ kind: "addSlide", like: 3, lines: ["x"] }, { kind: "removeSlide", slideIndex: 3 }]))).toBe("conflict");
+    // A new slide takes the macros its template triggers, which it may have been chosen for: none swapped under it.
+    const swap = { kind: "swapMacro", slideIndex: 3, from: "Louange", to: "Bienvenue" } as const;
+    expect(refusal(() => plan(song(), [{ kind: "addSlide", like: 3, lines: ["x"] }, swap]))).toBe("conflict");
+    expect(refusal(() => plan(song(), [swap, { kind: "addSlide", like: 4, lines: ["x"] }]))).toBeUndefined();
   });
 
   it("writes nothing when its template's box changed since the plan", () => {
