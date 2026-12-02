@@ -70,14 +70,22 @@ export function describeChange(change: StructureChange): string {
         "as it will read once any other change to it that is ticked here is made, with uuids of its own. Slide " +
         `${change.slideIndex + 1} stays where it is.`
       );
-    case "addSlide":
+    case "addSlide": {
+      // What the template's box reads that the new words replace: its lines changed or removed. One whose lines are all kept,
+      // the new words only adding to them, is said so, never as replacing no text.
+      const replaced = [...new Set(change.fixes.filter((f) => !f.insert).map((f) => f.before))];
+      const box =
+        change.fixes.length === 0
+          ? "the first of its text boxes holding words already reading these"
+          : replaced.length === 0
+            ? `the first of its text boxes holding words keeping its lines, with ${linesSaid(change.fixes.flatMap((f) => (f.after === null ? [] : [f.after])))} added`
+            : `the first of its text boxes holding words given these instead of ${linesSaid(replaced)}`;
       return (
         `Slide added: a new slide in ${placeSaid(change.to)}, reading ${linesSaid(change.lines)}. It is made from slide ` +
         `${change.template.slideIndex + 1}, as that slide will read once any other change to it ticked here is made: its look, its ` +
-        "macros and any other text box as they are, with uuids of its own, and the first of its text boxes holding words given these instead " +
-        `of ${linesSaid(change.fixes.length === 0 ? change.lines : [...new Set(change.fixes.filter((f) => !f.insert).map((f) => f.before))])}. Slide ` +
-        `${change.template.slideIndex + 1} stays as it is.`
+        `macros and any other text box as they are, with uuids of its own, and ${box}. Slide ${change.template.slideIndex + 1} stays as it is.`
       );
+    }
     case "removeSlide": {
       const macros = change.macros.length > 0 ? ` It triggers ${change.macros.map((m) => `“${m}”`).join(", ")}, which go with it.` : "";
       return `Slide removed from group “${change.groupName}”: ${linesSaid(change.lines)}.${macros}`;
