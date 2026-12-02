@@ -152,7 +152,8 @@ describe("what an item asks of the base", () => {
     const a = group("V", [{ lines: ["one"] }, { lines: ["two", "lines"], macros: ["Louange"] }, { lines: ["three"] }]);
     const b = group("V", [{ lines: ["one"] }, { lines: ["three"] }]);
     const item = { id: "0.0", label: "", kind: "slide", side: "a", slide: 1 } as never;
-    const at = place([[0], [0]], [4]);
+    // A group stored as two groups of one name: a slide at its end goes after the second's slides.
+    const at = place([[0], [0]], [3, 4]);
     expect(requestsFor(item, { a, b }, undefined, "b", "S.pro")).toMatch(/in no group in the base library/);
     expect(requestsFor(item, { a, b: group("V", []) }, place([]), "b", "S.pro")).toMatch(/no slide in the base library/);
     const blank = { id: "0.0", label: "", kind: "slide", side: "a", slide: 0 } as never;
@@ -169,6 +170,18 @@ describe("what an item asks of the base", () => {
     expect(requestsFor(last, { a: plain, b: group("V", [{ lines: ["one"] }, { lines: ["two", "lines"] }]) }, at, "b", "S.pro")).toEqual({
       edits: [],
       changes: [{ path: "S.pro", kind: "addSlide", like: 1, lines: ["three"], toGroup: 4 }],
+    });
+  });
+
+  it("places a new slide by the alignment that found it alone, with the base on either side", () => {
+    // Aligned base first, B would pair with the base's B and the new one go after it, a second B at the end.
+    const other = group("V", [{ lines: ["B"] }, { lines: ["A"] }, { lines: ["A"] }]);
+    const base = group("V", [{ lines: ["A"] }, { lines: ["B"] }]);
+    const [alone] = itemsOf(0, other, base, "b", labels);
+    expect(alone).toMatchObject({ kind: "slide", side: "a", slide: 0 });
+    expect(requestsFor(alone, { a: other, b: base }, place([[0], [0]]), "b", "S.pro")).toEqual({
+      edits: [],
+      changes: [{ path: "S.pro", kind: "addSlide", like: 0, lines: ["B"], beforeSlide: 0 }],
     });
   });
 

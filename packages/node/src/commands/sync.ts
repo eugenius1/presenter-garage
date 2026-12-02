@@ -234,7 +234,7 @@ export function requestsFor(
         changes.push({ path, kind: "removeSlide", slideIndex: place.slides[item.slide].slideIndex });
         break;
       }
-      const added = addedSlide(item.slide, x, y!, place, path);
+      const added = addedSlide(item.slide, x, y!, place, base, path);
       if (typeof added === "string") return added;
       changes.push(added);
       break;
@@ -285,12 +285,16 @@ export function requestsFor(
  * that triggers the same macros -- the nearest one before it, or after,
  * or any -- since a new slide takes its macros with its look, and whose
  * words are all in one text box, which the new words replace. Or why not.
+ * The groups are aligned as `itemsOf()` aligns them, side a first: `lcs()`
+ * breaks ties by the order it is given, so aligned the other way round a
+ * repeated slide could pair differently, and the one found alone there be
+ * a copy of one the base already has.
  */
-function addedSlide(slide: number, x: Group | undefined, y: Group, place: GroupPlace, path: string): RequestedChange | string {
+function addedSlide(slide: number, x: Group | undefined, y: Group, place: GroupPlace, base: Side, path: string): RequestedChange | string {
   const theirs = y.slides[slide];
   if (!x || x.slides.length === 0) return "the group has no slide in the base library to make a new one from";
   if (theirs.lines.length === 0) return "the slide has no text, and a slide is added by its words";
-  const rows = alignBy(x.slides, y.slides, slideKey);
+  const rows = base === "a" ? alignBy(x.slides, y.slides, slideKey) : alignBy(y.slides, x.slides, slideKey).map(([o, b]) => [b, o] as const);
   const at = rows.findIndex(([, b]) => b === theirs);
   const before = rows.slice(0, at).flatMap(([a]) => (a ? [a] : [])).reverse();
   const next = rows.slice(at + 1).find(([a]) => a)?.[0];
@@ -304,7 +308,7 @@ function addedSlide(slide: number, x: Group | undefined, y: Group, place: GroupP
     kind: "addSlide",
     like: place.slides[x.slides.indexOf(like)].slideIndex,
     lines: theirs.lines,
-    ...(next ? { beforeSlide: place.slides[x.slides.indexOf(next)].slideIndex } : { toGroup: place.groupIndexes[0] }),
+    ...(next ? { beforeSlide: place.slides[x.slides.indexOf(next)].slideIndex } : { toGroup: place.groupIndexes.at(-1) }),
   };
 }
 
