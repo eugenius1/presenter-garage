@@ -85,7 +85,8 @@ function view(group: Group, other: Group, marks: boolean[]): GroupView {
   const slides: SlideView[] = [];
   let k = 0;
   group.slides.forEach((slide, si) => {
-    const theirs = new Set(other.slides[si]?.macros ?? []);
+    // In order, as a slide runs them: one of two taken away, or two swapped, is marked too.
+    const kept = new Set(lcs(slide.macros, other.slides[si]?.macros ?? []).map(([i]) => i));
     const lines: Run[][] = [];
     for (let li = 0; li < slide.lines.length; li++) {
       const runs: Run[] = [];
@@ -103,7 +104,7 @@ function view(group: Group, other: Group, marks: boolean[]): GroupView {
     }
     const split = marks[k];
     k++; // the slide's end
-    slides.push({ macros: slide.macros.map((m) => (theirs.has(m) ? m : [m])), lines, ...(split ? { split } : {}) });
+    slides.push({ macros: slide.macros.map((m, i) => (kept.has(i) ? m : [m])), lines, ...(split ? { split } : {}) });
   });
   return { name: group.name === other.name ? group.name : [group.name], slides };
 }

@@ -395,6 +395,16 @@ describe("the side-by-side view", () => {
     expect(row.b!.slides[0]).toEqual({ macros: [["Bienvenue"]], lines: [["Gloire à ", ["Toi Seigneur,"]]] });
   });
 
+  it("marks a macro run twice on one side and once on the other, and two swapped, in order", () => {
+    const slide = (macros: string[]) => groups([{ name: "R", slides: [{ lines: ["Amen"], macros }] }]);
+    const [twice] = sideBySide(slide(["Fondu", "Fondu"]), slide(["Fondu"]));
+    expect(twice.a!.slides[0].macros).toEqual(["Fondu", ["Fondu"]]);
+    expect(twice.b!.slides[0].macros).toEqual(["Fondu"]);
+    const [swapped] = sideBySide(slide(["Fondu", "Noir"]), slide(["Noir", "Fondu"]));
+    expect(swapped.a!.slides[0].macros.filter(Array.isArray)).toHaveLength(1);
+    expect(swapped.b!.slides[0].macros.filter(Array.isArray)).toHaveLength(1);
+  });
+
   it("marks a space of another kind, or a doubled one, between words both sides share", () => {
     const [row] = sideBySide(groups([{ name: "R", slides: [["Que ton nom"]] }]), groups([{ name: "R", slides: [["Que\u00a0ton  nom"]] }]));
     expect(row.a!.slides[0].lines[0]).toEqual(["Que", [" "], "ton", [" "], "nom"]);

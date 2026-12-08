@@ -258,7 +258,13 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
     // in memory (`workspace-revisions.ts`); none of them writes anything.
     async history(p: string) {
       const file = await listedFile(p);
-      peer ??= (deps.thisPeer ?? thisComputerPeer)().catch(() => undefined);
+      // Shared while it is asked and kept once found; not found is asked again next time.
+      peer ??= (deps.thisPeer ?? thisComputerPeer)()
+        .catch(() => undefined)
+        .then((found) => {
+          if (found === undefined) peer = undefined;
+          return found;
+        });
       const { revisions } = await revisionHistory(file, await peer);
       return {
         revisions: revisions.map(({ id, from, to, by, peer: who, message, changes, openedOnly }) => ({

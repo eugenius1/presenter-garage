@@ -592,6 +592,25 @@ describe.skipIf(!sqlite)("a ProPresenter 22 workspace", () => {
     expect((await mine.history(folder.files[0].path)).revisions.map((r) => r.by)).toEqual(["upgrade"]);
   });
 
+  it("asks for this computer's peer again after it was not found, and not once it was", async () => {
+    const answers = [undefined, "1", "2"];
+    let asked = 0;
+    const mine = createHandlers({
+      chooseFolder: async () => undefined,
+      showFolder: async () => undefined,
+      stateFile: path.join(tmp, "state.json"),
+      backupDir: backups,
+      workspacesDir: path.join(tmp, "Workspaces"),
+      thisPeer: async () => answers[asked++],
+    });
+    const file = (await mine.openWorkspace(root)).files[0].path;
+    expect((await mine.history(file)).revisions[0].by).toBe("upgrade");
+    await mine.history(file);
+    await mine.history(file);
+    // Not found, then found: the third history used the peer found the second time.
+    expect(asked).toBe(2);
+  });
+
   it("reads the history only of a presentation the workspace listed, and only revisions it holds", async () => {
     const folder = await bridge.openWorkspace(root);
     const file = folder.files[0].path;

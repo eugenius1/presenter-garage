@@ -17,6 +17,12 @@ export function describeDifference(d: StructureDifference, { t, f }: Pick<I18n, 
       return f(s[d.kind], { macro: d.macro, at: at(d.at) });
     case "macroSwitched":
       return f(d.on ? s.macroOn : s.macroOff, { macro: d.macro, at: at(d.at) });
+    case "macrosReordered":
+      return f(s.macrosReordered, { at: at(d.at), from: d.from.join(", "), to: d.to.join(", ") });
+    case "groupsReordered":
+      return f(s.groupsReordered, { from: d.from.join(", "), to: d.to.join(", ") });
+    case "groupRelinked":
+      return f(s.groupRelinked, { name: d.name, from: d.from || h.noLink, to: d.to || h.noLink });
     case "arrangementChanged":
       return f(s.arrangementChanged, { name: d.name, from: d.from.join(", "), to: d.to.join(", ") });
     default:

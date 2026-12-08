@@ -143,6 +143,45 @@ describe("the revision history", () => {
     expect(await screen.findByText("Groups, slides and arrangements")).toBeInTheDocument();
   });
 
+  it("reads the history again on Refresh, after a revision it showed has gone by another id", async () => {
+    const calls: string[] = [];
+    const user = userEvent.setup();
+    let stale = false;
+    const bridge = {
+      ...fakeBridge(calls),
+      revision: async (_path: string, id: string) => {
+        if (stale) throw new Error(`no revision ${id}`);
+        return { groups: SLIDES };
+      },
+    } as DesktopBridge;
+    renderCard(bridge);
+    await pick(user);
+    await screen.findByText("5 revisions");
+    stale = true;
+    const newest = within(screen.getAllByRole("list")[0]).getAllByRole("listitem")[0];
+    await user.click(within(newest).getByRole("button", { name: "Show" }));
+    expect(await screen.findByText(/no revision/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(calls.filter((c) => c.startsWith("history"))).toHaveLength(2));
+    expect(screen.queryByText(/no revision/)).toBeNull();
+  });
+
+  it("does not call the macros unchanged when one of two of the same was taken away", async () => {
+    const user = userEvent.setup();
+    const sameNames: NativeRevisionComparison = {
+      rows: [{ a: { name: "R", slides: [{ macros: ["Fondu", "Fondu"], lines: [["Amen"]] }] }, b: { name: "R", slides: [{ macros: ["Fondu"], lines: [["Amen"]] }] } }],
+      structure: [{ kind: "macroRemoved", at: { slide: 1, group: "R" }, macro: "Fondu" }],
+    };
+    renderCard({ ...fakeBridge([]), compareRevisions: async () => sameNames } as DesktopBridge);
+    await pick(user);
+    await screen.findByText("5 revisions");
+    const newest = within(screen.getAllByRole("list")[0]).getAllByRole("listitem")[0];
+    await user.click(within(newest).getByRole("button", { name: "Changes" }));
+    expect(await screen.findByText("Macro Fondu removed from slide 1 (R)")).toBeInTheDocument();
+    expect(screen.queryByText("The words and macros on every slide are the same.")).toBeNull();
+  });
+
   it("says when the history could not be read", async () => {
     const user = userEvent.setup();
     const failing = { ...fakeBridge([]), history: async () => Promise.reject(new Error("gone")) } as DesktopBridge;
@@ -193,6 +232,9 @@ describe("a structural change in words", () => {
     [{ kind: "macroRemoved", at, macro: "Noir" }, "Macro Noir removed from slide 2 (Refrain)"],
     [{ kind: "macroSwitched", at, macro: "Noir", on: true }, "Macro Noir switched on at slide 2 (Refrain)"],
     [{ kind: "macroSwitched", at, macro: "Noir", on: false }, "Macro Noir switched off at slide 2 (Refrain)"],
+    [{ kind: "groupRelinked", name: "Pont", from: "", to: "Bridge" }, "Group Pont tied to another configured group: none → Bridge"],
+    [{ kind: "groupsReordered", from: ["A", "B"], to: ["B", "A"] }, "Groups reordered: A, B → B, A"],
+    [{ kind: "macrosReordered", at, from: ["Fondu", "Noir"], to: ["Noir", "Fondu"] }, "Macros reordered on slide 2 (Refrain): Fondu, Noir → Noir, Fondu"],
     [{ kind: "arrangementAdded", name: "Court" }, "Arrangement added: Court"],
     [{ kind: "arrangementRemoved", name: "Court" }, "Arrangement removed: Court"],
     [{ kind: "arrangementRenamed", from: "A", to: "B" }, "Arrangement renamed: A → B"],

@@ -78,7 +78,10 @@ export function ComparisonView({ comparison }: { comparison: NativeRevisionCompa
     group !== undefined &&
     (typeof group.name !== "string" ||
       group.slides.some((slide) => slide.split || [...slide.macros, ...slide.lines.flat()].some((run) => typeof run !== "string")));
-  const textChanged = comparison.rows.some((row) => !row.a || !row.b || marked(row.a) || marked(row.b));
+  // A macro taken from a slide that runs it twice leaves its name on both sides: the structure says so.
+  const textChanged =
+    comparison.rows.some((row) => !row.a || !row.b || marked(row.a) || marked(row.b)) ||
+    comparison.structure.some((d) => d.kind.startsWith("macro"));
   return (
     <>
       <h4>{h.structureTitle}</h4>

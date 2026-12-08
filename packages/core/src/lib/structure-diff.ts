@@ -1,5 +1,5 @@
 import { lcs } from "./lcs";
-import { colorName, type PresentationStructure, type StructureSlide } from "./structure";
+import { colorName, type GroupLink, type PresentationStructure, type StructureSlide } from "./structure";
 
 /**
  * What changed in a presentation's structure between two versions of it:
@@ -26,12 +26,17 @@ export type StructureDifference =
   | { kind: "groupRemoved"; name: string }
   | { kind: "groupRenamed"; from: string; to: string }
   | { kind: "groupRecoloured"; name: string; from: string; to: string }
+  /** Which configured group it is tied to, by name where it records one, else uuid; empty for none. */
+  | { kind: "groupRelinked"; name: string; from: string; to: string }
+  /** The groups both versions hold, in each one's order: a group with no slides moves without any slide moving. */
+  | { kind: "groupsReordered"; from: string[]; to: string[] }
   | { kind: "slideAdded"; at: SlideAt }
   | { kind: "slideRemoved"; at: SlideAt }
   | { kind: "slideMoved"; from: SlideAt; to: SlideAt }
   | { kind: "macroAdded"; at: SlideAt; macro: string }
   | { kind: "macroRemoved"; at: SlideAt; macro: string }
   | { kind: "macroSwitched"; at: SlideAt; macro: string; on: boolean }
+  | { kind: "macrosReordered"; at: SlideAt; from: string[]; to: string[] }
   | { kind: "arrangementAdded"; name: string }
   | { kind: "arrangementRemoved"; name: string }
   | { kind: "arrangementRenamed"; from: string; to: string }
@@ -59,6 +64,18 @@ function pairUp<T>(before: readonly T[], after: readonly T[], key: (item: T) => 
   return { both, added, removed: before.filter((item) => left.has(item)) };
 }
 
+/**
+ * Whether what both lists hold comes in another order in the later one, and
+ * if so each list's order of it: `both` is in the later order, so the earlier
+ * order is that of `before`.
+ */
+function reorder<T>(before: readonly T[], both: readonly (readonly [T, T])[]): { was: T[]; now: T[] } | undefined {
+  const places = both.map(([was]) => before.indexOf(was));
+  if (places.every((place, i) => i === 0 || place > places[i - 1])) return undefined;
+  const was = both.map(([item]) => item).sort((a, b) => before.indexOf(a) - before.indexOf(b));
+  return { was, now: both.map(([, item]) => item) };
+}
+
 /** A version's slides with where a person finds each. */
 function placed(structure: PresentationStructure) {
   return structure.slides.map((slide, i) => ({
@@ -80,9 +97,19 @@ function groupChanges(before: PresentationStructure, after: PresentationStructur
       ...(colorName(was.color) !== colorName(now.color)
         ? [{ kind: "groupRecoloured" as const, name: now.name, from: colorName(was.color), to: colorName(now.color) }]
         : []),
+      ...(linkKey(was.link) !== linkKey(now.link)
+        ? [{ kind: "groupRelinked" as const, name: now.name, from: linkName(was.link), to: linkName(now.link) }]
+        : []),
     ]),
+    ...[reorder(before.groups, both)].flatMap((moved) =>
+      moved ? [{ kind: "groupsReordered" as const, from: moved.was.map((g) => g.name), to: moved.now.map((g) => g.name) }] : []
+    ),
   ];
 }
+
+/** A group's tie to a configured group, as compared: its uuid whatever its case, and the name it records. */
+const linkKey = (link: GroupLink | undefined) => (link ? `${link.uuid?.toLowerCase() ?? ""} ${link.name ?? ""}` : "");
+const linkName = (link: GroupLink | undefined) => link?.name || link?.uuid || "";
 
 /**
  * Slides come and go by their cue's uuid. Of those in both, the longest run
@@ -113,6 +140,10 @@ function macroChanges(before: StructureSlide, after: StructureSlide, at: SlideAt
     ...added.map((m) => ({ kind: "macroAdded" as const, at, macro: name(m) })),
     ...both.flatMap(([was, now]) =>
       was.enabled !== now.enabled ? [{ kind: "macroSwitched" as const, at, macro: name(now), on: now.enabled }] : []
+    ),
+    // The order a slide's macros run in.
+    ...[reorder(before.macros, both)].flatMap((moved) =>
+      moved ? [{ kind: "macrosReordered" as const, at, from: moved.was.map(name), to: moved.now.map(name) }] : []
     ),
   ];
 }

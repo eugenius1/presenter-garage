@@ -125,8 +125,9 @@ The desktop app does the same. Started with
 no folder it reads the workspace ProPresenter has open; pointed at the old
 folder it reads that, and tells the assistant it is out of date and where the
 current one is. In a workspace the desktop app also shows a presentation's
-revision history: who changed it and when, what it said at any revision, and
-what changed between two, all read only. Details are in
+revision history: when it changed and on which computer (this one or
+another) or by which application (ProPresenter itself or this one), what it
+said at any revision, and what changed between two, all read only. Details are in
 [docs/propresenter-22-workspaces.md](docs/propresenter-22-workspaces.md) and
 [docs/propresenter-22-writing.md](docs/propresenter-22-writing.md).
 

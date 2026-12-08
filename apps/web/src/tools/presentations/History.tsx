@@ -63,6 +63,20 @@ export function HistoryCard({ bridge, files }: { bridge: DesktopBridge; files: N
     );
   }
 
+  /**
+   * Read the history again: ProPresenter saving while it is on screen adds to
+   * the last revision, which then goes by another id, so asking for the one
+   * shown is refused until the list is read again.
+   */
+  function refresh() {
+    if (!file) return;
+    setView(null);
+    void ask(
+      () => bridge.history(file.path),
+      ({ revisions }) => setRevisions(revisions)
+    );
+  }
+
   const show = (id: string) => file && void ask(() => bridge.revision(file.path, id), ({ groups }) => setView({ kind: "slides", id, groups }));
 
   /** Always earlier against later, whichever was picked first. */
@@ -117,6 +131,9 @@ export function HistoryCard({ bridge, files }: { bridge: DesktopBridge; files: N
         <>
           <div className="editor-bar">
             <span className="editor-count">{plural(h.revisions, revisions.length)}</span>
+            <button className="btn" onClick={refresh} disabled={loading}>
+              {h.refresh}
+            </button>
             <span className="spacer" />
             <label className="option">
               <input type="checkbox" checked={showOpened} onChange={(e) => setShowOpened(e.target.checked)} />

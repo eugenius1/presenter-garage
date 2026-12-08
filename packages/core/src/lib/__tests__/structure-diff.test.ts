@@ -82,6 +82,41 @@ describe("what changed in a presentation's structure", () => {
     ]);
   });
 
+  it("says the groups reordered, an empty one moved included, and nothing for the same order", () => {
+    const withEmpty = before();
+    withEmpty.groups.push({ uuid: "G3", name: "Pont", cues: [] });
+    const moved = before();
+    moved.groups = [{ uuid: "G3", name: "Pont", cues: [] }, ...moved.groups];
+    // Slides point at their group by its place, which moved with it.
+    moved.slides = moved.slides.map((s) => ({ ...s, groupIndex: s.groupIndex! + 1 }));
+    expect(structureChanges(withEmpty, moved)).toEqual([
+      { kind: "groupsReordered", from: ["Couplet", "Refrain", "Pont"], to: ["Pont", "Couplet", "Refrain"] },
+    ]);
+    expect(structureChanges(withEmpty, withEmpty)).toEqual([]);
+  });
+
+  it("says a group tied to another configured group, whatever the case of the uuid", () => {
+    const tied = before();
+    tied.groups[1] = { ...tied.groups[1], link: { uuid: "CFG-1", name: "Chorus" } };
+    const sameTie = before();
+    sameTie.groups[1] = { ...sameTie.groups[1], link: { uuid: "cfg-1", name: "Chorus" } };
+    expect(structureChanges(tied, sameTie)).toEqual([]);
+    expect(structureChanges(before(), tied)).toEqual([{ kind: "groupRelinked", name: "Refrain", from: "", to: "Chorus" }]);
+    const other = before();
+    other.groups[1] = { ...other.groups[1], link: { uuid: "CFG-2" } };
+    expect(structureChanges(tied, other)).toEqual([{ kind: "groupRelinked", name: "Refrain", from: "Chorus", to: "CFG-2" }]);
+  });
+
+  it("says a slide's macros run in another order", () => {
+    const two = before();
+    two.slides[2] = slide("C3", 1, [["Fondu", true], ["Noir", true]]);
+    const swapped = before();
+    swapped.slides[2] = slide("C3", 1, [["Noir", true], ["Fondu", true]]);
+    expect(structureChanges(two, swapped)).toEqual([
+      { kind: "macrosReordered", at: { slide: 3, group: "Refrain" }, from: ["Fondu", "Noir"], to: ["Noir", "Fondu"] },
+    ]);
+  });
+
   it("says an arrangement added, removed, renamed or reordered, by its groups' names", () => {
     const after = before();
     after.arrangements = [
