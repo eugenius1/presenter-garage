@@ -2,6 +2,9 @@ import type { FixRefusal } from "./fixes";
 import type { RuleConfiguration, RuleSet } from "./rules";
 import type { TextIssueKind } from "./presentation";
 import type { RangeRefusal } from "./workspace-edit";
+import type { Group, Row } from "./song-view";
+import type { StructureDifference } from "./structure-diff";
+import type { RevisionAuthor } from "./revision";
 
 /**
  * What the desktop app's shell offers the page, and nothing more.
@@ -140,6 +143,35 @@ export interface NativeConfiguration extends RuleConfiguration {
   problems: string[];
 }
 
+/** One revision of a presentation in a ProPresenter 22 workspace: a run of saves by one computer. */
+export interface NativeRevision {
+  /** What the other history calls name it by. */
+  id: string;
+  /** ISO 8601, by the clock of the computer that saved it; unset for the upgrade, which records no time. */
+  from?: string;
+  to?: string;
+  by: RevisionAuthor;
+  /** The computer's peer id, which is all a workspace says of another computer. */
+  peer: string;
+  /** ProPresenter's own, or ours, where it named what it did. */
+  message?: string;
+  /** How many saves it is made of. */
+  changes: number;
+  /** ProPresenter only recorded the arrangement the song was opened on. */
+  openedOnly: boolean;
+}
+
+export interface NativeHistory {
+  /** Oldest first. */
+  revisions: NativeRevision[];
+}
+
+/** What two revisions of a presentation say, side by side, and what changed in its structure between them. */
+export interface NativeRevisionComparison {
+  rows: Row[];
+  structure: StructureDifference[];
+}
+
 export interface DesktopBridge {
   /** Show the system's folder dialog. Null when it was dismissed. */
   pickFolder(): Promise<NativeFolder | null>;
@@ -163,6 +195,12 @@ export interface DesktopBridge {
   readConfiguration(): Promise<NativeConfiguration>;
   /** Open a backup folder this session's runs made in the system's file manager. */
   showBackups(folder: string): Promise<void>;
+  /** A presentation's revisions, for one the open ProPresenter 22 workspace listed. Changes nothing. */
+  history(path: string): Promise<NativeHistory>;
+  /** What a presentation's slides said at one of its revisions. Changes nothing. */
+  revision(path: string, id: string): Promise<{ groups: Group[] }>;
+  /** What changed in a presentation from one of its revisions to another. Changes nothing. */
+  compareRevisions(path: string, from: string, to: string): Promise<NativeRevisionComparison>;
 }
 
 /** The global the shell's preload puts the bridge on. */

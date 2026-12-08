@@ -719,3 +719,33 @@ select.mini { max-width: 9em; }
 }
 .option:hover { color: var(--text); }
 .option input { accent-color: var(--accent-ui); cursor: pointer; margin: 0; }
+
+/* A ProPresenter 22 presentation's revisions, and what it said at them. */
+.history h3 { font-size: 14px; margin: 16px 0 8px; }
+.history h4 { font-size: 12.5px; margin: 10px 0 4px; color: var(--text-dim); }
+.history-pick {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+}
+.history select { font: inherit; font-size: 12.5px; }
+.rows li.history-opened { opacity: 0.6; }
+.history-slide {
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+.history-slide .tag { margin-right: 4px; }
+.history-split { font-size: 11.5px; color: var(--text-dim); font-style: italic; }
+.history-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.history-side.a mark { background: var(--removed-soft); color: var(--removed-strong); }
+.history-side.b mark { background: var(--added-soft); color: var(--added-strong); }

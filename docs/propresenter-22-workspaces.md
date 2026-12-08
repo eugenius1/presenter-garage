@@ -212,6 +212,66 @@ And these in particular documents:
 `packages/core/src/lib/workspace.ts` undoes these, so a document becomes the
 message its old file decoded to.
 
+## A presentation's history
+
+A snapshot holds the document's whole history, not only its current state,
+and the desktop app shows it: a presentation's revisions, what its slides
+said at any of them, and what changed between two
+([#94](https://github.com/eugenius1/presenter-garage/issues/94)). Read only,
+as every read is: the snapshot is imported into a document in memory and
+that copy is checked out at the revision (`checkout()`), then converted as
+the current state is. `packages/node/src/workspace-revisions.ts` does it,
+and `workspace-history.ts` reads the changes.
+
+`getAllChanges()` gives each Loro change with the peer that made it, a
+time in seconds, its ops, and sometimes a message: ProPresenter's own
+(`ProCore media identity migration`, `mark value-array v2 migration
+complete`, `ImportAndAttachMedia <uuid>`, `ReplaceMediaAssetId <uuid>`,
+`Core legacy workspace import name alignment`) and ours (`Presenter Garage:
+slide edits`). What three workspaces on one Mac showed, all read only -- 474
+presentations of a local one, 1,234 of a Cloud one in use for three weeks
+and three of a Cloud test one:
+
+- **None is shallow** (`isShallow()` is false for every one). The history
+  is about a fifth of the stored bytes: 160 MB of snapshots against 124 MB
+  for the same documents exported shallow at their current state. A song
+  edited a great deal carries ten times its current size. Changes per
+  presentation: median 5, 90th percentile 9, at most 112.
+- **A change is not an edit.** The upgrade's import is several changes of
+  about 1,300 ops each, all by peer `1` with no time, which Loro splits
+  rather than one per song. ProPresenter commits as it saves: while a person
+  edits, several changes a second (a few ops, or over a thousand when it
+  rewrites a slide's elements), dozens in one sitting. Loro merges a peer's
+  consecutive changes only within its merge interval, and ProPresenter's
+  were never seen merged. So a *revision* is a run of changes by one peer,
+  with one message or none, each within ten minutes of the one before
+  (`SITTING_GAP_SECONDS`); the longest-edited song has 112 changes and 32
+  revisions. A change that only records the arrangement a song was opened on
+  (`isEdit()`) makes an "opened only" revision, which the app hides unless
+  asked. Checking out every one of the 2,068 revisions of the Cloud workspace
+  and converting it took 38 seconds; one revision, tens of milliseconds.
+- **The times are each computer's clock.** No change was stamped before a
+  change it depends on (none in 527 dependencies across the three), none in
+  the future, and every history was a single line: no two computers' changes
+  concurrent. Even so, revisions are put in Loro's causal order (Lamport,
+  then peer), not by time, and each revision's version is everything up to it
+  in that order, so a checkout always holds whatever each change in it was
+  made on top of.
+- **Nothing names another computer.** The document store's other tables
+  (`workspace_metadata`, `workspace_operation_receipts`, whose rows carry a
+  version vector and a time but no computer) and the registry
+  (`workspaces`, `cloud_workspace_organizations`, `trashed_workspaces`) map
+  no peer to a computer. This computer's peer is known: on macOS
+  `CRDTPeerIdentifier` in ProPresenter's preferences
+  (`com.renewedvision.propresenter`), on Windows `peer_id` in
+  `media-manager.toml` beside the workspaces, which on macOS has an empty
+  `[generator]` table (`workspace-peer.ts`). So a revision is the upgrade
+  (peer `1`, no time), the presentation created (peer `1` with a time: a
+  song made in ProPresenter 22), ProPresenter itself (a message), Presenter
+  Garage (our message), this computer, or another computer, shown by the end
+  of its peer id. ProPresenter's own operations (`ImportAndAttachMedia`) each
+  use a fresh peer, as ours do.
+
 ## How it was checked
 
 Two libraries, each read from its new workspace and from the folder it was

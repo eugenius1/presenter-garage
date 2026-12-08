@@ -50,29 +50,9 @@ import { useTeamRules, type LoadedRules } from "./presentations/useTeamRules";
 import { FixCard } from "./presentations/FixCard";
 import { FindingsCard, SummaryCard } from "./presentations/FindingsCard";
 import { WorkspaceList } from "./presentations/Workspaces";
+import { HistoryCard } from "./presentations/History";
+import { nativeFiles } from "./presentations/native";
 import { RuleFindingsCard, TeamRulesControls } from "./presentations/TeamRules";
-
-/**
- * A folder the desktop shell opened, as the files the scan reads. Each is
- * read through the shell, which hands back the hash it was read at; that is
- * kept on the file, for a save to send back.
- */
-function nativeFiles(bridge: DesktopBridge, folder: NativeFolder): FolderFile[] {
-  return folder.files.map((file) => {
-    const native: NonNullable<FolderFile["native"]> = { path: file.path };
-    return {
-      path: file.relative,
-      name: file.name,
-      size: 0,
-      native,
-      read: async () => {
-        const { bytes, sha256 } = await bridge.read(file.path);
-        native.sha256 = sha256;
-        return bytes;
-      },
-    };
-  });
-}
 
 /**
  * Check the text of every presentation in a library, and put it right.
@@ -793,6 +773,9 @@ export function Presentations() {
       {team.rules && scanned && (
         <RuleFindingsCard examined={examined} showFolders={showFolders} folderLabel={folderLabel} />
       )}
+
+      {/* Only a ProPresenter 22 workspace keeps a presentation's history. */}
+      {bridge && native?.workspace && <HistoryCard key={native.root} bridge={bridge} files={native.files} />}
     </>
   );
 }

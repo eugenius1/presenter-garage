@@ -706,6 +706,9 @@ describe("the desktop app", () => {
       showBackups: async (dir) => void shown.push(dir),
       loadTeamRules: async () => teamRules(),
       readConfiguration: async () => configuration,
+      history: async () => ({ revisions: [] }),
+      revision: async () => ({ groups: [] }),
+      compareRevisions: async () => ({ rows: [], structure: [] }),
     };
   }
 
@@ -916,6 +919,20 @@ describe("the desktop app", () => {
     failFirst();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.queryByText("overtaken")).not.toBeInTheDocument();
+  });
+
+  it("offers a presentation's revision history in a ProPresenter 22 workspace, and only there", async () => {
+    vi.stubGlobal(BRIDGE_GLOBAL, fakeBridge());
+    const user = userEvent.setup();
+    const { unmount } = renderTool();
+    await openFolder(user);
+    expect(screen.queryByRole("heading", { name: "Revision history" })).not.toBeInTheDocument();
+    unmount();
+
+    vi.stubGlobal(BRIDGE_GLOBAL, fakeBridge({ workspace: { name: "Church", cloud: false } }));
+    renderTool();
+    await openFolder(user);
+    expect(screen.getByRole("heading", { name: "Revision history" })).toBeInTheDocument();
   });
 
   it("says why a run wrote nothing, in the reader's language", async () => {

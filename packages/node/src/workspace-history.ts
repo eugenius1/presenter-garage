@@ -18,6 +18,11 @@ import { LibraryError } from "./paths";
  */
 export interface DocumentChange {
   peer: string;
+  /** Where the change's ops start in its peer's count, and how many there are: what a checkout is made to. */
+  counter: number;
+  length: number;
+  /** Loro's Lamport clock at its first op: a change comes after every change it depends on. */
+  lamport: number;
   at?: Date;
   message?: string;
   /**
@@ -70,7 +75,7 @@ export function historyOf(snapshot: Uint8Array, file: string): DocumentChange[] 
     // Only a change with a time and no message can be an edit; where there is none, as in most songs,
     // nothing needs its fields, and the import's whole content is not turned into JSON for nothing.
     const asked = all.some(({ change }) => change.timestamp && !change.message);
-    const changes: { peer: string; at?: Date; message?: string; ops: JsonOp[] }[] = [];
+    const changes: (Omit<DocumentChange, "fields"> & { ops: JsonOp[] })[] = [];
     const madeIn = new Map<ContainerID, { container: ContainerID; key?: string }>();
     for (const { peer, change } of all) {
       const ops = asked
@@ -80,7 +85,15 @@ export function historyOf(snapshot: Uint8Array, file: string): DocumentChange[] 
         const key = "key" in op.content ? (op.content.key as string) : undefined;
         for (const made of containersIn(op.content)) madeIn.set(made, { container: op.container, key });
       }
-      changes.push({ peer, at: change.timestamp ? new Date(change.timestamp * 1000) : undefined, message: change.message || undefined, ops });
+      changes.push({
+        peer,
+        counter: change.counter,
+        length: change.length,
+        lamport: change.lamport,
+        at: change.timestamp ? new Date(change.timestamp * 1000) : undefined,
+        message: change.message || undefined,
+        ops,
+      });
     }
     const fieldOf = (op: JsonOp): string => {
       let container = op.container;

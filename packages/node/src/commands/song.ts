@@ -3,6 +3,7 @@ import { macroNames } from "@presenter-garage/core/lib/slide-context";
 import { presentationName } from "../presentations";
 import { hasText, readDetails, shownBounds, type PresentationDoc } from "@presenter-garage/core/lib/presentation";
 import { readStructure } from "@presenter-garage/core/lib/structure";
+import type { Group } from "@presenter-garage/core/lib/song-view";
 import { checkRules, countByTier, DEFAULT_RULES, type Finding, type RuleConfiguration, type RuleSet } from "@presenter-garage/core/lib/rules";
 
 /**
@@ -10,20 +11,11 @@ import { checkRules, countByTier, DEFAULT_RULES, type Finding, type RuleConfigur
  * slide's lines and macros, and what is known of when it was last edited.
  * Everything a person would notice on screen, and nothing about how the file
  * stores it, so two libraries that store one song differently compare equal.
+ * A group and its slides are typed in `song-view.ts`, which the desktop
+ * app's page draws too.
  */
 
-export interface Slide {
-  /** Every line of every text box that shows something, padding above and below each box left out. */
-  lines: string[];
-  /** The macros the slide triggers, by name; one switched off on the slide is marked `(off)`. */
-  macros: string[];
-}
-
-export interface Group {
-  /** Exactly as the file names it, a non-breaking space included; empty for slides no group holds. */
-  name: string;
-  slides: Slide[];
-}
+export type { Group, Slide } from "@presenter-garage/core/lib/song-view";
 
 /**
  * When a song was last edited, and how that is known.

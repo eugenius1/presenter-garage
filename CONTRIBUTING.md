@@ -620,7 +620,10 @@ six:
   whatever runs under Node — `library.ts` to find and read files without
   leaving the configured folders, `write.ts` to back them up and replace them,
   `workspace.ts` to read a ProPresenter 22 workspace as though it were those
-  files, `playlists.ts` to read the presentation playlists, `rules.ts` to find, load and save a team's rules, `workspace-write.ts` to write slide text into one, and `planning.ts`
+  files, `workspace-revisions.ts` to read a presentation's revisions and
+  check a copy of it out at any of them (read only, with `workspace-history.ts`
+  reading the changes and `workspace-peer.ts` finding this computer's
+  ProPresenter peer), `playlists.ts` to read the presentation playlists, `rules.ts` to find, load and save a team's rules, `workspace-write.ts` to write slide text into one, and `planning.ts`
   and `apply.ts` (with `plans.ts` and `styling.ts`, all re-exported as
   `edits.ts`) to plan and apply an edit through them, and `commands/`, the
   read-only commands the command line runs and the MCP server offers as
@@ -694,7 +697,13 @@ six:
   `handlers.ts`) runs `node` unchanged, `node:sqlite` included, which is why
   it is Electron and not Tauri (#29). The page runs sandboxed, with context
   isolation and no Node; `channels.ts` lists every call it can make, and
-  none of them writes bytes to a path.
+  none of them writes bytes to a path. In a ProPresenter 22 workspace the
+  page also shows a presentation's revision history
+  (`apps/web/src/tools/presentations/History.tsx`) through three calls that
+  only read (`history`, `revision`, `compareRevisions`): the side-by-side
+  view is the comparison's own (`commands/diff.ts`, its shapes in
+  `core/src/lib/song-view.ts`), and what changed in the structure is
+  `structureChanges()` in `core/src/lib/structure-diff.ts`.
 
 `core`, `node`, `mcp`, `cli` and `desktop` may import only what their own `package.json` declares, and
 `packages/mcp/src/__tests__/workspace.test.ts` fails if any reaches for

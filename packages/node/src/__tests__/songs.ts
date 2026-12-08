@@ -33,7 +33,7 @@ let seed = 0;
 const uuid = () => ({ string: `00000000-0000-4000-8000-${(++seed).toString(16).padStart(12, "0")}` });
 
 /** RTF as ProPresenter writes it: every character past ASCII escaped. */
-function rtf(lines: readonly string[]): Uint8Array {
+export function rtf(lines: readonly string[]): Uint8Array {
   // By UTF-16 unit, each past ASCII as a signed \uN with its one fallback character.
   const escape = (text: string) =>
     Array.from({ length: text.length }, (_, k) => {
