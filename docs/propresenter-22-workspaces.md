@@ -263,9 +263,10 @@ and three of a Cloud test one:
   (`workspaces`, `cloud_workspace_organizations`, `trashed_workspaces`) map
   no peer to a computer. This computer's peer is known: on macOS
   `CRDTPeerIdentifier` in ProPresenter's preferences
-  (`com.renewedvision.propresenter`), on Windows `peer_id` in
-  `media-manager.toml` beside the workspaces, which on macOS has an empty
-  `[generator]` table (`workspace-peer.ts`). So a revision is the upgrade
+  (`com.renewedvision.propresenter`), and `peer_id` in
+  `media-manager.toml` beside the workspaces where that carries one, as
+  [propresenter-22-writing.md](propresenter-22-writing.md) found; on this
+  Mac its `[generator]` table was empty (`workspace-peer.ts`). So a revision is the upgrade
   (peer `1`, no time), the presentation created (peer `1` with a time: a
   song made in ProPresenter 22), ProPresenter itself (a message), Presenter
   Garage (our message), this computer, or another computer, shown by the end

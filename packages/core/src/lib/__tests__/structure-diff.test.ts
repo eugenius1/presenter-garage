@@ -74,6 +74,14 @@ describe("what changed in a presentation's structure", () => {
     expect(structureChanges(after, before())).toContainEqual({ kind: "macroRemoved", at: at1, macro: "Noir" });
   });
 
+  it("says one of two of the same macro on a slide taken away", () => {
+    const twice = before();
+    twice.slides[2] = slide("C3", 1, [["Fondu", true], ["Fondu", true]]);
+    expect(structureChanges(twice, before())).toEqual([
+      { kind: "macroRemoved", at: { slide: 3, group: "Refrain" }, macro: "Fondu" },
+    ]);
+  });
+
   it("says an arrangement added, removed, renamed or reordered, by its groups' names", () => {
     const after = before();
     after.arrangements = [

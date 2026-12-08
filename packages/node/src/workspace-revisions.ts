@@ -159,9 +159,14 @@ export async function revisionHistory(file: string, thisPeer?: string): Promise<
   return { sha256, revisions: revisionsOf(snapshot, file, thisPeer) };
 }
 
-/** The revision `id` names, which a history read since must still hold: one ProPresenter added to since names another op now. */
-function revisionIn(revisions: readonly Revision[], id: string, file: string): Revision {
-  const found = revisions.find((r) => r.id === id);
+/**
+ * The revision `id` names, which a history read since must still hold: one
+ * ProPresenter added to since names another op now. Its fields are not
+ * traced, which only says whether it was an edit and costs a pass over the
+ * whole history's ops; its id and version do not depend on them.
+ */
+function revisionIn(snapshot: Uint8Array, id: string, file: string): Revision {
+  const found = groupRevisions(historyOf(snapshot, file, { fields: false })).find((r) => r.id === id);
   if (!found) throw new LibraryError(`${file}: no revision ${id}. The presentation may have changed since its history was read.`);
   return found;
 }
@@ -174,7 +179,7 @@ export function presentationBytesAt(snapshot: Uint8Array, revision: Revision, fi
 /** What a presentation's slides said at a revision. */
 export async function revisionSlides(file: string, id: string): Promise<{ revision: Revision; groups: Group[] }> {
   const { snapshot } = await presentationSnapshot(file);
-  const revision = revisionIn(revisionsOf(snapshot, file), id, file);
+  const revision = revisionIn(snapshot, id, file);
   const { raw, doc } = open(file, presentationBytesAt(snapshot, revision, file));
   return { revision, groups: songPlaces(raw, doc).groups };
 }
@@ -189,9 +194,8 @@ export interface RevisionComparison {
 /** What changed between two revisions of a presentation, both checked out of one read of its snapshot. */
 export async function compareRevisions(file: string, from: string, to: string): Promise<RevisionComparison> {
   const { snapshot } = await presentationSnapshot(file);
-  const revisions = revisionsOf(snapshot, file);
   const [a, b] = [from, to].map((id) => {
-    const { raw, doc } = open(file, presentationBytesAt(snapshot, revisionIn(revisions, id, file), file));
+    const { raw, doc } = open(file, presentationBytesAt(snapshot, revisionIn(snapshot, id, file), file));
     return { groups: songPlaces(raw, doc).groups, structure: readStructure(raw) };
   });
   return { rows: sideBySide(a.groups, b.groups), structure: structureChanges(a.structure, b.structure) };

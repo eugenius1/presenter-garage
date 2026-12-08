@@ -10,8 +10,8 @@ import { workspacesDir } from "./workspace";
  * ProPresenter writes every document under one peer id per computer, kept
  * outside the workspace: on macOS (22.x) as `CRDTPeerIdentifier` in its
  * preferences, `com.renewedvision.propresenter`; where `media-manager.toml`
- * beside the workspaces carries a `peer_id`, as it was seen to on Windows,
- * that. Nothing in a workspace names the other computers' peers
+ * beside the workspaces carries a `peer_id`, as docs/propresenter-22-writing.md
+ * found it did, that. Nothing in a workspace names the other computers' peers
  * (docs/propresenter-22-workspaces.md), so they stay "another computer".
  *
  * Read only: the file is read and `defaults read` reads the preference.

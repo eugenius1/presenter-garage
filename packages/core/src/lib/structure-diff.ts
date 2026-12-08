@@ -40,15 +40,23 @@ export type StructureDifference =
 /** What an object is matched by: its uuid, whatever its case, or failing one its name. */
 const keyOf = (uuid: string | undefined, name: string) => (uuid ? `uuid:${uuid.toLowerCase()}` : `name:${name}`);
 
-/** Pair what two lists hold by key: those in both, in the later list's order, and those in only one. */
+/**
+ * Pair what two lists hold by key: those in both, in the later list's order,
+ * and those in only one. Several with one key -- the same macro twice on a
+ * slide -- are paired in order, so one of two taken away is still reported.
+ */
 function pairUp<T>(before: readonly T[], after: readonly T[], key: (item: T) => string) {
-  const earlier = new Map(before.map((item) => [key(item), item]));
-  const later = new Set(after.map(key));
-  return {
-    both: after.flatMap((item) => (earlier.has(key(item)) ? [[earlier.get(key(item))!, item] as const] : [])),
-    added: after.filter((item) => !earlier.has(key(item))),
-    removed: before.filter((item) => !later.has(key(item))),
-  };
+  const waiting = new Map<string, T[]>();
+  for (const item of before) waiting.set(key(item), [...(waiting.get(key(item)) ?? []), item]);
+  const both: (readonly [T, T])[] = [];
+  const added: T[] = [];
+  for (const item of after) {
+    const match = waiting.get(key(item))?.shift();
+    if (match === undefined) added.push(item);
+    else both.push([match, item]);
+  }
+  const left = new Set([...waiting.values()].flat());
+  return { both, added, removed: before.filter((item) => left.has(item)) };
 }
 
 /** A version's slides with where a person finds each. */
