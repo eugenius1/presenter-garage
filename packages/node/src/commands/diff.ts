@@ -51,7 +51,12 @@ export function sideBySide(a: readonly Group[], b: readonly Group[]): Row[] {
     if (!ga) return { b: drawn(gb!, true) };
     if (!gb) return { a: drawn(ga, true) };
     const [fa, fb] = diffTokens(tokens(ga), tokens(gb));
-    return { a: view(ga, gb, fa), b: view(gb, ga, fb) };
+    // One pairing of each slide's macros with the other side's, in order, read from both ends: worked
+    // out twice, the two sides could pair two swapped macros differently and mark ones that do not match.
+    const pairs = ga.slides.map((slide, si) => lcs(slide.macros, gb.slides[si]?.macros ?? []));
+    const keptA = pairs.map((p) => new Set(p.map(([i]) => i)));
+    const keptB = gb.slides.map((_, si) => new Set((pairs[si] ?? []).map(([, j]) => j)));
+    return { a: view(ga, gb, fa, keptA), b: view(gb, ga, fb, keptB) };
   });
 }
 
@@ -79,14 +84,17 @@ function tokens(group: Group): string[] {
   return out;
 }
 
-/** Rebuild a group from its tokens and their marks, joining neighbouring tokens that are marked alike. */
-function view(group: Group, other: Group, marks: boolean[]): GroupView {
+/**
+ * Rebuild a group from its tokens and their marks, joining neighbouring
+ * tokens that are marked alike. `keptMacros` holds, slide by slide, which of
+ * its macros are paired with the other side's: the rest are marked.
+ */
+function view(group: Group, other: Group, marks: boolean[], keptMacros: readonly Set<number>[]): GroupView {
   const list = tokens(group);
   const slides: SlideView[] = [];
   let k = 0;
   group.slides.forEach((slide, si) => {
-    // In order, as a slide runs them: one of two taken away, or two swapped, is marked too.
-    const kept = new Set(lcs(slide.macros, other.slides[si]?.macros ?? []).map(([i]) => i));
+    const kept = keptMacros[si] ?? new Set<number>();
     const lines: Run[][] = [];
     for (let li = 0; li < slide.lines.length; li++) {
       const runs: Run[] = [];
