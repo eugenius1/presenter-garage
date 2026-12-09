@@ -150,6 +150,10 @@ export interface GroupRename {
   slides: number[];
   before: GroupLook;
   after: GroupLook;
+  /** Set when `after`'s colour and tie are a revision's, as a revert puts them back, not the configured group's. */
+  restored?: true;
+  /** The configured group each side is tied to, by name, where the tie records only a uuid: said, never written. */
+  configured?: { before?: string; after?: string };
 }
 
 export interface MacroSwap {
@@ -270,7 +274,8 @@ export type StructureChange = GroupRename | MacroSwap | MacroAdd | SlideMove | S
 
 /** A structural change as asked for, by a model or a person, before it is planned. */
 export type StructureRequest =
-  | { kind: "renameGroup"; groupIndex: number; name: string }
+  /** `look`, from a revert only: the colour and tie a revision had (unset for none), not those the name brings. */
+  | { kind: "renameGroup"; groupIndex: number; name: string; look?: Omit<GroupLook, "name"> }
   /** `from` names a macro on the slide, `to` a configured macro, each by name or uuid. */
   | { kind: "swapMacro"; slideIndex: number; from: string; to: string }
   /** `macro` names a configured macro, by name or uuid. */

@@ -283,3 +283,34 @@ function putStream(
   return id;
 }
 
+
+/**
+ * Change a stored presentation as ProPresenter does, outside the write
+ * path: `edit` sets what it likes on the document, committed as one change
+ * by `peer` at `at` (seconds), and the row's snapshot, hash and version
+ * vector replaced to match.
+ */
+export function editStored(root: string, name: string, edit: (doc: LoroDoc) => void, peer = 8605992135545059269n, at = 1_765_000_000): void {
+  const db = new sqlite!.DatabaseSync(storeOf(root));
+  try {
+    const where = "WHERE kind = 'Presentation' AND core_path = ?";
+    const row = db.prepare(`SELECT snapshot FROM workspace_streams ${where}`).get(`Default/${name}`) as { snapshot: Uint8Array };
+    const doc = new LoroDoc();
+    doc.import(row.snapshot);
+    doc.setPeerId(peer);
+    edit(doc);
+    doc.commit({ timestamp: at });
+    const snapshot = doc.export({ mode: "snapshot" });
+    const vv = encodeVersionVector(doc.version().toJSON());
+    doc.free();
+    db.prepare(`UPDATE workspace_streams SET snapshot = ?, version_vector = ?, sha256 = ?, byte_count = ? ${where}`).run(
+      snapshot,
+      vv,
+      sha(snapshot),
+      snapshot.length,
+      `Default/${name}`
+    );
+  } finally {
+    db.close();
+  }
+}

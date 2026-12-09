@@ -121,12 +121,12 @@ export interface RequestedEdit extends LineChange {
 /** A structural change asked for in one presentation. */
 export type RequestedChange = StructureRequest & { path: string };
 
-const plannedGroup = ({ name, color, link }: GroupLook): PlannedGroup => ({
-  name,
-  color: colorName(color),
+/** `configured` names the configured group a tie with no name of its own is to. */
+const plannedGroup = ({ name, color, link }: GroupLook, configured?: string): PlannedGroup => {
   // "name (uuid)", or what the file keeps: a workspace's groups often keep no name, and a rename writes both.
-  ...(link && { linkedTo: link.name && link.uuid ? `${link.name} (${link.uuid})` : link.name || link.uuid || "" }),
-});
+  const tiedTo = link?.name ?? configured;
+  return { name, color: colorName(color), ...(link && { linkedTo: tiedTo && link.uuid ? `${tiedTo} (${link.uuid})` : tiedTo || link.uuid || "" }) };
+};
 
 const plannedPlace = (place: SlidePlace): PlannedPlace => ({
   groupIndex: place.groupIndex,
@@ -140,8 +140,8 @@ export function plannedChange(n: number, change: StructureChange): PlannedChange
   const group = (name: string | undefined) => (name !== undefined ? { group: name } : {});
   switch (change.kind) {
     case "renameGroup": {
-      const { groupIndex, slides, before, after } = change;
-      return { n, kind: "renameGroup", groupIndex, slides, before: plannedGroup(before), after: plannedGroup(after) };
+      const { groupIndex, slides, before, after, configured } = change;
+      return { n, kind: "renameGroup", groupIndex, slides, before: plannedGroup(before, configured?.before), after: plannedGroup(after, configured?.after) };
     }
     case "swapMacro": {
       const { slideIndex, groupName, before, after } = change;

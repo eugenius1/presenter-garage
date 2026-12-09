@@ -158,12 +158,15 @@ describe("a revert worked out as ordinary edits", () => {
 
   it("renames a group back, by its uuid", () => {
     const now = song((doc) => (doc.cue_groups[2].group.name = "Pont"));
-    expect(revertEdits(now, song()).structure).toEqual([{ kind: "renameGroup", groupIndex: 2, name: "Bridge" }]);
+    expect(revertEdits(now, song()).structure).toEqual([{ kind: "renameGroup", groupIndex: 2, name: "Bridge", look: {} }]);
   });
 
-  it("cannot put back a group's colour where its name is the same", () => {
-    const now = song((doc) => (doc.cue_groups[2].group.color = { red: 1, green: 0, blue: 0, alpha: 1 }));
-    expect(revertEdits(now, song()).gaps).toEqual([{ kind: "groupLook", name: "Bridge" }]);
+  it("puts back a group's colour and tie where its name is the same, as the revision has them", () => {
+    const now = song((doc) => {
+      doc.cue_groups[2].group.color = { red: 1, green: 0, blue: 0, alpha: 1 };
+      doc.cue_groups[2].group.application_group_identifier = { string: "143b5f28-0000-4000-8000-000000000003" };
+    });
+    expect(revertEdits(now, song())).toEqual({ lines: [], structure: [{ kind: "renameGroup", groupIndex: 2, name: "Bridge", look: {} }], gaps: [] });
   });
 
   it.each([

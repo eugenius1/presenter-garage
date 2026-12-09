@@ -19,7 +19,6 @@ describe("a revert refused", () => {
       [{ kind: "slideGone", at }, "slide 4 (“Chorus”) of that revision was deleted since; putting it back would make a new slide"],
       [{ kind: "groupGone", name: "Bridge" }, "the group “Bridge” was deleted since; putting it back would make a new group"],
       [{ kind: "groupsReordered" }, "the groups come in another order now, and no edit moves a group"],
-      [{ kind: "groupLook", name: "Bridge" }, "the group “Bridge” has another colour, or another configured group, than it had; only a rename sets those"],
       [{ kind: "noUuid" }, "a slide or a group has no uuid to match it by"],
       [{ kind: "unplaced", at: { slide: 8, group: "" } }, "slide 8 of that revision was in no group then and is in one now, or the other way round"],
       [{ kind: "boxes", at }, "slide 4 (“Chorus”) of that revision has other text boxes now than it had, or two that cannot be told apart"],
@@ -37,9 +36,10 @@ describe("a revert refused", () => {
       [{ kind: "groupAdded", name: "Tag" }, "a group “Tag” the revision does not have"],
       [{ kind: "groupRemoved", name: "Tag" }, "no group “Tag”, which the revision has"],
       [{ kind: "groupRenamed", from: "Chorus", to: "Refrain" }, "the group “Chorus” named “Refrain”"],
-      [{ kind: "groupRecoloured", name: "Chorus", from: "none", to: "red" }, "the group “Chorus” coloured red where the revision has none"],
-      [{ kind: "groupRelinked", name: "Chorus", from: "", to: "Refrain" }, "the group “Chorus” tied to “Refrain” where the revision has “none”"],
-      [{ kind: "groupRelinked", name: "Chorus", from: "Refrain", to: "" }, "the group “Chorus” tied to “none” where the revision has “Refrain”"],
+      [{ kind: "groupRecoloured", name: "Chorus", from: "none", to: "red" }, "the group “Chorus” coloured red where the revision has no colour"],
+      [{ kind: "groupRecoloured", name: "Chorus", from: "red", to: "none" }, "the group “Chorus” with no colour where the revision has red"],
+      [{ kind: "groupRelinked", name: "Chorus", from: "", to: "Refrain" }, "the group “Chorus” tied to the configured group “Refrain” where the revision has it tied to no configured group"],
+      [{ kind: "groupRelinked", name: "Chorus", from: "Refrain", to: "" }, "the group “Chorus” tied to no configured group where the revision has it tied to the configured group “Refrain”"],
       [{ kind: "groupsReordered", from: ["A", "B"], to: ["B", "A"] }, "the groups in another order"],
       [{ kind: "slideAdded", at }, "a slide 4 (“Chorus”) the revision does not have"],
       [{ kind: "slideRemoved", at }, "no slide 4 (“Chorus”), which the revision has"],
@@ -55,6 +55,12 @@ describe("a revert refused", () => {
       [{ kind: "arrangementChanged", name: "Short", from: ["Chorus"], to: ["Chorus", "Bridge"] }, "the arrangement “Short” as Chorus, Bridge where the revision has Chorus"],
     ];
     for (const [difference, sentence] of said) expect(differenceSentence(difference)).toBe(sentence);
+    // A tie by uuid alone, named from ProPresenter's list, never shown as a uuid.
+    const uuid = "6FC89D62-FFB6-40C9-8CF9-460347E2CA50";
+    const names = (u: string) => (u.toLowerCase() === uuid.toLowerCase() ? "Groupe" : undefined);
+    expect(differenceSentence({ kind: "groupRelinked", name: "Groupe", from: uuid, to: "0C9ECDC2-6BCC-4198-A05D-1DB44D05B748" }, names)).toBe(
+      "the group “Groupe” tied to a configured group ProPresenter no longer lists where the revision has it tied to the configured group “Groupe”"
+    );
   });
 });
 

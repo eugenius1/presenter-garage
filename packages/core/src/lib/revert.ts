@@ -2,8 +2,8 @@ import type { RawDoc } from "./decode";
 import type { LineChange } from "./fixes";
 import { lcs } from "./lcs";
 import { textBoxAddresses, type PresentationDoc } from "./presentation";
-import { canonical, colorName, readStructure, type PresentationStructure, type StructureRequest } from "./structure";
-import { keyOf, linkKey } from "./structure-diff";
+import { canonical, readStructure, type GroupLook, type PresentationStructure, type StructureRequest } from "./structure";
+import { keyOf } from "./structure-diff";
 
 /**
  * A revert worked out as ordinary edits: what makes a presentation read
@@ -40,7 +40,6 @@ export interface RevertSlide {
  *
  * - `slideGone`, `groupGone`: there then and deleted since; putting it back would make a new one.
  * - `groupsReordered`: the groups come in another order; no edit moves a group.
- * - `groupLook`: a group kept its name but not its colour or its tie to a configured group; a rename alone sets those.
  * - `noUuid`: a slide or group with no uuid to match it by, now or then.
  * - `unplaced`: a slide that was in no group then and is in one now, or the other way round.
  * - `boxes`: a slide whose text boxes are not the same ones then and now, or two of whose boxes cannot be told apart.
@@ -51,7 +50,6 @@ export type RevertGap =
   | { kind: "slideGone"; at: RevertSlide }
   | { kind: "groupGone"; name: string }
   | { kind: "groupsReordered" }
-  | { kind: "groupLook"; name: string }
   | { kind: "noUuid" }
   | { kind: "unplaced"; at: RevertSlide }
   | { kind: "boxes"; at: RevertSlide }
@@ -173,8 +171,11 @@ export function revertEdits(now: RevertSide, then: RevertSide): RevertEdits {
   }
   for (const i of shared) {
     const [n, t] = [sN.groups[i], sT.groups[groupThen.get(key(sN.groups[i].uuid))!]];
-    if (n.name !== t.name) structure.push({ kind: "renameGroup", groupIndex: i, name: t.name });
-    else if (colorName(n.color) !== colorName(t.color) || linkKey(n.link) !== linkKey(t.link)) gaps.push({ kind: "groupLook", name: t.name });
+    // Its colour and tie with its name: ProPresenter's own rename changes all three.
+    const look = (g: GroupLook) => canonical({ name: g.name, color: g.color, link: g.link && { uuid: key(g.link.uuid), name: g.link.name } });
+    if (look(n) !== look(t)) {
+      structure.push({ kind: "renameGroup", groupIndex: i, name: t.name, look: { ...(t.color && { color: t.color }), ...(t.link && { link: t.link }) } });
+    }
   }
 
   // Slides, by their cue's uuid.

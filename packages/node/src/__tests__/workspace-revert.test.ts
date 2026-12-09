@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { LoroDoc, LoroMap, LoroTree } from "loro-crdt/base64";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { decodeGroupsDocument, decodeMacrosDocument } from "@presenter-garage/core/lib/configuration";
 import { revertEdits } from "@presenter-garage/core/lib/revert";
@@ -16,7 +17,7 @@ import { differences, planRevert } from "../workspace-revert";
 import { presentationBytesAt, presentationSnapshot, revisionHistory, revisionIn } from "../workspace-revisions";
 import { openBackupDir } from "../write";
 import { sqlite } from "./workspace-db";
-import { createWritableWorkspace, putConfiguration, putPresentation } from "./workspace-writable";
+import { createWritableWorkspace, editStored, putConfiguration, putPresentation } from "./workspace-writable";
 
 /**
  * A presentation in a ProPresenter 22 workspace put back as it read at an
@@ -49,6 +50,13 @@ const edit = async (edits: Omit<RequestedEdit, "path">[], changes: StructureRequ
   );
 
 const revisions = async () => (await revisionHistory(file)).revisions;
+
+/** The configured group "Refrain", by its uuid. */
+const REFRAIN = "143b5f28-0000-4000-8000-000000000003";
+
+/** A group's own map in a stored document, by its place among the groups. */
+const groupMap = (doc: LoroDoc, index: number) =>
+  ((doc.getMap("root").get("cue_group_placements") as LoroTree).roots()[index].data.get("Kind") as LoroMap).get("group") as LoroMap;
 
 /** The presentation now, and as it read at a revision, decoded. */
 const now = async () => open(file, (await readWithHash(file)).bytes);
@@ -173,13 +181,56 @@ describe.skipIf(!sqlite)("a presentation put back as it read at a revision", () 
     );
   });
 
-  it("refuses a revert whose edits would not make it read as the revision, and says how", async () => {
-    // Renamed to a configured group, it took that group's colour; renamed back, it keeps it.
+  it("puts a group's colour back with its name, as the revision has it", async () => {
+    // Renamed to a configured group, it took that group's colour; the revert takes it away again.
     const [original] = await revisions();
     await edit([], [{ kind: "renameGroup", groupIndex: 2, name: "Refrain" }]);
-    await expect(planRevert([root], file, original.id, MAX_REVIEW_LINES)).rejects.toThrow(
-      /would not make it read as it did at revision .*\. Made, they would leave it with the group “Bridge” coloured rgba\(255,69,0,0\.5\) where the revision has none\. Nothing was planned\./
+    const { file: planned } = await planRevert([root], file, original.id, MAX_REVIEW_LINES);
+    const [{ change }] = planned.changes;
+    expect(change).toMatchObject({ kind: "renameGroup", restored: true, before: { name: "Refrain" }, after: { name: "Bridge" } });
+    expect(change.kind === "renameGroup" && [change.before.color !== undefined, change.after.color]).toEqual([true, undefined]);
+    await write(newPlan([planned]));
+    expect(readStructure((await now()).raw).groups[2]).toEqual(readStructure((await at(original.id)).raw).groups[2]);
+  });
+
+  it("puts back a group ProPresenter renamed, with the colour and the configured group its rename changed", async () => {
+    // Tied to "Refrain" by its uuid alone, and with no colour, as ProPresenter keeps many groups.
+    putPresentation(
+      root,
+      "Gloire",
+      workspacePresentation(syntheticBridgeSong((doc) => (doc.cue_groups[2].group.application_group_identifier = { string: REFRAIN })))
     );
+    const gloire = path.join(root, "Libraries", "Default", "Gloire.pro");
+    const [original] = (await revisionHistory(gloire)).revisions;
+    // ProPresenter's own rename (Group > Edit…): a new name, black, and tied to a new configured group.
+    editStored(root, "Gloire", (doc) => {
+      const group = groupMap(doc, 2);
+      group.set("name", "Pont REV3");
+      group.set("color", { red: 0, green: 0, blue: 0, alpha: 1 });
+      group.set("application_group_identifier", "0C9ECDC2-6BCC-4198-A05D-1DB44D05B748");
+    });
+    const renamed = readStructure(open(gloire, (await readWithHash(gloire)).bytes).raw).groups[2];
+    expect([renamed.name, renamed.color !== undefined, renamed.link?.uuid]).toEqual(["Pont REV3", true, "0C9ECDC2-6BCC-4198-A05D-1DB44D05B748"]);
+
+    const { file: planned } = await planRevert([root], gloire, original.id, MAX_REVIEW_LINES);
+    expect(planned.changes.map(({ change }) => change)).toEqual([
+      expect.objectContaining({
+        kind: "renameGroup",
+        restored: true,
+        after: { name: "Bridge", link: { uuid: REFRAIN } },
+        configured: { after: "Refrain" },
+      }),
+    ]);
+    await write(newPlan([planned]));
+    const after = open(gloire, (await readWithHash(gloire)).bytes);
+    const then = open(gloire, presentationBytesAt((await presentationSnapshot(gloire)).snapshot, original, gloire));
+    expect(revertEdits(after, then)).toEqual({ lines: [], structure: [], gaps: [] });
+    expect(sameStructure(readStructure(after.raw), readStructure(then.raw))).toBe(true);
+    // No colour, kept as ProPresenter keeps none.
+    const stored = new LoroDoc();
+    stored.import((await presentationSnapshot(gloire)).snapshot);
+    expect(groupMap(stored, 2).get("color")).toBeNull();
+    stored.free();
   });
 
   it("refuses a revision that reads as the presentation does now, and one it does not have", async () => {

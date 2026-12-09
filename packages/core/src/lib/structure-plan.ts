@@ -14,6 +14,7 @@ import {
   sameUuid,
   StructureError,
   uuidOf,
+  type GroupLink,
   type GroupLook,
   type MacroRef,
   type PresentationStructure,
@@ -139,17 +140,12 @@ export function planStructure(
         if (!group || !doc.cue_groups?.[request.groupIndex]?.group) throw new StructureError("noSuchGroup", request);
         once(`group:${request.groupIndex}`, request);
         if (request.name.trim() === "" || hasLineControl(request.name)) throw new StructureError("badName", request);
-        // Without the list, a rename cannot know whether the name brings a colour or a tie, and would cut a tie it should move.
-        if (!config.groups?.length) throw new StructureError("noGroupList", request);
-        const named = config.groups.filter((g) => g.name === request.name);
-        if (named.length > 1) throw new StructureError("ambiguousGroup", request);
-        const configured = named[0];
         const before: GroupLook = lookOf(doc.cue_groups[request.groupIndex].group);
-        if (before.link && configured && !configured.uuid) throw new StructureError("groupTie", request);
-        const color = configured?.rgba ?? before.color;
-        const link = before.link && configured?.uuid ? { uuid: caseLike(before.link.uuid, configured.uuid), name: configured.name } : undefined;
-        const after: GroupLook = { name: request.name, ...(color && { color }), ...(link && { link }) };
+        const after = request.look ? { name: request.name, ...structuredClone(request.look) } : lookNamed(request, before, config);
         if (canonical(before) === canonical(after)) throw new StructureError("unchanged", request);
+        // Which configured group each tie is to, where it records only a uuid.
+        const nameOf = (link: GroupLink | undefined) => (link?.uuid && !link.name ? config.groups?.find((g) => sameUuid(g.uuid, link.uuid))?.name : undefined);
+        const configured = { ...(nameOf(before.link) && { before: nameOf(before.link) }), ...(nameOf(after.link) && { after: nameOf(after.link) }) };
         return {
           kind: "renameGroup",
           groupIndex: request.groupIndex,
@@ -157,6 +153,8 @@ export function planStructure(
           slides: groupSlides(structure, request.groupIndex),
           before,
           after,
+          ...(request.look && { restored: true as const }),
+          ...(Object.keys(configured).length > 0 && { configured }),
         };
       }
 
@@ -348,6 +346,23 @@ export function planStructure(
       }),
     };
   });
+}
+
+/**
+ * What a group renamed to `request.name` looks like: the colour of the
+ * configured group of that name, or its own; tied to that group if it was
+ * tied to one, and to none if no configured group has the name.
+ */
+function lookNamed(request: Extract<StructureRequest, { kind: "renameGroup" }>, before: GroupLook, config: StructureConfiguration): GroupLook {
+  // Without the list, a rename cannot know whether the name brings a colour or a tie, and would cut a tie it should move.
+  if (!config.groups?.length) throw new StructureError("noGroupList", request);
+  const named = config.groups.filter((g) => g.name === request.name);
+  if (named.length > 1) throw new StructureError("ambiguousGroup", request);
+  const configured = named[0];
+  if (before.link && configured && !configured.uuid) throw new StructureError("groupTie", request);
+  const color = configured?.rgba ?? before.color;
+  const link = before.link && configured?.uuid ? { uuid: caseLike(before.link.uuid, configured.uuid), name: configured.name } : undefined;
+  return { name: request.name, ...(color && { color }), ...(link && { link }) };
 }
 
 /** The configured macro a request names, by name or uuid: exactly one, with a uuid. */
