@@ -110,7 +110,7 @@ describe("the line edits that put a box's words back", () => {
     const box = () => Array.from({ length: 1 + random(5) }, () => "abc"[random(3)]);
     for (let run = 0; run < 20_000; run++) {
       const [now, then] = [box(), box()];
-      const edits = boxEdits(0, now, then)!;
+      const edits = boxEdits(0, now, then);
       const removed = new Set(edits.filter((e) => !e.insert && e.text === null).map((e) => e.lineIndex));
       const changed = new Set<number>();
       for (const e of edits) {
@@ -131,10 +131,6 @@ describe("the line edits that put a box's words back", () => {
       });
       expect(read, `${JSON.stringify(now)} → ${JSON.stringify(then)}`).toEqual(then);
     }
-  });
-
-  it("cannot add words to a box with no line", () => {
-    expect(boxEdits(3, [], ["a"])).toBeUndefined();
   });
 });
 
@@ -233,6 +229,26 @@ describe("a revert worked out as ordinary edits", () => {
     ]);
   });
 
+  it("cannot add back a macro taken off where the one kept was swapped too", () => {
+    const then = song((doc) => cue(doc, "Leading").actions.push(structuredClone(cue(doc, "Leading").actions[1])));
+    const now = song((doc) => {
+      const id = cue(doc, "Leading").actions[1].macro.identification;
+      id.parameter_uuid = { string: MACROS.bienvenue.uuid };
+      id.parameter_name = MACROS.bienvenue.name;
+    });
+    expect(revertEdits(now, then).gaps).toEqual([{ kind: "macros", at: { slide: 2, group: "Couplet 1" } }]);
+  });
+
+  it("says a slide's macros once, however many of them differ", () => {
+    const two = (off: boolean) =>
+      song((doc) => {
+        const actions = cue(doc, "Leading").actions;
+        actions.push(structuredClone(actions[1]));
+        if (off) for (const action of actions.slice(1)) action.isEnabled = false;
+      });
+    expect(revertEdits(two(true), two(false)).gaps).toEqual([{ kind: "macros", at: { slide: 2, group: "Couplet 1" } }]);
+  });
+
   it("cannot make a group deleted since, put the groups back in order, or place a slide no group held", () => {
     expect(revertEdits(song((doc) => drop(doc, "Punctuation")), song()).gaps).toContainEqual({ kind: "slideGone", at: { slide: 8, group: "Bridge" } });
     const noBridge = song((doc) => {
@@ -249,6 +265,35 @@ describe("a revert worked out as ordinary edits", () => {
       elements.push(structuredClone(elements[0]));
     });
     expect(revertEdits(twice, twice).gaps).toEqual([{ kind: "boxes", at: { slide: 7, group: "Chorus" } }]);
+  });
+
+  it("finds a slide that was in no group then, and says so", () => {
+    expect(revertEdits(song(), song((doc) => drop(doc, "Punctuation", true))).gaps).toEqual([{ kind: "unplaced", at: { slide: 8, group: "" } }]);
+  });
+
+  it("matches a text box with no uuid by where it sits, and leaves alone a slide with no text box", () => {
+    const words = (text: string) =>
+      song((doc) => {
+        for (const c of doc.cues) delete c.actions[0].slide.presentation.base_slide.elements[0].element.uuid;
+        cue(doc, "Gap").actions[0].slide.presentation.base_slide.elements = [];
+        cue(doc, "Leading").actions[0].slide.presentation.base_slide.elements[0].element.text.rtf_data = new TextEncoder().encode(`{\\rtf1\\ansi ${text}}`);
+      });
+    const { lines, structure, gaps } = revertEdits(words("Now"), words("Then"));
+    expect(gaps).toEqual([]);
+    expect(structure).toEqual([]);
+    expect(lines).toEqual([expect.objectContaining({ lineIndex: 0, text: "Then" })]);
+  });
+
+  it("names a macro with no uuid by its name, or failing one by its action's", () => {
+    const named = (name: string, actionName: string) =>
+      song((doc) => {
+        const action = cue(doc, "Leading").actions[1];
+        delete action.macro.identification.parameter_uuid;
+        action.macro.identification.parameter_name = name;
+        action.name = actionName;
+      });
+    expect(revertEdits(named("Bienvenue", ""), named("Louange", "")).structure).toEqual([{ kind: "swapMacro", slideIndex: 1, from: "Bienvenue", to: "Louange" }]);
+    expect(revertEdits(named("", "Bienvenue"), named("", "Louange")).structure).toEqual([{ kind: "swapMacro", slideIndex: 1, from: "Bienvenue", to: "Louange" }]);
   });
 
   it("refuses to match anything without uuids", () => {

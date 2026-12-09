@@ -208,7 +208,7 @@ export function createServer(start: OpenLibrary | { problem: string }, options: 
         "its `id`, when it was made (`from`, `to`, by the clock of the computer that made it), who made it (`by`: " +
         "thisComputer, otherComputer, propresenter for its own migrations, presenterGarage for a write of ours, upgrade " +
         "for the import from the .pro file), ProPresenter's `message` if any, how many changes it holds, and " +
-        "`openedOnly` for one where the song was only opened. A revision is a sitting: one computer's changes a few " +
+        "`openedOnly`, true for one where the song was only opened. A revision is a sitting: one computer's changes a few " +
         "minutes apart at most. To put a presentation back as it read at the end of one, give its `id` to " +
         "plan_slide_edits as `revert`. No lyrics. Only a ProPresenter 22 workspace keeps a history.",
       inputSchema: { path: z.string().describe("Path of the presentation, as list_presentations gives it.") },
@@ -224,7 +224,7 @@ export function createServer(start: OpenLibrary | { problem: string }, options: 
             by,
             ...(message && { message }),
             changes,
-            ...(openedOnly && { openedOnly }),
+            openedOnly,
           })),
         };
       })

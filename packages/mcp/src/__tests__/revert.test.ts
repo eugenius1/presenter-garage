@@ -65,6 +65,7 @@ suite("putting a presentation back through the server", () => {
     expect(revisions.map((r: { by: string }) => r.by)).toEqual(["upgrade", "presenterGarage"]);
     expect(revisions[1]).toMatchObject({ message: expect.stringMatching(/^Presenter Garage/), changes: 1 });
     expect(revisions[0]).not.toHaveProperty("version");
+    expect(revisions.map((r: { openedOnly: boolean }) => r.openedOnly)).toEqual([false, false]);
 
     const planned = (await call("plan_slide_edits", { revert: { path: song, revision: revisions[0].id } })).json();
     expect(planned.revert).toMatchObject({ id: revisions[0].id });
@@ -82,13 +83,14 @@ suite("putting a presentation back through the server", () => {
   });
 
   it("plans a revert into a review folder for the person to choose on its page", async () => {
-    const [first] = (await call("list_revisions", { path: song })).json().revisions;
+    // The person's edit of the first test, which has a time, unlike the upgrade.
+    const [, edited] = (await call("list_revisions", { path: song })).json().revisions;
     const changed = (await call("plan_slide_edits", { edits: [{ path: song, boxIndex: 1, lineIndex: 0, text: "Elsewhere" }] })).json();
     await call("apply_slide_edits", { planId: changed.planId });
     const out = path.join(dir, "out");
     fs.mkdirSync(out);
-    const planned = (await call("plan_slide_edits", { revert: { path: song, revision: first.id }, out })).json();
-    expect(planned).toMatchObject({ revert: { id: first.id }, presentations: 1, chosen: 1 });
+    const planned = (await call("plan_slide_edits", { revert: { path: song, revision: edited.id }, out })).json();
+    expect(planned).toMatchObject({ revert: { id: edited.id, by: "presenterGarage", at: edited.to }, presentations: 1, chosen: 3 });
     expect(path.dirname(planned.review)).toBe(out);
   });
 

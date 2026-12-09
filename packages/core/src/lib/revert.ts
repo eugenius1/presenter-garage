@@ -45,7 +45,6 @@ export interface RevertSlide {
  * - `unplaced`: a slide that was in no group then and is in one now, or the other way round.
  * - `boxes`: a slide whose text boxes are not the same ones then and now, or two of whose boxes cannot be told apart.
  * - `macros`: a slide given a macro since, or its macros reordered or switched on or off, or more than one taken off.
- * - `emptyBox`: a text box with no line to put words beside.
  */
 export type RevertGap =
   | { kind: "slideGone"; at: RevertSlide }
@@ -55,8 +54,7 @@ export type RevertGap =
   | { kind: "noUuid" }
   | { kind: "unplaced"; at: RevertSlide }
   | { kind: "boxes"; at: RevertSlide }
-  | { kind: "macros"; at: RevertSlide }
-  | { kind: "emptyBox"; at: RevertSlide };
+  | { kind: "macros"; at: RevertSlide };
 
 export interface RevertEdits {
   /** Line edits, naming lines as the presentation reads now. */
@@ -71,18 +69,13 @@ const key = (uuid: string | undefined) => uuid?.toLowerCase();
 /** Each slide's place and group, as a person finds it. */
 function slideAt(structure: PresentationStructure, index: number): RevertSlide {
   const groupIndex = structure.slides[index].groupIndex;
-  return { slide: index + 1, group: groupIndex === undefined ? "" : (structure.groups[groupIndex]?.name ?? "") };
+  return { slide: index + 1, group: groupIndex === undefined ? "" : structure.groups[groupIndex].name };
 }
 
 /** A text box's identity on its slide: its element's uuid, or failing one, where it sits. */
 function boxKeys(raw: RawDoc): Map<number, string> {
-  const doc = raw as any;
-  const cues = new Map<string | undefined, any>((doc.cues ?? []).map((cue: any) => [cue?.uuid?.string, cue]));
   return new Map(
-    textBoxAddresses(raw).map(({ boxIndex, cueUuid, actionIndex, elementIndex }) => {
-      const element = cues.get(cueUuid)?.actions?.[actionIndex]?.slide?.presentation?.base_slide?.elements?.[elementIndex]?.element;
-      return [boxIndex, key(element?.uuid?.string) ?? `${actionIndex}:${elementIndex}`];
-    })
+    textBoxAddresses(raw).map(({ boxIndex, elementUuid, actionIndex, elementIndex }) => [boxIndex, key(elementUuid) ?? `${actionIndex}:${elementIndex}`])
   );
 }
 
@@ -110,10 +103,11 @@ function boxesBySlide(side: RevertSide): { boxes: Map<number, Map<string, { boxI
  * line kept or changed (before the next one, where the run opens the box).
  * Lines to remove at the end of the box are removed with the line kept
  * before them, whose words the box's last line then takes: a box's last
- * line cannot be removed with the one before it (`lastLines`). Undefined
- * for a box with no line to add words beside.
+ * line cannot be removed with the one before it (`lastLines`). `now` has
+ * a line at least, as every box read has (`extractLines()`): words are
+ * always added beside one.
  */
-export function boxEdits(boxIndex: number, now: readonly string[], then: readonly string[]): LineChange[] | undefined {
+export function boxEdits(boxIndex: number, now: readonly string[], then: readonly string[]): LineChange[] {
   const edits: LineChange[] = [];
   let i = 0;
   let j = 0;
@@ -131,15 +125,12 @@ export function boxEdits(boxIndex: number, now: readonly string[], then: readonl
     // Removed from the start of the run: removing a box's last line with the one before it is refused (`lastLines`).
     const extra = x - both;
     for (let k = 0; k < extra; k++) edits.push({ boxIndex, lineIndex: i + k, text: null });
-    for (let k = 0; k < both; k++) {
-      if (now[i + extra + k] !== then[j + k]) edits.push({ boxIndex, lineIndex: i + extra + k, text: then[j + k] });
-    }
+    // Never the same words: two lines alike between the same kept lines would make the common run longer.
+    for (let k = 0; k < both; k++) edits.push({ boxIndex, lineIndex: i + extra + k, text: then[j + k] });
     if (y > both) {
       const after = both > 0 ? i + extra + both - 1 : i > 0 ? i - 1 : undefined;
-      const before = toI < now.length ? toI : undefined;
-      if (after === undefined && before === undefined) return undefined;
       for (let k = j + both; k < toJ; k++) {
-        edits.push({ boxIndex, lineIndex: (after ?? before)!, text: then[k], insert: after !== undefined ? "after" : "before" });
+        edits.push({ boxIndex, lineIndex: after ?? toI, text: then[k], insert: after !== undefined ? "after" : "before" });
       }
     }
     i = toI + 1;
@@ -244,11 +235,7 @@ export function revertEdits(now: RevertSide, then: RevertSide): RevertEdits {
       gaps.push({ kind: "boxes", at });
       continue;
     }
-    for (const [box, { boxIndex, lines: was }] of bN) {
-      const edits = boxEdits(boxIndex, was, bT.get(box)!.lines);
-      if (edits === undefined) gaps.push({ kind: "emptyBox", at });
-      else lines.push(...edits);
-    }
+    for (const [box, { boxIndex, lines: was }] of bN) lines.push(...boxEdits(boxIndex, was, bT.get(box)!.lines));
   }
 
   // Groups made since go once the slides in them are removed; then in the order planning makes them anyway.

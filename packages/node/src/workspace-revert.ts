@@ -78,13 +78,11 @@ export function gapSentence(gap: RevertGap): string {
         `${revisionSlide(gap.at)} was given a macro since, or its macros were reordered or switched on or off, ` +
         "or more than one taken off, which no edit undoes"
       );
-    case "emptyBox":
-      return `${revisionSlide(gap.at)} has a text box with no line to put its words beside`;
   }
 }
 
 /** A structural difference the plan's result would have from the revision (`structureChanges(revision, result)`), in words. */
-function differenceSentence(d: StructureDifference): string {
+export function differenceSentence(d: StructureDifference): string {
   const at = slideWords;
   switch (d.kind) {
     case "groupAdded":
@@ -202,8 +200,8 @@ export function differencesAfter(
   try {
     root = rehearseWorkspaceEdit(snapshot, fixes, changes);
   } catch (e) {
-    if (e instanceof FixError) throw new LibraryError(`${file}: ${refusals[e.reason]}. Nothing was planned.`);
-    throw e;
+    if (!(e instanceof FixError)) throw e;
+    throw new LibraryError(`${file}: ${refusals[e.reason]}. Nothing was planned.`);
   }
   return differences(open(file, convertRoot("Presentation", root, file)), then);
 }
