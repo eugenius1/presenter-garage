@@ -545,12 +545,7 @@ export function presentationRanges(raw: RawDoc, before: PresentationDoc, fixes: 
  * was planned, the same styling it was: moved in the edited boxes, exactly
  * where it was in the rest.
  */
-export function verifyRanges(
-  after: ReadonlyMap<number, readonly AttributeRange[]>,
-  planned: PlannedRanges,
-  sources: readonly number[] = [...planned.before.keys()],
-  added: ReadonlyMap<number, readonly AttributeRange[]> = new Map()
-): void {
+export function verifyRanges(after: ReadonlyMap<number, readonly AttributeRange[]>, planned: PlannedRanges, sources: readonly number[] = [...planned.before.keys()], added: ReadonlyMap<number, readonly AttributeRange[]> = new Map()): void {
   if (after.size !== sources.length) throw new FixError("verifyFailed");
   for (const [boxIndex, source] of sources.entries()) {
     const want = added.get(boxIndex) ?? planned.moved.get(source) ?? planned.before.get(source) ?? [];
@@ -632,13 +627,7 @@ export function structural<T>(step: () => T): T {
  * `before` with the fixes in: the edited lines as promised, and every other
  * line, in every box, exactly as it was.
  */
-export function verifyLines(
-  after: PresentationDoc,
-  before: PresentationDoc,
-  fixes: readonly LineFix[],
-  slides?: readonly number[],
-  added: ReadonlyMap<number, Pick<SlideAdd, "fixes">> = new Map()
-): void {
+export function verifyLines(after: PresentationDoc, before: PresentationDoc, fixes: readonly LineFix[], slides?: readonly number[], added: ReadonlyMap<number, Pick<SlideAdd, "fixes">> = new Map()): void {
   const sources = boxSources(before, slides);
   if (after.textBoxes.length !== sources.length) throw new FixError("verifyFailed");
 
