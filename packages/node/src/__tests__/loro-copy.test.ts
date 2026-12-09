@@ -95,6 +95,11 @@ describe("a copy made through Loro's JSON form", () => {
     editDocument(doc, copies([op([{ path: ["nested"], key: "deep", value: "set" }, { path: [], key: "a", value: "b" }])]));
     const copy = (doc.getMap("root").get("cues") as LoroMap).get("c") as LoroMap;
     expect((copy.get("nested") as LoroMap).get("deep")).toBe("set");
+    // Through a list too, as a new slide's ranges are set on its attributes.
+    const listed = cueDoc({ a: 1 }).doc;
+    editDocument(listed, copies([op([{ path: ["elements", 0], key: "name", value: "listed" }])]));
+    const item = (((listed.getMap("root").get("cues") as LoroMap).get("c") as LoroMap).get("elements") as LoroMovableList).get(0) as LoroMap;
+    expect(item.get("name")).toBe("listed");
     expect(copy.get("a")).toBe("b");
     const again = cueDoc({ a: 1 }).doc;
     expect(refusal(() => editDocument(again, copies([op([{ path: [], key: "nested", value: "x" }])])))).toBe("documentShape");

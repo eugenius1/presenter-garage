@@ -184,8 +184,8 @@ Presentation text is written in place — by the web app's fixer, the MCP
 server's edit tools and the desktop app, all through `applyFixes()`, and into
 a ProPresenter 22 workspace by the MCP server and the desktop app through
 `stageWorkspaceEdits()` — and so is a presentation's structure, a group
-renamed or dropped, a macro swapped or added, a slide moved, copied or
-removed (`packages/core/src/lib/structure.ts`, planned in
+renamed or dropped, a macro swapped or added, a slide moved, copied, added
+with its own words or removed (`packages/core/src/lib/structure.ts`, planned in
 `structure-plan.ts`, made and checked in `structure-apply.ts`, and in a
 workspace `workspace-structure.ts`), by the MCP server through the same
 two, under four
@@ -694,7 +694,9 @@ six:
   every pick in it, reads both libraries again, refuses a song whose words
   changed since (`fingerprint`, and the base's file once more as it is
   planned), and plans each item taken from the other side into the
-  base through `planFiles()`, one song at a time; where the song's changes
+  base through `planFiles()`, one song at a time, a slide only the other
+  side has as a new slide made from the nearest of the base group's slides
+  with the same macros (`addedSlide()`); where the song's changes
   together are refused, each is tried alone and those that can be made are
   added one by one while the set still plans, so one refusal or one clash
   costs only its item. The plan becomes a review folder, which only

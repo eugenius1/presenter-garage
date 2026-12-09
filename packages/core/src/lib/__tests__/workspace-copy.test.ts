@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { decodeGroupsDocument, decodeMacrosDocument, readGroups, readMacros } from "../configuration";
-import { FixError } from "../fixes";
+import { FixError, planLineEdits } from "../fixes";
 import { readStructure, type StructureChange, type StructureConfiguration, type StructureRequest } from "../structure";
 import { planStructure } from "../structure-plan";
+import { readPresentation } from "../presentation";
 import { presentationFromWorkspace } from "../workspace";
 import { copyOps } from "../workspace-copy";
 import { checkWorkspaceEdit, editedRoot, planWorkspaceEdit } from "../workspace-edit";
-import { syntheticBridgeSong, syntheticGroupsFile, syntheticMacrosFile } from "./synthetic";
+import { capsByLine, syntheticBridgeSong, syntheticGroupsFile, syntheticMacrosFile, withAttributes } from "./synthetic";
 import { workspacePresentation } from "./workspace-fixtures";
 
 /**
@@ -139,5 +140,46 @@ describe("a macro added in a workspace document", () => {
     const named = bridge();
     named.cues[change.template.cueUuid].actions[change.template.actionIndex].name = { text: "x" };
     expect(refusal(() => copyOps(named, message(root), change))).toBe("documentShape");
+  });
+});
+
+describe("a new slide in a workspace document", () => {
+  it("copies its template's cue and node, its box given the new words' RTF and every range, and reads back as planned", () => {
+    // All Caps over each line of the template's box, which the new words take too.
+    const root = workspacePresentation(withAttributes(syntheticBridgeSong(), { 0: capsByLine(["A tidy line", "And another"]) }));
+    const change = planned(root, { kind: "addSlide", like: 0, lines: ["Fresh words", "Second", "Third"] });
+    const edit = planWorkspaceEdit(root, [], [change]);
+    const [copy] = edit.ops;
+    expect(copy).toMatchObject({ op: "copyMap", key: change.uuids[0][1] });
+    expect((copy as { sets: { key: string }[] }).sets.map((s) => s.key)).toEqual(["rtf_data", "range", "range"]);
+    const after = asLoroWrites(editedRoot(root, edit.boxes, edit.values, edit.ops));
+    expect(() => checkWorkspaceEdit(root, after, edit, [])).not.toThrow();
+    const read = readPresentation(message(after));
+    expect(read.textBoxes.filter((b) => b.slideIndex === 1).flatMap((b) => b.lines.map((l) => l.text))).toEqual(["Fresh words", "Second", "Third"]);
+    expect(read.textBoxes.filter((b) => b.slideIndex === 0).flatMap((b) => b.lines.map((l) => l.text))).toEqual(["A tidy line", "And another"]);
+    // Words found in another cue than the one copied are refused.
+    const words = { edit: { ...(edit.boxes[0] ?? { boxIndex: 0, rtf: new Uint8Array(), ranges: [], cutBack: [] }), path: ["cues", "elsewhere"] }, ranges: [] };
+    expect(refusal(() => copyOps(root, message(root), change, words as never))).toBe("documentShape");
+    // The words the plan promised and nothing else: the template's own words in the new slide are not.
+    const wrong = structuredClone(after);
+    wrong.cues[change.uuids[0][1]] = structuredClone(after.cues[change.template.cueUuid]);
+    expect(refusal(() => checkWorkspaceEdit(root, wrong, edit, []))).toBe("verifyFailed");
+  });
+
+  it("checks each box's ranges against its own text, a new slide before its edited template too", () => {
+    const root = workspacePresentation(withAttributes(syntheticBridgeSong(), { 0: capsByLine(["A tidy line", "And another"]) }));
+    const change = planned(root, { kind: "addSlide", like: 0, lines: ["Bridged"], beforeSlide: 0 });
+    const fixes = planLineEdits(readPresentation(message(root)), [{ boxIndex: 0, lineIndex: 0, text: "A tidier line" }]);
+    const edit = planWorkspaceEdit(root, fixes, [change]);
+    const after = asLoroWrites(editedRoot(root, edit.boxes, edit.values, edit.ops));
+    // The template's ranges run past the new slide's seven characters: read against them, a right edit would be refused.
+    expect(() => checkWorkspaceEdit(root, after, edit, fixes)).not.toThrow();
+    const read = readPresentation(message(after));
+    expect(read.textBoxes.filter((b) => b.slideIndex === 0).flatMap((b) => b.lines.map((l) => l.text))).toEqual(["Bridged"]);
+    expect(read.textBoxes.filter((b) => b.slideIndex === 1).flatMap((b) => b.lines.map((l) => l.text))).toEqual(["A tidier line", "And another"]);
+    // A plan whose new slide's range runs past its words is refused, even when the document holds just what it says.
+    const [copy] = edit.ops as Extract<(typeof edit.ops)[number], { op: "copyMap" }>[];
+    const past = { ...edit, ops: [{ ...copy, sets: copy.sets.map((set) => (set.key === "range" ? { ...set, value: { start: 0, end: 99 } } : set)) }, ...edit.ops.slice(1)] };
+    expect(refusal(() => checkWorkspaceEdit(root, asLoroWrites(editedRoot(root, past.boxes, past.values, past.ops)), past, fixes))).toBe("verifyFailed");
   });
 });

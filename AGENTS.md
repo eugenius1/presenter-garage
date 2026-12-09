@@ -52,8 +52,8 @@ copy the user moves into place themselves — see `exportFilename()` in
 `packages/core/src/lib/operations.ts`.
 
 Presentations are written in place -- their text, and their structure (a
-group renamed or dropped, a macro swapped or added, a slide moved, copied or
-removed: `packages/core/src/lib/structure.ts`) -- and
+group renamed or dropped, a macro swapped or added, a slide moved, copied,
+added with its own words or removed: `packages/core/src/lib/structure.ts`) -- and
 only through `applyFixes()` in
 `packages/core/src/lib/fixes.ts` -- or, in a ProPresenter 22 workspace, which
 has no files, only through `stageWorkspaceEdits()` and its `commit()` in
@@ -97,7 +97,7 @@ quietly drop one from a path that has them:
 
 Structural changes are planned by the MCP server's `plan_slide_edits`
 (`renameGroups`, `swapMacros`, `addMacros`, `moveSlides`, `duplicateSlides`,
-`removeSlides`, `dropGroups`) and go through the same `applyPlan()`,
+`addSlides`, `removeSlides`, `dropGroups`) and go through the same `applyPlan()`,
 `applyFixes()` and `stageWorkspaceEdits()` as text, never a path beside them.
 In a workspace, a copy is written through Loro's JSON form, the one way
 `loro-crdt` writes a whole double (`editDocument()` in

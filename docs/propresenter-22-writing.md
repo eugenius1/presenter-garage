@@ -457,7 +457,7 @@ ProPresenter uses a tie for anything is not known.
 
 ### Slides moved, copied and removed, a group dropped, a macro added
 
-A slide moved, copied or removed, a macro added and a group dropped change
+A slide moved, copied, added or removed, a macro added and a group dropped change
 the tree of groups and slides or the slide's actions, so they are more than
 values. Each is planned as the others are,
 from the converted message (`structure-plan.ts`), and said in the
@@ -500,7 +500,18 @@ refuses (`documentShape`).
   action copied records one. Each of those is set over a plain value or
   nothing, never over a map.
 
-Both are planned by `copyOps()` in `workspace-copy.ts`, which finds the
+- **A slide added with its own words.** A slide copied, as above, from the
+  slide it is made from, the first of its text boxes holding words then
+  given the new ones: the
+  RTF and every attribute range that box would have if those words were
+  edited into the original (`boxEdit()` in `workspace-edit.ts`, the same
+  splice and range move as any text edit), each set in the copy as one
+  value, the template's own box left as it is. Guard 4 reads the new box
+  against those words, and every other box of the slide against its
+  template's. A `.pro` file's new slide is made the same way, its words
+  written into the copy once it is made (`applyFixes()`).
+
+These are planned by `copyOps()` in `workspace-copy.ts`, which finds the
 cue, node or action where the conversion read it and holding what the plan
 read, and refuses (`documentShape`) a copy that would go anywhere but under
 a key that holds nothing or at the end of the slide's actions.

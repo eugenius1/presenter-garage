@@ -186,6 +186,23 @@ describe("changing a song's structure through the MCP server", () => {
     ).toBe("Macro swapped: “Louange” → “Bienvenue”. The slide records it in collection “Chants” (b) instead of “Chants” (a).");
   });
 
+  it("says what a new slide's words replace, and never that lines only added to its template's replace no text", () => {
+    const fix = (before: string, after: string | null, insert?: "after") => ({ boxIndex: 0, lineIndex: 0, before, after, ...(insert && { insert }) });
+    const add = (lines: string[], fixes: object[]) =>
+      describeChange({
+        kind: "addSlide",
+        template: { slideIndex: 2, cueUuid: "c", boxIndex: 0 },
+        uuids: [],
+        lines,
+        fixes: fixes as never,
+        to: { groupIndex: 0, groupName: "V" },
+      } as never);
+    expect(add(["A", "B"], [fix("A", "B", "after")])).toContain("holding words keeping its lines, with “B” added.");
+    expect(add(["A", "B"], [fix("A", "B", "after")])).not.toContain("no text");
+    expect(add(["C"], [fix("A", "C")])).toContain("holding words given these instead of “A”.");
+    expect(add(["A"], [])).toContain("holding words already reading these.");
+  });
+
   it("refuses a plan of more changes than one plan takes", async () => {
     const many = Array.from({ length: 201 }, () => ({ path: SONG, groupIndex: 0, name: "x" }));
     expect((await call("plan_slide_edits", { edits: [], renameGroups: many.slice(0, 200), swapMacros: [{ path: SONG, slideIndex: 0, from: "a", to: "b" }] })).text).toMatch(

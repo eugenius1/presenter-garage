@@ -158,7 +158,9 @@ function prepared(node: TypedNode, renames: readonly [string, string][], sets: r
   const out = rename(node);
   for (const { path, key, value } of sets) {
     let map: TypedNode | undefined = out;
-    for (const step of path) map = map?.type === "Map" ? map.value[String(step)] : undefined;
+    for (const step of path) {
+      map = map?.type === "Map" ? map.value[String(step)] : map?.type === "List" || map?.type === "MovableList" ? map.value[Number(step)] : undefined;
+    }
     const now = map?.type === "Map" ? (map.value as Record<string, TypedNode>)[key] : undefined;
     if (map?.type !== "Map" || (now && now.type !== "Value")) throw new FixError("documentShape");
     (map.value as Record<string, TypedNode>)[key] = { type: "Value", value };
