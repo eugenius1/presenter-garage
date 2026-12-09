@@ -4,8 +4,9 @@ import path from "node:path";
 import { LoroDoc, LoroMap, LoroMovableList, LoroTree, type LoroTreeNode } from "loro-crdt/base64";
 import { decodeRtf, extractLines } from "@presenter-garage/core/lib/rtf";
 import { syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
-import { workspacePresentation } from "@presenter-garage/core/lib/__tests__/workspace-fixtures";
+import { isDoubleField, workspacePresentation } from "@presenter-garage/core/lib/__tests__/workspace-fixtures";
 import { encodeVersionVector } from "@presenter-garage/core/lib/workspace-edit";
+import { DOUBLE, jsonText } from "../loro-kinds";
 import { REGISTRY } from "../workspace";
 import { VERIFIED_SCHEMA_VERSION } from "../workspace-write";
 import { sqlite, storeOf } from "./workspace-db";
@@ -14,8 +15,9 @@ import { sqlite, storeOf } from "./workspace-db";
  * A ProPresenter 22 workspace that can be written to, built for a test as a
  * real one was seen to be: a registry in the folder above it, a store in WAL
  * mode at `user_version` 9, and each document a Loro snapshot made of nested
- * containers, with its real hash and version vector beside it. No real
- * library data: the documents are the synthetic presentation.
+ * containers, with its real hash and version vector beside it, every number
+ * Loro's integer or its double as the message's field is one or the other.
+ * No real library data: the documents are the synthetic presentation.
  *
  * `workspace-db.ts` builds the simpler kind the read path needs, whose
  * snapshots hold one value each and whose bookkeeping is made up.
@@ -46,51 +48,120 @@ type Json = any;
 
 /**
  * Messages ProPresenter 22 keeps as one plain value rather than a map of
- * their own, among those the write paths reach: an attribute's `range`, and
- * a colour, a group's included (`Kind.group.color`). Seen in a real
- * workspace's documents; it keeps more so (bounds, fonts, a path's points),
- * none of which anything here writes.
+ * their own: every key that held a plain object anywhere in the 474
+ * presentations of a real workspace. `color` is a map in one place, the
+ * oneof member of an effect's variable, which no fixture holds.
  */
-const PLAIN = new Set(["range", "color"]);
+const PLAIN = new Set([
+  "background_color",
+  "bounds",
+  "chapter_range",
+  "chord_chart",
+  "color",
+  "custom_image_bounds",
+  "font",
+  "local_url",
+  "natural_size",
+  "point",
+  "q0",
+  "q1",
+  "range",
+  "shape",
+  "size",
+  "strikethrough_color",
+  "stroke_color",
+  "text_solid_fill",
+  "underline_color",
+  "verse_range",
+]);
+
+/** Each value a document is filled with that holds a double, marked, by its container's id and key. */
+type Doubles = Map<string, Map<string | number, Json>>;
+
+/** A value with every number of a `double` or `float` field marked a double, as `isDoubleField()` says which. */
+function marked(value: Json, double = false): Json {
+  if (typeof value === "number") return double ? { [DOUBLE]: value } : value;
+  if (Array.isArray(value)) return value.map((v) => marked(v, double));
+  if (!value || typeof value !== "object" || ArrayBuffer.isView(value)) return value;
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, marked(v, isDoubleField(value, k))]));
+}
+
+const holdsDouble = (v: Json): boolean => !!v && typeof v === "object" && (DOUBLE in v || Object.values(v).some(holdsDouble));
 
 /**
  * Fill a Loro map as ProPresenter does: every message and list a container
  * of its own, except those in `PLAIN`, and a presentation's groups and
- * slides a tree, as its JSON shows them to be.
+ * slides a tree, as its JSON shows them to be. Each value holding a double
+ * is noted in `doubles`, to be written as one.
  */
-function fill(map: LoroMap, value: Record<string, Json>): void {
+function fill(map: LoroMap, value: Record<string, Json>, doubles: Doubles): void {
   for (const [key, v] of Object.entries(value)) {
     if (key === "cue_group_placements" && Array.isArray(v)) {
       const tree = map.setContainer(key, new LoroTree());
       tree.enableFractionalIndex(0);
-      fillTree(tree, v);
-    } else if (Array.isArray(v)) fillList(map.setContainer(key, new LoroMovableList()), v);
-    else if (v && typeof v === "object" && !ArrayBuffer.isView(v) && !PLAIN.has(key)) fill(map.setContainer(key, new LoroMap()), v);
-    else map.set(key, v);
+      fillTree(tree, v, doubles);
+    } else if (Array.isArray(v) && !PLAIN.has(key)) fillList(map.setContainer(key, new LoroMovableList()), v, doubles);
+    else if (v && typeof v === "object" && !ArrayBuffer.isView(v) && !PLAIN.has(key)) fill(map.setContainer(key, new LoroMap()), v, doubles);
+    else {
+      map.set(key, v);
+      const typed = marked(v, isDoubleField(value, key));
+      if (holdsDouble(typed)) doubles.set(map.id, (doubles.get(map.id) ?? new Map()).set(key, typed));
+    }
   }
 }
 
 /** Tree nodes as `toJSON()` gives them, each node's `meta` its own map. */
-function fillTree(tree: LoroTree, nodes: Json[], parent?: LoroTreeNode): void {
+function fillTree(tree: LoroTree, nodes: Json[], doubles: Doubles, parent?: LoroTreeNode): void {
   for (const node of nodes) {
     const created = parent ? parent.createNode() : tree.createNode();
-    fill(created.data, node.meta ?? {});
-    fillTree(tree, node.children ?? [], created);
+    fill(created.data, node.meta ?? {}, doubles);
+    fillTree(tree, node.children ?? [], doubles, created);
   }
 }
 
-function fillList(list: LoroMovableList, values: Json[]): void {
+function fillList(list: LoroMovableList, values: Json[], doubles: Doubles): void {
   for (const [i, v] of values.entries()) {
-    if (v && typeof v === "object" && !ArrayBuffer.isView(v)) fill(list.insertContainer(i, new LoroMap()), v);
+    if (v && typeof v === "object" && !ArrayBuffer.isView(v)) fill(list.insertContainer(i, new LoroMap()), v, doubles);
     else list.insert(i, v);
   }
 }
 
-function snapshotOf(root: Json): { snapshot: Uint8Array; vv: Uint8Array } {
+/**
+ * A document holding `root`, made as its JSON shows it and then written
+ * again through Loro's JSON form, which writes a double as one: Loro's
+ * JavaScript API writes every whole number as an integer.
+ */
+export function documentOf(root: Json): LoroDoc {
   const doc = new LoroDoc();
   doc.setPeerId(1);
-  fill(doc.getMap("root"), root);
+  const doubles: Doubles = new Map();
+  fill(doc.getMap("root"), root, doubles);
   doc.commit();
+  // The bytes are the one thing Loro's JSON form cannot hold: set after it, by the same peer.
+  const bytes: [string, string, Uint8Array][] = [];
+  const json = doc.exportJsonUpdates(undefined, undefined, false);
+  for (const change of json.changes) {
+    for (const op of change.ops) {
+      const content = op.content as { type: string; key?: string; value?: unknown };
+      const map = doc.getContainerById(op.container);
+      const value = content.type === "insert" && content.key !== undefined && map instanceof LoroMap ? map.get(content.key) : undefined;
+      if (ArrayBuffer.isView(value)) {
+        bytes.push([op.container, content.key!, value as Uint8Array]);
+        content.value = null;
+      }
+    }
+  }
+  doc.free();
+  const typed = new LoroDoc();
+  typed.importJsonUpdates(jsonText(json, (cid, at) => doubles.get(cid)?.get(at)));
+  typed.setPeerId(1);
+  for (const [cid, key, value] of bytes) (typed.getContainerById(cid as never) as LoroMap).set(key, value);
+  typed.commit();
+  return typed;
+}
+
+function snapshotOf(root: Json): { snapshot: Uint8Array; vv: Uint8Array } {
+  const doc = documentOf(root);
   const out = { snapshot: doc.export({ mode: "snapshot" }), vv: encodeVersionVector(doc.version().toJSON()) };
   doc.free();
   return out;

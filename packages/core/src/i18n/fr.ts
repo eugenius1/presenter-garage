@@ -467,7 +467,7 @@ export const fr: Dictionary = {
         rolledBack:
           "une autre présentation du même espace de travail n’a pas pu être écrite : aucune n’y a donc été écrite",
         newContainer:
-          "la modification devrait ajouter quelque chose de nouveau dans un document de ProPresenter 22, comme une diapositive copiée ou une macro ajoutée, ce qui n’est pas encore fait",
+          "la modification copierait dans ce document de ProPresenter 22 quelque chose qui ne peut pas être copié exactement tel quel, comme une valeur mêlant des nombres entiers de deux sortes : il a donc été laissé tel quel",
         documentShape:
           "ce document de ProPresenter 22 ne contient pas ce que la modification change à l’endroit ou sous la forme où il a été lu : il a donc été laissé tel quel",
         unsynced:

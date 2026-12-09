@@ -455,7 +455,7 @@ export const en = {
           "a text box has formatting that cannot be moved with its text without guessing, so nothing was written",
         rolledBack: "another presentation in the same workspace could not be written, so none in it were",
         newContainer:
-          "the change would have to add something new inside a ProPresenter 22 document, such as a copied slide or an added macro, which is not done yet",
+          "the change would copy something in this ProPresenter 22 document that cannot be copied exactly as it is, such as a value holding whole numbers of two kinds, so it was left alone",
         documentShape:
           "this ProPresenter 22 document does not hold what the change edits where or as it was read, so it was left alone",
         unsynced:

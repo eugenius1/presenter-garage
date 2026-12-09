@@ -244,7 +244,11 @@ ProPresenter uses, so that the one thing that cannot go wrong is the library.
 It also runs `packages/node/src/__tests__/workspace-ranges-survey.test.ts`,
 which only reads: it tries five edits on every line of every box with
 styling ranges, and prints on stderr how many boxes the ranges can be moved
-for and why the rest are refused.
+for and why the rest are refused; and
+`packages/node/src/__tests__/workspace-copy-survey.test.ts`, which copies
+every slide and adds a macro to each presentation's last slide, in memory as
+the write path would (`rehearseWorkspaceEdit()`), and prints how many are
+refused and why.
 
 The command line's own pair is in `packages/cli/src/__tests__/real.test.ts`:
 `PP_LIBRARY_DIR` dumps that library and checks every song has its files,
@@ -420,6 +424,16 @@ capitals on the wrong characters, in a `.pro` file as in a workspace. Every
 writer moves them by `rangesAfter()` in `packages/core/src/lib/ranges.ts`
 and nothing else; a box whose ranges it cannot move without a guess is
 refused, not written approximately.
+
+**Loro has two kinds of number, and JavaScript one.** ProPresenter 22 keeps
+a number as Loro's integer or its double as the message's field is one or
+the other, a whole double included; `loro-crdt` reads both as a number and
+writes every whole one as an integer, and `toJSON()`, `toContainerTreeJson()`
+and Loro's exported JSON updates all give them alike. A test workspace built
+with the JavaScript API alone has no doubles at all and hides the
+difference. `packages/node/src/loro-kinds.ts` tells them apart, and writes
+a double through Loro's JSON form; `workspace-writable.ts` builds its
+fixtures the same way, a double field from the schema as a double.
 
 **`instanceof Uint8Array` fails across realms.** The array protobuf.js hands
 back is not always built from the same global as the code reading it, and

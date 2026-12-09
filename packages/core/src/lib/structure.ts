@@ -22,9 +22,9 @@ import { slidesInOrder } from "./presentation";
  * to account by every write, a text-only one included.
  *
  * Most structural changes set values on messages that are already there,
- * or take messages out. A slide copied and a macro added make new ones, in
- * a `.pro` file only: in a workspace document they would create containers,
- * which `workspace-structure.ts` refuses, and says why.
+ * or take messages out. A slide copied and a macro added make new ones: in
+ * a workspace document, new containers, made and checked as
+ * `workspace-copy.ts` and `packages/node/src/loro-edit.ts` say.
  */
 
 /** Which configured group a song's group is tied to: `application_group_identifier` and `application_group_name`. */
