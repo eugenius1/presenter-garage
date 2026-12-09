@@ -223,6 +223,12 @@ describe("a structural change in words", () => {
   const at = { slide: 2, group: "Refrain" };
   it.each([
     [{ kind: "groupAdded", name: "Pont" }, "Group added: Pont"],
+    // A group with no name, as the slide view shows one.
+    [{ kind: "groupRenamed", from: "", to: "Bridge" }, "Group renamed: (no group) → Bridge"],
+    [{ kind: "groupRemoved", name: "" }, "Group removed: (no group)"],
+    [{ kind: "groupRecoloured", name: "", from: "none", to: "rgb(0,0,255)" }, "Group (no group) recoloured: none → rgb(0,0,255)"],
+    [{ kind: "groupsReordered", from: ["", "B"], to: ["B", ""] }, "Groups reordered: (no group), B → B, (no group)"],
+    [{ kind: "arrangementChanged", name: "A", from: [""], to: ["?"] }, "Arrangement A: (no group) → ?"],
     [{ kind: "groupRemoved", name: "Pont" }, "Group removed: Pont"],
     [{ kind: "groupRecoloured", name: "Pont", from: "none", to: "rgb(0,0,255)" }, "Group Pont recoloured: none → rgb(0,0,255)"],
     [{ kind: "slideAdded", at }, "Slide added: slide 2 (Refrain)"],

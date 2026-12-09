@@ -115,12 +115,13 @@ describe("a presentation's revisions", () => {
     expect(revisionsOf(history(), "Gloire.pro").map((r) => r.by)).not.toContain("thisComputer");
   });
 
-  it("calls a presentation's first content, made with a time, created rather than upgraded", () => {
+  it("puts a timed change by the upgrade's peer down to another computer, claiming nothing more of it", () => {
+    // Peer 1 was seen only importing (no time) and running migrations (a message): nothing marks one like this as anything else.
     const doc = new LoroDoc();
     commit(doc, "1", T("2026-11-27T00:04:36Z"), () => original());
     const bytes = doc.export({ mode: "snapshot" });
     doc.free();
-    expect(revisionsOf(bytes, "New.pro").map((r) => r.by)).toEqual(["created"]);
+    expect(revisionsOf(bytes, "New.pro", ME).map((r) => r.by)).toEqual(["otherComputer"]);
   });
 
   it("checks a copy out at any revision, as the document stood then", () => {

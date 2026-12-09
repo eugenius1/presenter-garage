@@ -266,12 +266,14 @@ and three of a Cloud test one:
   (`com.renewedvision.propresenter`), and `peer_id` in
   `media-manager.toml` beside the workspaces where that carries one, as
   [propresenter-22-writing.md](propresenter-22-writing.md) found; on this
-  Mac its `[generator]` table was empty (`workspace-peer.ts`). So a revision is the upgrade
-  (peer `1`, no time), the presentation created (peer `1` with a time: a
-  song made in ProPresenter 22), ProPresenter itself (a message), Presenter
-  Garage (our message), this computer, or another computer, shown by the end
-  of its peer id. ProPresenter's own operations (`ImportAndAttachMedia`) each
-  use a fresh peer, as ours do.
+  Mac its `[generator]` table was empty (`workspace-peer.ts`). So a
+  revision is the upgrade (peer `1`, no time), ProPresenter itself (a
+  message), Presenter Garage (our message), this computer, or another
+  computer, shown by the end of its peer id. Peer `1` was seen only importing
+  and running ProPresenter's migrations (`mark value-array v2 migration
+  complete`, with a time): a song made in ProPresenter 22 on this Mac began
+  with this computer's own peer. ProPresenter's own operations
+  (`ImportAndAttachMedia`) each use a fresh peer, as ours do.
 
 ## How it was checked
 

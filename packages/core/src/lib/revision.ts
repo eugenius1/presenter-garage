@@ -5,13 +5,13 @@
  * dictionaries).
  */
 export type RevisionAuthor =
-  /** ProPresenter 22's upgrade importing the old file: no time at all. */
-  | "upgrade"
   /**
-   * ProPresenter making a new presentation: its first content, by peer 1 as
-   * the upgrade's is, but with a time. Peer 1 is no computer's own.
+   * ProPresenter 22's upgrade importing the old file: no time at all. Its
+   * peer, `1`, was otherwise seen only running ProPresenter's migrations,
+   * which name themselves; anything else it made, with a time and no
+   * message, would be put down to another computer like any other peer.
    */
-  | "created"
+  | "upgrade"
   /** ProPresenter itself, naming what it did: a migration, media attached. */
   | "propresenter"
   /** This app's write path, which names itself. */

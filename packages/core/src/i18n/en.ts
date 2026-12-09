@@ -390,7 +390,6 @@ export const en = {
         atUpgrade: "at the upgrade",
         by: {
           upgrade: "Upgrade to ProPresenter 22",
-          created: "Created in ProPresenter",
           propresenter: "ProPresenter",
           presenterGarage: "Presenter Garage",
           thisComputer: "This computer",

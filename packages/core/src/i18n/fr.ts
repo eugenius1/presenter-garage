@@ -397,7 +397,6 @@ export const fr: Dictionary = {
         atUpgrade: "à la mise à niveau",
         by: {
           upgrade: "Mise à niveau vers ProPresenter 22",
-          created: "Créée dans ProPresenter",
           propresenter: "ProPresenter",
           presenterGarage: "Presenter Garage",
           thisComputer: "Cet ordinateur",

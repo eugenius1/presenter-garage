@@ -59,9 +59,6 @@ export interface Revision {
 /** A pause longer than this, ten minutes, starts a new revision. A person editing a song pauses less between saves (measured on a real workspace). */
 export const SITTING_GAP_SECONDS = 10 * 60;
 
-/** The peer ProPresenter writes a document's first content as, on whichever computer, at the upgrade or since. */
-const CREATOR = "1";
-
 /** The start of the message our write path commits with (`stageWorkspaceEdits()`). */
 const OURS = "Presenter Garage";
 
@@ -69,7 +66,6 @@ function authorOf(change: DocumentChange, thisPeer: string | undefined): Revisio
   if (change.message?.startsWith(OURS)) return "presenterGarage";
   if (change.message) return "propresenter";
   if (!change.at) return "upgrade";
-  if (change.peer === CREATOR) return "created";
   return change.peer === thisPeer ? "thisComputer" : "otherComputer";
 }
 
