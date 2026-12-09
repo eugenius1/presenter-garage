@@ -167,12 +167,38 @@ describe("changing a song's structure through the MCP server", () => {
       ({ kind: "renameGroup", groupIndex: 0, slides, before: { name: "A", ...before }, after: { name: "B", ...after } }) as const;
     expect(describeChange(rename({ link: tie("1", "A") }, {}, []))).toContain("No longer tied to configured group “A”");
     expect(describeChange(rename({ link: tie("1", "A") }, { link: tie("2", "B") }, [0]))).toContain(
-      "Tied to configured group “B” (2) instead of “A” (1)."
+      "Tied to configured group “B” instead of “A”."
     );
-    // A tie kept by uuid alone, as a workspace's groups often keep one.
-    expect(describeChange(rename({ link: { uuid: "1" } }, { link: tie("1", "B") }, [0]))).toContain("Tied to configured group “B” (1) instead of (1).");
-    expect(describeChange(rename({ link: { uuid: "1" } }, {}, []))).toContain("No longer tied to configured group (1),");
-    expect(describeChange(rename({}, { link: tie("1", "B") }, [0]))).toContain("Tied to configured group “B” (1) instead of none.");
+    // A tie kept by uuid alone, as a workspace's groups often keep one: its uuid said only where no configured group has it.
+    expect(describeChange(rename({ link: { uuid: "1" } }, { link: tie("1", "B") }, [0]))).toContain("Tied to configured group “B” instead of uuid 1.");
+    expect(describeChange(rename({ link: { uuid: "1" } }, {}, []))).toContain("No longer tied to configured group uuid 1,");
+    expect(describeChange(rename({}, { link: tie("1", "B") }, [0]))).toContain("Tied to configured group “B” instead of none.");
+  });
+
+  it("names a configured group a tie keeps by uuid alone, and says the uuids only beside a name both sides share", () => {
+    const relink = (before: object, after: object, configured?: { before?: string; after?: string }) =>
+      describeChange({
+        kind: "renameGroup",
+        groupIndex: 0,
+        slides: [],
+        before: { name: "Pont REV3", ...before },
+        after: { name: "Bridge", ...after },
+        restored: true,
+        ...(configured && { configured }),
+      });
+    const refrain = "6f2a7c1e-0b8d-4e3a-9c5f-1d2e3f4a5b6c";
+    const other = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d";
+    const said = relink({ link: { uuid: other } }, { link: { uuid: refrain } }, { before: "Louange", after: "Refrain" });
+    expect(said).toContain("Tied to configured group “Refrain” instead of “Louange”, as the revision has it.");
+    expect(said).not.toContain(refrain);
+    expect(said).not.toContain(other);
+    expect(relink({ link: { uuid: other } }, {}, { before: "Louange" })).toContain("No longer tied to configured group “Louange”, as the revision has it.");
+    expect(relink({ link: { uuid: other } }, { link: { uuid: refrain } }, { after: "Refrain" })).toContain(
+      `Tied to configured group “Refrain” instead of uuid ${other}, as the revision has it.`
+    );
+    expect(relink({ link: { uuid: other } }, { link: { uuid: refrain } }, { before: "Refrain", after: "Refrain" })).toContain(
+      `Tied to configured group “Refrain” (${refrain}) instead of “Refrain” (${other}), as the revision has it.`
+    );
     expect(
       describeChange({
         kind: "swapMacro",
