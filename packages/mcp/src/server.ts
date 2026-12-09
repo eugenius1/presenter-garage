@@ -8,6 +8,9 @@ import type { ReviewOptions } from "./review-tools";
 import { Library, type LibraryOptions, type OpenLibrary } from "./library";
 import { registerLibraryTools } from "./library-tools";
 import { checkToOut, OUT, registerOutTools, type SourcesDirs } from "./out-tools";
+import { resolveInRoots } from "@presenter-garage/node/library";
+import { thisComputerPeer } from "@presenter-garage/node/workspace-peer";
+import { revisionHistory } from "@presenter-garage/node/workspace-revisions";
 export { toJson } from "./answer";
 
 import {
@@ -194,6 +197,37 @@ export function createServer(start: OpenLibrary | { problem: string }, options: 
       annotations: READ_ONLY,
     },
     ({ path: file }) => inLibrary((root) => readPresentationFile(root, file))
+  );
+
+  server.registerTool(
+    "list_revisions",
+    {
+      title: "List a presentation's revisions",
+      description:
+        "A ProPresenter 22 presentation's revisions, oldest first, read from the history its workspace keeps: each with " +
+        "its `id`, when it was made (`from`, `to`, by the clock of the computer that made it), who made it (`by`: " +
+        "thisComputer, otherComputer, propresenter for its own migrations, presenterGarage for a write of ours, upgrade " +
+        "for the import from the .pro file), ProPresenter's `message` if any, how many changes it holds, and " +
+        "`openedOnly` for one where the song was only opened. A revision is a sitting: one computer's changes a few " +
+        "minutes apart at most. To put a presentation back as it read at the end of one, give its `id` to " +
+        "plan_slide_edits as `revert`. No lyrics. Only a ProPresenter 22 workspace keeps a history.",
+      inputSchema: { path: z.string().describe("Path of the presentation, as list_presentations gives it.") },
+      annotations: READ_ONLY,
+    },
+    ({ path: file }) =>
+      inLibrary(async (root) => {
+        const { revisions } = await revisionHistory(await resolveInRoots([root], file), await thisComputerPeer());
+        return {
+          revisions: revisions.map(({ id, from, to, by, message, changes, openedOnly }) => ({
+            id,
+            ...(from && { from: from.toISOString(), to: to!.toISOString() }),
+            by,
+            ...(message && { message }),
+            changes,
+            ...(openedOnly && { openedOnly }),
+          })),
+        };
+      })
   );
 
   server.registerTool(

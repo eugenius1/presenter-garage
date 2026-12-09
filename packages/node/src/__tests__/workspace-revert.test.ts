@@ -1,0 +1,152 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { decodeGroupsDocument, decodeMacrosDocument } from "@presenter-garage/core/lib/configuration";
+import { revertEdits } from "@presenter-garage/core/lib/revert";
+import { readStructure, sameStructure, type StructureRequest } from "@presenter-garage/core/lib/structure";
+import { MACROS, syntheticBridgeSong, syntheticGroupsFile, syntheticMacrosFile } from "@presenter-garage/core/lib/__tests__/synthetic";
+import { workspaceDocument, workspacePresentation } from "@presenter-garage/core/lib/__tests__/workspace-fixtures";
+import { applyPlan } from "../apply";
+import { openRoots } from "../library";
+import { planFiles, readWithHash, type RequestedChange, type RequestedEdit } from "../planning";
+import { everyLine, MAX_REVIEW_LINES, newPlan, type Plan } from "../plans";
+import { open } from "../presentations";
+import { planRevert } from "../workspace-revert";
+import { presentationBytesAt, presentationSnapshot, revisionHistory, revisionIn } from "../workspace-revisions";
+import { openBackupDir } from "../write";
+import { sqlite } from "./workspace-db";
+import { createWritableWorkspace, putConfiguration, putPresentation } from "./workspace-writable";
+
+/**
+ * A presentation in a ProPresenter 22 workspace put back as it read at an
+ * earlier revision, end to end: its history made by writes through the
+ * write path, the revert planned from it as ordinary edits, written through
+ * `applyPlan()` as any plan is, and read back as the revision.
+ */
+
+let tmp: string;
+let root: string;
+let file: string;
+let backups: string;
+
+const write = async (plan: Plan, ticked = everyLine(plan)) => {
+  const run = await applyPlan([root], plan, ticked, backups);
+  expect(run.files.map((f) => [f.written, f.reason, f.detail])).toEqual([[true, undefined, undefined]]);
+  return run;
+};
+
+/** Write edits as a person would, each run a revision of its own. */
+const edit = async (edits: Omit<RequestedEdit, "path">[], changes: StructureRequest[] = []) =>
+  write(
+    newPlan(
+      await planFiles(
+        [root],
+        edits.map((e) => ({ path: file, ...e })),
+        changes.map((c) => ({ path: file, ...c }) as RequestedChange)
+      )
+    )
+  );
+
+const revisions = async () => (await revisionHistory(file)).revisions;
+
+/** The presentation now, and as it read at a revision, decoded. */
+const now = async () => open(file, (await readWithHash(file)).bytes);
+const at = async (id: string) => {
+  const { snapshot } = await presentationSnapshot(file);
+  return open(file, presentationBytesAt(snapshot, revisionIn(snapshot, id, file), file));
+};
+
+describe.skipIf(!sqlite)("a presentation put back as it read at a revision", () => {
+  beforeEach(async () => {
+    tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-workspace-revert-")));
+    root = createWritableWorkspace(tmp);
+    putPresentation(root, "Song", workspacePresentation(syntheticBridgeSong()));
+    putConfiguration(root, "Groups", workspaceDocument("rv.data.ProGroupsDocument", decodeGroupsDocument(syntheticGroupsFile())));
+    putConfiguration(root, "Macros", workspaceDocument("rv.data.MacrosDocument", decodeMacrosDocument(syntheticMacrosFile())));
+    [root] = await openRoots([root]);
+    file = path.join(root, "Libraries", "Default", "Song.pro");
+    backups = await openBackupDir(path.join(tmp, "Backups"), [root]);
+  });
+
+  afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+  it("plans every difference as an ordinary change, writes it on top, and reads back as the revision", async () => {
+    const [original] = await revisions();
+    // Since: words changed and a line added, a group renamed, a macro swapped, a slide moved and one copied.
+    await edit(
+      [
+        { boxIndex: 0, lineIndex: 0, text: "A tidier line" },
+        { boxIndex: 6, lineIndex: 2, text: "amen", insert: "after" },
+      ],
+      [
+        { kind: "renameGroup", groupIndex: 2, name: "Pont" },
+        { kind: "swapMacro", slideIndex: 1, from: MACROS.louange.name, to: MACROS.bienvenue.name },
+      ]
+    );
+    await edit([], [
+      { kind: "moveSlide", slideIndex: 2, toGroup: 0 },
+      { kind: "duplicateSlide", slideIndex: 4 },
+    ]);
+    const before = (await revisions()).length;
+
+    const { file: planned, revision } = await planRevert([root], file, original.id, MAX_REVIEW_LINES);
+    expect(revision.id).toBe(original.id);
+    expect(planned.lines.map(({ fix }) => [fix.boxIndex, fix.lineIndex, fix.before, fix.after, fix.insert ?? null])).toEqual([
+      [0, 0, "A tidier line", "A tidy line", null],
+      [7, 3, "amen", null, null],
+    ]);
+    expect(planned.changes.map(({ change }) => change.kind).sort()).toEqual(["moveSlide", "removeSlide", "renameGroup", "swapMacro"]);
+
+    await write(newPlan([planned]));
+    const after = await now();
+    const then = await at(original.id);
+    expect(revertEdits(after, then)).toEqual({ lines: [], structure: [], gaps: [] });
+    expect(sameStructure(readStructure(after.raw), readStructure(then.raw))).toBe(true);
+    // A new revision on top, of ours; the history before it is all still there.
+    const history = await revisions();
+    expect(history).toHaveLength(before + 1);
+    expect(history.at(-1)!.by).toBe("presenterGarage");
+    expect(history[0].id).toBe(original.id);
+  });
+
+  it("writes only what the person left ticked", async () => {
+    const [original] = await revisions();
+    await edit([
+      { boxIndex: 0, lineIndex: 0, text: "One" },
+      { boxIndex: 1, lineIndex: 0, text: "Two" },
+    ]);
+    const { file: planned } = await planRevert([root], file, original.id, MAX_REVIEW_LINES);
+    expect(planned.lines).toHaveLength(2);
+    await write(newPlan([planned]), new Set([planned.lines[1].n]));
+    const lines = (await now()).doc.textBoxes.slice(0, 2).map((b) => b.lines[0].text);
+    expect(lines).toEqual(["One", "Fine here"]);
+  });
+
+  it("refuses, saying so, what no edit can put back, and plans nothing", async () => {
+    const [original] = await revisions();
+    await edit([], [
+      { kind: "removeSlide", slideIndex: 3 },
+      { kind: "swapMacro", slideIndex: 0, from: MACROS.bienvenue.name, to: MACROS.louange.name },
+    ]);
+    await expect(planRevert([root], file, original.id, MAX_REVIEW_LINES)).rejects.toThrow(
+      /cannot be put back as it read at revision .*: slide 4 \(“Chorus”\) of that revision was deleted since; putting it back would make a new slide\. Nothing was planned\./
+    );
+  });
+
+  it("refuses a revert whose edits would not make it read as the revision, and says how", async () => {
+    // Renamed to a configured group, it took that group's colour; renamed back, it keeps it.
+    const [original] = await revisions();
+    await edit([], [{ kind: "renameGroup", groupIndex: 2, name: "Refrain" }]);
+    await expect(planRevert([root], file, original.id, MAX_REVIEW_LINES)).rejects.toThrow(
+      /would not make it read as it did at revision .*\. Made, they would leave it with the group “Bridge” coloured rgba\(255,69,0,0\.5\) where the revision has none\. Nothing was planned\./
+    );
+  });
+
+  it("refuses a revision that reads as the presentation does now, and one it does not have", async () => {
+    await edit([{ boxIndex: 0, lineIndex: 0, text: "One" }]);
+    const latest = (await revisions()).at(-1)!;
+    await expect(planRevert([root], file, latest.id, MAX_REVIEW_LINES)).rejects.toThrow(/already reads as it did at revision/);
+    await expect(planRevert([root], file, "42@7", MAX_REVIEW_LINES)).rejects.toThrow(/no revision 42@7/);
+  });
+});

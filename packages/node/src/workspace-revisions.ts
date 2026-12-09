@@ -135,7 +135,7 @@ export function rootAt(snapshot: Uint8Array, version: Readonly<Record<string, nu
 }
 
 /** A presentation's stored snapshot, refused for anything that is not one in a workspace. */
-async function presentationSnapshot(file: string): Promise<{ snapshot: Uint8Array; sha256: string }> {
+export async function presentationSnapshot(file: string): Promise<{ snapshot: Uint8Array; sha256: string }> {
   const found = await documentAt(file);
   if (!found) throw new LibraryError(`${file}: only a ProPresenter 22 workspace keeps a presentation's history.`);
   if (found.document.kind !== "Presentation") throw new LibraryError(`${file}: not a presentation.`);
@@ -161,7 +161,7 @@ export async function revisionHistory(file: string, thisPeer?: string): Promise<
  * traced, which only says whether it was an edit and costs a pass over the
  * whole history's ops; its id and version do not depend on them.
  */
-function revisionIn(snapshot: Uint8Array, id: string, file: string): Revision {
+export function revisionIn(snapshot: Uint8Array, id: string, file: string): Revision {
   const found = groupRevisions(historyOf(snapshot, file, { fields: false })).find((r) => r.id === id);
   if (!found) throw new LibraryError(`${file}: no revision ${id}. The presentation may have changed since its history was read.`);
   return found;

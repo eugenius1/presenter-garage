@@ -7,6 +7,7 @@ import {
   MAX_REVIEW_LINES,
   planSlideEdits,
   PlanStore,
+  planView,
   type AppliedFile,
   type Plan,
   type PlannedFile,
@@ -15,6 +16,7 @@ import {
 import { CONTEXT_SLIDES, macroNames, slideHeading, type ContextSlide } from "@presenter-garage/core/lib/slide-context";
 import { changeSlides, type SlidePlace } from "@presenter-garage/core/lib/structure";
 import { LibraryError } from "@presenter-garage/node/library";
+import { planRevert } from "@presenter-garage/node/workspace-revert";
 import { answer, CONFIRM_TIMEOUT_MS } from "./answer";
 import { refuseUnlessOpen, type Library, type OpenLibrary } from "./library";
 import { registerReviewTools, type ReviewApplyResult, type ReviewOptions } from "./review-tools";
@@ -255,7 +257,15 @@ export function registerEditTools(server: McpServer, library: Library, options: 
         `With \`out\`, for a bigger cleanup (up to ${MAX_REVIEW_LINES} changes), or a client that cannot ask its user: the plan is ` +
         "kept in a new review folder inside `out` and shown to the person on a page of its own, where they untick what they do " +
         "not want and leave notes, and can come back to it later (open_review). The answer is counts and the folder, not the " +
-        "lines. When they say they are done, call apply_slide_edits with `review`. Never choose for them.",
+        "lines. When they say they are done, call apply_slide_edits with `review`. Never choose for them. " +
+        "With `revert` alone instead of any edit, in a ProPresenter 22 workspace: the changes that put a presentation back " +
+        "as it read at the end of one of its revisions (list_revisions), worked out by the server as the same edits -- lines " +
+        "replaced, removed or added, groups renamed or dropped, macros swapped or added, slides moved or removed -- and " +
+        "planned as above, one tick box each, then checked: made all together, they must make it read as the revision, " +
+        "every line and the whole structure. Written as a new change on top, so the history is kept. A revert that needs " +
+        "anything these edits cannot make (a slide or group deleted since, a macro taken off) is refused with every such " +
+        "difference said, and nothing is planned. Formatting and anything else beyond the words and the structure is " +
+        "neither compared nor put back.",
       inputSchema: {
         edits: z
           .array(
@@ -341,6 +351,13 @@ export function registerEditTools(server: McpServer, library: Library, options: 
           )
           .max(MAX_REVIEW_LINES)
           .optional(),
+        revert: z
+          .object({
+            path: z.string().describe("The presentation, in a ProPresenter 22 workspace."),
+            revision: z.string().describe("The revision's `id`, from list_revisions."),
+          })
+          .optional()
+          .describe("Put the presentation back as it read at the end of this revision, instead of any edit given here."),
         out: z
           .string()
           .optional()
@@ -352,9 +369,23 @@ export function registerEditTools(server: McpServer, library: Library, options: 
       // With `out` it writes a review folder, though never a ProPresenter file; each call makes a new one.
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    ({ edits = [], renameGroups = [], swapMacros = [], addMacros = [], moveSlides = [], duplicateSlides = [], removeSlides = [], dropGroups = [], out }, { signal }) =>
+    ({ edits = [], renameGroups = [], swapMacros = [], addMacros = [], moveSlides = [], duplicateSlides = [], removeSlides = [], dropGroups = [], revert, out }, { signal }) =>
       answer(async () => {
         const open = await editable();
+        const remember = (planId: string) => {
+          madeIn.set(planId, open);
+          while (madeIn.size > MAX_REMEMBERED_PLANS) madeIn.delete(madeIn.keys().next().value!);
+        };
+        if (revert !== undefined) {
+          const given = [edits, renameGroups, swapMacros, addMacros, moveSlides, duplicateSlides, removeSlides, dropGroups];
+          if (given.some((list) => list.length > 0)) throw new LibraryError("Give `revert` alone: a revert is planned whole, from the revision, with no other edit beside it.");
+          const { file, revision } = await planRevert([open.root], revert.path, revert.revision, out !== undefined ? MAX_REVIEW_LINES : MAX_PLAN_LINES);
+          const reverting = { id: revision.id, by: revision.by, ...(revision.to && { at: revision.to.toISOString() }) };
+          if (out !== undefined) return { revert: reverting, ...(await reviews.planned(open, [file], out, signal)) };
+          const made = plans.add([file]);
+          remember(made.id);
+          return { planId: made.id, revert: reverting, files: planView(made) };
+        }
         const structural: RequestedChange[] = [
           ...renameGroups.map((r) => ({ kind: "renameGroup" as const, ...r })),
           ...swapMacros.map((r) => ({ kind: "swapMacro" as const, ...r })),
@@ -366,8 +397,7 @@ export function registerEditTools(server: McpServer, library: Library, options: 
         ];
         if (out !== undefined) return reviews.plan(open, edits, structural, out, signal);
         const planned = await planSlideEdits([open.root], plans, edits, structural);
-        madeIn.set(planned.planId, open);
-        while (madeIn.size > MAX_REMEMBERED_PLANS) madeIn.delete(madeIn.keys().next().value!);
+        remember(planned.planId);
         return planned;
       })
   );

@@ -1,0 +1,198 @@
+import { describe, expect, it } from "vitest";
+import { decodeMacrosDocument, readMacros } from "../configuration";
+import { openPresentation } from "../presentation";
+import { boxEdits, revertEdits, type RevertSide } from "../revert";
+import { readStructure, type PresentationStructure } from "../structure";
+import { expectStructure } from "../structure-apply";
+import { planStructure } from "../structure-plan";
+import { MACROS, syntheticBridgeSong, syntheticMacrosFile } from "./synthetic";
+
+/**
+ * A revert worked out as ordinary edits: every difference between a
+ * presentation now and as it read then that an edit can make, made as one,
+ * and every one it cannot said as a gap. Both versions are the synthetic
+ * bridge song, one of them changed, so their uuids are the same: Couplet 1
+ * holds slides 1-2, Chorus 3-7 and Bridge 8.
+ */
+
+type Json = any;
+
+const side = (bytes: Uint8Array): RevertSide => {
+  const opened = openPresentation(bytes);
+  if (opened.problem) throw new Error(opened.problem);
+  return { raw: opened.raw, doc: opened.doc };
+};
+
+const song = (edit?: (doc: Json) => void) => side(syntheticBridgeSong(edit));
+
+/** Each group with its slides by cue uuid, and the arrangements, as a revert must leave them. */
+const shape = (s: PresentationStructure) => ({
+  groups: s.groups.map((g) => [g.name, g.cues]),
+  arrangements: s.arrangements.map((a) => [a.name, a.groups]),
+  macros: s.slides.map((slide) => slide.macros.map((m) => [m.uuid, m.enabled])),
+});
+
+/** The structure `now` would have once the revert's structural changes are made. */
+function reverted(now: RevertSide, then: RevertSide) {
+  const { structure, gaps } = revertEdits(now, then);
+  expect(gaps).toEqual([]);
+  return expectStructure(readStructure(now.raw), planStructure(now.raw, structure, { macros: readMacros(decodeMacrosDocument(syntheticMacrosFile())) }));
+}
+
+/** A cue, by its name. */
+const cue = (doc: Json, name: string) => doc.cues.find((c: Json) => c.name === name);
+
+/** Take a cue out of its group, and out of the presentation unless `keep`. */
+function drop(doc: Json, name: string, keep = false) {
+  const id = cue(doc, name).uuid.string;
+  for (const g of doc.cue_groups) g.cue_identifiers = g.cue_identifiers.filter((c: Json) => c.string !== id);
+  if (!keep) doc.cues = doc.cues.filter((c: Json) => c.uuid.string !== id);
+}
+
+describe("the line edits that put a box's words back", () => {
+  it("are none for the same lines", () => {
+    expect(boxEdits(3, ["a", "b"], ["a", "b"])).toEqual([]);
+  });
+
+  it("replace a line one for one", () => {
+    expect(boxEdits(3, ["a", "x", "c"], ["a", "b", "c"])).toEqual([{ boxIndex: 3, lineIndex: 1, text: "b" }]);
+  });
+
+  it("remove a line added since", () => {
+    expect(boxEdits(3, ["a", "x", "b"], ["a", "b"])).toEqual([{ boxIndex: 3, lineIndex: 1, text: null }]);
+  });
+
+  it("add a line removed since after the line before it, or before the first", () => {
+    expect(boxEdits(3, ["a", "b"], ["a", "n", "b"])).toEqual([{ boxIndex: 3, lineIndex: 0, text: "n", insert: "after" }]);
+    expect(boxEdits(3, ["b"], ["m", "n", "b"])).toEqual([
+      { boxIndex: 3, lineIndex: 0, text: "m", insert: "before" },
+      { boxIndex: 3, lineIndex: 0, text: "n", insert: "before" },
+    ]);
+  });
+
+  it("replace what both have in a run and add the rest after the last line replaced, never beside a line removed", () => {
+    expect(boxEdits(3, ["a", "x", "b"], ["a", "y", "z", "b"])).toEqual([
+      { boxIndex: 3, lineIndex: 1, text: "y" },
+      { boxIndex: 3, lineIndex: 1, text: "z", insert: "after" },
+    ]);
+    // More lines now than then: removed from the start of the run, so a box's last line is never removed with the one before it.
+    expect(boxEdits(3, ["a", "x", "y"], ["a", "z"])).toEqual([
+      { boxIndex: 3, lineIndex: 1, text: null },
+      { boxIndex: 3, lineIndex: 2, text: "z" },
+    ]);
+  });
+
+  it("cannot add words to a box with no line", () => {
+    expect(boxEdits(3, [], ["a"])).toBeUndefined();
+  });
+});
+
+describe("a revert worked out as ordinary edits", () => {
+  it("is nothing for the same presentation", () => {
+    expect(revertEdits(song(), song())).toEqual({ lines: [], structure: [], gaps: [] });
+  });
+
+  it("puts back a slide's words, naming its lines as they read now", () => {
+    // Now: slide 1's box says what slide 2's said.
+    const now = song((doc) => {
+      cue(doc, "Clean").actions[0].slide = structuredClone(cue(doc, "Leading").actions[0].slide);
+      cue(doc, "Clean").actions[0].slide.presentation.base_slide.elements[0].element.uuid = structuredClone(
+        song().raw.cues[0].actions[0].slide.presentation.base_slide.elements[0].element.uuid
+      );
+    });
+    const { lines, structure, gaps } = revertEdits(now, song());
+    expect(gaps).toEqual([]);
+    expect(structure).toEqual([]);
+    expect(lines).toEqual([
+      { boxIndex: 0, lineIndex: 0, text: "A tidy line" },
+      { boxIndex: 0, lineIndex: 1, text: "And another" },
+    ]);
+  });
+
+  it("renames a group back, by its uuid", () => {
+    const now = song((doc) => (doc.cue_groups[2].group.name = "Pont"));
+    expect(revertEdits(now, song()).structure).toEqual([{ kind: "renameGroup", groupIndex: 2, name: "Bridge" }]);
+  });
+
+  it("cannot put back a group's colour where its name is the same", () => {
+    const now = song((doc) => (doc.cue_groups[2].group.color = { red: 1, green: 0, blue: 0, alpha: 1 }));
+    expect(revertEdits(now, song()).gaps).toEqual([{ kind: "groupLook", name: "Bridge" }]);
+  });
+
+  it.each([
+    ["two slides of a group swapped", (doc: Json) => doc.cue_groups[1].cue_identifiers.reverse()],
+    ["a slide moved to another group", (doc: Json) => doc.cue_groups[0].cue_identifiers.push(doc.cue_groups[1].cue_identifiers.shift())],
+    [
+      "slides moved every which way",
+      (doc: Json) => {
+        const [a, b, c] = doc.cue_groups;
+        const moved = b.cue_identifiers.splice(1, 3);
+        a.cue_identifiers.unshift(moved[2]);
+        c.cue_identifiers.push(moved[0], moved[1]);
+        b.cue_identifiers.push(a.cue_identifiers.pop());
+      },
+    ],
+  ])("moves slides back: %s", (_, edit) => {
+    const now = song(edit);
+    expect(shape(reverted(now, song()))).toEqual(shape(readStructure(song().raw)));
+  });
+
+  it("removes a slide added since, and drops a group made since once it is empty, from the arrangements too", () => {
+    // Then: no Bridge. Its slide was in the Chorus, and the arrangements named only the Couplet and the Chorus.
+    const then = song((doc) => {
+      const bridge = doc.cue_groups.pop();
+      doc.cue_groups[1].cue_identifiers.push(...bridge.cue_identifiers);
+      for (const a of doc.arrangements) a.group_identifiers = a.group_identifiers.filter((g: Json) => g.string !== bridge.group.uuid.string);
+      drop(doc, "Doubled");
+    });
+    const { structure } = revertEdits(song(), then);
+    expect(structure.map((r) => r.kind)).toEqual(["moveSlide", "removeSlide", "dropGroup"]);
+    expect(shape(reverted(song(), then))).toEqual(shape(readStructure(then.raw)));
+  });
+
+  it("swaps a macro back, and adds back one taken off, by uuid", () => {
+    const now = song((doc) => {
+      const id = cue(doc, "Leading").actions[1].macro.identification;
+      id.parameter_uuid = { string: MACROS.bienvenue.uuid };
+      id.parameter_name = MACROS.bienvenue.name;
+      cue(doc, "Clean").actions.pop();
+    });
+    const { structure } = revertEdits(now, song());
+    expect(structure).toEqual([
+      { kind: "addMacro", slideIndex: 0, macro: MACROS.bienvenue.uuid },
+      { kind: "swapMacro", slideIndex: 1, from: MACROS.bienvenue.uuid, to: MACROS.louange.uuid },
+    ]);
+    expect(shape(reverted(now, song())).macros).toEqual(shape(readStructure(song().raw)).macros);
+  });
+
+  it("says what no edit can put back, every one of it", () => {
+    const now = song((doc) => {
+      drop(doc, "Gap");
+      doc.cue_groups[1].group.name = "Refrain";
+      cue(doc, "Clean").actions.push(structuredClone(cue(doc, "Leading").actions[1]));
+      cue(doc, "Leading").actions[1].isEnabled = false;
+      const element = cue(doc, "Comma").actions[0].slide.presentation.base_slide.elements;
+      element.push({ ...structuredClone(element[0]), element: { ...structuredClone(element[0].element), uuid: { string: "00000000-0000-4000-8000-0000000fffff" } } });
+    });
+    expect(revertEdits(now, song()).gaps).toEqual([
+      { kind: "slideGone", at: { slide: 4, group: "Chorus" } },
+      { kind: "macros", at: { slide: 1, group: "Couplet 1" } },
+      { kind: "macros", at: { slide: 2, group: "Couplet 1" } },
+      { kind: "boxes", at: { slide: 7, group: "Chorus" } },
+    ]);
+  });
+
+  it("cannot make a group deleted since, put the groups back in order, or place a slide no group held", () => {
+    expect(revertEdits(song((doc) => drop(doc, "Punctuation")), song()).gaps).toContainEqual({ kind: "slideGone", at: { slide: 8, group: "Bridge" } });
+    const noBridge = song((doc) => {
+      doc.cue_groups[1].cue_identifiers.push(...doc.cue_groups.pop().cue_identifiers);
+    });
+    expect(revertEdits(noBridge, song()).gaps).toEqual([{ kind: "groupGone", name: "Bridge" }]);
+    expect(revertEdits(song((doc) => doc.cue_groups.reverse()), song()).gaps).toEqual([{ kind: "groupsReordered" }]);
+    expect(revertEdits(song((doc) => drop(doc, "Punctuation", true)), song()).gaps).toEqual([{ kind: "unplaced", at: { slide: 8, group: "Bridge" } }]);
+  });
+
+  it("refuses to match anything without uuids", () => {
+    expect(revertEdits(song((doc) => delete doc.cue_groups[0].group.uuid), song()).gaps).toEqual([{ kind: "noUuid" }]);
+  });
+});
