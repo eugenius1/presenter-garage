@@ -732,6 +732,22 @@ describe("the desktop app", () => {
     expect(screen.getByText(ROOT)).toBeInTheDocument();
   });
 
+  it("served by the MCP server, offers nothing that writes, and says how changes are made instead", async () => {
+    access = "served";
+    const bridge = { ...fakeBridge(), readOnly: true };
+    vi.stubGlobal(BRIDGE_GLOBAL, { ...bridge, reopenLast: () => bridge.pickFolder() });
+    renderTool();
+    expect(await screen.findByRole("heading", { name: "Fix these" })).toBeInTheDocument();
+    expect(screen.getByText(/This is the library Claude has open/)).toBeInTheDocument();
+    expect(screen.getByText(/Served by Claude's MCP server, and read-only/)).toBeInTheDocument();
+    expect(screen.getByText(/Nothing is written from this page/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Read again" })).toBeInTheDocument();
+    for (const name of [/^Fix \d+ lines?$/, /Download/, /^Select (all|none)$/]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    expect(applied).toEqual([]);
+  });
+
   it("shows the folder's real path and ProPresenter's workspaces", async () => {
     vi.stubGlobal(BRIDGE_GLOBAL, fakeBridge());
     const user = userEvent.setup();

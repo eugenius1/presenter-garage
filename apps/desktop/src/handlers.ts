@@ -6,26 +6,22 @@ import type {
   DesktopBridge,
   NativeApplyResult,
   NativeFolder,
-  NativeRules,
   NativeWorkspace,
 } from "@presenter-garage/core/lib/desktop";
-import { applyPlan, everyLine, planChosenFixes, readWithHash } from "@presenter-garage/node/edits";
-import { findPresentations, LibraryError, openRoots, resolveInRoots } from "@presenter-garage/node/library";
-import { findRules, loadRules, rulesConfiguration, rulesSearchDirs } from "@presenter-garage/node/rules";
+import { applyPlan, everyLine, planChosenFixes } from "@presenter-garage/node/edits";
+import { describeFolder, folderReads, NOTHING_OPEN, type OpenFolder } from "@presenter-garage/node/folder-reads";
+import { LibraryError } from "@presenter-garage/node/library";
 import { WorkspaceRefused } from "@presenter-garage/node/paths";
-import { hasCloudImprint, registeredWorkspaces, workspaceAt, workspacesDir } from "@presenter-garage/node/workspace";
-import { thisComputerPeer } from "@presenter-garage/node/workspace-peer";
-import { compareRevisions, revisionHistory, revisionSlides } from "@presenter-garage/node/workspace-revisions";
+import { registeredWorkspaces, workspacesDir } from "@presenter-garage/node/workspace";
 
 /**
  * What the main process does for each call the page makes, apart from
  * Electron so the suite can drive it with a temporary folder.
  *
- * The page names files only by the paths these handed it, and every one is
- * resolved again inside the folder that is open before anything is read:
- * `resolveInRoots` follows symlinks first, so a path that climbs out of the
- * folder, or a link inside it that points out, is refused. Writing is
- * `applyFixes` alone, through `packages/node/src/edits.ts`, which the MCP
+ * The calls that only read are `folderReads()` in `packages/node`, which the
+ * MCP server's served app answers with too: the page names files only by
+ * the paths it was handed, each resolved again inside the folder that is
+ * open before anything is read. Writing is `applyFixes` alone, through `packages/node/src/edits.ts`, which the MCP
  * server uses too -- see AGENTS.md for the four guards.
  */
 
@@ -48,22 +44,6 @@ export interface ShellDeps {
   thisPeer?: () => Promise<string | undefined>;
 }
 
-/**
- * The folder open now, as the page was told of it, kept as one value and
- * replaced whole: a handler takes it once, before its first wait, so a folder
- * opened or forgotten meanwhile is never half of what it works with.
- */
-interface OpenFolder {
-  /** As `openRoots` resolved it. Nothing outside it can be read or written. */
-  roots: string[];
-  /** The presentations its walk listed: the only paths `read` answers for. */
-  listed: Set<string>;
-  /** Whether the page was told it is a Cloud workspace, and so shows the Cloud warning beside its button. */
-  cloud: boolean;
-}
-
-const NOTHING_OPEN: OpenFolder = { roots: [], listed: new Set(), cloud: false };
-
 export function createHandlers(deps: ShellDeps): DesktopBridge {
   const registryDir = deps.workspacesDir ?? workspacesDir();
   /** The folder open now, set only once an open has finished every wait, as the page is told of it. */
@@ -83,41 +63,22 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
   let saving: Promise<unknown> = Promise.resolve();
   /** Backup folders this session's runs made, which are the only folders `showBackups` opens. */
   const backupFolders = new Set<string>();
-  /** This computer's ProPresenter peer, looked up once, when a history is first asked for. */
-  let peer: Promise<string | undefined> | undefined;
+  /** Read against the folder open now, as the page was told of it; one opened meanwhile is not the one it asked about. */
+  const reads = folderReads(() => open, deps);
 
   /** `mine` is taken by the caller before its own first wait, so a forget during that wait overtakes it too. */
   async function openFolder(dir: string, mine = ++generation): Promise<NativeFolder> {
-    const opened = await openRoots([dir]);
-    const root = opened[0];
-    const workspace = await workspaceAt(root);
-    // The registry is the one ProPresenter keeps in the folder above a workspace.
-    const registered = workspace
-      ? (await registeredWorkspaces(path.dirname(root))).find((w) => w.root === root)
-      : undefined;
-    // Either says Cloud, as the write path's own check (`checkWritableWorkspace`) takes either.
-    const cloud = registered?.cloud === true || (await hasCloudImprint(root));
-    const { files, truncated } = await findPresentations(opened);
-    const overtaken = () => new LibraryError(`${root} was closed or replaced while it was opening.`);
+    const { folder, open: opened } = await describeFolder(dir);
+    const overtaken = () => new LibraryError(`${folder.root} was closed or replaced while it was opening.`);
     if (mine !== generation) throw overtaken();
     // Remembering is a convenience: a folder that opened is open, whether or not it could be noted.
-    await remember(root).catch(() => undefined);
+    await remember(folder.root).catch(() => undefined);
     // Made the open folder only now, after the last wait, and only if nothing
     // overtook it during that wait either: until this returns, the page shows
     // the folder before, and a save meanwhile is a save of that one.
     if (mine !== generation) throw overtaken();
-    open = { roots: opened, listed: new Set(files), cloud: Boolean(workspace) && cloud };
-    return {
-      root,
-      name: registered?.name ?? path.basename(root),
-      ...(workspace && { workspace: { name: registered?.name, cloud } }),
-      files: files.map((file) => ({
-        path: file,
-        relative: path.relative(root, file).split(path.sep).join("/"),
-        name: path.basename(file),
-      })),
-      truncated,
-    };
+    open = opened;
+    return folder;
   }
 
   function remember(root: string | undefined): Promise<void> {
@@ -190,9 +151,7 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
       return openFolder(root, mine);
     },
 
-    async read(p: string) {
-      return readWithHash(await listedFile(p));
-    },
+    read: reads.read,
 
     async applyFixes(files: ChosenFile[]): Promise<NativeApplyResult> {
       if (!isChosenFiles(files)) throw new LibraryError("The lines to fix were not sent in a shape this understands.");
@@ -237,74 +196,18 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
       }
     },
 
-    async loadTeamRules(): Promise<NativeRules> {
-      // Read only: `loadRules` opens `RULES.md` and `rules.json` and nothing else.
-      const { set, stale, defaulted, markdown, json } = await loadRules(await findRules(undefined, deps.rulesDirs ?? rulesSearchDirs()));
-      return { set, stale, defaulted, ...(markdown && { markdown }), ...(json && { json }) };
-    },
-
-    async readConfiguration() {
-      // Read only, and only from the folder open: `rulesConfiguration` reads through the roots, as every read here does.
-      const { roots } = open;
-      return roots.length ? rulesConfiguration(roots) : { problems: [] };
-    },
+    loadTeamRules: reads.loadTeamRules,
+    readConfiguration: reads.readConfiguration,
 
     async showBackups(folder: string) {
       if (!backupFolders.has(folder)) throw new LibraryError("Not a backup folder made by this app.");
       await deps.showFolder(folder);
     },
 
-    // The history calls read the snapshot as `read` does and work on a copy
-    // in memory (`workspace-revisions.ts`); none of them writes anything.
-    async history(p: string) {
-      const file = await listedFile(p);
-      // Shared while it is asked and kept once found; not found is asked again next time.
-      peer ??= (deps.thisPeer ?? thisComputerPeer)()
-        .catch(() => undefined)
-        .then((found) => {
-          if (found === undefined) peer = undefined;
-          return found;
-        });
-      const { revisions } = await revisionHistory(file, await peer);
-      return {
-        revisions: revisions.map(({ id, from, to, by, peer: who, message, changes, openedOnly }) => ({
-          id,
-          ...(from && { from: from.toISOString() }),
-          ...(to && { to: to.toISOString() }),
-          by,
-          peer: who,
-          ...(message !== undefined && { message }),
-          changes,
-          openedOnly,
-        })),
-      };
-    },
-
-    async revision(p: string, id: string) {
-      if (typeof id !== "string") throw new LibraryError("No revision named.");
-      const { groups } = await revisionSlides(await listedFile(p), id);
-      return { groups };
-    },
-
-    async compareRevisions(p: string, from: string, to: string) {
-      if (typeof from !== "string" || typeof to !== "string") throw new LibraryError("No revisions named.");
-      return compareRevisions(await listedFile(p), from, to);
-    },
+    history: reads.history,
+    revision: reads.revision,
+    compareRevisions: reads.compareRevisions,
   };
-
-  /**
-   * A presentation the open folder's walk listed, as its real path. Only
-   * those: the open folder may hold other files that are none of the page's
-   * business. Checked again once links are followed: a listed file since
-   * replaced by a link to another file is not that file.
-   */
-  async function listedFile(p: unknown): Promise<string> {
-    if (typeof p !== "string") throw new LibraryError("No file named.");
-    const { roots, listed } = open;
-    const real = listed.has(p) ? await resolveInRoots(roots, p) : undefined;
-    if (real === undefined || !listed.has(real)) throw new LibraryError(`Not a presentation in the open folder: ${p}`);
-    return real;
-  }
 }
 
 const isString = (v: unknown): v is string => typeof v === "string";

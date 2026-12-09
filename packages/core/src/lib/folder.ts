@@ -25,14 +25,19 @@ import { desktopBridge } from "./desktop";
  * `AppData` outright), gives real paths, and reads a ProPresenter 22
  * workspace's database. Its writes go through the shell, never through a
  * handle here; see `desktop.ts`.
+ *
+ * The MCP server serving the app is a fourth, `served`: the same bridge,
+ * answered over HTTP, reading only the library the server has open, and
+ * writing nothing; see `served.ts`.
  */
 
-export type FolderAccess = "native" | "readwrite" | "readonly" | "unavailable";
+export type FolderAccess = "native" | "served" | "readwrite" | "readonly" | "unavailable";
 
 /** What this browser can do with a folder, before anything is picked. */
 export function folderAccess(): FolderAccess {
   if (typeof window === "undefined") return "unavailable";
-  if (desktopBridge()) return "native";
+  const bridge = desktopBridge();
+  if (bridge) return bridge.readOnly ? "served" : "native";
   if ("showDirectoryPicker" in window) return "readwrite";
   // Feature-detect the directory input rather than sniffing the browser.
   if (typeof document !== "undefined" && "webkitdirectory" in document.createElement("input")) {

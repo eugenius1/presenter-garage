@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { MAX_REVIEW_LINES, newPlan, planFiles, planView, type RequestedChange, type RequestedEdit } from "@presenter-garage/node/edits";
@@ -20,7 +19,9 @@ import { answer, CONFIRM_TIMEOUT_MS, READ_ONLY } from "./answer";
 import type { ApplyResult } from "./edits";
 import { refuseUnlessOpen, type Library, type OpenLibrary } from "./library";
 import { snapshotHtml } from "./review-page";
-import { openInBrowser, reviewHost } from "./review-server";
+import { openInBrowser } from "./loopback";
+import { reviewHost } from "./review-server";
+import { showPage, type Shown } from "./show-page";
 import { beforeWriting, count } from "./wording";
 
 /**
@@ -38,8 +39,6 @@ export interface ReviewOptions {
   openUrl?: (url: string) => Promise<boolean>;
 }
 
-/** How the page reached the person: through their client, in the browser, or not at all. */
-type Shown = "client" | "browser" | "declined" | "notOpened";
 
 /** What applying a review answers: `ApplyResult`, and the person's notes, which say why they unticked what they did. */
 export interface ReviewApplyResult extends Omit<ApplyResult, "answer"> {
@@ -128,27 +127,8 @@ export function registerReviewTools(
   };
 
   /** Put the page in front of the person: their client's way where it has one, else the system's browser. */
-  const show = async (url: string, signal: AbortSignal): Promise<Shown> => {
-    if (server.server.getClientCapabilities()?.elicitation?.url) {
-      try {
-        const reply = await server.server.elicitInput(
-          {
-            mode: "url",
-            message: "Open the page to choose which slide edits to make. Your choices are saved as you go.",
-            url,
-            elicitationId: randomUUID(),
-          },
-          { timeout: CONFIRM_TIMEOUT_MS, signal }
-        );
-        return reply.action === "accept" ? "client" : "declined";
-      } catch (e) {
-        // A client that gave up on the call wants nothing opened behind it.
-        if (signal.aborted) throw e;
-        // A client that says it can and then cannot: the browser, as for one that never said.
-      }
-    }
-    return (await openUrl(url)) ? "browser" : "notOpened";
-  };
+  const show = (url: string, signal: AbortSignal) =>
+    showPage(server, url, "Open the page to choose which slide edits to make. Your choices are saved as you go.", openUrl, signal);
 
   const opened = (shown: Shown) =>
     shown === "declined"

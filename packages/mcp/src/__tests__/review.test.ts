@@ -9,7 +9,7 @@ import { syntheticTextPresentation, textLines } from "@presenter-garage/core/lib
 import { createI18n } from "@presenter-garage/core/i18n/core";
 import { sqlite } from "@presenter-garage/node/__tests__/workspace-db";
 import { createWritableWorkspace, presentationRoot, putPresentation } from "@presenter-garage/node/__tests__/workspace-writable";
-import { openInBrowser } from "../review-server";
+import { openInBrowser } from "../loopback";
 import { connect } from "./connect";
 
 /**

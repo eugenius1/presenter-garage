@@ -186,6 +186,12 @@ describe("capability detection", () => {
     expect(folderAccess()).toBe("native");
   });
 
+  it("reports served for the MCP server's bridge, which only reads", () => {
+    vi.stubGlobal("window", { showDirectoryPicker: () => {} });
+    vi.stubGlobal(BRIDGE_GLOBAL, { readOnly: true });
+    expect(folderAccess()).toBe("served");
+  });
+
   it("reports unavailable with no window at all", () => {
     // Node, and any other non-browser context.
     vi.stubGlobal("window", undefined);

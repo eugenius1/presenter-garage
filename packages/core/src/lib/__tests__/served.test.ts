@@ -1,0 +1,72 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { BRIDGE_GLOBAL, desktopBridge } from "../desktop";
+import { HASH_HEADER, httpBridge, installServedBridge, SERVED_CALLS, SERVED_ELEMENT } from "../served";
+
+/** A `fetch` that records each request and answers with `reply`. */
+function recording(reply: (url: string) => Response) {
+  const sent: { url: string; init: RequestInit }[] = [];
+  const send = (async (url: string, init: RequestInit) => {
+    sent.push({ url, init });
+    return reply(url);
+  }) as typeof fetch;
+  return { sent, send };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+/** A page holding `marked` as the server's mark, or none. */
+const page = (marked?: unknown) => ({
+  getElementById: (id: string) => (id === SERVED_ELEMENT && marked !== undefined ? ({ textContent: JSON.stringify(marked) } as HTMLElement) : null),
+});
+
+describe("httpBridge", () => {
+  it("posts each call's arguments as a JSON list below the base, and answers the JSON", async () => {
+    const { sent, send } = recording(() => Response.json({ revisions: [] }));
+    const bridge = httpBridge("/a/token/", send);
+    expect(await bridge.history("/lib/Song.pro")).toEqual({ revisions: [] });
+    expect(sent).toEqual([
+      {
+        url: "/a/token/call/history",
+        init: { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(["/lib/Song.pro"]) },
+      },
+    ]);
+  });
+
+  it("reads bytes as they are, with their hash from the header", async () => {
+    const { send } = recording(() => new Response(new Uint8Array([1, 2, 3]), { headers: { [HASH_HEADER]: "abc" } }));
+    expect(await httpBridge("/a/t/", send).read("/lib/Song.pro")).toEqual({ bytes: new Uint8Array([1, 2, 3]), sha256: "abc" });
+    const { send: hashless } = recording(() => new Response(new Uint8Array([1])));
+    await expect(httpBridge("/a/t/", hashless).read("/lib/Song.pro")).rejects.toThrow("came back without its hash");
+  });
+
+  it("fails with the server's refusal, word for word", async () => {
+    const { send } = recording(() => new Response("Not a presentation in the open folder: /etc/passwd", { status: 409 }));
+    await expect(httpBridge("/a/t/", send).read("/etc/passwd")).rejects.toThrow("Not a presentation in the open folder: /etc/passwd");
+  });
+
+  it("is read-only, and sends nothing for the calls that write or show a folder", async () => {
+    const { sent, send } = recording(() => Response.json(null));
+    const bridge = httpBridge("/a/t/", send);
+    expect(bridge.readOnly).toBe(true);
+    await expect(bridge.applyFixes([])).rejects.toThrow("Nothing is written from this page");
+    await expect(bridge.showBackups("/backups")).rejects.toThrow("Nothing is written from this page");
+    expect(sent).toEqual([]);
+    expect(SERVED_CALLS).not.toContain("applyFixes");
+    expect(SERVED_CALLS).not.toContain("showBackups");
+  });
+});
+
+describe("installServedBridge", () => {
+  it("puts the bridge where desktopBridge finds it, only on a page the server marked with its own path", () => {
+    vi.stubGlobal(BRIDGE_GLOBAL, undefined);
+    expect(installServedBridge(page())).toBe(false);
+    for (const base of ["https://evil.example/a/t/", "//evil.example/a/t/", "/r/token/", 42]) {
+      expect(installServedBridge(page({ base })), String(base)).toBe(false);
+    }
+    expect(desktopBridge()).toBeUndefined();
+    expect(installServedBridge(page({ base: "/a/token/" }))).toBe(true);
+    expect(desktopBridge()?.readOnly).toBe(true);
+  });
+});

@@ -5,6 +5,7 @@ import { version } from "../package.json";
 import { answer, READ_ONLY } from "./answer";
 import { registerEditTools } from "./edits";
 import type { ReviewOptions } from "./review-tools";
+import { registerAppTool } from "./app-tool";
 import { Library, type LibraryOptions, type OpenLibrary } from "./library";
 import { registerLibraryTools } from "./library-tools";
 import { checkToOut, OUT, registerOutTools, type SourcesDirs } from "./out-tools";
@@ -378,6 +379,7 @@ export function createServer(start: OpenLibrary | { problem: string }, options: 
   );
 
   registerLibraryTools(server, library);
+  registerAppTool(server, library, options);
 
   if (!options.readOnly) {
     registerOutTools(server, library, options);

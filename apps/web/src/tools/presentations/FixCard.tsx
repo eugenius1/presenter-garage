@@ -37,6 +37,7 @@ export function FixCard({
 
   /** What the fix card says of saving, which depends on what this app can do with the folder. */
   function fixWhy(): string {
+    if (bridge?.readOnly) return p.served.fixWhy;
     if (bridge) {
       return workspace ? `${nativeText.backupWhy} ${nativeText.closeProPresenter}` : nativeText.backupWhy;
     }
@@ -51,22 +52,25 @@ export function FixCard({
   return (
     <div className="card">
       <h2>{p.fix}</h2>
-      <p className="sub">{p.fixHint}</p>
+      {/* Served, nothing is written here, so there is no backup to speak of: `fixWhy` says how changes are made. */}
+      {!bridge?.readOnly && <p className="sub">{p.fixHint}</p>}
 
       <div className="editor-bar">
         <span className="editor-count">
           {plural(p.fixable, chosenLines)} {plural(p.inFilesFix, chosenFiles)}
         </span>
         <span className="spacer" />
-        <button
-          className="btn"
-          onClick={() => onSelectAll(anyExcluded)}
-          disabled={running}
-        >
-          {anyExcluded ? p.selectAll : p.selectNone}
-        </button>
+        {!bridge?.readOnly && (
+          <button
+            className="btn"
+            onClick={() => onSelectAll(anyExcluded)}
+            disabled={running}
+          >
+            {anyExcluded ? p.selectAll : p.selectNone}
+          </button>
+        )}
 
-        {bridge ? (
+        {bridge?.readOnly ? null : bridge ? (
           // No backup to take first: the shell makes one of every file
           // before it changes, and writes nothing if it cannot.
           <button

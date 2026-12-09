@@ -1,14 +1,23 @@
 import { chmodSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
-import { reviewPage } from "../ui/vite.page.ts";
+import { reviewPage, singleFilePage } from "../ui/vite.page.ts";
+
+/** The web app, for the server to serve read-only (`src/app-server.ts`), in place of `src/app-built.ts`. */
+const servedApp = singleFilePage(
+  "served-app",
+  fileURLToPath(new URL("./src/app-built.ts", import.meta.url)),
+  fileURLToPath(new URL("../../apps/web/", import.meta.url))
+);
 
 /**
  * The MCP server, bundled into one file Node can run with nothing installed.
  *
  * Everything is inlined -- the schema descriptor, protobuf.js, the MCP SDK,
- * the review page built into one HTML file (`reviewPage()`, which the suite
- * runs too, so the tests serve the page as shipped) -- so an MCP client can
+ * the review page and the web app, each built into one HTML file
+ * (`reviewPage()`, `servedApp`, which the suite runs too, so the tests serve
+ * the pages as shipped) -- so an MCP client can
  * be pointed at the file without an `npm install` beside it, and the npm
  * package ships that one file with no dependencies. Node's own modules stay
  * external, as they must.
@@ -16,6 +25,7 @@ import { reviewPage } from "../ui/vite.page.ts";
 export default defineConfig({
   plugins: [
     reviewPage(),
+    servedApp,
     {
       // The file is the package's bin. npm marks a bin executable only when it
       // installs it, so a rebuild in this workspace -- where node_modules/.bin

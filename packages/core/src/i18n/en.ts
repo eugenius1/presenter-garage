@@ -351,6 +351,14 @@ export const en = {
         nothingFound: "The rules found nothing to report.",
       },
       // The desktop app, which reads and writes the folder itself.
+      served: {
+        chooseHint:
+          "This is the library Claude has open, read on this computer; nothing is uploaded. To read another, ask Claude to open it.",
+        note: "Served by Claude's MCP server, and read-only: nothing on this page changes a file.",
+        readAgain: "Read again",
+        fixWhy:
+          "Nothing is written from this page. To make these changes, ask Claude to plan them for review: you choose each one on the review page it opens, and only what you chose is written, every file backed up first.",
+      },
       native: {
         chooseHint:
           "Pick your ProPresenter folder, its Libraries folder, or one of the ProPresenter 22 workspaces below. Everything is read on this computer; nothing is uploaded.",

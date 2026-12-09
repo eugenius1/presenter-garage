@@ -173,6 +173,12 @@ export interface NativeRevisionComparison {
 }
 
 export interface DesktopBridge {
+  /**
+   * Set on the bridge the MCP server serves the app with (`served.ts`),
+   * which only reads: `applyFixes` and `showBackups` are refused there, and
+   * the page says how changes are made instead.
+   */
+  readOnly?: boolean;
   /** Show the system's folder dialog. Null when it was dismissed. */
   pickFolder(): Promise<NativeFolder | null>;
   /** The folder open last time, read again, or null if there was none or it is gone. */

@@ -63,6 +63,7 @@
     { "name": "audit_media_bin", "description": "Find duplicates, empty playlists, hidden items and other media bin problems." },
     { "name": "read_playlists", "description": "Read the presentation playlists: every service and the songs, headers and media in it." },
     { "name": "list_themes", "description": "List the themes and the slide styles each offers." },
+    { "name": "open_app", "description": "Open the Presenter Garage app in your browser on the library open, to look through it yourself. It reads only." },
     { "name": "preview_style", "description": "Preview giving a presentation the look of a theme slide or another slide, without changing it." },
     { "name": "plan_slide_edits", "description": "Work out changes to slides without writing anything: lines changed, removed or added, a group renamed or dropped, a macro swapped or added, a slide moved, copied, added with its own words or removed." },
     { "name": "plan_sync_edits", "description": "Plan the changes your decisions on a comparison's report take from the other library, for you to tick on a review page." },
