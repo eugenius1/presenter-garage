@@ -94,6 +94,14 @@ describe("saving the choices", () => {
     expect(sent).toHaveLength(1);
   });
 
+  it("stops on a failure that gives no reason too, and says only that it stopped", async () => {
+    const save = createSaver({ send: () => Promise.reject("gone"), onStatus: (status) => statuses.push(status) });
+    save.changed([1], { ticked: false });
+    await save.flush();
+    expect(statuses.at(-1)).toEqual({ kind: "stopped", reason: "" });
+    expect(save.stopped()).toBe(true);
+  });
+
   it("sends a body too big for keepalive without it, measured in bytes as sent", async () => {
     const save = saver();
     // 30,000 Cyrillic characters: under the limit counted in characters, over it in bytes.
