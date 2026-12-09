@@ -120,6 +120,41 @@ describe("escapes and unicode", () => {
   });
 });
 
+describe("what a writer needs to know about each line", () => {
+  it("records the \\uc in force on every run, at every break and where each line's content ends", () => {
+    const source = "{\\rtf1\\uc2 a{\\uc0 b}c{\\uc0 }\\par d{\\uc1 e\\uc3 }}";
+    const lines = extractLines(source);
+    expect(lines[0].spans.map((s) => [s.textStart, s.uc])).toEqual([[0, 2], [1, 0], [2, 2]]);
+    // The break is outside the group, its content end inside it.
+    expect(lines[0]).toMatchObject({ breakUc: 2, contentUc: 0, contentEnd: source.indexOf("}\\par") });
+    expect(lines[1].spans.map((s) => s.uc)).toEqual([2, 1]);
+    expect(lines[1].breakUc).toBeUndefined();
+    expect(lines[1]).toMatchObject({ contentUc: 3, contentEnd: source.lastIndexOf("}}") });
+  });
+
+  it("ends a line's content after its last word, inside the group it is in", () => {
+    const source = "{\\rtf1 \\cf2{\\b }}";
+    expect(extractLines(source)[0].contentEnd).toBe(source.indexOf("}}"));
+  });
+
+  it("ends it after a hidden group, which is part of the document's own content", () => {
+    const source = "{\\rtf1\\ansi{\\fonttbl\\f0\\fnil ArialMT;}\n{\\*\\expandedcolortbl;;}\n}";
+    expect(extractLines(source)[0].contentEnd).toBe(source.lastIndexOf("\n}"));
+  });
+
+  it("ends an empty line's content where it starts, when nothing is on it", () => {
+    const source = "{\\rtf1 a\\par\\par b}";
+    const lines = extractLines(source);
+    expect(lines[1].contentEnd).toBe(lines[1].sourceStart);
+    // An optional hyphen is invisible, but it is on the line.
+    const hyphen = "{\\rtf1 a\\-}";
+    expect(extractLines(hyphen)[0].contentEnd).toBe(hyphen.length - 1);
+    // A fallback character belongs to its escape: the content ends after it.
+    const escaped = "{\\rtf1 a\\u233 ?}";
+    expect(extractLines(escaped)[0].contentEnd).toBe(escaped.length - 1);
+  });
+});
+
 describe("robustness", () => {
   it("returns a single empty line for an empty document", () => {
     expect(extractLines("{\\rtf0\\ansi}").map((l) => l.text)).toEqual([""]);

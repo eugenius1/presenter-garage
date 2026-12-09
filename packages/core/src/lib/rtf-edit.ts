@@ -1,4 +1,7 @@
-import { CONTROL_WORD, type RtfLine } from "./rtf";
+// Kept whole: one rule, how an edit to a line becomes a splice of its RTF,
+// and the one place the pieces of a splice are joined; split, each half
+// would have to know where the other decides delimiters and \ucN.
+import type { RtfLine } from "./rtf";
 
 /**
  * Putting a line back: every change to a text box's RTF, as a splice of the
@@ -25,14 +28,20 @@ export interface SourceEdit {
   /** Exclusive. */
   end: number;
   /**
-   * Text to leave in its place: a delimiter space after a removal, or the new
-   * text of an insertion, which is a zero-width edit.
-   *
-   * See {@link endsWithControlWord}: removing a run can leave a control word
-   * touching what follows it, and a control word with nothing between it and
-   * the next character redefines what that character means.
+   * The new text of an insertion, which is a zero-width edit: content only.
+   * Whether a delimiter space has to go before it, or before whatever a
+   * removal leaves joined, is {@link applyEdits}' to decide, as it joins them.
    */
   insert?: string;
+}
+
+/**
+ * Whether RTF starting with `text`, written straight after a control word,
+ * would run into it: a letter or a digit would extend the word, a hyphen
+ * could become its parameter, and a space would be taken as its delimiter.
+ */
+function extendsControlWord(text: string): boolean {
+  return /^[a-zA-Z0-9 -]/.test(text);
 }
 
 /**
@@ -47,9 +56,10 @@ export interface SourceEdit {
  * space is gone. Worse, `\qc\u212 ?abc` would become `\qcabc`, an entirely
  * different control word.
  *
- * So a cut that leaves a control word exposed puts a space back to delimit it.
- * That space is syntax, never content, and only where the word does not
- * already have one -- adding a second would be a leading space of its own.
+ * So where an edit leaves a control word exposed to what would extend it,
+ * {@link applyEdits} puts a space between them to delimit it. That space is
+ * syntax, never content, and only where the word does not already have one --
+ * adding a second would be a leading space of its own.
  */
 export function endsWithControlWord(rtf: string, index: number): boolean {
   let i = index - 1;
@@ -84,15 +94,13 @@ export function endsWithControlWord(rtf: string, index: number): boolean {
  * no offsets, no fix.
  */
 export function cutsToEdits(
-  rtf: string,
   line: RtfLine,
   cuts: readonly TextCut[]
 ): SourceEdit[] | null {
   const edits: SourceEdit[] = [];
   // Named for what it does rather than what it is, since `cut` is taken by
   // the loop below.
-  const take = (start: number, end: number) =>
-    edits.push(endsWithControlWord(rtf, start) ? { start, end, insert: " " } : { start, end });
+  const take = (start: number, end: number) => edits.push({ start, end });
 
   for (const cut of cuts) {
     if (cut.end <= cut.start) continue;
@@ -125,13 +133,20 @@ export function cutsToEdits(
  *
  * Overlapping and touching ranges are merged rather than rejected: two checks
  * can legitimately want the same characters gone -- a trailing comma and the
- * trailing space behind it -- and that is agreement, not conflict. A merged
- * range keeps the replacement of the edit that starts it, since that is the
- * one whose left-hand join it inherits.
+ * trailing space behind it -- and that is agreement, not conflict.
  *
  * A zero-width edit is an insertion, and is never merged: its text is new
  * content, which no other edit can stand in for. It lands at its own offset,
  * before any removal starting there, or just after a removal it falls inside.
+ *
+ * Delimiters are decided here and nowhere else, as the pieces are joined:
+ * wherever what has been written so far ends in a control word with no
+ * delimiter (see {@link endsWithControlWord}) and the next piece would run
+ * into it, one space goes between. Deciding it per edit, against the source,
+ * gave two spaces where two edits met -- a removed line's break ending
+ * `\cf2`, then new text at the start of the next line -- and a leading space
+ * on the line. Untouched source is never joined to anything, so it passes
+ * through byte for byte.
  */
 export function applyEdits(rtf: string, edits: readonly SourceEdit[]): string {
   const ordered = edits
@@ -140,12 +155,16 @@ export function applyEdits(rtf: string, edits: readonly SourceEdit[]): string {
   if (ordered.length === 0) return rtf;
 
   let out = "";
+  const write = (piece: string) => {
+    if (out && endsWithControlWord(out, out.length) && extendsControlWord(piece)) out += " ";
+    out += piece;
+  };
   let cursor = 0;
   /** The removal being widened, not yet written out. */
   let open: SourceEdit | undefined;
   const flush = () => {
     if (!open) return;
-    out += rtf.slice(cursor, open.start) + (open.insert ?? "");
+    write(rtf.slice(cursor, open.start));
     cursor = open.end;
     open = undefined;
   };
@@ -154,7 +173,8 @@ export function applyEdits(rtf: string, edits: readonly SourceEdit[]): string {
     if (edit.end === edit.start) {
       flush();
       const at = Math.max(cursor, edit.start);
-      out += rtf.slice(cursor, at) + edit.insert;
+      write(rtf.slice(cursor, at));
+      write(edit.insert!);
       cursor = at;
     } else if (open && edit.start <= open.end) {
       open.end = Math.max(open.end, edit.end);
@@ -167,7 +187,8 @@ export function applyEdits(rtf: string, edits: readonly SourceEdit[]): string {
   }
 
   flush();
-  return out + rtf.slice(cursor);
+  write(rtf.slice(cursor));
+  return out;
 }
 
 /**
@@ -182,56 +203,78 @@ export function applyEdits(rtf: string, edits: readonly SourceEdit[]): string {
  * join the start of the next paragraph, which they were going to govern anyway.
  *
  * Returns null for a line nothing terminated -- the last of a document, which
- * has no break to take with it, and which is never a gap between two others
- * anyway -- and for one whose characters cannot be cut whole.
+ * has no break to take with it -- and for one whose characters cannot be cut
+ * whole. The last line of a box is removed by {@link lastLineEdit} instead.
  */
-export function lineEdit(rtf: string, line: RtfLine): SourceEdit[] | null {
+export function lineEdit(line: RtfLine): SourceEdit[] | null {
   if (line.breakStart === undefined || line.breakEnd === undefined) return null;
-  const text = cutsToEdits(rtf, line, [{ start: 0, end: line.text.length }]);
+  const text = cutsToEdits(line, [{ start: 0, end: line.text.length }]);
   if (text === null) return null;
-  const start = line.breakStart;
-  const brk = endsWithControlWord(rtf, start)
-    ? { start, end: line.breakEnd, insert: " " }
-    : { start, end: line.breakEnd };
-  return [...text, brk];
+  return [...text, { start: line.breakStart, end: line.breakEnd }];
 }
 
+/** Breaks that end a line but not its paragraph, whose settings run on across them. */
+const SOFT_BREAK = /^\\(?:line|page|column)(?![a-zA-Z])/;
+
 /**
- * The `\ucN` in force at a point in the source: how many fallback characters
- * a `\u` escape written there must carry.
+ * Remove the last line of a box: the break before it, the one that ends the
+ * line above, and everything on it up to where its content ends, or to the
+ * end of its own break where one ends the box -- its paragraph's formatting
+ * as well as its text.
  *
- * Inserted text has to match it exactly. Too few, and the reader swallows the
- * first characters of whatever follows as the escape's fallback; too many, and
- * a stray "?" shows on the slide. `\ucN` is scoped to its group, so this
- * tracks the group stack the way `extractLines` in `rtf.ts` does.
+ * Unlike {@link lineEdit}, the formatting goes too. With the break gone, the
+ * line above's paragraph runs on to the end of the document, and RTF applies
+ * a paragraph's settings as they stand where it ends: a `\pard\qr` left
+ * behind would right-align the line above, and ProPresenter restates every
+ * paragraph's settings after its break. Nothing follows the last line, so
+ * nothing else was governed by what it set.
+ *
+ * Every brace in that stretch that pairs with one inside it goes with it;
+ * one that pairs with a brace outside it -- closing a group the line above
+ * opened, or opening one closed after the text -- stays, so the groups stay
+ * balanced.
+ *
+ * A box ending in a break is no exception: {@link lineEdit} would take the
+ * break after the text and leave the formatting before it, which with
+ * nothing after it reads as an empty line of its own.
+ *
+ * After a soft break -- `\line`, which ends a line but not its paragraph --
+ * the formatting stays and only the break and the text go. The last line is
+ * then the same paragraph as the line above, so a `\qr` on it right-aligns
+ * that line too, and taking it away would move a line that stays.
+ *
+ * Returns null for a box of one line, which has no break before it, and for
+ * a last line whose characters cannot be cut whole.
  */
-export function unicodeSkipAt(rtf: string, index: number): number {
-  let skip = 1;
-  const stack: number[] = [];
-  let i = 0;
-  while (i < index) {
-    const ch = rtf[i];
-    if (ch === "{") {
-      stack.push(skip);
-      i++;
-    } else if (ch === "}") {
-      skip = stack.pop() ?? 1;
-      i++;
-    } else if (ch === "\\") {
-      CONTROL_WORD.lastIndex = i;
-      const match = CONTROL_WORD.exec(rtf);
-      if (!match) {
-        // A control symbol: two characters, never a group or a \uc.
-        i += 2;
-        continue;
-      }
-      if (match[1] === "uc") skip = match[2] === undefined ? 1 : Number(match[2]);
-      i += match[0].length;
-    } else {
-      i++;
-    }
+export function lastLineEdit(rtf: string, lines: readonly RtfLine[]): SourceEdit[] | null {
+  const line = lines.at(-1);
+  const above = lines.at(-2);
+  if (!line || above?.breakStart === undefined) return null;
+  if (SOFT_BREAK.test(rtf.slice(above.breakStart, above.breakEnd))) {
+    const text = cutsToEdits(line, [{ start: 0, end: line.text.length }]);
+    return text && [{ start: above.breakStart, end: above.breakEnd! }, ...text];
   }
-  return skip;
+
+  const start = above.breakStart;
+  const end = line.breakEnd ?? line.contentEnd;
+  const kept: number[] = [];
+  const opened: number[] = [];
+  for (let i = start; i < end; i++) {
+    // An escaped brace is text, and whatever follows a backslash is never a
+    // group's brace.
+    if (rtf[i] === "\\") i++;
+    else if (rtf[i] === "{") opened.push(i);
+    else if (rtf[i] === "}" && opened.pop() === undefined) kept.push(i);
+  }
+  kept.push(...opened);
+
+  const edits: SourceEdit[] = [];
+  let from = start;
+  for (const brace of [...kept, end]) {
+    if (brace > from) edits.push({ start: from, end: brace });
+    from = brace + 1;
+  }
+  return edits;
 }
 
 /**
@@ -262,7 +305,7 @@ export function hasLineControl(text: string): boolean {
  * the text after an insertion is the document's, not this function's, and a
  * `\tab` meeting a letter would be a different control word.
  *
- * @param skip The `\ucN` in force where this goes; see {@link unicodeSkipAt}.
+ * @param skip The `\ucN` in force where this goes, as the reader recorded it.
  */
 export function encodeRtfText(text: string, skip: number): string | null {
   let out = "";
@@ -281,18 +324,39 @@ export function encodeRtfText(text: string, skip: number): string | null {
   return out;
 }
 
+/** A place in the source to write text, and the `\ucN` in force there. */
+interface Point {
+  at: number;
+  uc: number;
+}
+
 /** Where text typed at `at` on a line goes in the source, keeping the formatting of the character before it. */
-function insertionPoint(rtf: string, line: RtfLine, at: number): number {
+function insertionPoint(line: RtfLine, at: number): Point {
   if (at > 0) {
     const span = line.spans.find((s) => s.textStart < at && at <= s.textEnd)!;
-    return span.plain ? span.sourceStart + (at - span.textStart) : span.sourceEnd;
+    return { at: span.plain ? span.sourceStart + (at - span.textStart) : span.sourceEnd, uc: span.uc };
   }
-  if (line.spans.length > 0) return line.spans[0].sourceStart;
-  if (line.breakStart !== undefined) return line.breakStart;
+  if (line.spans.length > 0) return { at: line.spans[0].sourceStart, uc: line.spans[0].uc };
+  if (line.breakStart !== undefined) return { at: line.breakStart, uc: line.breakUc! };
   // The empty last line of a document, typically a theme's placeholder box:
-  // before the brace that closes the document, not after it.
-  const close = rtf.lastIndexOf("}", line.sourceEnd - 1);
-  return Math.max(close, line.sourceStart);
+  // where its content ends, inside the group its formatting is in, which is
+  // not always before the document's last brace.
+  return lineEnd(line);
+}
+
+/** Where the content of a line nothing terminated ends. */
+function lineEnd(line: RtfLine): Point {
+  return { at: line.contentEnd, uc: line.contentUc };
+}
+
+/**
+ * Plain text as RTF to write at `point`, or null where it cannot be: text
+ * that will not sit on one line, or a `\ucN` no real writer uses -- negative,
+ * or large enough to make the fallback run a denial of service.
+ */
+function encodeAt(point: Point, text: string): string | null {
+  if (point.uc < 0 || point.uc > 8) return null;
+  return encodeRtfText(text, point.uc);
 }
 
 /**
@@ -355,24 +419,17 @@ export function replaceLineText(rtf: string, line: RtfLine, after: string): Sour
   const { start, end: cutEnd, inserted } = lineSplice(line.text, after);
   if (start === cutEnd && inserted === "") return [];
 
-  const edits = start < cutEnd ? cutsToEdits(rtf, line, [{ start, end: cutEnd }]) : [];
+  const edits = start < cutEnd ? cutsToEdits(line, [{ start, end: cutEnd }]) : [];
   if (edits === null) return null;
   if (inserted === "") return edits;
 
-  // The new text goes where the removal begins, or where it would be typed.
-  const at = edits.length > 0 ? Math.min(...edits.map((e) => e.start)) : insertionPoint(rtf, line, start);
-  // A \ucN no real writer uses -- negative, or large enough to make the
-  // fallback run a denial of service -- is a document this does not write into.
-  const skip = unicodeSkipAt(rtf, at);
-  if (skip < 0 || skip > 8) return null;
-  const encoded = encodeRtfText(inserted, skip);
+  // The new text goes where the removal begins, under the \ucN of the first
+  // character it replaces, or where it would be typed.
+  const replaced = edits.length > 0 && line.spans.find((s) => s.textStart <= start && start < s.textEnd);
+  const point = replaced ? { at: edits[0].start, uc: replaced.uc } : insertionPoint(line, start);
+  const encoded = encodeAt(point, inserted);
   if (encoded === null) return null;
-
-  // A delimiter the removal would have put back belongs before the new text,
-  // not after it; and one is needed anyway where a control word ends at `at`.
-  const removals = edits.map((e) => (e.start === at ? { start: e.start, end: e.end } : e));
-  const delimiter = endsWithControlWord(rtf, at) ? " " : "";
-  return [{ start: at, end: at, insert: delimiter + encoded }, ...removals];
+  return [{ start: point.at, end: point.at, insert: encoded }, ...edits];
 }
 
 /** Which side of an existing line a new line goes. */
@@ -390,11 +447,6 @@ function breakSource(rtf: string, line: RtfLine | undefined): string | undefined
   return word ? `${word[0]} ` : source;
 }
 
-/** Whether text written straight after a control word would run into it: a letter, a digit, a hyphen, or a space it would take as its delimiter. */
-function extendsControlWord(text: string): boolean {
-  return /^[a-zA-Z0-9 -]/.test(text);
-}
-
 /**
  * Splice that adds a new line beside `lines[index]`, reading `text`, or null
  * when that cannot be done.
@@ -408,8 +460,8 @@ function extendsControlWord(text: string): boolean {
  *   the state the old one ended in -- paragraph and character formatting
  *   alike -- and the line after it starts in exactly the state it did,
  *   which copying the old line's own instructions would not promise. After
- *   the last line, which has no break, it goes before the brace that closes
- *   the document.
+ *   the last line, which has no break, it goes where that line's content
+ *   ends, inside the group it is in, as Return pressed there would.
  * - **Before** a line, it goes where text typed at that line's start would,
  *   after its formatting, as the text followed by a break: the state the old
  *   line starts in. Before an empty last line it goes before that line's
@@ -424,9 +476,8 @@ function extendsControlWord(text: string): boolean {
  * Several lines at one place are several of these at one offset, which
  * `applyEdits` writes in the order given, so any of them can be left out
  * and the rest still read in order. Null for text that is empty or will not
- * sit on one line, a payload that is not an RTF document, a `\ucN` no writer
- * uses, and the two cases below where a line before another cannot be
- * written so that every subset of them reads back.
+ * sit on one line, a payload that is not an RTF document, and a `\ucN` no
+ * writer uses.
  *
  * As with {@link replaceLineText}, whether a set of edits reads back once
  * composed is for the caller to check by reading the result.
@@ -445,37 +496,23 @@ export function insertLineEdit(
     breakSource(rtf, lines.find((l) => l.breakStart !== undefined)) ??
     "\\par ";
 
-  let at: number;
+  let point: Point;
   if (side === "before") {
     // An empty last line is a line only because something follows the break
     // before it; text added after its formatting would take that away, and
     // it would read as no line at all. So before its formatting, where the
     // line before it ended. An empty box has no line before to go after.
     const trailing = index > 0 && line.spans.length === 0 && line.breakStart === undefined;
-    at = trailing ? line.sourceStart : insertionPoint(rtf, line, 0);
-  } else if (line.breakStart !== undefined) at = line.breakStart;
-  else {
-    at = rtf.lastIndexOf("}");
-    if (at < (line.spans.at(-1)?.sourceEnd ?? line.sourceStart)) return null;
-  }
+    point = trailing ? { at: line.sourceStart, uc: lines[index - 1].breakUc! } : insertionPoint(line, 0);
+  } else if (line.breakStart !== undefined) point = { at: line.breakStart, uc: line.breakUc! };
+  // After the last line, where its text ends: as if Return were pressed there.
+  else point = lineEnd(line);
 
-  const skip = unicodeSkipAt(rtf, at);
-  if (skip < 0 || skip > 8) return null;
-  const encoded = encodeRtfText(text, skip);
+  const encoded = encodeAt(point, text);
   if (encoded === null) return null;
-
-  // Starting with a backslash, the break needs nothing before it, and the
-  // text after it is delimited by it.
-  if (side === "after") return { start: at, end: at, insert: brk + encoded };
-
-  // Before a line, a control word may end right where the new text goes:
-  // `\cb2\u201 ?ternel`, a line opening on an escape. The new text then
-  // needs a delimiter of its own exactly as the line's text did not, and
-  // the break after it must end bare, as that word did, so that the next
-  // new line or the old text follows it as it followed the word. A control
-  // symbol cannot end bare -- a space after it is text -- and a hyphen
-  // after a bare `\par` could be read as its parameter: both refused.
-  if (!endsWithControlWord(rtf, at)) return { start: at, end: at, insert: encoded + brk };
-  if (!brk.endsWith(" ") || rtf[at] === "-") return null;
-  return { start: at, end: at, insert: (extendsControlWord(encoded) ? " " : "") + encoded + brk.trimEnd() };
+  // Starting with a backslash, the break needs nothing before it; ending
+  // with one, it is followed by whatever was there before, and `applyEdits`
+  // delimits the two where they need it.
+  const insert = side === "after" ? brk + encoded : encoded + brk;
+  return { start: point.at, end: point.at, insert };
 }
