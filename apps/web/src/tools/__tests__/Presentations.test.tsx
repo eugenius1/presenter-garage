@@ -732,6 +732,20 @@ describe("the desktop app", () => {
     expect(screen.getByText(ROOT)).toBeInTheDocument();
   });
 
+  it("unticks every line with Select none, leaving nothing to fix, and ticks them all again with Select all", async () => {
+    vi.stubGlobal(BRIDGE_GLOBAL, fakeBridge());
+    const user = userEvent.setup();
+    renderTool();
+    await openFolder(user);
+    const boxes = () => screen.getAllByRole("checkbox", { name: /^slide \d+ line \d+$/ }) as HTMLInputElement[];
+    expect(boxes().every((b) => b.checked)).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Select none" }));
+    expect(boxes().some((b) => b.checked)).toBe(false);
+    expect(screen.getByRole("button", { name: /^Fix \d+ lines?$/ })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Select all" }));
+    expect(boxes().every((b) => b.checked)).toBe(true);
+  });
+
   it("served by the MCP server, offers nothing that writes, and says how changes are made instead", async () => {
     access = "served";
     const bridge = { ...fakeBridge(), readOnly: true };

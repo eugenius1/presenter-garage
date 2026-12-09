@@ -34,6 +34,38 @@ describe("httpBridge", () => {
     ]);
   });
 
+  it("sends every read call by its own name, with its arguments in order", async () => {
+    const { sent, send } = recording(() => Response.json(null));
+    const bridge = httpBridge("/a/t/", send);
+    await bridge.pickFolder();
+    await bridge.reopenLast();
+    await bridge.forgetLast();
+    await bridge.workspaces();
+    await bridge.openWorkspace("/ws/1");
+    await bridge.loadTeamRules();
+    await bridge.readConfiguration();
+    await bridge.revision("/lib/Song.pro", "r1");
+    await bridge.compareRevisions("/lib/Song.pro", "r1", "r2");
+    expect(sent.map(({ url, init }) => [url, init.body])).toEqual([
+      ["/a/t/call/pickFolder", "[]"],
+      ["/a/t/call/reopenLast", "[]"],
+      ["/a/t/call/forgetLast", "[]"],
+      ["/a/t/call/workspaces", "[]"],
+      ["/a/t/call/openWorkspace", '["/ws/1"]'],
+      ["/a/t/call/loadTeamRules", "[]"],
+      ["/a/t/call/readConfiguration", "[]"],
+      ["/a/t/call/revision", '["/lib/Song.pro","r1"]'],
+      ["/a/t/call/compareRevisions", '["/lib/Song.pro","r1","r2"]'],
+    ]);
+  });
+
+  it("uses the page's own fetch when given none", async () => {
+    const fetched = vi.fn(async () => Response.json([]));
+    vi.stubGlobal("fetch", fetched);
+    expect(await httpBridge("/a/t/").workspaces()).toEqual([]);
+    expect(fetched).toHaveBeenCalledWith("/a/t/call/workspaces", expect.objectContaining({ method: "POST" }));
+  });
+
   it("reads bytes as they are, with their hash from the header", async () => {
     const { send } = recording(() => new Response(new Uint8Array([1, 2, 3]), { headers: { [HASH_HEADER]: "abc" } }));
     expect(await httpBridge("/a/t/", send).read("/lib/Song.pro")).toEqual({ bytes: new Uint8Array([1, 2, 3]), sha256: "abc" });
@@ -44,6 +76,8 @@ describe("httpBridge", () => {
   it("fails with the server's refusal, word for word", async () => {
     const { send } = recording(() => new Response("Not a presentation in the open folder: /etc/passwd", { status: 409 }));
     await expect(httpBridge("/a/t/", send).read("/etc/passwd")).rejects.toThrow("Not a presentation in the open folder: /etc/passwd");
+    const { send: silent } = recording(() => new Response("", { status: 500 }));
+    await expect(httpBridge("/a/t/", silent).workspaces()).rejects.toThrow("workspaces failed (500)");
   });
 
   it("is read-only, and sends nothing for the calls that write or show a folder", async () => {

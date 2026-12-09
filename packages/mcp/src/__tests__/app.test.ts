@@ -121,6 +121,18 @@ describe("open_app", () => {
     expect(opened).toEqual([]);
   });
 
+  it("opens it in the browser when the client says it can open a URL and then cannot", async () => {
+    const { client, call } = await connect(library, { openUrl: async (url) => (opened.push(url), true) }, { elicitation: { url: {} } }, (c) =>
+      c.setRequestHandler(ElicitRequestSchema, () => {
+        throw new Error("No browser here.");
+      })
+    );
+    clients.push(client);
+    const app = await openApp(call);
+    expect(app.opened).toBe("browser");
+    expect(opened).toEqual([app.url]);
+  });
+
   it("serves the same URL each time, and is refused with no library open", async () => {
     const { call } = await server();
     expect((await openApp(call)).url).toBe((await openApp(call)).url);
@@ -225,6 +237,20 @@ describe("the calls", () => {
     expect([notList.status, notList.text]).toEqual([400, "A call's arguments are sent as a list."]);
     const notJson = await request(`${url}call/read`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{" });
     expect(notJson.status).toBe(400);
+  });
+
+  it("refuse a body too big, revisions not named, and a listed file gone since", async () => {
+    const { call } = await server();
+    const { url } = await openApp(call);
+    await callBridge(url, "reopenLast");
+    const big = await callBridge(url, "read", ["x".repeat(70 * 1024)]);
+    expect([big.status, big.text]).toEqual([413, "Too much was sent."]);
+    expect((await callBridge(url, "revision", [song, 5])).text).toBe("No revision named.");
+    expect((await callBridge(url, "compareRevisions", [song, "a", 5])).text).toBe("No revisions named.");
+    // Listed, then gone: a refusal the person can read, as from the desktop app.
+    fs.rmSync(song);
+    const gone = await callBridge(url, "read", [song]);
+    expect([gone.status, gone.text]).toEqual([409, `Not found in the configured library folders: ${song}`]);
   });
 
   it("refuse the library shown once the server has opened another, until the page reads it again", async () => {

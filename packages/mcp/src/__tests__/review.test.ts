@@ -217,6 +217,8 @@ describe("the page", () => {
     expect(form.status).toBe(415);
     expect((await request(url, { headers: { Host: `localhost:${port}` } })).status).toBe(403);
     expect((await put(url, { 1: { ticked: false } }, { Origin: "null" })).status).toBe(403);
+    const snapshot = await request(`${url}snapshot`, { method: "POST", headers: { "Content-Type": "application/json", Origin: "https://evil.example" }, body: "{}" });
+    expect(snapshot.status).toBe(403);
     const unknown = await put(url, { 9: { ticked: false } });
     expect([unknown.status, unknown.body]).toEqual([409, "The plan has no change 9."]);
     const vague = await put(url, { 1: { ticked: "yes" } });
