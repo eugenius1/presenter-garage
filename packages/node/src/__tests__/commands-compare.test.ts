@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { openPresentation } from "@presenter-garage/core/lib/presentation";
 import { compareSongs, contentOf, decidedByText, laterOf, looseLine, offered, offersText, summarise, summaryText, type Pair } from "../commands/compare";
-import { alignGroups, BREAK, sideBySide } from "../commands/diff";
+import { alignGroups, BREAK, sideBySide, type Run } from "../commands/diff";
 import type { RuleSet } from "@presenter-garage/core/lib/rules";
 import { nameKey, songOf, songText, type Edited, type Group, type Song } from "../commands/song";
 import { legacyMatcher } from "../commands/source";
@@ -393,6 +393,20 @@ describe("the side-by-side view", () => {
     );
     expect(row.a!.slides[0]).toEqual({ macros: [["Louange"]], lines: [["Gloire à ", ["toi Seigneur"]]] });
     expect(row.b!.slides[0]).toEqual({ macros: [["Bienvenue"]], lines: [["Gloire à ", ["Toi Seigneur,"]]] });
+  });
+
+  it("marks a macro run twice on one side and once on the other, and two swapped, in order", () => {
+    const slide = (macros: string[]) => groups([{ name: "R", slides: [{ lines: ["Amen"], macros }] }]);
+    const [twice] = sideBySide(slide(["Fondu", "Fondu"]), slide(["Fondu"]));
+    expect(twice.a!.slides[0].macros).toEqual(["Fondu", ["Fondu"]]);
+    expect(twice.b!.slides[0].macros).toEqual(["Fondu"]);
+    // One pairing for both sides: the macro kept on the left is the one kept on the right.
+    const [swapped] = sideBySide(slide(["Fondu", "Noir"]), slide(["Noir", "Fondu"]));
+    const keptOn = (macros: Run[]) => macros.filter((m) => typeof m === "string");
+    const markedOn = (macros: Run[]) => macros.filter(Array.isArray).map(([m]) => m);
+    expect(keptOn(swapped.a!.slides[0].macros)).toEqual(keptOn(swapped.b!.slides[0].macros));
+    expect(markedOn(swapped.a!.slides[0].macros)).toEqual(markedOn(swapped.b!.slides[0].macros));
+    expect(keptOn(swapped.a!.slides[0].macros)).toHaveLength(1);
   });
 
   it("marks a space of another kind, or a doubled one, between words both sides share", () => {

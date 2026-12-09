@@ -136,8 +136,12 @@ here on a real document. `rtf_data` is one value in a map, so:
   changes to that document, and on a tie the higher peer id. The loser's text
   is gone from the document as shown, on both computers.
 
-ProPresenter uses one peer id per computer, the `peer_id` in
-`media-manager.toml`.
+ProPresenter uses one peer id per computer: the `peer_id` in
+`media-manager.toml` where that carries one, and on macOS
+`CRDTPeerIdentifier` in its preferences, the toml's `[generator]` table
+having been seen empty there (*A
+presentation's history* in
+[propresenter-22-workspaces.md](propresenter-22-workspaces.md)).
 
 ## How it is written
 

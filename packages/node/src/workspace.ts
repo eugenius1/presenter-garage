@@ -371,6 +371,19 @@ export class Workspace {
    */
   async readWithHistory(document: StoredDocument): Promise<FoundFile & { history: DocumentChange[] }> {
     const file = document.path;
+    const { snapshot, sha256: sha } = await this.snapshot(document);
+    const convert = () => convertSnapshot(document.kind, snapshot, file);
+    const bytes = sha ? (this.recall(sha) ?? this.remember(sha, convert())) : convert();
+    return { bytes, size: bytes.length, modified: document.modified, converted: true, sha256: sha, history: historyOf(snapshot, file) };
+  }
+
+  /**
+   * The document's stored snapshot, whole history and all, and its hash.
+   * Read only, as every read here is: what is done with it is done to a
+   * copy in memory (`workspace-revisions.ts` checks one out at a revision).
+   */
+  async snapshot(document: StoredDocument): Promise<{ snapshot: Uint8Array; sha256: string }> {
+    const file = document.path;
     if (!document.available) {
       throw new LibraryError(`${file}: not downloaded to this computer yet. Open the workspace in ProPresenter to sync it.`);
     }
@@ -378,11 +391,7 @@ export class Workspace {
       db.prepare("SELECT snapshot, sha256 FROM workspace_streams WHERE document_id = ? AND scope = 0").get(document.id)
     );
     if (!row?.snapshot) throw new LibraryError(`Could not read ${file}: it is no longer in the workspace`);
-    const snapshot = row.snapshot as Uint8Array;
-    const sha = hex(row.sha256);
-    const convert = () => convertSnapshot(document.kind, snapshot, file);
-    const bytes = sha ? (this.recall(sha) ?? this.remember(sha, convert())) : convert();
-    return { bytes, size: bytes.length, modified: document.modified, converted: true, sha256: sha, history: historyOf(snapshot, file) };
+    return { snapshot: row.snapshot as Uint8Array, sha256: hex(row.sha256) };
   }
 
   private recall(sha: string): Uint8Array | undefined {
@@ -417,12 +426,28 @@ function convertSnapshot(kind: string, snapshot: Uint8Array, file: string): Uint
   const doc = new LoroDoc();
   try {
     doc.import(snapshot);
-    const { message } = CONVERT[kind]((doc.toJSON() as { root?: unknown }).root);
-    return message.$type.encode(message).finish();
+    return convertRoot(kind, (doc.toJSON() as { root?: unknown }).root, file);
   } catch (e) {
+    if (e instanceof LibraryError) throw e;
     throw new LibraryError(`Could not read ${file}: ${(e as Error).message}`);
   } finally {
     doc.free();
+  }
+}
+
+/**
+ * A document's `root`, as Loro's JSON gives it, as the bytes of the old file
+ * of that kind: the one conversion for the current state and for a state
+ * checked out at an earlier revision.
+ */
+export function convertRoot(kind: string, root: unknown, file: string): Uint8Array {
+  const convert = CONVERT[kind];
+  if (!convert) throw new LibraryError(`Could not read ${file}: no reader for a ${kind} document`);
+  try {
+    const { message } = convert(root);
+    return message.$type.encode(message).finish();
+  } catch (e) {
+    throw new LibraryError(`Could not read ${file}: ${(e as Error).message}`);
   }
 }
 

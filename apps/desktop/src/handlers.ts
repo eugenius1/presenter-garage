@@ -14,6 +14,8 @@ import { findPresentations, LibraryError, openRoots, resolveInRoots } from "@pre
 import { findRules, loadRules, rulesConfiguration, rulesSearchDirs } from "@presenter-garage/node/rules";
 import { WorkspaceRefused } from "@presenter-garage/node/paths";
 import { hasCloudImprint, registeredWorkspaces, workspaceAt, workspacesDir } from "@presenter-garage/node/workspace";
+import { thisComputerPeer } from "@presenter-garage/node/workspace-peer";
+import { compareRevisions, revisionHistory, revisionSlides } from "@presenter-garage/node/workspace-revisions";
 
 /**
  * What the main process does for each call the page makes, apart from
@@ -42,6 +44,8 @@ export interface ShellDeps {
   rulesDirs?: string[];
   /** Writes the remembered folder's state; `stateFile` by default. A test holds it to hold an open half way. */
   saveState?: (json: string) => Promise<void>;
+  /** This computer's ProPresenter peer, which a revision of its own is told apart by; `thisComputerPeer()` by default. */
+  thisPeer?: () => Promise<string | undefined>;
 }
 
 /**
@@ -79,6 +83,8 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
   let saving: Promise<unknown> = Promise.resolve();
   /** Backup folders this session's runs made, which are the only folders `showBackups` opens. */
   const backupFolders = new Set<string>();
+  /** This computer's ProPresenter peer, looked up once, when a history is first asked for. */
+  let peer: Promise<string | undefined> | undefined;
 
   /** `mine` is taken by the caller before its own first wait, so a forget during that wait overtakes it too. */
   async function openFolder(dir: string, mine = ++generation): Promise<NativeFolder> {
@@ -185,13 +191,7 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
     },
 
     async read(p: string) {
-      if (typeof p !== "string") throw new LibraryError("No file named.");
-      // Only what the folder's walk listed: the open folder may hold other files that are none of the page's business.
-      // Checked again once links are followed: a listed file since replaced by a link to another file is not that file.
-      const { roots, listed } = open;
-      const real = listed.has(p) ? await resolveInRoots(roots, p) : undefined;
-      if (real === undefined || !listed.has(real)) throw new LibraryError(`Not a presentation in the open folder: ${p}`);
-      return readWithHash(real);
+      return readWithHash(await listedFile(p));
     },
 
     async applyFixes(files: ChosenFile[]): Promise<NativeApplyResult> {
@@ -253,7 +253,58 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
       if (!backupFolders.has(folder)) throw new LibraryError("Not a backup folder made by this app.");
       await deps.showFolder(folder);
     },
+
+    // The history calls read the snapshot as `read` does and work on a copy
+    // in memory (`workspace-revisions.ts`); none of them writes anything.
+    async history(p: string) {
+      const file = await listedFile(p);
+      // Shared while it is asked and kept once found; not found is asked again next time.
+      peer ??= (deps.thisPeer ?? thisComputerPeer)()
+        .catch(() => undefined)
+        .then((found) => {
+          if (found === undefined) peer = undefined;
+          return found;
+        });
+      const { revisions } = await revisionHistory(file, await peer);
+      return {
+        revisions: revisions.map(({ id, from, to, by, peer: who, message, changes, openedOnly }) => ({
+          id,
+          ...(from && { from: from.toISOString() }),
+          ...(to && { to: to.toISOString() }),
+          by,
+          peer: who,
+          ...(message !== undefined && { message }),
+          changes,
+          openedOnly,
+        })),
+      };
+    },
+
+    async revision(p: string, id: string) {
+      if (typeof id !== "string") throw new LibraryError("No revision named.");
+      const { groups } = await revisionSlides(await listedFile(p), id);
+      return { groups };
+    },
+
+    async compareRevisions(p: string, from: string, to: string) {
+      if (typeof from !== "string" || typeof to !== "string") throw new LibraryError("No revisions named.");
+      return compareRevisions(await listedFile(p), from, to);
+    },
   };
+
+  /**
+   * A presentation the open folder's walk listed, as its real path. Only
+   * those: the open folder may hold other files that are none of the page's
+   * business. Checked again once links are followed: a listed file since
+   * replaced by a link to another file is not that file.
+   */
+  async function listedFile(p: unknown): Promise<string> {
+    if (typeof p !== "string") throw new LibraryError("No file named.");
+    const { roots, listed } = open;
+    const real = listed.has(p) ? await resolveInRoots(roots, p) : undefined;
+    if (real === undefined || !listed.has(real)) throw new LibraryError(`Not a presentation in the open folder: ${p}`);
+    return real;
+  }
 }
 
 const isString = (v: unknown): v is string => typeof v === "string";

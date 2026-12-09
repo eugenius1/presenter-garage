@@ -552,6 +552,81 @@ describe.skipIf(!sqlite)("a ProPresenter 22 workspace", () => {
     expect(store()).toEqual(before);
   });
 
+  it("shows a presentation's revisions, what it said at each, and what changed, writing nothing", async () => {
+    const folder = await bridge.openWorkspace(root);
+    const file = folder.files[0].path;
+    const before = store();
+    const [upgrade] = (await bridge.history(file)).revisions;
+    expect(upgrade).toMatchObject({ by: "upgrade", peer: "1", changes: 1, openedOnly: false });
+    expect(upgrade).not.toHaveProperty("from");
+    expect(store()).toEqual(before);
+
+    // A save of ours makes a revision of its own, named for this app.
+    await bridge.applyFixes([await chosen(file)]);
+    const { revisions } = await bridge.history(file);
+    expect(revisions.map((r) => r.by)).toEqual(["upgrade", "presenterGarage"]);
+    expect(revisions[1].message).toBe("Presenter Garage: slide edits");
+    expect(Date.parse(revisions[1].from!)).not.toBeNaN();
+
+    const saved = store();
+    const { groups } = await bridge.revision(file, upgrade.id);
+    const lines = groups.flatMap((g) => g.slides.flatMap((s) => s.lines));
+    expect(lines.some((line) => line !== line.trim())).toBe(true);
+    const { rows, structure } = await bridge.compareRevisions(file, upgrade.id, revisions[1].id);
+    expect(structure).toEqual([]);
+    expect(JSON.stringify(rows)).toContain("[");
+    expect(store()).toEqual(saved);
+  });
+
+  it("puts a revision down to this computer by its ProPresenter's peer", async () => {
+    const mine = createHandlers({
+      chooseFolder: async () => undefined,
+      showFolder: async () => undefined,
+      stateFile: path.join(tmp, "state.json"),
+      backupDir: backups,
+      workspacesDir: path.join(tmp, "Workspaces"),
+      // Peer 1 is the upgrade's, whoever asks: no computer's own.
+      thisPeer: async () => "1",
+    });
+    const folder = await mine.openWorkspace(root);
+    expect((await mine.history(folder.files[0].path)).revisions.map((r) => r.by)).toEqual(["upgrade"]);
+  });
+
+  it("asks for this computer's peer again after it was not found, and not once it was", async () => {
+    const answers = [undefined, "1", "2"];
+    let asked = 0;
+    const mine = createHandlers({
+      chooseFolder: async () => undefined,
+      showFolder: async () => undefined,
+      stateFile: path.join(tmp, "state.json"),
+      backupDir: backups,
+      workspacesDir: path.join(tmp, "Workspaces"),
+      thisPeer: async () => answers[asked++],
+    });
+    const file = (await mine.openWorkspace(root)).files[0].path;
+    expect((await mine.history(file)).revisions[0].by).toBe("upgrade");
+    await mine.history(file);
+    await mine.history(file);
+    // Not found, then found: the third history used the peer found the second time.
+    expect(asked).toBe(2);
+  });
+
+  it("reads the history only of a presentation the workspace listed, and only revisions it holds", async () => {
+    const folder = await bridge.openWorkspace(root);
+    const file = folder.files[0].path;
+    await expect(bridge.history(path.join(root, "Libraries", "Default", "Other.pro"))).rejects.toThrow("Not a presentation in the open folder");
+    await expect(bridge.history(7 as never)).rejects.toThrow("No file named");
+    await expect(bridge.revision(file, 7 as never)).rejects.toThrow("No revision named");
+    await expect(bridge.compareRevisions(file, "1@0", 7 as never)).rejects.toThrow("No revisions named");
+    await expect(bridge.revision(file, "1@999999")).rejects.toThrow("no revision 1@999999");
+
+    // A .pro file keeps no history to read.
+    const pro = song("Checked Song");
+    shown.push(library);
+    await bridge.pickFolder();
+    await expect(bridge.history(pro)).rejects.toThrow("only a ProPresenter 22 workspace keeps a presentation's history");
+  });
+
   it("treats a workspace carrying Cloud's marker as Cloud, whatever the registry says", async () => {
     fs.writeFileSync(path.join(root, "imprint.cloud"), "");
     expect((await bridge.openWorkspace(root)).workspace?.cloud).toBe(true);

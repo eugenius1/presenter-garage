@@ -1,38 +1,19 @@
-import type { Group } from "./song";
+import { lcs } from "@presenter-garage/core/lib/lcs";
+import type { Group, GroupView, Row, Run, SlideView } from "@presenter-garage/core/lib/song-view";
 
 /**
  * Two versions of a song laid side by side for the report: groups aligned by
  * name, and within each pair of groups every word marked that the other side
  * does not have. Worked out here rather than in the page, so the page only
- * draws and the alignment is tested with everything else.
+ * draws and the alignment is tested with everything else. What it draws is
+ * typed in `song-view.ts`, which the desktop app's page draws as well.
  */
 
-/**
- * Text as it is drawn: a plain string, or one in a one-element array where it
- * differs from the other side. `["\n"]` ends a line the other side does not
- * break there; no line holds a line break of its own, so it cannot be text.
- */
-export type Run = string | [string];
+export type { GroupView, Row, Run, SlideView };
+export { lcs };
 
+/** Ends a line the other side does not break there: see `Run`. */
 export const BREAK = "\n";
-
-export interface SlideView {
-  macros: Run[];
-  lines: Run[][];
-  /** Set where this slide ends and the other side's carries on: the words are split across slides differently. */
-  split?: true;
-}
-
-export interface GroupView {
-  name: Run;
-  slides: SlideView[];
-}
-
-/** One row of the side-by-side view; a side is absent where it has no group to set against the other's. */
-export interface Row {
-  a?: GroupView;
-  b?: GroupView;
-}
 
 /** A group name as alignment matches it: a non-breaking space is still a space, and case is not a different group. */
 const groupKey = (name: string) => name.replace(/[\s   ]+/g, " ").trim().toLowerCase();
@@ -70,7 +51,12 @@ export function sideBySide(a: readonly Group[], b: readonly Group[]): Row[] {
     if (!ga) return { b: drawn(gb!, true) };
     if (!gb) return { a: drawn(ga, true) };
     const [fa, fb] = diffTokens(tokens(ga), tokens(gb));
-    return { a: view(ga, gb, fa), b: view(gb, ga, fb) };
+    // One pairing of each slide's macros with the other side's, in order, read from both ends: worked
+    // out twice, the two sides could pair two swapped macros differently and mark ones that do not match.
+    const pairs = ga.slides.map((slide, si) => lcs(slide.macros, gb.slides[si]?.macros ?? []));
+    const keptA = pairs.map((p) => new Set(p.map(([i]) => i)));
+    const keptB = gb.slides.map((_, si) => new Set((pairs[si] ?? []).map(([, j]) => j)));
+    return { a: view(ga, gb, fa, keptA), b: view(gb, ga, fb, keptB) };
   });
 }
 
@@ -98,13 +84,17 @@ function tokens(group: Group): string[] {
   return out;
 }
 
-/** Rebuild a group from its tokens and their marks, joining neighbouring tokens that are marked alike. */
-function view(group: Group, other: Group, marks: boolean[]): GroupView {
+/**
+ * Rebuild a group from its tokens and their marks, joining neighbouring
+ * tokens that are marked alike. `keptMacros` holds, slide by slide, which of
+ * its macros are paired with the other side's: the rest are marked.
+ */
+function view(group: Group, other: Group, marks: boolean[], keptMacros: readonly Set<number>[]): GroupView {
   const list = tokens(group);
   const slides: SlideView[] = [];
   let k = 0;
   group.slides.forEach((slide, si) => {
-    const theirs = new Set(other.slides[si]?.macros ?? []);
+    const kept = keptMacros[si] ?? new Set<number>();
     const lines: Run[][] = [];
     for (let li = 0; li < slide.lines.length; li++) {
       const runs: Run[] = [];
@@ -122,7 +112,7 @@ function view(group: Group, other: Group, marks: boolean[]): GroupView {
     }
     const split = marks[k];
     k++; // the slide's end
-    slides.push({ macros: slide.macros.map((m) => (theirs.has(m) ? m : [m])), lines, ...(split ? { split } : {}) });
+    slides.push({ macros: slide.macros.map((m, i) => (kept.has(i) ? m : [m])), lines, ...(split ? { split } : {}) });
   });
   return { name: group.name === other.name ? group.name : [group.name], slides };
 }
@@ -181,41 +171,6 @@ function markSpaces(mine: readonly string[], theirs: readonly string[], marks: b
       ? between(mine, prev, next) !== between(theirs, p, n)
       : (prev < 0 || marks[prev]) && (next >= mine.length || marks[next]);
   }
-}
-
-/** The index pairs of a longest common subsequence, in order. */
-export function lcs<T>(a: readonly T[], b: readonly T[]): [number, number][] {
-  // Common ends first: most pairs differ in a few words, and this keeps the table small.
-  let start = 0;
-  while (start < a.length && start < b.length && a[start] === b[start]) start++;
-  let endA = a.length;
-  let endB = b.length;
-  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
-    endA--;
-    endB--;
-  }
-  const n = endA - start;
-  const m = endB - start;
-  const table = new Uint32Array((n + 1) * (m + 1));
-  const at = (i: number, j: number) => i * (m + 1) + j;
-  for (let i = n - 1; i >= 0; i--) {
-    for (let j = m - 1; j >= 0; j--) {
-      table[at(i, j)] =
-        a[start + i] === b[start + j] ? table[at(i + 1, j + 1)] + 1 : Math.max(table[at(i + 1, j)], table[at(i, j + 1)]);
-    }
-  }
-  const pairs: [number, number][] = [];
-  for (let k = 0; k < start; k++) pairs.push([k, k]);
-  for (let i = 0, j = 0; i < n && j < m; ) {
-    if (a[start + i] === b[start + j]) {
-      pairs.push([start + i, start + j]);
-      i++;
-      j++;
-    } else if (table[at(i + 1, j)] >= table[at(i, j + 1)]) i++;
-    else j++;
-  }
-  for (let k = 0; k < a.length - endA; k++) pairs.push([endA + k, endB + k]);
-  return pairs;
 }
 
 /** A song with nothing to set it against, drawn as it is. */

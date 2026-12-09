@@ -20,6 +20,9 @@ export const CHANNELS = [
   "loadTeamRules",
   "readConfiguration",
   "showBackups",
+  "history",
+  "revision",
+  "compareRevisions",
 ] as const satisfies readonly (keyof DesktopBridge)[];
 
 export type Channel = (typeof CHANNELS)[number];
