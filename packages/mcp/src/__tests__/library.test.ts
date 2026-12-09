@@ -188,6 +188,8 @@ describe("use_library", () => {
 
   it("names a ProPresenter 22 workspace the registry knows, beside its path", async () => {
     const registered = async () => [
+      // A row whose folder has gone, as the registry keeps: matched by nothing, and no reason to fail.
+      { root: path.join(tmp, "Gone"), name: "Gone", active: false, cloud: false, schemaVersion: "22.9.0" },
       { root: first, name: "ProPresenter", active: true, cloud: false, schemaVersion: "22.9.0" },
       { root: second, name: "ProPresenter", active: false, cloud: true, schemaVersion: "22.9.0" },
     ];

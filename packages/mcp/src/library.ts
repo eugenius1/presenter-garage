@@ -46,7 +46,11 @@ export interface LibraryOptions {
   readOnly?: boolean;
   /** Where backups go, before it is checked against a library. Defaults to `defaultBackupDir()`. */
   backupDir?: string;
-  /** ProPresenter 22's registry, for the notes. Defaults to this computer's, keeping only the workspaces still there. */
+  /**
+   * ProPresenter 22's registry, for the notes and for naming workspaces in
+   * approval prompts. Defaults to this computer's, keeping only the
+   * workspaces still there.
+   */
   registered?: () => Promise<RegisteredWorkspace[]>;
 }
 
