@@ -25,7 +25,7 @@ import { createWritableWorkspace, putConfiguration, putPresentation } from "./wo
  * memory. Either way nothing is planned, and the refusal says why.
  */
 
-const once = vi.hoisted(() => ({ noEdits: false, refuse: false }));
+const once = vi.hoisted(() => ({ noEdits: false, refuse: false, unchanged: false }));
 
 vi.mock("@presenter-garage/core/lib/revert", async (original) => {
   const actual = await original<typeof import("@presenter-garage/core/lib/revert")>();
@@ -44,6 +44,11 @@ vi.mock("../workspace-write", async (original) => {
   return {
     ...actual,
     rehearseWorkspaceEdit: (...args: Parameters<typeof actual.rehearseWorkspaceEdit>) => {
+      // Each group renamed keeping the colour it has: a plan whose result would still differ from the revision.
+      if (once.unchanged) {
+        const kept = args[2].map((c) => (c.kind === "renameGroup" ? { ...c, after: { ...c.after, color: c.before.color } } : c));
+        return actual.rehearseWorkspaceEdit(args[0], args[1], kept);
+      }
       if (!once.refuse) return actual.rehearseWorkspaceEdit(...args);
       once.refuse = false;
       throw new FixError("lossy");
@@ -80,7 +85,7 @@ describe.skipIf(!sqlite)("a revert refused once worked out", () => {
     file = path.join(root, "Libraries", "Default", "Song.pro");
   });
   afterEach(() => {
-    once.noEdits = once.refuse = false;
+    once.noEdits = once.refuse = once.unchanged = false;
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
@@ -102,5 +107,15 @@ describe.skipIf(!sqlite)("a revert refused once worked out", () => {
       `Song.pro: ${createI18n("en").t.tools.presentations.refusals.lossy}. Nothing was planned.`
     );
     expect(once.refuse).toBe(false);
+  });
+
+  it("says, in words, a group's colour that would still differ, and what to do about it", async () => {
+    const [original] = (await revisionHistory(file)).revisions;
+    // Renamed to a configured group, it took that group's colour.
+    await write([], [{ kind: "renameGroup", groupIndex: 2, name: "Refrain" }]);
+    once.unchanged = true;
+    await expect(planRevert([root], file, original.id, MAX_REVIEW_LINES)).rejects.toThrow(
+      /would not make it read as it did at revision .*\. Made, they would leave it with the group “Bridge” coloured rgba\(255,69,0,0\.5\) where the revision has no colour\. ProPresenter changes a group's colour and its configured group when it renames it\. Set those back by hand in ProPresenter, and the rest can be reverted then\. Nothing was planned\./
+    );
   });
 });
