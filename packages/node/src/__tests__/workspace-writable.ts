@@ -243,6 +243,21 @@ export function putPresentation(
     absenceReason = lastShared === null ? 2 : null,
   }: { versionVector?: Uint8Array; lastShared?: Uint8Array | "synced" | null; absenceReason?: number | null } = {}
 ): Uint8Array {
+  return putStream(root, "Presentation", `Default/${name}`, json, { versionVector, lastShared, absenceReason });
+}
+
+/** Store a configuration document -- `Groups`, `Macros` -- as ProPresenter keeps one: no path of its own. Returns its id. */
+export function putConfiguration(root: string, kind: "Groups" | "Macros", json: Json): Uint8Array {
+  return putStream(root, kind, null, json, { lastShared: null, absenceReason: 2 });
+}
+
+function putStream(
+  root: string,
+  kind: string,
+  corePath: string | null,
+  json: Json,
+  { versionVector, lastShared, absenceReason }: { versionVector?: Uint8Array; lastShared: Uint8Array | "synced" | null; absenceReason: number | null }
+): Uint8Array {
   const { snapshot, vv } = snapshotOf(json);
   const id = new Uint8Array(16);
   new DataView(id.buffer).setUint32(12, nextId++);
@@ -250,16 +265,17 @@ export function putPresentation(
   db.prepare(
     "INSERT INTO workspace_streams (document_id, scope, location_type, kind, core_path, availability, snapshot, " +
       "version_vector, sha256, byte_count, updated_at_ms, core_path_key, last_shared_version_vector, " +
-      "last_shared_version_vector_absence_reason) VALUES (?, 0, 1, 'Presentation', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)"
+      "last_shared_version_vector_absence_reason) VALUES (?, 0, 1, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)"
   ).run(
     id,
-    `Default/${name}`,
+    kind,
+    corePath,
     snapshot,
     versionVector ?? vv,
     sha(snapshot),
     snapshot.length,
     1_700_000_000_000,
-    `default/${name}`.toLowerCase(),
+    corePath?.toLowerCase() ?? null,
     lastShared === "synced" ? (versionVector ?? vv) : lastShared,
     absenceReason
   );
@@ -267,3 +283,34 @@ export function putPresentation(
   return id;
 }
 
+
+/**
+ * Change a stored presentation as ProPresenter does, outside the write
+ * path: `edit` sets what it likes on the document, committed as one change
+ * by `peer` at `at` (seconds), and the row's snapshot, hash and version
+ * vector replaced to match.
+ */
+export function editStored(root: string, name: string, edit: (doc: LoroDoc) => void, peer = 8605992135545059269n, at = 1_765_000_000): void {
+  const db = new sqlite!.DatabaseSync(storeOf(root));
+  try {
+    const where = "WHERE kind = 'Presentation' AND core_path = ?";
+    const row = db.prepare(`SELECT snapshot FROM workspace_streams ${where}`).get(`Default/${name}`) as { snapshot: Uint8Array };
+    const doc = new LoroDoc();
+    doc.import(row.snapshot);
+    doc.setPeerId(peer);
+    edit(doc);
+    doc.commit({ timestamp: at });
+    const snapshot = doc.export({ mode: "snapshot" });
+    const vv = encodeVersionVector(doc.version().toJSON());
+    doc.free();
+    db.prepare(`UPDATE workspace_streams SET snapshot = ?, version_vector = ?, sha256 = ?, byte_count = ? ${where}`).run(
+      snapshot,
+      vv,
+      sha(snapshot),
+      snapshot.length,
+      `Default/${name}`
+    );
+  } finally {
+    db.close();
+  }
+}

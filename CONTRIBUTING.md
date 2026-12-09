@@ -248,7 +248,10 @@ for and why the rest are refused; and
 `packages/node/src/__tests__/workspace-copy-survey.test.ts`, which copies
 every slide and adds a macro to each presentation's last slide, in memory as
 the write path would (`rehearseWorkspaceEdit()`), and prints how many are
-refused and why.
+refused and why; and
+`packages/node/src/__tests__/workspace-revert-survey.test.ts`, which puts
+every presentation back as it read at each of its revisions, in memory, and
+prints how many plan and read as their revision, and why the rest cannot.
 
 The command line's own pair is in `packages/cli/src/__tests__/real.test.ts`:
 `PP_LIBRARY_DIR` dumps that library and checks every song has its files,

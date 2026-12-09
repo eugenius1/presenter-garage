@@ -207,6 +207,8 @@ interface TextBoxSite {
   cue: any;
   actionIndex: number;
   elementIndex: number;
+  /** The element's own uuid, if it has one. */
+  elementUuid: string | undefined;
 }
 
 /**
@@ -244,6 +246,7 @@ function eachTextBox(doc: RawDoc, visit: (site: TextBoxSite) => void): OrderedSl
           cue,
           actionIndex,
           elementIndex,
+          elementUuid: wrapper.element.uuid?.string,
         });
       }
     }
@@ -261,6 +264,8 @@ export interface TextBoxAddress {
   actionIndex: number;
   /** In that action's `slide.presentation.base_slide.elements`. */
   elementIndex: number;
+  /** The element's own uuid, as the message carries it. */
+  elementUuid: string | undefined;
 }
 
 /**
@@ -277,6 +282,7 @@ export function textBoxAddresses(doc: RawDoc): TextBoxAddress[] {
       cueUuid: site.cue.uuid?.string,
       actionIndex: site.actionIndex,
       elementIndex: site.elementIndex,
+      elementUuid: site.elementUuid,
     })
   );
   return out;

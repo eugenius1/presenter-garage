@@ -298,12 +298,13 @@ export function valueEdits(root: Json, change: Extract<StructureChange, { kind: 
     set(group, "name", change.before.name, change.after.name);
     // A name kept beside the kind as well, as a playlist's node keeps one, follows it.
     if (typeof node.meta.name === "string") set(meta, "name", change.before.name, change.after.name);
-    if (change.after.color && canonical(change.after.color) !== canonical(change.before.color)) {
+    if (canonical(change.after.color) !== canonical(change.before.color)) {
       // One plain value, as ProPresenter keeps a colour: replaced whole, its
       // four channels and nothing else, so it must hold exactly the colour
       // the plan read and nothing beside it (none for a group without one).
-      // That it is a value and not a map is for the Loro side to see. The
-      // group's map is there: its name was set in it above.
+      // No colour is `null`, as ProPresenter keeps it; only a revert takes
+      // one away. That it is a value and not a map is for the Loro side to
+      // see. The group's map is there: its name was set in it above.
       const now = valueAt(root, [...group, "color"]);
       const holds = change.before.color
         ? isObject(now) &&
@@ -311,8 +312,8 @@ export function valueEdits(root: Json, change: Extract<StructureChange, { kind: 
           canonical(rgbaOf(now)) === canonical(change.before.color)
         : now === null || now === undefined;
       if (!holds) throw new FixError("documentShape");
-      const { red, green, blue, alpha } = change.after.color;
-      edits.push({ path: group, key: "color", value: { red, green, blue, alpha } });
+      const after = change.after.color;
+      edits.push({ path: group, key: "color", value: after ? { red: after.red, green: after.green, blue: after.blue, alpha: after.alpha } : null });
     }
     if (change.before.link || change.after.link) {
       set(group, "application_group_identifier", change.before.link?.uuid, change.after.link?.uuid ?? null);

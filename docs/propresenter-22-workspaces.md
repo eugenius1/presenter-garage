@@ -221,7 +221,9 @@ said at any of them, and what changed between two
 as every read is: the snapshot is imported into a document in memory and
 that copy is checked out at the revision (`checkout()`), then converted as
 the current state is. `packages/node/src/workspace-revisions.ts` does it,
-and `workspace-history.ts` reads the changes.
+and `workspace-history.ts` reads the changes. Putting a presentation back as
+it read at a revision is a write, made as ordinary edits: see
+[propresenter-22-writing.md](propresenter-22-writing.md#a-presentation-put-back-as-it-read-at-a-revision).
 
 `getAllChanges()` gives each Loro change with the peer that made it, a
 time in seconds, its ops, and sometimes a message: ProPresenter's own

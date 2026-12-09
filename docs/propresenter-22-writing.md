@@ -605,6 +605,102 @@ at plan time then, saying why: both were written later
 ([#110](https://github.com/eugenius1/presenter-garage/issues/110)), and have
 not been opened in ProPresenter yet.
 
+### A presentation put back as it read at a revision
+
+[#95](https://github.com/eugenius1/presenter-garage/issues/95). A snapshot
+holds the whole history ([propresenter-22-workspaces.md](propresenter-22-workspaces.md)),
+so a presentation can be put back as it read at an earlier revision. It is
+put back with the edits above and nothing else: a revert is worked out as
+the line edits and structural changes that make the presentation read as
+the revision, and planned, chosen, written and read back as any plan is.
+There is no write path of its own.
+
+- **Which revision.** As the history view groups them
+  (`groupRevisions()` in `packages/node/src/workspace-revisions.ts`): a run
+  of one peer's changes, named by its last op, `peer@counter`, the same for
+  as long as nothing is added to it. `list_revisions` gives them to a model;
+  `plan_slide_edits` takes one as `revert: { path, revision }`. The state
+  put back is the document at the end of that revision: every change up to
+  it in causal order, as the history view shows it.
+- **Reading then and now.** One read of the stored snapshot
+  (`presentationSnapshot()`), imported into a document in memory, gives
+  both: the current state converted as every read converts it, and the
+  revision's, that copy checked out at the revision's version (`rootAt()`,
+  `checkout()`) and converted the same way. Nothing touches the store. The
+  plan made afterwards must be of a read with the same hash, or the revert is
+  refused: the presentation changed in between.
+- **The difference, as edits** (`revertEdits()` in
+  `packages/core/src/lib/revert.ts`). Matched by uuid throughout, as the
+  history view compares two revisions: a slide by its cue's, a group by its
+  own, a text box by its element's.
+
+  | Then and now | Planned as |
+  | --- | --- |
+  | A box's lines differ | Lines both have in the same order stay; between them the lines now take the words then one for one, the rest are removed, or added after the last line kept or changed (`boxEdits()`). Lines added at the end of a box since are removed with the line kept before them, whose words the last line takes, since a box's last line cannot be removed with the one before it |
+  | A group's name, colour or configured group | `renameGroup` with the revision's colour and tie (`look`), set as they were rather than as the name would bring them, none written as `null`, as ProPresenter keeps it; ProPresenter's own rename changes all three |
+  | A slide in another group, or out of order in its own | `moveSlide`, before the next slide still in order, or to the group's end |
+  | A slide made since (a copy included) | `removeSlide` |
+  | A group made since | `dropGroup`, once the plan's other changes empty it |
+  | A macro on a slide swapped for another | `swapMacro`, by uuid |
+  | One macro more then, after the slide's others | `addMacro`, by uuid |
+
+  Refused, every one said (`gapSentence()` in
+  `packages/node/src/workspace-revert.ts`): a slide or a group deleted since,
+  which would be a new one with another uuid (`addSlide` makes one, never
+  the slide that was deleted); the groups in another order, which no edit
+  changes; a slide's text boxes
+  not the same ones, or two of them with one identity; a slide given a macro
+  since, its macros reordered or switched on or off, or more than one taken
+  off; a slide that was in no group then or is in
+  none now; a blank line taken out since, which would be added back with no
+  words, and the planner adds no such line (`emptyLine`); anything without a
+  uuid to match it by. So is a revision that differs only in what no edit
+  changes, an arrangement say: it is not "already as it was". A change the
+  planner refuses (a name it will not set, a macro no longer configured)
+  refuses the revert as it would any plan. Loro's own `revertTo()` is not used: it makes whatever ops
+  it needs, containers created and deleted included, which no check here
+  holds to anything.
+- **Checked before anybody is asked.** The whole plan is made in memory on
+  the document, as applying makes it (`rehearseWorkspaceEdit()`), converted,
+  and compared with the revision: a revert worked out again from it must
+  have nothing left to do, and the whole structure must be the revision's
+  (`sameStructure()`), names, colours and ties of groups and the recorded
+  names of macros included. A plan that would leave a group coloured or
+  tied otherwise than the revision has it is refused here, saying what it
+  would leave, naming the configured group rather than its uuid, and telling
+  the person to set the colour and tie back by hand in ProPresenter first
+  (`compared()`, called by `planRevert()` in
+  `packages/node/src/workspace-revert.ts`; the survey below makes the same
+  comparison through `differencesAfter()`).
+  Since a revert's rename carries the revision's look, no history in the
+  survey below reaches it.
+- **The four guards** are those of any plan: the person ticks each change
+  and may leave some out, which then reads as neither version, as any partly
+  chosen plan does; what they leave ticked is written as a new change on top,
+  in our own peer, so the history is kept and other computers receive it as
+  an ordinary edit.
+- **What is put back** is what the history view compares: the words and the
+  structure. Formatting, a box moved, a cue's media and anything else that
+  changed since are neither compared nor put back.
+
+`packages/node/src/__tests__/workspace-revert-survey.test.ts` works out,
+plans, makes in memory and checks a revert to every revision but the last
+of every presentation of a workspace, read only. On copies of the three
+workspaces of this Mac: the local one (474 presentations, 497 earlier
+revisions) had no edit in its history, so every revision read as now; the
+Cloud one in use for three weeks (1,234 presentations, 834 earlier
+revisions) gave 691 reading as now, words and whole structure, 37 planned and checked, and 106 refused for
+what no edit can make (a slide deleted since in 45, a macro taken off or
+switched in 54, the groups reordered in 36, a group deleted in 25, text
+boxes added in 10); and the Cloud test one (10, 61) gave 5 reading as now, 26 planned and checked, 22
+refused for what no edit can make (3 of them a blank line to add back), and 8 refused by the planner, renames to
+a name it will not set, such as an empty one. Before a revert put back a
+group's colour and tie with its name, 6 of the Cloud one's 37 were
+refused at the check, renaming a group back without its tie to a
+configured group; on 9 December 2026 none was refused there in either.
+None planned read
+otherwise than its revision.
+
 ### The four guards
 
 | Guard | How it is kept |
