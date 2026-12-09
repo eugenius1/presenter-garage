@@ -47,6 +47,7 @@ import {
 } from "../library";
 import {
   defaultLibrary,
+  libraryLabel,
   folderWorkspaces,
   folderWorkspacesDir,
   openDatabase,
@@ -435,6 +436,22 @@ describe("the library read when none is named", () => {
     expect(staleNotes(path.dirname(DOCUMENTS), [upgraded])).toHaveLength(1);
     expect(staleNotes("/somewhere/else", [upgraded])).toEqual([]);
     expect(staleNotes(DOCUMENTS, [registered(true)])).toEqual([]);
+  });
+
+  it("names a workspace the registry knows, and keeps its path beside the name", () => {
+    const local: RegisteredWorkspace = { ...registered(true), root: path.resolve("/ws/a"), name: "Church" };
+    expect(libraryLabel(local.root, [local])).toBe(`the ProPresenter 22 workspace "Church" at ${local.root}`);
+    const cloud: RegisteredWorkspace = { ...local, root: path.resolve("/ws/b"), cloud: true };
+    expect(libraryLabel(cloud.root, [local, cloud])).toBe(`the ProPresenter 22 workspace "Church" (Cloud) at ${cloud.root}`);
+    // Two workspaces of one name are told apart by their paths.
+    expect(libraryLabel(local.root, [local, cloud])).not.toBe(libraryLabel(cloud.root, [local, cloud]));
+    // A trailing separator, as some registry rows have, matches too.
+    expect(libraryLabel(`${local.root}${path.sep}`, [local])).toContain('"Church"');
+  });
+
+  it("names a folder, or a workspace the registry does not know, by its path alone", () => {
+    expect(libraryLabel(DOCUMENTS, [registered(true)])).toBe(DOCUMENTS);
+    expect(libraryLabel("/ws/unknown", [])).toBe("/ws/unknown");
   });
 
   it("is the workspace ProPresenter 22 has open, whatever else exists", () => {

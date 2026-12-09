@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { LibraryError, openRoots } from "@presenter-garage/node/library";
 import { findRules, type FoundRules } from "@presenter-garage/node/rules";
-import { registeredWorkspaces, staleNotes, workspaceAt, type RegisteredWorkspace } from "@presenter-garage/node/workspace";
+import { libraryLabel, registeredWorkspaces, staleNotes, workspaceAt, type RegisteredWorkspace } from "@presenter-garage/node/workspace";
 import { defaultBackupDir, openBackupDir } from "@presenter-garage/node/write";
 
 /**
@@ -46,7 +46,11 @@ export interface LibraryOptions {
   readOnly?: boolean;
   /** Where backups go, before it is checked against a library. Defaults to `defaultBackupDir()`. */
   backupDir?: string;
-  /** ProPresenter 22's registry, for the notes. Defaults to this computer's, keeping only the workspaces still there. */
+  /**
+   * ProPresenter 22's registry, for the notes and for naming workspaces in
+   * approval prompts. Defaults to this computer's, keeping only the
+   * workspaces still there.
+   */
   registered?: () => Promise<RegisteredWorkspace[]>;
 }
 
@@ -284,6 +288,17 @@ export class Library {
       this.set(undefined, (e as Error).message);
       return undefined;
     }
+  }
+
+  /**
+   * A library as the person is asked about it: a ProPresenter 22 workspace by
+   * its name as well as its path, which ends in a UUID. See `libraryLabel`.
+   */
+  async label(root: string): Promise<string> {
+    const registered = await (this.options.registered ?? presentWorkspaces)();
+    // Real paths, as `openRoots` gives every root: the registry keeps the path ProPresenter was given.
+    const real = await Promise.all(registered.map(async (w) => ({ ...w, root: await fs.realpath(w.root).catch(() => w.root) })));
+    return libraryLabel(root, real);
   }
 
   /** What to say about the library open now. */

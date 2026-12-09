@@ -8,7 +8,7 @@ import { readSource } from "@presenter-garage/node/commands/source";
 import { planSync, readSyncInput, writeSync } from "@presenter-garage/node/commands/sync";
 import { LibraryError, openRoots } from "@presenter-garage/node/library";
 import { answer } from "./answer";
-import type { OpenLibrary } from "./library";
+import type { Library, OpenLibrary } from "./library";
 import { approve, doubtAbout } from "./library-tools";
 import type { ReviewTools } from "./review-tools";
 
@@ -31,7 +31,8 @@ function absolute(given: string, what: string): string {
 export function registerSyncTool(
   server: McpServer,
   reviews: ReviewTools,
-  editable: () => Promise<OpenLibrary & { backupDir: string }>
+  editable: () => Promise<OpenLibrary & { backupDir: string }>,
+  library: Pick<Library, "label">
 ): RegisteredTool {
   return server.registerTool(
     "plan_sync_edits",
@@ -77,8 +78,9 @@ export function registerSyncTool(
         // The other library is read only once the person has let it be, as compare_libraries asks.
         const reply = await approve(server, signal, {
           message:
-            `Read ${otherRoot} again, to plan the changes your decisions take from it into ${open.root}? Nothing is written: ` +
-            `the plan goes to a review page in ${dir}, where you tick each change.${await doubtAbout(otherRoot)}`,
+            `Read ${await library.label(otherRoot)} again, to plan the changes your decisions take from it into ` +
+            `${await library.label(open.root)}? Nothing is written: the plan goes to a review page in ${dir}, ` +
+            `where you tick each change.${await doubtAbout(otherRoot)}`,
           cannotAsk: "This MCP client cannot ask its user to approve reading another library, so nothing was planned.",
           unchanged: "nothing was planned",
         });

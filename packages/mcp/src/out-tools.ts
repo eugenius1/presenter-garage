@@ -188,8 +188,8 @@ export function registerOutTools(
         // The other library is read only once the person has let it be: it is not the one they opened.
         const reply = await approve(server, signal, {
           message:
-            `Read ${root} to compare it with ${opened.root}? Nothing in either is changed; the comparison, lyrics ` +
-            `included, is written to ${dir}.${await doubtAbout(root)}`,
+            `Read ${await library.label(root)} to compare it with ${await library.label(opened.root)}? Nothing in either ` +
+            `is changed; the comparison, lyrics included, is written to ${dir}.${await doubtAbout(root)}`,
           cannotAsk: "This MCP client cannot ask its user to approve reading another library, so nothing was compared.",
           unchanged: "nothing was compared",
         });

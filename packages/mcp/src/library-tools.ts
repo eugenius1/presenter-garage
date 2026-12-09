@@ -35,8 +35,9 @@ export function registerLibraryTools(server: McpServer, library: Library): void 
       description:
         "Open another ProPresenter library in place of the one open now: a folder of ProPresenter 7 files or a " +
         "ProPresenter 22 workspace, by its absolute path. The person is asked, by their app, to approve the switch, " +
-        "shown both paths; nothing changes unless they do, and a client that cannot ask them gets a refusal. Every " +
-        "tool then reads that library alone, and a plan made before the switch can no longer be applied.",
+        "shown both paths, and a ProPresenter 22 workspace's name beside its path; nothing changes unless they do, and " +
+        "a client that cannot ask them gets a refusal. Every tool then reads that library alone, and a plan made " +
+        "before the switch can no longer be applied.",
       inputSchema: { path: z.string().describe("The library's absolute path, or a file: URI.") },
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
@@ -51,8 +52,8 @@ export function registerLibraryTools(server: McpServer, library: Library): void 
 
         const reply = await approve(server, signal, {
           message:
-            `Open ${root} in place of ${current?.root ?? "no library"}? Presenter Garage would then work ` +
-            `in that library alone.${await doubtAbout(root)}`,
+            `Open ${await library.label(root)} in place of ${current ? await library.label(current.root) : "no library"}? ` +
+            `Presenter Garage would then work in that library alone.${await doubtAbout(root)}`,
           cannotAsk:
             "This MCP client cannot ask its user to approve opening another library, so the library was not " +
             `changed${current ? `: it is still ${current.root}` : ""}. Start the server on the library instead.`,

@@ -441,6 +441,6 @@ export function registerEditTools(server: McpServer, library: Library, options: 
         };
       })
   );
-  const sync = registerSyncTool(server, reviews, editable);
+  const sync = registerSyncTool(server, reviews, editable, library);
   return [plan, apply, sync, ...reviews.tools];
 }
