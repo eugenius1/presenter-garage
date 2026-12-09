@@ -3,6 +3,7 @@ import type { LineChange } from "./fixes";
 import { lcs } from "./lcs";
 import { textBoxAddresses, type PresentationDoc } from "./presentation";
 import { canonical, colorName, readStructure, type PresentationStructure, type StructureRequest } from "./structure";
+import { keyOf, linkKey } from "./structure-diff";
 
 /**
  * A revert worked out as ordinary edits: what makes a presentation read
@@ -28,7 +29,7 @@ export interface RevertSide {
   doc: PresentationDoc;
 }
 
-/** A slide as a person finds it, in the version that has it: its place in ProPresenter's order, from 1, and its group (empty for none). */
+/** A slide as a person finds it, in the revision (in the presentation now for none: a slide the revision has, or had): its place in ProPresenter's order, from 1, and its group (empty for none). */
 export interface RevertSlide {
   slide: number;
   group: string;
@@ -42,8 +43,8 @@ export interface RevertSlide {
  * - `groupLook`: a group kept its name but not its colour or its tie to a configured group; a rename alone sets those.
  * - `noUuid`: a slide or group with no uuid to match it by, now or then.
  * - `unplaced`: a slide that was in no group then and is in one now, or the other way round.
- * - `boxes`: a slide whose text boxes are not the same ones then and now.
- * - `macros`: a slide's macros taken off, reordered or switched on or off, or several added.
+ * - `boxes`: a slide whose text boxes are not the same ones then and now, or two of whose boxes cannot be told apart.
+ * - `macros`: a slide given a macro since, or its macros reordered or switched on or off, or more than one taken off.
  * - `emptyBox`: a text box with no line to put words beside.
  */
 export type RevertGap =
@@ -86,15 +87,19 @@ function boxKeys(raw: RawDoc): Map<number, string> {
 }
 
 /** A slide's text boxes, by identity, each as its index in the file and its lines. */
-function boxesBySlide(side: RevertSide): Map<number, Map<string, { boxIndex: number; lines: string[] }>> {
+function boxesBySlide(side: RevertSide): { boxes: Map<number, Map<string, { boxIndex: number; lines: string[] }>>; twice: Set<number> } {
   const keys = boxKeys(side.raw);
-  const out = new Map<number, Map<string, { boxIndex: number; lines: string[] }>>();
+  const boxes = new Map<number, Map<string, { boxIndex: number; lines: string[] }>>();
+  /** Slides two of whose boxes share an identity: which is which cannot be told. */
+  const twice = new Set<number>();
   for (const box of side.doc.textBoxes) {
-    const slide = out.get(box.slideIndex) ?? new Map();
-    slide.set(keys.get(box.boxIndex)!, { boxIndex: box.boxIndex, lines: box.lines.map((l) => l.text) });
-    out.set(box.slideIndex, slide);
+    const slide = boxes.get(box.slideIndex) ?? new Map();
+    const key = keys.get(box.boxIndex)!;
+    if (slide.has(key)) twice.add(box.slideIndex);
+    slide.set(key, { boxIndex: box.boxIndex, lines: box.lines.map((l) => l.text) });
+    boxes.set(box.slideIndex, slide);
   }
-  return out;
+  return { boxes, twice };
 }
 
 /**
@@ -103,7 +108,10 @@ function boxesBySlide(side: RevertSide): Map<number, Map<string, { boxIndex: num
  * there take the words then there one for one, and the rest are removed
  * from the start of the run, or the words left over added after the last
  * line kept or changed (before the next one, where the run opens the box).
- * Undefined for a box with no line to add words beside.
+ * Lines to remove at the end of the box are removed with the line kept
+ * before them, whose words the box's last line then takes: a box's last
+ * line cannot be removed with the one before it (`lastLines`). Undefined
+ * for a box with no line to add words beside.
  */
 export function boxEdits(boxIndex: number, now: readonly string[], then: readonly string[]): LineChange[] | undefined {
   const edits: LineChange[] = [];
@@ -113,6 +121,13 @@ export function boxEdits(boxIndex: number, now: readonly string[], then: readonl
     const x = toI - i;
     const y = toJ - j;
     const both = Math.min(x, y);
+    if (toI === now.length && y === 0 && x >= 2 && i > 0) {
+      // Words added before that kept line go before the last line instead, which takes its words: never beside a line removed.
+      for (const e of edits) if (e.insert === "before" && e.lineIndex === i - 1) e.lineIndex = now.length - 1;
+      for (let k = i - 1; k < now.length - 1; k++) edits.push({ boxIndex, lineIndex: k, text: null });
+      if (now.at(-1) !== now[i - 1]) edits.push({ boxIndex, lineIndex: now.length - 1, text: now[i - 1] });
+      break;
+    }
     // Removed from the start of the run: removing a box's last line with the one before it is refused (`lastLines`).
     const extra = x - both;
     for (let k = 0; k < extra; k++) edits.push({ boxIndex, lineIndex: i + k, text: null });
@@ -133,8 +148,8 @@ export function boxEdits(boxIndex: number, now: readonly string[], then: readonl
   return edits;
 }
 
-/** A macro as a slide's macros are compared: which macro, by uuid or failing one by name, and whether it is on. */
-const macroKey = (m: { uuid?: string; name: string; actionName: string }) => (m.uuid ? `uuid:${key(m.uuid)}` : `name:${m.name || m.actionName}`);
+/** Which macro, as the history view tells them apart: by uuid, or failing one by name. */
+const macroKey = (m: { uuid?: string; name: string; actionName: string }) => keyOf(m.uuid, m.name || m.actionName);
 
 /** How a macro is named in a request: its uuid, or failing one its name. */
 const macroName = (m: { uuid?: string; name: string; actionName: string }) => m.uuid ?? (m.name || m.actionName);
@@ -166,7 +181,7 @@ export function revertEdits(now: RevertSide, then: RevertSide): RevertEdits {
   for (const i of shared) {
     const [n, t] = [sN.groups[i], sT.groups[groupThen.get(key(sN.groups[i].uuid))!]];
     if (n.name !== t.name) structure.push({ kind: "renameGroup", groupIndex: i, name: t.name });
-    else if (colorName(n.color) !== colorName(t.color) || canonical(n.link ?? null) !== canonical(t.link ?? null)) gaps.push({ kind: "groupLook", name: t.name });
+    else if (colorName(n.color) !== colorName(t.color) || linkKey(n.link) !== linkKey(t.link)) gaps.push({ kind: "groupLook", name: t.name });
   }
 
   // Slides, by their cue's uuid.
@@ -202,8 +217,8 @@ export function revertEdits(now: RevertSide, then: RevertSide): RevertEdits {
   }
 
   // Each slide both have: its macros, and the words in its boxes.
-  const boxesNow = boxesBySlide(now);
-  const boxesThen = boxesBySlide(then);
+  const { boxes: boxesNow, twice: twiceNow } = boxesBySlide(now);
+  const { boxes: boxesThen, twice: twiceThen } = boxesBySlide(then);
   const macros: StructureRequest[] = [];
   for (const [k, i] of slideNow) {
     const t = slideThen.get(k);
@@ -225,7 +240,7 @@ export function revertEdits(now: RevertSide, then: RevertSide): RevertEdits {
 
     const bN = boxesNow.get(i) ?? new Map();
     const bT = boxesThen.get(t) ?? new Map();
-    if (canonical([...bN.keys()].sort()) !== canonical([...bT.keys()].sort())) {
+    if (twiceNow.has(i) || twiceThen.has(t) || canonical([...bN.keys()].sort()) !== canonical([...bT.keys()].sort())) {
       gaps.push({ kind: "boxes", at });
       continue;
     }

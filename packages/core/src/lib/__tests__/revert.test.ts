@@ -82,6 +82,57 @@ describe("the line edits that put a box's words back", () => {
     ]);
   });
 
+  it("remove lines added at a box's end with the line kept before them, whose words the last line takes", () => {
+    // Removing a box's last line with the one before it is refused (`lastLines`).
+    expect(boxEdits(3, ["a", "x", "y"], ["a"])).toEqual([
+      { boxIndex: 3, lineIndex: 0, text: null },
+      { boxIndex: 3, lineIndex: 1, text: null },
+      { boxIndex: 3, lineIndex: 2, text: "a" },
+    ]);
+    expect(boxEdits(3, ["c", "b", "b", "c"], ["c"])).toEqual([
+      { boxIndex: 3, lineIndex: 0, text: null },
+      { boxIndex: 3, lineIndex: 1, text: null },
+      { boxIndex: 3, lineIndex: 2, text: null },
+    ]);
+    // A line added before the kept line goes before the last line instead, never beside one removed.
+    expect(boxEdits(3, ["k", "a", "b"], ["n", "k"])).toEqual([
+      { boxIndex: 3, lineIndex: 2, text: "n", insert: "before" },
+      { boxIndex: 3, lineIndex: 0, text: null },
+      { boxIndex: 3, lineIndex: 1, text: null },
+      { boxIndex: 3, lineIndex: 2, text: "k" },
+    ]);
+  });
+
+  it("make any box read as any other, within the rules line edits are planned by", () => {
+    // A seeded generator, so a failure names the same pair every run.
+    let seed = 95;
+    const random = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2 ** 31), seed % n);
+    const box = () => Array.from({ length: 1 + random(5) }, () => "abc"[random(3)]);
+    for (let run = 0; run < 20_000; run++) {
+      const [now, then] = [box(), box()];
+      const edits = boxEdits(0, now, then)!;
+      const removed = new Set(edits.filter((e) => !e.insert && e.text === null).map((e) => e.lineIndex));
+      const changed = new Set<number>();
+      for (const e of edits) {
+        const where = `${JSON.stringify(now)} → ${JSON.stringify(then)}`;
+        if (e.insert) expect(removed.has(e.lineIndex), `beside a line removed: ${where}`).toBe(false);
+        else {
+          expect(changed.has(e.lineIndex), `twice: ${where}`).toBe(false);
+          changed.add(e.lineIndex);
+          expect(e.text, `unchanged: ${where}`).not.toBe(now[e.lineIndex]);
+          if (e.text === null && e.lineIndex === now.length - 1) expect(removed.has(e.lineIndex - 1), `lastLines: ${where}`).toBe(false);
+        }
+      }
+      // The box as `planLineEdits` makes it: each line in place, with what is added before and after it.
+      const read = now.flatMap((line, k) => {
+        const own = edits.find((e) => !e.insert && e.lineIndex === k);
+        const beside = (side: "before" | "after") => edits.filter((e) => e.insert === side && e.lineIndex === k).map((e) => e.text!);
+        return [...beside("before"), ...(own ? (own.text === null ? [] : [own.text]) : [line]), ...beside("after")];
+      });
+      expect(read, `${JSON.stringify(now)} → ${JSON.stringify(then)}`).toEqual(then);
+    }
+  });
+
   it("cannot add words to a box with no line", () => {
     expect(boxEdits(3, [], ["a"])).toBeUndefined();
   });
@@ -190,6 +241,14 @@ describe("a revert worked out as ordinary edits", () => {
     expect(revertEdits(noBridge, song()).gaps).toEqual([{ kind: "groupGone", name: "Bridge" }]);
     expect(revertEdits(song((doc) => doc.cue_groups.reverse()), song()).gaps).toEqual([{ kind: "groupsReordered" }]);
     expect(revertEdits(song((doc) => drop(doc, "Punctuation", true)), song()).gaps).toEqual([{ kind: "unplaced", at: { slide: 8, group: "Bridge" } }]);
+  });
+
+  it("cannot tell apart two boxes of a slide with one identity, so neither is put back unseen", () => {
+    const twice = song((doc) => {
+      const elements = cue(doc, "Comma").actions[0].slide.presentation.base_slide.elements;
+      elements.push(structuredClone(elements[0]));
+    });
+    expect(revertEdits(twice, twice).gaps).toEqual([{ kind: "boxes", at: { slide: 7, group: "Chorus" } }]);
   });
 
   it("refuses to match anything without uuids", () => {

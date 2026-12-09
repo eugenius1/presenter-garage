@@ -12,7 +12,7 @@ import { openRoots } from "../library";
 import { planFiles, readWithHash, type RequestedChange, type RequestedEdit } from "../planning";
 import { everyLine, MAX_REVIEW_LINES, newPlan, type Plan } from "../plans";
 import { open } from "../presentations";
-import { planRevert } from "../workspace-revert";
+import { differences, planRevert } from "../workspace-revert";
 import { presentationBytesAt, presentationSnapshot, revisionHistory, revisionIn } from "../workspace-revisions";
 import { openBackupDir } from "../write";
 import { sqlite } from "./workspace-db";
@@ -108,6 +108,26 @@ describe.skipIf(!sqlite)("a presentation put back as it read at a revision", () 
     expect(history).toHaveLength(before + 1);
     expect(history.at(-1)!.by).toBe("presenterGarage");
     expect(history[0].id).toBe(original.id);
+  });
+
+  it("takes away lines added at the end of a box, which cannot go with the line before them", async () => {
+    const [original] = await revisions();
+    await edit([
+      { boxIndex: 0, lineIndex: 1, text: "Third", insert: "after" },
+      { boxIndex: 0, lineIndex: 1, text: "Fourth", insert: "after" },
+    ]);
+    const { file: planned } = await planRevert([root], file, original.id, MAX_REVIEW_LINES);
+    await write(newPlan([planned]));
+    expect((await now()).doc.textBoxes[0].lines.map((l) => l.text)).toEqual(["A tidy line", "And another"]);
+  });
+
+  it("refuses, saying what, a revision that differs only in what no edit changes", () => {
+    const song = (edit?: (doc: any) => void) => open(file, syntheticBridgeSong(edit));
+    // Since: the arrangement "Short" sings the Bridge too.
+    const changed = song((doc) => doc.arrangements[1].group_identifiers.push(doc.cue_groups[2].group.uuid));
+    expect(revertEdits(changed, song())).toEqual({ lines: [], structure: [], gaps: [] });
+    expect(differences(changed, song())).toEqual(["the arrangement “Short” as Chorus, Bridge where the revision has Chorus"]);
+    expect(differences(song(), song())).toEqual([]);
   });
 
   it("writes only what the person left ticked", async () => {

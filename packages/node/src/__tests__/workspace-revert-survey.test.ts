@@ -9,7 +9,7 @@ import { groupsFromWorkspace, macrosFromWorkspace } from "@presenter-garage/core
 import { LibraryError } from "../library";
 import { open } from "../presentations";
 import { convertSnapshot, openDatabase } from "../workspace";
-import { differencesAfter } from "../workspace-revert";
+import { differences, differencesAfter } from "../workspace-revert";
 import { presentationBytesAt, revisionsOf } from "../workspace-revisions";
 import { storeOf } from "./workspace-db";
 
@@ -69,7 +69,13 @@ describe.skipIf(!REAL_WORKSPACE)("reverts in a real workspace", () => {
           continue;
         }
         if (lines.length === 0 && structure.length === 0) {
-          tally.same++;
+          // Nothing to edit, and still another structure (an arrangement, say): refused, as `planRevert()` refuses it.
+          const left = differences(now, then);
+          if (left.length === 0) tally.same++;
+          else {
+            tally.gaps++;
+            for (const said of left) count(`only ${said.replace(/“[^”]*”/g, "“…”").replace(/\d+/g, "n")}`);
+          }
           continue;
         }
         try {

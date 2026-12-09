@@ -53,11 +53,14 @@ export interface PlannedRevert {
 /** Where a slide is, in words. */
 const slideWords = ({ slide, group }: RevertSlide) => `slide ${slide}${group ? ` (“${group}”)` : ""}`;
 
+/** A slide of the revision, which may stand elsewhere now. */
+const revisionSlide = (at: RevertSlide) => `${slideWords(at)} of that revision`;
+
 /** What cannot be put back, in a sentence: the MCP server's English, as `planSync()`'s reasons are. */
 export function gapSentence(gap: RevertGap): string {
   switch (gap.kind) {
     case "slideGone":
-      return `${slideWords(gap.at)} of that revision was deleted since; putting it back would make a new slide`;
+      return `${revisionSlide(gap.at)} was deleted since; putting it back would make a new slide`;
     case "groupGone":
       return `the group “${gap.name}” was deleted since; putting it back would make a new group`;
     case "groupsReordered":
@@ -67,13 +70,16 @@ export function gapSentence(gap: RevertGap): string {
     case "noUuid":
       return "a slide or a group has no uuid to match it by";
     case "unplaced":
-      return `${slideWords(gap.at)} was in no group then and is in one now, or the other way round`;
+      return `${revisionSlide(gap.at)} was in no group then and is in one now, or the other way round`;
     case "boxes":
-      return `${slideWords(gap.at)} has other text boxes now than it had`;
+      return `${revisionSlide(gap.at)} has other text boxes now than it had, or two that cannot be told apart`;
     case "macros":
-      return `${slideWords(gap.at)}: its macros were taken off, reordered or switched on or off since, or several added, which no edit undoes`;
+      return (
+        `${revisionSlide(gap.at)} was given a macro since, or its macros were reordered or switched on or off, ` +
+        "or more than one taken off, which no edit undoes"
+      );
     case "emptyBox":
-      return `${slideWords(gap.at)} has a text box with no line to put its words beside`;
+      return `${revisionSlide(gap.at)} has a text box with no line to put its words beside`;
   }
 }
 
@@ -142,6 +148,14 @@ export async function planRevert(roots: readonly string[], file: string, id: str
     );
   }
   if (lines.length === 0 && structure.length === 0) {
+    // No edit to make, and yet the structure may differ: an arrangement changed, say, which no edit changes back.
+    const left = differences(now, then);
+    if (left.length > 0) {
+      throw new LibraryError(
+        `${real} cannot be put back as it read at revision ${id}: it differs only in what no edit can change, having ` +
+          `${left.join("; ")}. Nothing was planned.`
+      );
+    }
     throw new LibraryError(`${real} already reads as it did at revision ${id}: nothing to change. Nothing was planned.`);
   }
 
@@ -191,7 +205,16 @@ export function differencesAfter(
     if (e instanceof FixError) throw new LibraryError(`${file}: ${refusals[e.reason]}. Nothing was planned.`);
     throw e;
   }
-  const { raw, doc } = open(file, convertRoot("Presentation", root, file));
+  return differences(open(file, convertRoot("Presentation", root, file)), then);
+}
+
+/**
+ * What still differs between a version of the presentation and the
+ * revision, in words: what a revert worked out again would have to do or
+ * cannot, and the whole structure as guard 4 reads it. Empty when it reads
+ * as the revision.
+ */
+export function differences({ raw, doc }: RevertSide, then: RevertSide): string[] {
   const left = revertEdits({ raw, doc }, then);
   const [a, b] = [readStructure(raw), readStructure(then.raw)];
   const boxes = new Set(left.lines.map((l) => l.boxIndex)).size;

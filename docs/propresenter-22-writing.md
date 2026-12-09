@@ -625,7 +625,7 @@ There is no write path of its own.
 
   | Then and now | Planned as |
   | --- | --- |
-  | A box's lines differ | Lines both have in the same order stay; between them the lines now take the words then one for one, the rest are removed, or added after the last line kept or changed (`boxEdits()`) |
+  | A box's lines differ | Lines both have in the same order stay; between them the lines now take the words then one for one, the rest are removed, or added after the last line kept or changed (`boxEdits()`). Lines added at the end of a box since are removed with the line kept before them, whose words the last line takes, since a box's last line cannot be removed with the one before it |
   | A group's name | `renameGroup` |
   | A slide in another group, or out of order in its own | `moveSlide`, before the next slide still in order, or to the group's end |
   | A slide made since (a copy included) | `removeSlide` |
@@ -638,10 +638,12 @@ There is no write path of its own.
   which would be a new one (#114 makes a new slide with words of its own,
   and is not in yet); the groups in another order, which no edit changes; a
   group whose colour or tie changed under the same name; a slide's text boxes
-  not the same ones; a slide's macros taken off, reordered, switched on or
-  off, or more than one added; a slide that was in no group then or is in
+  not the same ones, or two of them with one identity; a slide given a macro
+  since, its macros reordered or switched on or off, or more than one taken
+  off; a slide that was in no group then or is in
   none now; a box with no line to put words beside; anything without a uuid
-  to match it by. A change the planner refuses (an empty line added, a name
+  to match it by. So is a revision that differs only in what no edit
+  changes, an arrangement say: it is not "already as it was". A change the planner refuses (an empty line added, a name
   it will not set, a macro no longer configured) refuses the revert as it
   would any plan. Loro's own `revertTo()` is not used: it makes whatever ops
   it needs, containers created and deleted included, which no check here
@@ -669,7 +671,7 @@ of every presentation of a workspace, read only. On copies of the three
 workspaces of this Mac: the local one (474 presentations, 497 earlier
 revisions) had no edit in its history, so every revision read as now; the
 Cloud one in use for three weeks (1,234 presentations, 834 earlier
-revisions) gave 691 reading as now, 31 planned and checked, 106 refused for
+revisions) gave 691 reading as now, words and whole structure, 31 planned and checked, 106 refused for
 what no edit can make (a slide deleted since in 45, a macro taken off or
 switched in 54, the groups reordered in 36, a group deleted in 25, text
 boxes added in 10), and 6 refused at the check because renaming a group
