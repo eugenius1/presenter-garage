@@ -208,6 +208,32 @@ describe.skipIf(!sqlite)("slides moved, copied and removed in a workspace", () =
     expect((after[4][1] as string[])[0]).toBe("Edited before copying");
   });
 
+  it("adds a slide with its own words, made from another, every number of the kind its template's is", async () => {
+    const before = await read("Song");
+    const edit = await plan("Song", [
+      { kind: "addSlide", like: 3, lines: ["Brand new", "Words here", "And more"] },
+      { kind: "addSlide", like: 0, lines: ["Fewer"], beforeSlide: 7 },
+    ]);
+    expect(() => rehearseWorkspaceEdit(snapshotOf("Song"), [], edit.changes!)).not.toThrow();
+    const run = await write([edit]);
+    expect(run.outcomes.map((o) => [o.written, o.reason, o.detail])).toEqual([[true, undefined, undefined]]);
+    const was = slides(before);
+    const now = slides(await read("Song"));
+    expect(now).toEqual([...was.slice(0, 4), ["Chorus: Gap", ["Brand new", "Words here", "And more"]], ...was.slice(4, 7), ["Bridge: Clean", ["Fewer"]], was[7]]);
+
+    // Every number but the ranges the words move of the kind its template holds it, whole doubles still doubles.
+    const doc = new LoroDoc();
+    doc.import(snapshotOf("Song"));
+    const cues = doc.getMap("root").get("cues") as LoroMap;
+    const add = edit.changes![0] as Extract<StructureChange, { kind: "addSlide" }>;
+    const [copy, template] = readKinds(doc, [cues.get(add.uuids[0][1]) as LoroMap, cues.get(add.template.cueUuid) as LoroMap]);
+    const strip = (spelling: string) => spelling.replace(/"rtf_data":\{[^}]*\}/g, "").replace(/"range":\{[^}]*\{[^}]*\}[^}]*\}/g, "");
+    const rename = (spelling: string) => add.uuids.reduce((t, [old, now]) => t.split(old).join(now), spelling);
+    expect(strip(typedSpelling(copy))).toBe(rename(strip(typedSpelling(template))));
+    expect(typedSpelling(copy)).toMatch(/"double:0"/);
+    doc.free();
+  });
+
   it("refuses a copy placed before a slide another change removes, and each alone plans", async () => {
     await expect(plan("Song", [{ kind: "duplicateSlide", slideIndex: 0, beforeSlide: 2 }, { kind: "removeSlide", slideIndex: 2 }])).rejects.toThrow(/conflict/);
     const edit = await plan("Song", [{ kind: "duplicateSlide", slideIndex: 1 }, { kind: "addMacro", slideIndex: 6, macro: "Bienvenue" }]);

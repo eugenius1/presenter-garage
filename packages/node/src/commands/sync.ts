@@ -6,9 +6,9 @@ import { planFiles, readWithHash, type RequestedChange, type RequestedEdit } fro
 import { MAX_REVIEW_LINES, newPlan, type PlannedFile } from "../plans";
 import { createReview, type Review } from "../review";
 import { alone, pairOf, type Pair } from "./compare";
-import { alignGroups } from "./diff";
+import { alignBy, alignGroups } from "./diff";
 import { writeOut } from "./out-folder";
-import { macroSteps, type Item, type Side } from "./items";
+import { macroSteps, slideKey, type Item, type Side } from "./items";
 import { songPlaces, type Group, type GroupPlace, type Song } from "./song";
 import { songPath, type Source } from "./source";
 
@@ -228,10 +228,17 @@ export function requestsFor(
       if (!place || !y || place.groupIndexes.length === 0) return "these slides are in no group, so there is no group to rename";
       for (const groupIndex of place.groupIndexes) changes.push({ path, kind: "renameGroup", groupIndex, name: y.name });
       break;
-    case "slide":
-      if (item.side !== base || !place) return "only the other library has this slide";
-      changes.push({ path, kind: "removeSlide", slideIndex: place.slides[item.slide].slideIndex });
+    case "slide": {
+      if (!place) return "these slides are in no group in the base library";
+      if (item.side === base) {
+        changes.push({ path, kind: "removeSlide", slideIndex: place.slides[item.slide].slideIndex });
+        break;
+      }
+      const added = addedSlide(item.slide, x, y!, place, base, path);
+      if (typeof added === "string") return added;
+      changes.push(added);
       break;
+    }
     case "macros": {
       if (!place || !x || !y) return "the slide is not in both libraries";
       const steps = macroSteps(x.slides[item.slides[base]].macros, y.slides[item.slides[other]].macros);
@@ -269,6 +276,40 @@ export function requestsFor(
     }
   }
   return { edits, changes };
+}
+
+/**
+ * A slide only the other side has, as a new slide in the base's group: its
+ * words, where the two groups' alignment puts it (before the base's next
+ * slide, or at the group's end), made from a slide of the base's group
+ * that triggers the same macros -- the nearest one before it, or after,
+ * or any -- since a new slide takes its macros with its look, and whose
+ * words are all in one text box, which the new words replace. Or why not.
+ * The groups are aligned as `itemsOf()` aligns them, side a first: `lcs()`
+ * breaks ties by the order it is given, so aligned the other way round a
+ * repeated slide could pair differently, and the one found alone there be
+ * a copy of one the base already has.
+ */
+function addedSlide(slide: number, x: Group | undefined, y: Group, place: GroupPlace, base: Side, path: string): RequestedChange | string {
+  const theirs = y.slides[slide];
+  if (!x || x.slides.length === 0) return "the group has no slide in the base library to make a new one from";
+  if (theirs.lines.length === 0) return "the slide has no text, and a slide is added by its words";
+  const rows = base === "a" ? alignBy(x.slides, y.slides, slideKey) : alignBy(y.slides, x.slides, slideKey).map(([o, b]) => [b, o] as const);
+  const at = rows.findIndex(([, b]) => b === theirs);
+  const before = rows.slice(0, at).flatMap(([a]) => (a ? [a] : [])).reverse();
+  const next = rows.slice(at + 1).find(([a]) => a)?.[0];
+  const oneBox = (s: (typeof x.slides)[number]) => new Set(place.slides[x.slides.indexOf(s)].lines.map((l) => l.boxIndex)).size === 1;
+  const like = [...new Set([...before, ...(next ? [next] : []), ...x.slides])].find(
+    (s) => JSON.stringify(s.macros) === JSON.stringify(theirs.macros) && oneBox(s)
+  );
+  if (!like) return "no slide of the group in the base library triggers the same macros with its words in one text box, to make the new one from";
+  return {
+    path,
+    kind: "addSlide",
+    like: place.slides[x.slides.indexOf(like)].slideIndex,
+    lines: theirs.lines,
+    ...(next ? { beforeSlide: place.slides[x.slides.indexOf(next)].slideIndex } : { toGroup: place.groupIndexes.at(-1) }),
+  };
 }
 
 /**

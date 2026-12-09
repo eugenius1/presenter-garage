@@ -267,13 +267,15 @@ list too, and `report.html` starts with its Offers filter on.
 `plan-sync <compare> <decisions> --out <dir>` turns those picks into a plan
 for the base library, writing nothing to either: every difference you took
 from the other library becomes a change, a line replaced, removed or added,
-a group renamed or dropped, a slide removed, a macro swapped or added. The
+a group renamed or dropped, a slide removed or added with the other's words
+(made from a slide beside it with the same macros), a macro swapped or added. The
 plan is a review folder; ask the MCP server, with the base library open, to
 `open_review` it, tick there what to write, and `apply_slide_edits` writes
 it, under the same four guards as any edit. Your picks are a proposal, not
 the approval: nothing is written until you tick it on that page. What cannot
-be planned, a slide or group only the other library has, or a change the
-file refuses, is listed with why in `sync.txt`. Through the MCP server,
+be planned, a group only the other library has, a slide with no slide of the
+same macros beside it to be made from, or a change the file refuses, is
+listed with why in `sync.txt`. Through the MCP server,
 `plan_sync_edits` does the same in one step.
 `dump <source> --out <dir>` writes every song of one library as JSON and text.
 `sources`, `check` and `rules check` take `--out` too, and then write what they

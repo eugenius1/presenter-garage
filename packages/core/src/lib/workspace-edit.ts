@@ -2,8 +2,8 @@ import { FixError, spliceBoxes, structural, verifyLines, type LineFix } from "./
 import { readPresentation, textBoxAddresses, type PresentationDoc, type TextBoxAddress } from "./presentation";
 import { isAllCaps, rangesAfter, type LineStyling } from "./ranges";
 import { decodeRtf, encodeRtf } from "./rtf";
-import { inOrder, readStructure, sameStructure, type PresentationStructure, type StructureChange } from "./structure";
-import { boxSources, expectStructure, reordered } from "./structure-apply";
+import { inOrder, readStructure, sameStructure, type PresentationStructure, type SlideAdd, type StructureChange } from "./structure";
+import { addedBoxes, boxSources, expectStructure, reordered } from "./structure-apply";
 import { isObject, presentationFromWorkspace } from "./workspace";
 import { copyOps } from "./workspace-copy";
 import {
@@ -67,6 +67,8 @@ export interface WorkspaceEdit {
   ops: StructureOp[];
   /** Where each slide comes from once the ops are made, when they move one: by its place before. */
   slides?: number[];
+  /** The boxes of new slides, by their place once the ops are made, each with the change whose words it holds (`addedBoxes()`). */
+  added?: Map<number, SlideAdd>;
   /** One per fix, in the order of the fixes. */
   styling: LineStyling[];
   /** The presentation as read from the document the edit was planned on, for `checkWorkspaceEdit`. */
@@ -155,50 +157,89 @@ export function planWorkspaceEdit(root: Json, fixes: readonly LineFix[], changes
   const boxes: BoxEdit[] = [];
   const styling = new Map<LineFix, LineStyling>();
   for (const [boxIndex, rtf] of replacements) {
-    const box = before.textBoxes.find((b) => b.boxIndex === boxIndex)!;
-    const path = loroPathOf(root, addresses.get(boxIndex));
-    if (!path) throw new FixError("documentShape");
-    // The conversion and the document have to agree about which box this
-    // is, and the only proof is the box itself: the RTF the person was
-    // shown, byte for byte, in the map about to be changed.
-    const text = valueAt(root, path);
-    if (!isObject(text) || !ArrayBuffer.isView(text.rtf_data) || decodeRtf(text.rtf_data) !== box.rtf) {
-      throw new FixError("documentShape");
-    }
-
-    const attributes: Json[] = Array.isArray(text.attributes?.custom_attributes) ? text.attributes.custom_attributes : [];
-    const present = attributes.flatMap((attribute, index) => {
-      const range = rangeOf(attribute);
-      // Ranges of the same styling: the attribute apart from its range.
-      const style = stableJson({ ...attribute, range: null });
-      return range ? [{ index, ...range, caps: isCapitalization(attribute), ...kindOf(attribute), style }] : [];
-    });
-    const moved = rangesAfter(box, fixes, present);
-    for (const [fix, said] of moved.styling) styling.set(fix, said);
-    const ranges: RangeMove[] = present.flatMap(({ index, start, end }, i) =>
-      moved.moved[i].start !== start || moved.moved[i].end !== end ? [{ index, ...moved.moved[i] }] : []
-    );
-    const length = box.lines.map((line) => line.text).join("\n").length;
-    const cutBack = present.filter(({ end }) => end > length).map(({ index }) => index);
-
-    boxes.push({ boxIndex, path, rtf: encodeRtf(rtf), ranges, cutBack });
+    const { edit } = boxEdit(root, before, addresses.get(boxIndex), boxIndex, rtf, fixes, styling);
+    boxes.push(edit);
   }
   const values: ValueEdit[] = [];
   const ops: StructureOp[] = [];
   for (const change of inOrder(changes)) {
     if (change.kind === "renameGroup" || change.kind === "swapMacro") values.push(...valueEdits(root, change));
     else if (change.kind === "duplicateSlide" || change.kind === "addMacro") ops.push(...copyOps(root, message, change));
+    else if (change.kind === "addSlide") {
+      // The new slide's box as its own edits leave its template's, every range set where they put it.
+      const { boxIndex } = change.template;
+      const rtf = spliceBoxes(before, change.fixes).get(boxIndex) ?? before.textBoxes.find((b) => b.boxIndex === boxIndex)?.rtf;
+      if (rtf === undefined) throw new FixError("stale");
+      const words = boxEdit(root, before, addresses.get(boxIndex), boxIndex, rtf, change.fixes);
+      ops.push(...copyOps(root, message, change, words));
+    }
     else ops.push(...structureOps(root, change));
   }
   const slides = reordered(structure, expected, changes);
+  const added = addedBoxes(before, expected, slides, changes);
   return {
     boxes: boxes.sort((a, b) => a.boxIndex - b.boxIndex),
     values,
     ops,
     ...(slides && { slides }),
+    ...(added.size > 0 && { added }),
     styling: fixes.map((fix) => styling.get(fix)!),
     before,
     structure: expected,
+  };
+}
+
+/** A box as edits leave it, in the document's terms: what a box edit sets, and every range where it then is. */
+export interface BoxWords {
+  edit: BoxEdit;
+  /** Every attribute with a range, where the edits put it, ranges that do not move included. */
+  ranges: { index: number; range: Json }[];
+}
+
+/**
+ * One box as `fixes` leave it, `rtf` its new RTF, in the document's terms:
+ * the map that holds it, found by `address` and proved by holding exactly
+ * the RTF the plan read, and where each of its attribute ranges moves.
+ * Throws `FixError("documentShape")` and `AttributeRangeError`. What each
+ * fix does to the styling on its line goes into `styling`, when given.
+ */
+function boxEdit(
+  root: Json,
+  before: PresentationDoc,
+  address: TextBoxAddress | undefined,
+  boxIndex: number,
+  rtf: string,
+  fixes: readonly LineFix[],
+  styling?: Map<LineFix, LineStyling>
+): BoxWords {
+  const box = before.textBoxes.find((b) => b.boxIndex === boxIndex)!;
+  const path = loroPathOf(root, address);
+  if (!path) throw new FixError("documentShape");
+  // The conversion and the document have to agree about which box this
+  // is, and the only proof is the box itself: the RTF the person was
+  // shown, byte for byte, in the map about to be changed.
+  const text = valueAt(root, path);
+  if (!isObject(text) || !ArrayBuffer.isView(text.rtf_data) || decodeRtf(text.rtf_data) !== box.rtf) {
+    throw new FixError("documentShape");
+  }
+
+  const attributes: Json[] = Array.isArray(text.attributes?.custom_attributes) ? text.attributes.custom_attributes : [];
+  const present = attributes.flatMap((attribute, index) => {
+    const range = rangeOf(attribute);
+    // Ranges of the same styling: the attribute apart from its range.
+    const style = stableJson({ ...attribute, range: null });
+    return range ? [{ index, ...range, caps: isCapitalization(attribute), ...kindOf(attribute), style }] : [];
+  });
+  const moved = rangesAfter(box, fixes, present);
+  for (const [fix, said] of moved.styling) styling?.set(fix, said);
+  const ranges: RangeMove[] = present.flatMap(({ index, start, end }, i) =>
+    moved.moved[i].start !== start || moved.moved[i].end !== end ? [{ index, ...moved.moved[i] }] : []
+  );
+  const length = box.lines.map((line) => line.text).join("\n").length;
+  const cutBack = present.filter(({ end }) => end > length).map(({ index }) => index);
+  return {
+    edit: { boxIndex, path, rtf: encodeRtf(rtf), ranges, cutBack },
+    ranges: present.map(({ index }, i) => ({ index, range: { ...attributes[index].range, ...moved.moved[i] } })),
   };
 }
 
@@ -256,23 +297,33 @@ export function checkWorkspaceEdit(before: Json, after: Json, edit: WorkspaceEdi
   } catch {
     throw new FixError("verifyFailed");
   }
-  verifyLines(read, edit.before, fixes, edit.slides);
+  verifyLines(read, edit.before, fixes, edit.slides, edit.added);
   // The whole structure through the conversion too, every group, slide, arrangement and macro.
   if (!sameStructure(structure, edit.structure)) throw new FixError("verifyFailed");
   // Every range of every edited box within its text and the right way round,
   // whatever the plan said: a backwards range matches a plan that has one.
   const sources = boxSources(edit.before, edit.slides);
-  for (const box of edit.boxes) {
-    // Where the box is now: a removed slide's box is gone, and a copied one's ranges are the ones checked here, copied.
-    const now = sources.indexOf(box.boxIndex);
-    if (now < 0) continue;
-    const lines = read.textBoxes[now]?.lines ?? [];
-    const length = lines.map((line) => line.text).join("\n").length;
-    const attributes = valueAt(after, box.path)?.attributes?.custom_attributes;
+  const within = (now: number, path: readonly LoroKey[]) => {
+    const length = (read.textBoxes[now]?.lines ?? []).map((line) => line.text).join("\n").length;
+    const attributes = valueAt(after, path)?.attributes?.custom_attributes;
     for (const attribute of Array.isArray(attributes) ? attributes : []) {
       const range = rangeOf(attribute);
       if (range && !(range.start >= 0 && range.start <= range.end && range.end <= length)) throw new FixError("verifyFailed");
     }
+  };
+  for (const box of edit.boxes) {
+    // Every place the box is now, a copy's included, which reads as it does: a removed slide's box is in none. A new
+    // slide made from it reads its own words, its ranges its own, so it is checked below against them, never here,
+    // wherever it stands beside its template.
+    for (const [now, source] of sources.entries()) if (source === box.boxIndex && !edit.added?.has(now)) within(now, box.path);
+  }
+  const copies = edit.ops.flatMap((op) => (op.op === "copyMap" ? [op] : []));
+  for (const [now, add] of edit.added ?? []) {
+    // The new slide's box, in the copy of its template's cue: where the copy set its words. The document was found
+    // above to hold exactly the copies planned, and the structure the new slide, so the copy and its words are there.
+    const copy = copies.find((op) => op.key === add.uuids[0][1])!;
+    const words = copy.sets.find((set) => set.key === "rtf_data")!;
+    within(now, [...copy.to, copy.key, ...words.path]);
   }
 }
 

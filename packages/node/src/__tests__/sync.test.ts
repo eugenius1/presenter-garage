@@ -144,6 +144,45 @@ describe("what an item asks of the base", () => {
     expect(lines.cannot).toMatch(/no text in haut/);
     const [macros] = itemsOf(0, group("V", [{ lines: ["x"], macros: [] }]), group("V", [{ lines: ["x"], macros: ["Louange"] }]), "b", labels);
     expect(macros.cannot).toMatch(/come off the slide/);
+    const [blank] = itemsOf(0, group("V", [{ lines: [] }, { lines: ["x"] }]), group("V", [{ lines: ["x"] }]), "b", labels);
+    expect(blank.cannot).toMatch(/no text in bas/);
+  });
+
+  it("asks for a slide only the other side has as a new slide, made from the nearest slide with the same macros, where the groups align", () => {
+    const a = group("V", [{ lines: ["one"] }, { lines: ["two", "lines"], macros: ["Louange"] }, { lines: ["three"] }]);
+    const b = group("V", [{ lines: ["one"] }, { lines: ["three"] }]);
+    const item = { id: "0.0", label: "", kind: "slide", side: "a", slide: 1 } as never;
+    // A group stored as two groups of one name: a slide at its end goes after the second's slides.
+    const at = place([[0], [0]], [3, 4]);
+    expect(requestsFor(item, { a, b }, undefined, "b", "S.pro")).toMatch(/in no group in the base library/);
+    expect(requestsFor(item, { a, b: group("V", []) }, place([]), "b", "S.pro")).toMatch(/no slide in the base library/);
+    const blank = { id: "0.0", label: "", kind: "slide", side: "a", slide: 0 } as never;
+    expect(requestsFor(blank, { a: group("V", [{ lines: [] }]), b }, at, "b", "S.pro")).toMatch(/no text/);
+    // No slide of the base's group triggers Louange, which a new slide takes from the slide it is made from.
+    expect(requestsFor(item, { a, b }, at, "b", "S.pro")).toMatch(/same macros/);
+    const plain = group("V", [{ lines: ["one"] }, { lines: ["two", "lines"] }, { lines: ["three"] }]);
+    expect(requestsFor(item, { a: plain, b }, at, "b", "S.pro")).toEqual({
+      edits: [],
+      changes: [{ path: "S.pro", kind: "addSlide", like: 0, lines: ["two", "lines"], beforeSlide: 1 }],
+    });
+    // At the end of the group, after its last slide, when nothing of the base's follows it.
+    const last = { id: "0.0", label: "", kind: "slide", side: "a", slide: 2 } as never;
+    expect(requestsFor(last, { a: plain, b: group("V", [{ lines: ["one"] }, { lines: ["two", "lines"] }]) }, at, "b", "S.pro")).toEqual({
+      edits: [],
+      changes: [{ path: "S.pro", kind: "addSlide", like: 1, lines: ["three"], toGroup: 4 }],
+    });
+  });
+
+  it("places a new slide by the alignment that found it alone, with the base on either side", () => {
+    // Aligned base first, B would pair with the base's B and the new one go after it, a second B at the end.
+    const other = group("V", [{ lines: ["B"] }, { lines: ["A"] }, { lines: ["A"] }]);
+    const base = group("V", [{ lines: ["A"] }, { lines: ["B"] }]);
+    const [alone] = itemsOf(0, other, base, "b", labels);
+    expect(alone).toMatchObject({ kind: "slide", side: "a", slide: 0 });
+    expect(requestsFor(alone, { a: other, b: base }, place([[0], [0]]), "b", "S.pro")).toEqual({
+      edits: [],
+      changes: [{ path: "S.pro", kind: "addSlide", like: 0, lines: ["B"], beforeSlide: 0 }],
+    });
   });
 
   it("refuses what only the other side has, and what has no place in the base", () => {
@@ -151,7 +190,7 @@ describe("what an item asks of the base", () => {
     const b = group("V", [{ lines: ["y"] }]);
     const item = (kind: string, more = {}) => ({ id: "0.0", label: "", kind, ...more }) as never;
     expect(requestsFor(item("group", { side: "a" }), { a }, undefined, "b", "S.pro")).toMatch(/only the other library has this group/);
-    expect(requestsFor(item("slide", { side: "a", slide: 0 }), { a, b }, place([[0]]), "b", "S.pro")).toMatch(/only the other library has this slide/);
+    expect(requestsFor(item("slide", { side: "a", slide: 0 }), { a }, place([]), "b", "S.pro")).toMatch(/no slide in the base library to make a new one from/);
     expect(requestsFor(item("name"), { a, b }, place([[0]], []), "b", "S.pro")).toMatch(/no group to rename/);
     expect(requestsFor(item("macros", { slides: { a: 0, b: 0 } }), { b }, place([[0]]), "b", "S.pro")).toMatch(/not in both/);
     expect(requestsFor(item("lines", { slides: { a: 0, b: 0 }, lines: { a: [0, 1], b: [0, 0] } }), { a }, place([[0]]), "b", "S.pro")).toMatch(/not in both/);

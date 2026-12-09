@@ -59,7 +59,12 @@ afterAll(async () => {
 async function server() {
   const { client, call } = await connect(
     haut,
-    { backupDir: path.join(dir, "Backups"), reviewsDir: path.join(dir, "Reviews"), openUrl: async (url) => (opened.push(url), true) },
+    {
+      backupDir: path.join(dir, "Backups"),
+      reviewsDir: path.join(dir, "Reviews"),
+      openUrl: async (url) => (opened.push(url), true),
+      registered: async () => [{ root: haut, name: "Haut", active: true, cloud: false, schemaVersion: "22.9.0" }],
+    },
     { elicitation: { form: {} } },
     (c) =>
       c.setRequestHandler(ElicitRequestSchema, (request) => {
@@ -106,7 +111,7 @@ describe("plan_sync_edits", () => {
     expect(result.isError, result.text).toBe(false);
     expect(result.text).not.toMatch(/jamais|toujours/);
     const planned = result.json();
-    expect(asked.map((a) => (a.params as { message: string }).message)).toEqual([expect.stringContaining(`Read ${bas} again`)]);
+    expect(asked.map((a) => (a.params as { message: string }).message)).toEqual([expect.stringContaining(`Read ${bas} again, to plan the changes your decisions take from it into the ProPresenter 22 workspace "Haut" at ${haut}?`)]);
     expect(planned).toMatchObject({ answer: "accept", presentations: 1, opened: "browser", sync: { planned: 4, notPlanned: 0 } });
     expect(fs.readdirSync(planned.review).sort()).toEqual(["choices.json", "plan.json", "review.html", "runs.json", "sync.json", "sync.txt"]);
     expect(fs.readFileSync(path.join(haut, "Libraries", "Chants", "Gloire.pro"))).toEqual(before);

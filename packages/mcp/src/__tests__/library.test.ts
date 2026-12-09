@@ -186,6 +186,23 @@ describe("use_library", () => {
     await client.close();
   });
 
+  it("names a ProPresenter 22 workspace the registry knows, beside its path", async () => {
+    const registered = async () => [
+      // A row whose folder has gone, as the registry keeps: matched by nothing, and no reason to fail.
+      { root: path.join(tmp, "Gone"), name: "Gone", active: false, cloud: false, schemaVersion: "22.9.0" },
+      { root: first, name: "ProPresenter", active: true, cloud: false, schemaVersion: "22.9.0" },
+      { root: second, name: "ProPresenter", active: false, cloud: true, schemaVersion: "22.9.0" },
+    ];
+    const { client, call } = await connect(first, { backupDir: backups, registered }, { elicitation: { form: {} } });
+    client.setRequestHandler(ElicitRequestSchema, (request) => (asked.push(request), { action: "decline" }));
+    await call("use_library", { path: second });
+    expect((asked[0].params as { message: string }).message).toContain(
+      `Open the ProPresenter 22 workspace "ProPresenter" (Cloud) at ${second} in place of ` +
+        `the ProPresenter 22 workspace "ProPresenter" at ${first}?`
+    );
+    await client.close();
+  });
+
   it("takes a file: URI as well as a path", async () => {
     const { client, call } = await asking();
     expect((await call("use_library", { path: uri(second) })).json().library.path).toBe(second);

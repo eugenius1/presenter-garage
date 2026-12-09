@@ -625,6 +625,21 @@ export function staleNotes(root: string, registered: readonly RegisteredWorkspac
 }
 
 /**
+ * A library as a person asked about it is shown it: a ProPresenter 22
+ * workspace by the name ProPresenter gives it, since its folder ends in a
+ * UUID nobody can read, and anything else by its path alone.
+ *
+ * The path stays beside the name, because two workspaces can share one: a
+ * Cloud workspace downloaded again is a second "ProPresenter" beside the
+ * first.
+ */
+export function libraryLabel(root: string, registered: readonly RegisteredWorkspace[]): string {
+  const workspace = registered.find((w) => registryRoot(w.root) === registryRoot(root));
+  if (!workspace) return root;
+  return `the ProPresenter 22 workspace "${workspace.name}"${workspace.cloud ? " (Cloud)" : ""} at ${root}`;
+}
+
+/**
  * The library to read when none was named, most certain first.
  *
  * The workspace ProPresenter 22 has open, since its registry says so. Then

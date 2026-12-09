@@ -168,6 +168,9 @@ function slideText(slide: ContextSlide, file: PlannedFile): string {
         if (change.slideIndex === at) notes.push(`⟦${n}: copied⟧`);
         lands(n, `a copy of slide ${change.slideIndex + 1}`, change.to);
         break;
+      case "addSlide":
+        lands(n, `a new slide: ${change.lines.join(" ⏎ ")}`, change.to);
+        break;
       case "removeSlide":
         if (change.slideIndex === at) notes.push(`⟦${n}: removed⟧`);
         break;
@@ -235,7 +238,8 @@ export function registerEditTools(server: McpServer, library: Library, options: 
       description:
         "Work out changes to slides, writing nothing: their text (`edits`), and their structure -- a group renamed " +
         "(`renameGroups`), a macro on a slide swapped for another (`swapMacros`) or added to it (`addMacros`), a slide moved " +
-        "(`moveSlides`), copied (`duplicateSlides`) or removed (`removeSlides`), a group left empty dropped (`dropGroups`). " +
+        "(`moveSlides`), copied (`duplicateSlides`) or removed (`removeSlides`), a new slide added with its own words " +
+        "(`addSlides`), a group left empty dropped (`dropGroups`). " +
         "Each text edit names a line by the `path`, " +
         "`boxIndex` and `lineIndex` read_presentation or search_text gave it, and the whole text the line " +
         "should read afterwards, or null to remove the line. Only what differs is touched, so formatting " +
@@ -249,7 +253,9 @@ export function registerEditTools(server: McpServer, library: Library, options: 
         "as a macro on another slide of the presentation is (with none, it cannot be added). A slide and the slide it goes " +
         "before are named by `slideIndex`, a group by `groupIndex`, all as read now: a slide moved or copied goes into " +
         "`toGroup`, before `beforeSlide` (a slide of that group) or at the group's end; a copy with neither goes right after " +
-        "its slide. A group is dropped only when the plan's other changes leave it empty, and from every arrangement too. " +
+        "its slide. A new slide is made from slide `like`, its look, macros and other boxes kept and the first of its text " +
+        "boxes holding words reading `lines`, and goes where a copy of `like` would. " +
+        "A group is dropped only when the plan's other changes leave it empty, and from every arrangement too. " +
         "No change may need a slide another moves or removes. Returns a `planId`, every line as it is and as " +
         "it would read (an added line with `before` null), and every structural change as it is and as it would " +
         "be; a line's `styling` says what the change does to formatting ranges on it (All Caps, say), which the " +
@@ -328,6 +334,18 @@ export function registerEditTools(server: McpServer, library: Library, options: 
           )
           .max(MAX_REVIEW_LINES)
           .optional(),
+        addSlides: z
+          .array(
+            z.object({
+              path: z.string().describe("The .pro file."),
+              like: z.number().int().min(0).describe("The slide it is made from: its look, macros and other text boxes."),
+              lines: z.array(z.string()).min(1).describe("What the first of its text boxes holding words reads, one line each."),
+              toGroup: z.number().int().min(0).optional().describe("The group it goes into, at its end unless `beforeSlide` is given."),
+              beforeSlide: z.number().int().min(0).optional().describe("The slide to put it before. With neither, right after `like`."),
+            })
+          )
+          .max(MAX_REVIEW_LINES)
+          .optional(),
         duplicateSlides: z
           .array(
             z.object({
@@ -370,7 +388,10 @@ export function registerEditTools(server: McpServer, library: Library, options: 
       // With `out` it writes a review folder, though never a ProPresenter file; each call makes a new one.
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    ({ edits = [], renameGroups = [], swapMacros = [], addMacros = [], moveSlides = [], duplicateSlides = [], removeSlides = [], dropGroups = [], revert, out }, { signal }) =>
+    (
+      { edits = [], renameGroups = [], swapMacros = [], addMacros = [], moveSlides = [], duplicateSlides = [], addSlides = [], removeSlides = [], dropGroups = [], revert, out },
+      { signal }
+    ) =>
       answer(async () => {
         const open = await editable();
         const remember = (planId: string) => {
@@ -378,7 +399,7 @@ export function registerEditTools(server: McpServer, library: Library, options: 
           while (madeIn.size > MAX_REMEMBERED_PLANS) madeIn.delete(madeIn.keys().next().value!);
         };
         if (revert !== undefined) {
-          const given = [edits, renameGroups, swapMacros, addMacros, moveSlides, duplicateSlides, removeSlides, dropGroups];
+          const given = [edits, renameGroups, swapMacros, addMacros, moveSlides, duplicateSlides, addSlides, removeSlides, dropGroups];
           if (given.some((list) => list.length > 0)) throw new LibraryError("Give `revert` alone: a revert is planned whole, from the revision, with no other edit beside it.");
           const max = out !== undefined ? MAX_REVIEW_LINES : MAX_PLAN_LINES;
           const { file, revision } = await planRevert([open.root], revert.path, revert.revision, max, await thisComputerPeer());
@@ -394,6 +415,7 @@ export function registerEditTools(server: McpServer, library: Library, options: 
           ...addMacros.map((r) => ({ kind: "addMacro" as const, ...r })),
           ...moveSlides.map((r) => ({ kind: "moveSlide" as const, ...r })),
           ...duplicateSlides.map((r) => ({ kind: "duplicateSlide" as const, ...r })),
+          ...addSlides.map((r) => ({ kind: "addSlide" as const, ...r })),
           ...removeSlides.map((r) => ({ kind: "removeSlide" as const, ...r })),
           ...dropGroups.map((r) => ({ kind: "dropGroup" as const, ...r })),
         ];
@@ -473,6 +495,6 @@ export function registerEditTools(server: McpServer, library: Library, options: 
         };
       })
   );
-  const sync = registerSyncTool(server, reviews, editable);
+  const sync = registerSyncTool(server, reviews, editable, library);
   return [plan, apply, sync, ...reviews.tools];
 }

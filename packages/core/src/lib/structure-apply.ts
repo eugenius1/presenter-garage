@@ -15,6 +15,7 @@ import {
   uuidOf,
   type MacroRef,
   type PresentationStructure,
+  type SlideAdd,
   type SlidePlace,
   type StructureChange,
   type StructureSlide,
@@ -64,11 +65,12 @@ function staleness(structure: PresentationStructure, change: StructureChange): S
     case "moveSlide":
       return fits(inGroup(change.cueUuid, change.from.groupUuid) && placeable(change.to, change.cueUuid));
     case "duplicateSlide":
+    case "addSlide": {
+      const original = change.kind === "addSlide" ? change.template.cueUuid : change.cueUuid;
       return fits(
-        groupHolding(structure, change.cueUuid) >= 0 &&
-          !structure.slides.some((s) => sameUuid(s.cueUuid, change.uuids[0][1])) &&
-          placeable(change.to)
+        groupHolding(structure, original) >= 0 && !structure.slides.some((s) => sameUuid(s.cueUuid, change.uuids[0][1])) && placeable(change.to)
       );
+    }
     case "removeSlide":
       return fits(inGroup(change.cueUuid, change.groupUuid));
     case "dropGroup": {
@@ -135,8 +137,9 @@ function expectOne(out: PresentationStructure, change: StructureChange): void {
       placeCue(out.groups[groupIndexOf(out, change.to.groupUuid)].cues, change.cueUuid, change.to);
       return reorder(out);
     }
-    case "duplicateSlide": {
-      const source = out.slides.find((s) => s.cueUuid === change.cueUuid)!;
+    case "duplicateSlide":
+    case "addSlide": {
+      const source = out.slides.find((s) => s.cueUuid === (change.kind === "addSlide" ? change.template.cueUuid : change.cueUuid))!;
       const cueUuid = change.uuids[0][1];
       placeCue(out.groups[groupIndexOf(out, change.to.groupUuid)].cues, cueUuid, change.to);
       return reorder(out, { ...structuredClone(source), cueUuid });
@@ -160,7 +163,11 @@ function expectOne(out: PresentationStructure, change: StructureChange): void {
  * every line of every box back against what it held.
  */
 export function slideSources(before: PresentationStructure, after: PresentationStructure, changes: readonly StructureChange[]): number[] {
-  const copyOf = new Map(changes.flatMap((c) => (c.kind === "duplicateSlide" ? [[c.uuids[0][1], c.cueUuid] as const] : [])));
+  const copyOf = new Map(
+    changes.flatMap((c) =>
+      c.kind === "duplicateSlide" ? [[c.uuids[0][1], c.cueUuid] as const] : c.kind === "addSlide" ? [[c.uuids[0][1], c.template.cueUuid] as const] : []
+    )
+  );
   const at = new Map(before.slides.map((s, i) => [s.cueUuid, i]));
   return after.slides.map((s) => at.get(copyOf.get(s.cueUuid ?? "") ?? s.cueUuid) ?? -1);
 }
@@ -239,8 +246,10 @@ export function applyStructure(raw: RawDoc, changes: readonly StructureChange[])
       case "moveSlide":
         put(takeCue(change.cueUuid), change.to);
         break;
-      case "duplicateSlide": {
-        const source = cueOf(change.cueUuid);
+      case "duplicateSlide":
+      case "addSlide": {
+        // A new slide's words are written into it once it is made (`applyFixes()`), by its box's place in the file then.
+        const source = cueOf(change.kind === "addSlide" ? change.template.cueUuid : change.cueUuid);
         // The copy gives a new uuid to exactly what was planned: anything else of its own would be shared with the original.
         if (!sameUuids(ownUuids(source), change.uuids)) throw new StaleChange("stale");
         const copy = copyMessage("rv.data.Cue", source);
@@ -308,7 +317,7 @@ export function reordered(
   after: PresentationStructure,
   changes: readonly StructureChange[]
 ): number[] | undefined {
-  const moves = changes.some((c) => c.kind === "moveSlide" || c.kind === "duplicateSlide" || c.kind === "removeSlide");
+  const moves = changes.some((c) => c.kind === "moveSlide" || c.kind === "duplicateSlide" || c.kind === "addSlide" || c.kind === "removeSlide");
   return moves ? slideSources(before, after, changes) : undefined;
 }
 
@@ -323,3 +332,29 @@ export function boxSources(before: PresentationDoc, slides?: readonly number[]):
   return slides.flatMap((slide) => (bySlide.get(String(slide)) ?? []).map((box) => box.boxIndex));
 }
 
+/**
+ * The boxes of the new slides once the changes are in, by their place then:
+ * each the template box a new slide's words go into, with the change whose
+ * edits make it read them. Every other box of a new slide reads as its
+ * template's, as a copy's does. `slides` is what `reordered()` gives.
+ */
+export function addedBoxes(
+  before: PresentationDoc,
+  after: PresentationStructure,
+  slides: readonly number[] | undefined,
+  changes: readonly StructureChange[]
+): Map<number, SlideAdd> {
+  const out = new Map<number, SlideAdd>();
+  const adds = new Map(changes.flatMap((c) => (c.kind === "addSlide" ? [[c.uuids[0][1], c] as const] : [])));
+  if (!slides || adds.size === 0) return out;
+  const bySlide = groupBy(before.textBoxes, (box) => String(box.slideIndex));
+  let boxIndex = 0;
+  for (const [i, source] of slides.entries()) {
+    const add = adds.get(after.slides[i]?.cueUuid ?? "");
+    for (const box of bySlide.get(String(source)) ?? []) {
+      if (add && box.boxIndex === add.template.boxIndex) out.set(boxIndex, add);
+      boxIndex++;
+    }
+  }
+  return out;
+}

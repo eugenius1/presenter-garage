@@ -59,12 +59,18 @@ beforeAll(async () => {
   });
   fs.mkdirSync(team);
   fs.writeFileSync(path.join(team, "rules.json"), JSON.stringify(RULES));
+  fs.symlinkSync(other, path.join(tmp, "linked"), "junction");
   session = await connect(
     church,
     {
       backupDir: path.join(tmp, "backups"),
       rulesDirs: [team],
       sources: { workspaces: path.join(tmp, "no-registry"), folders: path.join(tmp, "no-folders"), documents: church },
+      // Both named alike, as a Cloud workspace downloaded again is; the other as ProPresenter wrote it, through a link.
+      registered: async () => [
+        { root: church, name: "Church", active: true, cloud: false, schemaVersion: "22.9.0" },
+        { root: path.join(tmp, "linked"), name: "Church", active: false, cloud: true, schemaVersion: "22.9.0" },
+      ],
     },
     { elicitation: { form: {} } }
   );
@@ -134,7 +140,10 @@ describe("compare_libraries", () => {
     expect(result.isError).toBe(false);
     const out = made(path.join(tmp, "compare"), result.json(), "compare");
     expect(asked).toHaveLength(1);
-    expect(asked[0].message).toContain(`Read ${other} to compare it with ${church}?`);
+    expect(asked[0].message).toContain(
+      `Read the ProPresenter 22 workspace "Church" (Cloud) at ${other} to compare it with ` +
+        `the ProPresenter 22 workspace "Church" at ${church}?`
+    );
     expect(result.text).not.toMatch(/Holy holy|Only there/);
     expect(result.json()).toMatchObject({
       answer: "accept",
