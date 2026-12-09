@@ -637,7 +637,7 @@ There is no write path of its own.
   | Then and now | Planned as |
   | --- | --- |
   | A box's lines differ | Lines both have in the same order stay; between them the lines now take the words then one for one, the rest are removed, or added after the last line kept or changed (`boxEdits()`). Lines added at the end of a box since are removed with the line kept before them, whose words the last line takes, since a box's last line cannot be removed with the one before it |
-  | A group's name | `renameGroup` |
+  | A group's name, colour or configured group | `renameGroup` with the revision's colour and tie (`look`), set as they were rather than as the name would bring them, none written as `null`, as ProPresenter keeps it; ProPresenter's own rename changes all three |
   | A slide in another group, or out of order in its own | `moveSlide`, before the next slide still in order, or to the group's end |
   | A slide made since (a copy included) | `removeSlide` |
   | A group made since | `dropGroup`, once the plan's other changes empty it |
@@ -646,9 +646,9 @@ There is no write path of its own.
 
   Refused, every one said (`gapSentence()` in
   `packages/node/src/workspace-revert.ts`): a slide or a group deleted since,
-  which would be a new one (#114 makes a new slide with words of its own,
-  and is not in yet); the groups in another order, which no edit changes; a
-  group whose colour or tie changed under the same name; a slide's text boxes
+  which would be a new one with another uuid (`addSlide` makes one, never
+  the slide that was deleted); the groups in another order, which no edit
+  changes; a slide's text boxes
   not the same ones, or two of them with one identity; a slide given a macro
   since, its macros reordered or switched on or off, or more than one taken
   off; a slide that was in no group then or is in
@@ -665,9 +665,12 @@ There is no write path of its own.
   and compared with the revision: a revert worked out again from it must
   have nothing left to do, and the whole structure must be the revision's
   (`sameStructure()`), names, colours and ties of groups and the recorded
-  names of macros included. A rename that takes a configured group's colour
-  where the revision had another is refused here, saying what it would leave
-  (`differencesAfter()`).
+  names of macros included. A plan that would leave a group coloured or
+  tied otherwise than the revision has it is refused here, saying what it
+  would leave, naming the configured group rather than its uuid, and telling
+  the person to set the colour and tie back by hand in ProPresenter first
+  (`differencesAfter()`); as a revert's rename carries the revision's look,
+  no history is known to reach it.
 - **The four guards** are those of any plan: the person ticks each change
   and may leave some out, which then reads as neither version, as any partly
   chosen plan does; what they leave ticked is written as a new change on top,
