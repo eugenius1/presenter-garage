@@ -45,6 +45,7 @@ export interface RevertSlide {
  * - `unplaced`: a slide that was in no group then and is in one now, or the other way round.
  * - `boxes`: a slide whose text boxes are not the same ones then and now, or two of whose boxes cannot be told apart.
  * - `macros`: a slide given a macro since, or its macros reordered or switched on or off, or more than one taken off.
+ * - `blankLine`: a blank line to add back; an added line needs words (`emptyLine`).
  */
 export type RevertGap =
   | { kind: "slideGone"; at: RevertSlide }
@@ -54,7 +55,8 @@ export type RevertGap =
   | { kind: "noUuid" }
   | { kind: "unplaced"; at: RevertSlide }
   | { kind: "boxes"; at: RevertSlide }
-  | { kind: "macros"; at: RevertSlide };
+  | { kind: "macros"; at: RevertSlide }
+  | { kind: "blankLine"; at: RevertSlide };
 
 export interface RevertEdits {
   /** Line edits, naming lines as the presentation reads now. */
@@ -235,7 +237,11 @@ export function revertEdits(now: RevertSide, then: RevertSide): RevertEdits {
       gaps.push({ kind: "boxes", at });
       continue;
     }
-    for (const [box, { boxIndex, lines: was }] of bN) lines.push(...boxEdits(boxIndex, was, bT.get(box)!.lines));
+    for (const [box, { boxIndex, lines: was }] of bN) {
+      const edits = boxEdits(boxIndex, was, bT.get(box)!.lines);
+      if (edits.some((e) => e.insert && !e.text)) gaps.push({ kind: "blankLine", at });
+      else lines.push(...edits);
+    }
   }
 
   // Groups made since go once the slides in them are removed; then in the order planning makes them anyway.

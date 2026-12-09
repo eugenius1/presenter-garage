@@ -296,6 +296,18 @@ describe("a revert worked out as ordinary edits", () => {
     expect(revertEdits(named("", "Bienvenue"), named("", "Louange")).structure).toEqual([{ kind: "swapMacro", slideIndex: 1, from: "Bienvenue", to: "Louange" }]);
   });
 
+  it("cannot add back a blank line taken out since, an added line needing words", () => {
+    const box = (text: string) =>
+      song((doc) => {
+        cue(doc, "Leading").actions[0].slide.presentation.base_slide.elements[0].element.text.rtf_data = new TextEncoder().encode(`{\\rtf1\\ansi ${text}}`);
+      });
+    const then = box("a\\par \\par b");
+    expect(then.doc.textBoxes[1].lines.map((l) => l.text)).toEqual(["a", "", "b"]);
+    expect(revertEdits(box("a\\par b"), then)).toMatchObject({ lines: [], gaps: [{ kind: "blankLine", at: { slide: 2, group: "Couplet\u00a01" } }] });
+    // A blank line the box still has, given words since, takes its blank back as any line takes its words.
+    expect(revertEdits(box("a\\par x\\par b"), then)).toMatchObject({ lines: [{ boxIndex: 1, lineIndex: 1, text: "" }], gaps: [] });
+  });
+
   it("refuses to match anything without uuids", () => {
     expect(revertEdits(song((doc) => delete doc.cue_groups[0].group.uuid), song()).gaps).toEqual([{ kind: "noUuid" }]);
   });

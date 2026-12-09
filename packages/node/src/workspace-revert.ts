@@ -78,6 +78,8 @@ export function gapSentence(gap: RevertGap): string {
         `${revisionSlide(gap.at)} was given a macro since, or its macros were reordered or switched on or off, ` +
         "or more than one taken off, which no edit undoes"
       );
+    case "blankLine":
+      return `${revisionSlide(gap.at)} had a blank line since taken out, and a line added back needs words`;
   }
 }
 
@@ -125,13 +127,15 @@ export function differenceSentence(d: StructureDifference): string {
 /**
  * The edits that put `file` back as it read at revision `id`, planned and
  * checked, or a `LibraryError` saying why not. `roots` are the library's,
- * as for any plan; `max` is the most changes the plan may hold.
+ * as for any plan; `max` is the most changes the plan may hold; `thisPeer`,
+ * this computer's ProPresenter peer, says who made the revision as
+ * `revisionHistory()` says it.
  */
-export async function planRevert(roots: readonly string[], file: string, id: string, max: number): Promise<PlannedRevert> {
+export async function planRevert(roots: readonly string[], file: string, id: string, max: number, thisPeer?: string): Promise<PlannedRevert> {
   const real = await resolveInRoots(roots, file);
   // One read for both versions, so "now" is the state the plan must be made from.
   const { snapshot, sha256 } = await presentationSnapshot(real);
-  const revision = revisionIn(snapshot, id, real);
+  const revision = revisionIn(snapshot, id, real, thisPeer);
   const side = (bytes: Uint8Array): RevertSide => {
     const { raw, doc } = open(real, bytes);
     return { raw, doc };

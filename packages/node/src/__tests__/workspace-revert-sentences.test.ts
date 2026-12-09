@@ -27,6 +27,7 @@ describe("a revert refused", () => {
         { kind: "macros", at },
         "slide 4 (“Chorus”) of that revision was given a macro since, or its macros were reordered or switched on or off, or more than one taken off, which no edit undoes",
       ],
+      [{ kind: "blankLine", at }, "slide 4 (“Chorus”) of that revision had a blank line since taken out, and a line added back needs words"],
     ];
     for (const [gap, sentence] of said) expect(gapSentence(gap)).toBe(sentence);
   });

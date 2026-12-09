@@ -154,6 +154,25 @@ describe.skipIf(!sqlite)("a presentation put back as it read at a revision", () 
     );
   });
 
+  it("refuses, naming it, a blank line taken out since, which the planner would not add back", async () => {
+    putPresentation(
+      root,
+      "Blank",
+      workspacePresentation(
+        syntheticBridgeSong((doc) => {
+          const leading = doc.cues.find((c: any) => c.name === "Leading");
+          leading.actions[0].slide.presentation.base_slide.elements[0].element.text.rtf_data = new TextEncoder().encode("{\\rtf1\\ansi a\\par \\par b}");
+        })
+      )
+    );
+    const blank = path.join(root, "Libraries", "Default", "Blank.pro");
+    const [original] = (await revisionHistory(blank)).revisions;
+    await write(newPlan(await planFiles([root], [{ path: blank, boxIndex: 1, lineIndex: 1, text: null }], [])));
+    await expect(planRevert([root], blank, original.id, MAX_REVIEW_LINES)).rejects.toThrow(
+      /cannot be put back .*: slide 2 \(“Couplet\u00a01”\) of that revision had a blank line since taken out, and a line added back needs words\. Nothing was planned\./
+    );
+  });
+
   it("refuses a revert whose edits would not make it read as the revision, and says how", async () => {
     // Renamed to a configured group, it took that group's colour; renamed back, it keeps it.
     const [original] = await revisions();

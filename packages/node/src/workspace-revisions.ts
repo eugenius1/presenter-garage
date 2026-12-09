@@ -159,10 +159,11 @@ export async function revisionHistory(file: string, thisPeer?: string): Promise<
  * The revision `id` names, which a history read since must still hold: one
  * ProPresenter added to since names another op now. Its fields are not
  * traced, which only says whether it was an edit and costs a pass over the
- * whole history's ops; its id and version do not depend on them.
+ * whole history's ops; its id and version do not depend on them. Who made
+ * it is told as `revisionsOf()` tells it, with this computer's peer.
  */
-export function revisionIn(snapshot: Uint8Array, id: string, file: string): Revision {
-  const found = groupRevisions(historyOf(snapshot, file, { fields: false })).find((r) => r.id === id);
+export function revisionIn(snapshot: Uint8Array, id: string, file: string, thisPeer?: string): Revision {
+  const found = groupRevisions(historyOf(snapshot, file, { fields: false }), thisPeer).find((r) => r.id === id);
   if (!found) throw new LibraryError(`${file}: no revision ${id}. The presentation may have changed since its history was read.`);
   return found;
 }

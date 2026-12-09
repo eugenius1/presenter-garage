@@ -641,11 +641,12 @@ There is no write path of its own.
   not the same ones, or two of them with one identity; a slide given a macro
   since, its macros reordered or switched on or off, or more than one taken
   off; a slide that was in no group then or is in
-  none now; a box with no line to put words beside; anything without a uuid
-  to match it by. So is a revision that differs only in what no edit
-  changes, an arrangement say: it is not "already as it was". A change the planner refuses (an empty line added, a name
-  it will not set, a macro no longer configured) refuses the revert as it
-  would any plan. Loro's own `revertTo()` is not used: it makes whatever ops
+  none now; a blank line taken out since, which would be added back with no
+  words, and the planner adds no such line (`emptyLine`); anything without a
+  uuid to match it by. So is a revision that differs only in what no edit
+  changes, an arrangement say: it is not "already as it was". A change the
+  planner refuses (a name it will not set, a macro no longer configured)
+  refuses the revert as it would any plan. Loro's own `revertTo()` is not used: it makes whatever ops
   it needs, containers created and deleted included, which no check here
   holds to anything.
 - **Checked before anybody is asked.** The whole plan is made in memory on

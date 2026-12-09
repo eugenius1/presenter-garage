@@ -16,6 +16,7 @@ import {
 import { CONTEXT_SLIDES, macroNames, slideHeading, type ContextSlide } from "@presenter-garage/core/lib/slide-context";
 import { changeSlides, type SlidePlace } from "@presenter-garage/core/lib/structure";
 import { LibraryError } from "@presenter-garage/node/library";
+import { thisComputerPeer } from "@presenter-garage/node/workspace-peer";
 import { planRevert } from "@presenter-garage/node/workspace-revert";
 import { answer, CONFIRM_TIMEOUT_MS } from "./answer";
 import { refuseUnlessOpen, type Library, type OpenLibrary } from "./library";
@@ -379,7 +380,8 @@ export function registerEditTools(server: McpServer, library: Library, options: 
         if (revert !== undefined) {
           const given = [edits, renameGroups, swapMacros, addMacros, moveSlides, duplicateSlides, removeSlides, dropGroups];
           if (given.some((list) => list.length > 0)) throw new LibraryError("Give `revert` alone: a revert is planned whole, from the revision, with no other edit beside it.");
-          const { file, revision } = await planRevert([open.root], revert.path, revert.revision, out !== undefined ? MAX_REVIEW_LINES : MAX_PLAN_LINES);
+          const max = out !== undefined ? MAX_REVIEW_LINES : MAX_PLAN_LINES;
+          const { file, revision } = await planRevert([open.root], revert.path, revert.revision, max, await thisComputerPeer());
           const reverting = { id: revision.id, by: revision.by, ...(revision.to && { at: revision.to.toISOString() }) };
           if (out !== undefined) return { revert: reverting, ...(await reviews.planned(open, [file], out, signal)) };
           const made = plans.add([file]);
