@@ -669,8 +669,11 @@ There is no write path of its own.
   tied otherwise than the revision has it is refused here, saying what it
   would leave, naming the configured group rather than its uuid, and telling
   the person to set the colour and tie back by hand in ProPresenter first
-  (`differencesAfter()`); as a revert's rename carries the revision's look,
-  no history is known to reach it.
+  (`compared()`, called by `planRevert()` in
+  `packages/node/src/workspace-revert.ts`; the survey below makes the same
+  comparison through `differencesAfter()`).
+  Since a revert's rename carries the revision's look, no history in the
+  survey below reaches it.
 - **The four guards** are those of any plan: the person ticks each change
   and may leave some out, which then reads as neither version, as any partly
   chosen plan does; what they leave ticked is written as a new change on top,
@@ -686,14 +689,16 @@ of every presentation of a workspace, read only. On copies of the three
 workspaces of this Mac: the local one (474 presentations, 497 earlier
 revisions) had no edit in its history, so every revision read as now; the
 Cloud one in use for three weeks (1,234 presentations, 834 earlier
-revisions) gave 691 reading as now, words and whole structure, 31 planned and checked, 106 refused for
+revisions) gave 691 reading as now, words and whole structure, 37 planned and checked, and 106 refused for
 what no edit can make (a slide deleted since in 45, a macro taken off or
 switched in 54, the groups reordered in 36, a group deleted in 25, text
-boxes added in 10), and 6 refused at the check because renaming a group
-back would not give it back its tie to a configured group; the Cloud test
-one (7, 41) gave 3, 14, 11 and 2, and 11 refused by the planner (8 renames
-to a name the planner will not set, such as an empty one, and 3 blank lines
-to add back, which it does not add). None planned read
+boxes added in 10); and the Cloud test one (10, 61) gave 5 reading as now, 26 planned and checked, 22
+refused for what no edit can make (3 of them a blank line to add back), and 8 refused by the planner, renames to
+a name it will not set, such as an empty one. Before a revert put back a
+group's colour and tie with its name, 6 of the Cloud one's 37 were
+refused at the check, renaming a group back without its tie to a
+configured group; on 9 December 2026 none was refused there in either.
+None planned read
 otherwise than its revision.
 
 ### The four guards
