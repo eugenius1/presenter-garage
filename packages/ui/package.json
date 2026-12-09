@@ -1,0 +1,33 @@
+{
+  "name": "@presenter-garage/ui",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The React pieces the web app, the desktop app and the MCP server's pages share: translation, theme, stylesheet, slides drawn with their changes, and the review page.",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    "./i18n": "./src/i18n.tsx",
+    "./theme": "./src/theme.ts",
+    "./slides": "./src/slides.tsx",
+    "./styles.css": "./src/styles.css",
+    "./review/built": "./src/review/built.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json"
+  },
+  "dependencies": {
+    "@presenter-garage/core": "*",
+    "@radix-ui/colors": "^3.0.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.7",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.7",
+    "@vitejs/plugin-react": "^6.1.1",
+    "jsdom": "^30.0.1"
+  }
+}

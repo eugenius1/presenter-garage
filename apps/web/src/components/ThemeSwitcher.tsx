@@ -8,7 +8,7 @@ import {
   THEMES,
   watchSystemTheme,
   type Theme,
-} from "../theme";
+} from "@presenter-garage/ui/theme";
 
 /**
  * Light/dark override, alongside the language selector.

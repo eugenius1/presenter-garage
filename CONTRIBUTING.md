@@ -637,13 +637,13 @@ they may never read.
 
 What other code imports or npm installs lives under `packages/`, and the
 deployed site and the desktop app under `apps/`, one version between all
-six:
+seven:
 
 - **`core`** (`@presenter-garage/core`, private): reading, checking and
   editing ProPresenter files — `src/lib/`, the vendored schema in `proto/`,
   the descriptor generated from it, and the dictionaries in `src/i18n/`. No
   UI and no Node APIs; its source is typechecked without Node's types so
-  neither creeps in. It is never built on its own: `web`, `node` and `mcp`
+  neither creeps in. It is never built on its own: `web`, `ui`, `node` and `mcp`
   import its TypeScript directly (`@presenter-garage/core/lib/presentation`)
   and bundle what they use.
 - **`node`** (`@presenter-garage/node`, private): the library on disk, for
@@ -661,9 +661,17 @@ six:
   which carries the WebAssembly inline so the server stays one file.
   Kept out of `mcp` so the desktop app and the command line share the
   one write path rather than grow a second.
-- **`web`** (`@presenter-garage/web`, private): the browser app — React,
-  its stylesheet, and the two browser-only pieces of `lib/`, persistence and
-  routing.
+- **`ui`** (`@presenter-garage/ui`, private): the React pieces more than
+  one surface draws -- the translation provider (`i18n.tsx`), light and
+  dark (`theme.ts`), the stylesheet, a change drawn among the slides around
+  it (`slides.tsx`), and the MCP server's review page (`src/review/`).
+  Never built on its own: the web app bundles what it imports, and
+  `vite.page.ts` builds the review page into one HTML file for the MCP
+  server's build, which carries it as a string (`src/review/built.ts`
+  stands in for it). Why it is a package rather than the web app's own is
+  in [docs/design/mcp-served-app.md](docs/design/mcp-served-app.md).
+- **`web`** (`@presenter-garage/web`, private): the browser app — React
+  and the two browser-only pieces of `lib/`, persistence and routing.
 - **`mcp`** (`presenter-garage-mcp`, published to npm): the MCP server.
 - **`cli`** (`@presenter-garage/cli`, private): the `presenter-garage`
   command, `npm run cli -- <command>` from a checkout, `cli.ts` parsing the
@@ -737,7 +745,7 @@ six:
   `core/src/lib/song-view.ts`), and what changed in the structure is
   `structureChanges()` in `core/src/lib/structure-diff.ts`.
 
-`core`, `node`, `mcp`, `cli` and `desktop` may import only what their own `package.json` declares, and
+`core`, `node`, `ui`, `mcp`, `cli` and `desktop` may import only what their own `package.json` declares, and
 `packages/mcp/src/__tests__/workspace.test.ts` fails if any reaches for
 anything else. npm hoists every dependency to the root, so an undeclared
 import would otherwise resolve quietly, and for `mcp` it would drag the app
@@ -754,17 +762,19 @@ own file state, and its strings live under its own key in the dictionaries.
 A tool too big for one file keeps its pieces in a folder of its own name:
 `tools/presentations/` holds the Presentations tool's rows, its team's
 rules, its cards, and `useFixRun.ts`, the web app's one write path.
-Shared analysis lives in `packages/core/src/lib/`, shared interface pieces in
-`apps/web/src/components/`.
+Shared analysis lives in `packages/core/src/lib/`, interface pieces the
+web app's tools share in `apps/web/src/components/`, and those another
+surface draws too in `packages/ui/`.
 
 `packages/mcp/` is the MCP server. It calls `core` and nothing in `core` knows
 it exists. `server.ts` describes and routes the tools; what each one answers
 is in `src/tools/`, one file per group of tools, and what writes is in
 `edits.ts`. A plan made with `out` is a review instead (`review-tools.ts`):
 kept in a folder of its own, shown to the person on a page the server
-serves on 127.0.0.1 (`review-server.ts`; the page is `review-page.ts`,
-drawn from what `review-view.ts` builds, and written beside the review as a
-read-only `review.html` too), and applied from
+serves on 127.0.0.1 (`review-server.ts`; the page is the React view in
+`packages/ui/src/review/`, built into one file and filled in by
+`review-page.ts`, drawn from what `review-view.ts` builds, and written
+beside the review as a read-only `review.html` too), and applied from
 the choices they saved there; `sync-tools.ts` makes such a review from a
 comparison's decisions. `wording.ts` says each change the same way in
 the form and on the page. `out-tools.ts` offers the command line's commands as tools

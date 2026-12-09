@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { absoluteFolder, realPath, writeOut } from "./commands/out-folder";
 import { isInside, LibraryError } from "./library";
+import { MAX_NOTE, type Choice } from "@presenter-garage/core/lib/review-data";
 import type { AppliedFile } from "./apply";
 import type { Plan } from "./plans";
 import { appDataDir, sha256 } from "./write";
@@ -37,11 +38,7 @@ interface PlanFile {
   plan: Plan;
 }
 
-/** One change as the person left it: ticked or not, and why, in a line. */
-export interface Choice {
-  ticked: boolean;
-  note?: string;
-}
+export type { Choice };
 
 /** What `choices.json` holds, bound to the plan it is about by that plan's hash. */
 export interface Choices {
@@ -70,9 +67,6 @@ export interface Review {
   choices: Choices;
   runs: ReviewRun[];
 }
-
-/** The longest note kept: one line, said in a sentence or two. */
-export const MAX_NOTE = 500;
 
 const PLAN = "plan.json";
 const CHOICES = "choices.json";

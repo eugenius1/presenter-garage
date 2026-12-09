@@ -751,3 +751,18 @@ select.mini { max-width: 9em; }
 .history-side { min-width: 0; overflow-wrap: anywhere; }
 .history-side.a mark { background: var(--removed-soft); color: var(--removed-strong); }
 .history-side.b mark { background: var(--added-soft); color: var(--added-strong); }
+
+/* The MCP server's review page (packages/ui/src/review/): the findings' rows,
+   with the count, the warnings and what saving did kept in sight while the
+   person scrolls a long plan. */
+.review { max-width: 980px; margin: 0 auto; padding: 0 20px 48px; }
+.review-head { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 12px 0 8px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+.review-head h1 { font-size: 18px; margin: 0 0 4px; }
+.review-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.review-status { font-size: 13px; color: var(--text-dim); margin: 4px 0 0; }
+.review-warning, .review-problem { font-weight: 600; margin: 6px 0; }
+.review-warning { color: var(--renamed); }
+.review-problem { color: var(--removed-strong); }
+.review-runs p { font-size: 13px; color: var(--text-dim); margin: 2px 0; }
+.review-note { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; font-size: 12.5px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
+.finding-row.closed { opacity: 0.6; }

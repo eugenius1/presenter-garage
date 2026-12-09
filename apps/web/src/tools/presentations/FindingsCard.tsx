@@ -4,6 +4,7 @@ import { useI18n } from "../../i18n";
 import type { ContextSlide } from "@presenter-garage/core/lib/slide-context";
 import { reviewRuns, type ReviewSlide, type Row } from "./rows";
 import { visibleWhitespace } from "@presenter-garage/core/lib/whitespace";
+import { Becomes, ContextLine, LineText, SlideBlock } from "@presenter-garage/ui/slides";
 
 /**
  * Every line with something wrong, file by file, each one as it is and as it
@@ -168,31 +169,26 @@ function Review({
   );
 }
 
-/** One slide of a run: its number, group and macros, then its lines, a row in place of each line it is about. */
+/** One slide of a run, drawn as the review page draws one, a row in place of each line it is about. */
 function ContextSlideView({ slide, item }: { slide: ReviewSlide; item: (row: Row) => ReactNode }) {
-  const { t, f, num } = useI18n();
+  const { t, f } = useI18n();
   const p = t.tools.presentations;
-  const macros = slide.macros.map((m) => (m.enabled ? m.name : f(p.macroOff, { name: m.name }))).join(", ");
   return (
-    <div className={slide.holdsRow ? "context-slide holds-row" : "context-slide"}>
-      <div className="context-head">
-        {f(p.slide, { n: num(slide.slideIndex + 1) })}
-        {slide.groupName ? ` · ${slide.groupName}` : ""}
-        {macros ? ` · ${macros}` : ""}
-      </div>
-      <ul className="rows">
-        {slide.items.length === 0 && <li className="context-line empty">{p.noTextOnSlide}</li>}
-        {slide.items.map((entry) =>
-          "row" in entry ? (
-            item(entry.row)
-          ) : (
-            <li className="context-line" key={`${entry.line.boxIndex}:${entry.line.lineIndex}`}>
-              {entry.line.text === "" ? "—" : entry.line.text}
-            </li>
-          )
-        )}
-      </ul>
-    </div>
+    <SlideBlock
+      slideIndex={slide.slideIndex}
+      group={slide.groupName}
+      macros={slide.macros.map((m) => (m.enabled ? m.name : f(p.macroOff, { name: m.name })))}
+      holds={slide.holdsRow}
+      empty={slide.items.length === 0}
+    >
+      {slide.items.map((entry) =>
+        "row" in entry ? (
+          item(entry.row)
+        ) : (
+          <ContextLine key={`${entry.line.boxIndex}:${entry.line.lineIndex}`} text={entry.line.text} />
+        )
+      )}
+    </SlideBlock>
   );
 }
 
@@ -241,19 +237,10 @@ function FindingRow({
 
       {/* Rendered with the whitespace made visible, since the
           whole point is characters you cannot otherwise see. */}
-      <div className="path whitespace">{row.text === "" ? "—" : visibleWhitespace(row.text)}</div>
+      <LineText text={visibleWhitespace(row.text)} />
 
       {row.fix ? (
-        <div className="path whitespace becomes">
-          <span className="becomes-label">{p.becomes}</span>{" "}
-          {row.fix.after === null ? (
-            <em>{p.lineRemoved}</em>
-          ) : row.fix.after === "" ? (
-            "—"
-          ) : (
-            visibleWhitespace(row.fix.after)
-          )}
-        </div>
+        <Becomes text={row.fix.after === null ? null : visibleWhitespace(row.fix.after)} />
       ) : (
         <div className="why">{p.noFixFor}</div>
       )}
