@@ -137,6 +137,28 @@ describe("the review page", () => {
     expect(saves).toEqual([{ changes: { 1: { ticked: false } } }]);
   });
 
+  it("saves at once when the tab is hidden, and asks before the tab closes only while a save is pending", async () => {
+    served();
+    const leave = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(leave()).toBe(false);
+    fireEvent.click(box(1));
+    expect(leave()).toBe(true);
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    // Shown again first: only hiding the tab saves.
+    visibility.mockReturnValue("visible");
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(saves).toEqual([]);
+    visibility.mockReturnValue("hidden");
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(saves).toEqual([{ changes: { 1: { ticked: false } } }]);
+    expect(leave()).toBe(false);
+    visibility.mockRestore();
+  });
+
   it("stops taking choices when a save fails, and says so", async () => {
     failSaves = "This review's folder is gone.";
     served();
@@ -156,6 +178,41 @@ describe("the review page", () => {
     });
     expect([saves.length, snapshots]).toEqual([1, 1]);
     expect(screen.getByRole("status")).toHaveTextContent("Saved a read-only copy as /out/review/review.html");
+  });
+
+  it("says when a read-only copy could not be saved, in the server's words", async () => {
+    render(
+      <I18nProvider lang="en">
+        <ReviewView data={data()} connection={{ ...connection, saveSnapshot: () => Promise.reject(new Error("The disk is full.")) }} />
+      </I18nProvider>
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save a read-only copy" }));
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("No copy was saved: The disk is full.");
+  });
+
+  it("says what each earlier apply did, a file written but not read back as promised included", () => {
+    served(
+      data({
+        written: [1, 2],
+        runs: [
+          {
+            at: "2026-12-09T22:00:00Z",
+            files: [
+              { name: "Song", written: true },
+              { name: "Other", written: true, reason: "readBackFailed" },
+              { name: "Third", written: false, reason: "stale", detail: "It changed since." },
+            ],
+          },
+        ],
+      })
+    );
+    expect(screen.getByText(/2 of 3 presentations written/)).toBeInTheDocument();
+    expect(screen.getByText("Other: written, but readBackFailed")).toBeInTheDocument();
+    expect(screen.getByText("Third: not written (It changed since.)")).toBeInTheDocument();
+    // Written as promised: counted, not listed.
+    expect(screen.queryByText(/^Song:/)).not.toBeInTheDocument();
   });
 
   it("offers no tick on a change already written, or in a presentation written since, and counts neither", () => {
@@ -209,6 +266,31 @@ describe("loading the served page", () => {
     await wait(0);
     expect(fetched).toEqual(["/r/token/review.json"]);
     expect(box(1)).toBeEnabled();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows the snapshot it was given, asking no server", () => {
+    const fetched = vi.fn();
+    vi.stubGlobal("fetch", fetched);
+    render(
+      <I18nProvider lang="en">
+        <ReviewPage base="/r/token/" snapshot={{ review: data(), at: "2026-12-09T22:30:00Z" }} />
+      </I18nProvider>
+    );
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Slide edits reviewed");
+    expect(fetched).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("says why a review cannot be shown when the server cannot be reached at all", async () => {
+    vi.stubGlobal("fetch", () => Promise.reject("offline"));
+    render(
+      <I18nProvider lang="en">
+        <ReviewPage base="/r/token/" />
+      </I18nProvider>
+    );
+    await wait(0);
+    expect(screen.getByRole("alert")).toHaveTextContent("This review cannot be shown: offline");
     vi.unstubAllGlobals();
   });
 
