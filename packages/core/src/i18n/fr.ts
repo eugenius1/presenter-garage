@@ -358,6 +358,14 @@ export const fr: Dictionary = {
         lists: "Les listes de groupes et de macros de ProPresenter n’étaient pas toutes là, donc certaines règles avaient moins à vérifier\u202f:",
         nothingFound: "Les règles n’ont rien trouvé à signaler.",
       },
+      served: {
+        chooseHint:
+          "Voici la bibliothèque que Claude a ouverte, lue sur cet ordinateur ; rien n’est envoyé. Pour en lire une autre, demandez à Claude de l’ouvrir.",
+        note: "Servie par le serveur MCP de Claude, en lecture seule : rien sur cette page ne modifie un fichier.",
+        readAgain: "Relire",
+        fixWhy:
+          "Rien n’est écrit depuis cette page. Pour faire ces modifications, demandez à Claude de les préparer pour une revue : vous choisissez chacune sur la page de revue qu’il ouvre, et seul ce que vous avez choisi est écrit, chaque fichier sauvegardé d’abord.",
+      },
       native: {
         chooseHint:
           "Choisissez votre dossier ProPresenter, son dossier Libraries, ou l’un des espaces de travail ProPresenter 22 ci-dessous. Tout est lu sur cet ordinateur ; rien n’est envoyé.",

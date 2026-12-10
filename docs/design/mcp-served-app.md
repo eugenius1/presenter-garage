@@ -5,8 +5,8 @@ serving pages, every page drawn with the same React components. Agreed on
 2026-12-09, and built in two steps:
 
 1. **This note, and the review page as a shared React view.** Built.
-2. **The MCP server serving the app, read-only.** Planned below, under
-   *The plan for the served app*.
+2. **The MCP server serving the app, read-only.** Built, as set out
+   under *The served app*.
 
 The four guards, and where each surface keeps them, are in
 [AGENTS.md](../../AGENTS.md). The review page and its threat model are in
@@ -107,13 +107,16 @@ page imports nothing that needs Node. `MAX_NOTE` moved there with it.
     records that it was shown (`markShown()`).
   - The server's token and `Host` check, unchanged (`review-server.ts`).
 
-## The plan for the served app
+## The served app
 
 ### What the server serves
 
-The loopback server (`review-server.ts`) serves the web app, behind the
-same random token in the path and the same `Host` check as a review, at
-`http://127.0.0.1:<port>/a/<token>/`. Like the review page, it is the web
+A loopback server (`app-server.ts`) serves the web app, behind a random
+token in the path and the same `Host` check as a review, at
+`http://127.0.0.1:<port>/a/<token>/`. The two servers share `loopback.ts`,
+which keeps the check, the headers, the JSON-only rule for what a page
+sends and the error handling in one place; each has its own port and its
+own tokens, so neither page's URL opens the other. Like the review page, it is the web
 app's build made into one file by `singleFile()` and carried in the
 server's bundle as a string, so the npm package stays one file. The build
 runs from `packages/mcp/vite.config.ts`, as the review page's does; a
@@ -121,23 +124,36 @@ config file is not one of the sources the import rule checks, and nothing
 in `packages/mcp/src` imports `apps/`.
 
 The web app's service worker is not registered there: a worker on a port
-that changes every run would only pile up.
+that changes every run would only pile up. Its favicon is left out, since
+it would be a second file.
+
+The page's Content-Security-Policy is the review page's, with one
+addition: `'unsafe-eval'`. protobuf.js builds its decoders with
+`Function`, and without it every presentation fails to read (checked in a
+browser: "Evaluating a string as JavaScript violates the following
+Content Security Policy directive"). Nothing else on the page evaluates a
+string, and the nonce still keeps out any script the page did not ship
+with. The review page does not decode, and keeps the stricter policy.
 
 ### How the page talks to the server
 
 Through `DesktopBridge` (`packages/core/src/lib/desktop.ts`), the contract
 the Electron shell answers over IPC (`apps/desktop/src/channels.ts`,
 `handlers.ts`). An HTTP version of it, `httpBridge(base)`, lives in `core`
-beside it, uses only `fetch`, and is put where `desktopBridge()` finds it
-when the page is served. Each call is a `POST` of JSON to
+beside it (`served.ts`) and uses only `fetch`. The server marks the page it
+serves with a JSON element naming the base path, and the web app's entry
+calls `installServedBridge()` before its first render, which puts the
+bridge where `desktopBridge()` finds it, and only for a base of the form
+`/a/<token>/`. Each call is a `POST` of JSON to
 `/a/<token>/call/<name>`, answered with JSON, except `read`, whose bytes
 come back as they are with the hash in a header. A call not on the list is
 answered 404 (Not Found).
 
 The server answers each call with the same `packages/node` code the shell
-uses. The read-only half of `createHandlers()` moves from
-`apps/desktop/src/handlers.ts` into `packages/node`, and both the shell and
-the server call it. The rest -- the folder dialog, Finder, remembering the
+uses. The read-only half of `createHandlers()` moved from
+`apps/desktop/src/handlers.ts` into `packages/node/src/folder-reads.ts`
+(`describeFolder()` and `folderReads()`), and both the shell and the
+server call it. The rest -- the folder dialog, Finder, remembering the
 last folder, writing -- stays in the shell.
 
 | Call | Served | How |
@@ -145,28 +161,30 @@ last folder, writing -- stays in the shell.
 | `pickFolder` | Stand-in | No dialog: there is no person at the server's end to answer one, and a page that could name any folder would read whatever the model asked it to. It answers the library the MCP server has open: the folder it was started on, a client root, or one the person approved through `use_library`. Opening another is `use_library`'s, asked by elicitation. |
 | `reopenLast` | Stand-in | The same library, so the page opens on it. |
 | `forgetLast` | Stand-in | Forgets nothing on the server; the page closes the folder. |
-| `workspaces` | Stand-in | Only the open library, when it is a workspace. |
-| `openWorkspace` | Stand-in | Only the open library; any other is refused as `use_library`'s. |
-| `read` | Yes | Only files the open library listed, resolved again inside it. |
+| `workspaces` | Stand-in | None: the page opens the server's library itself, and a list would offer what only `use_library` can open. |
+| `openWorkspace` | Refused | Opening another library is `use_library`'s. |
+| `read` | Yes | Only files the open library listed, resolved again inside it, and refused once the server has opened another library since the page read this one. |
 | `loadTeamRules` | Yes | Read only. |
 | `readConfiguration` | Yes | Read only. |
 | `history`, `revision`, `compareRevisions` | Yes | Read only, a workspace's. |
 | `showBackups` | No | It opens a folder in the file manager of the server's computer, and this page makes no backups. |
 | `applyFixes` | **No** | See *Writing*. |
 
-The bridge says it is served (`readOnly: true` on it, say), and
-`folderAccess()` answers a new value for it. Where the desktop app offers
+The bridge says it is served (`readOnly: true` on it), and
+`folderAccess()` answers `served` for it. The button that changes folder
+reads the server's library again instead. Where the desktop app offers
 the write button, the served app says how changes are made instead: ask
 Claude to plan them, with `out`, and choose them on the review page it
 opens.
 
 ### Opening it
 
-A new tool, `open_app`, read-only, serves the app and opens it as
-`open_review` opens a review: through URL elicitation where the client
-declares `elicitation.url`, in the system's browser where it does not
-(`openInBrowser()`, which already refuses any URL but the server's own),
-and with the URL in the answer in case nothing opened. It is offered in
+A new tool, `open_app` (`app-tool.ts`), read-only, serves the app and
+opens it as `open_review` opens a review (`showPage()` in `show-page.ts`,
+shared by both): through URL elicitation where the client declares
+`elicitation.url`, in the system's browser where it does not
+(`openInBrowser()`, which refuses any URL but the server's own `/r/` and
+`/a/` pages), and with the URL in the answer in case nothing opened. It is offered in
 read-only mode too, and added to `manifest.json`'s tool list.
 
 ## Writing
@@ -250,13 +268,11 @@ sentence to the model. That is why it is not built.
 
 ## Open questions
 
-- **Size of the served app.** The web app's build is about 680 KB of
-  script and style, twice the review page, and would add about 10% to the
-  server's bundle as a string. Worth measuring once it is built, before
-  deciding whether to ship it as a second file instead.
+- **Size of the served app.** Measured: the web app's one file is 680 KB,
+  and the server's bundle goes from 7.25 MB to 7.97 MB. Kept as a string,
+  so the package stays one file; a second file is the way out if it grows.
 - **The desktop app opening a review folder,** as the old note asked. The
   view is now in `packages/ui`, so it is a page of the desktop app away.
-- **One loopback server or two.** Reviews and the app share
-  `review-server.ts`'s server and its `Host` check, but each URL has its own
-  token. A page of the app that links to a review would carry its token in
-  the link.
+- **A link from the app to a review.** The two are served on separate
+  ports with separate tokens, so the app cannot link to a review without
+  carrying that review's token in the link.

@@ -658,7 +658,9 @@ seven:
   reading the changes and `workspace-peer.ts` finding this computer's
   ProPresenter peer), `playlists.ts` to read the presentation playlists, `rules.ts` to find, load and save a team's rules, `workspace-write.ts` to write slide text into one, and `planning.ts`
   and `apply.ts` (with `plans.ts` and `styling.ts`, all re-exported as
-  `edits.ts`) to plan and apply an edit through them, and `commands/`, the
+  `edits.ts`) to plan and apply an edit through them, `folder-reads.ts`,
+  the calls of the desktop bridge that only read, which the desktop app and
+  the MCP server's served app both answer with, and `commands/`, the
   read-only commands the command line runs and the MCP server offers as
   tools (see `cli` below). Its one dependency, `loro-crdt`, is imported from its `base64` build,
   which carries the WebAssembly inline so the server stays one file.
@@ -772,7 +774,16 @@ surface draws too in `packages/ui/`.
 `packages/mcp/` is the MCP server. It calls `core` and nothing in `core` knows
 it exists. `server.ts` describes and routes the tools; what each one answers
 is in `src/tools/`, one file per group of tools, and what writes is in
-`edits.ts`. A plan made with `out` is a review instead (`review-tools.ts`):
+`edits.ts`. `open_app` (`app-tool.ts`) serves the web app itself on
+127.0.0.1, read-only (`app-server.ts`, built into one file through
+`packages/mcp/vite.config.ts`, `app-built.ts` standing in for it): the
+page reads the server's library through `httpBridge()` in
+`packages/core/src/lib/served.ts`, the desktop bridge over HTTP, answered
+with `folderReads()` from `packages/node`, and there is no route that
+writes (docs/design/mcp-served-app.md says why, and what would have to
+hold before one could be added). Both pages are served by `loopback.ts`,
+which keeps the `Host` check, the token in the path and the headers in one
+place. A plan made with `out` is a review instead (`review-tools.ts`):
 kept in a folder of its own, shown to the person on a page the server
 serves on 127.0.0.1 (`review-server.ts`; the page is the React view in
 `packages/ui/src/review/`, built into one file and filled in by

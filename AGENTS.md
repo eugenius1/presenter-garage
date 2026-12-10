@@ -123,3 +123,11 @@ Do not weaken that to a process check or a warning.
 A command line, when there is one, uses `packages/node` for 2 and must get 3
 from a person at a terminal, or from a plan file a person reviewed — never
 from a flag a script can pass on its own.
+
+The web app the MCP server serves (`open_app`,
+`packages/mcp/src/app-server.ts`) writes nothing, so it is no column above.
+Its page is reached with a URL the model holds too, so nothing sent from it
+can be told from the model's. Do not give it a route that writes, nor its
+bridge (`packages/core/src/lib/served.ts`) a call that does, until
+everything under *Writing* in
+[docs/design/mcp-served-app.md](docs/design/mcp-served-app.md) holds.

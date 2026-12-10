@@ -126,6 +126,7 @@ const READING_TOOLS = [
   "list_presentations",
   "list_revisions",
   "list_themes",
+  "open_app",
   "preview_style",
   "read_groups_and_macros",
   "read_media_bin",

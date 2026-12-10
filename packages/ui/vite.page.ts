@@ -16,8 +16,7 @@ import { PAGE_NONCE } from "./src/review/nonce.ts";
  */
 
 const ROOT = fileURLToPath(new URL("./src/review/", import.meta.url));
-// Vite gives the load hook ids with forward slashes, Windows included.
-const STAND_IN = fileURLToPath(new URL("./src/review/built.ts", import.meta.url)).replace(/\\/g, "/");
+const STAND_IN = fileURLToPath(new URL("./src/review/built.ts", import.meta.url));
 const NONCE_MODULE = fileURLToPath(new URL("./src/review/nonce.ts", import.meta.url));
 
 /**
@@ -61,11 +60,17 @@ function singleFile(): Plugin {
   };
 }
 
-/** Build the page, answering its HTML. */
-export async function buildReviewPage(): Promise<string> {
+/**
+ * Build the page whose `index.html` is in `root` into one file, answering
+ * its HTML. Its own Vite config is not read: the page gets React and the
+ * build settings below, and nothing in its `public` folder, which would be
+ * a second file.
+ */
+export async function buildSingleFile(root: string): Promise<string> {
   const output = (await build({
     configFile: false,
-    root: ROOT,
+    root,
+    publicDir: false,
     logLevel: "warn",
     plugins: [react(), singleFile()],
     // React's development build otherwise, wherever NODE_ENV is set to something else, as the suite sets it.
@@ -81,19 +86,28 @@ export async function buildReviewPage(): Promise<string> {
   })) as Rollup.RollupOutput | Rollup.RollupOutput[];
   const [result] = Array.isArray(output) ? output : [output];
   const html = result.output.find((item) => item.fileName === "index.html");
-  if (html?.type !== "asset") throw new Error("The review page was not built.");
+  if (html?.type !== "asset") throw new Error(`${root} was not built.`);
   return String(html.source);
 }
 
-/** Put the built page in place of `src/review/built.ts`, built once for the whole run. */
-export function reviewPage(): Plugin {
+/**
+ * Put the page built from `root` in place of the module `standIn`, built
+ * once for the whole run: the module answers the HTML, and `PAGE_NONCE`,
+ * the placeholder each script and style carries for the server's nonce.
+ */
+export function singleFilePage(name: string, standIn: string, root: string): Plugin {
   let page: Promise<string> | undefined;
+  // Vite gives the load hook ids with forward slashes, Windows included.
+  const wanted = standIn.replace(/\\/g, "/");
   return {
-    name: "presenter-garage:review-page",
+    name: `presenter-garage:${name}`,
     async load(id) {
-      if (id.split("?")[0] !== STAND_IN) return;
-      const html = await (page ??= buildReviewPage());
+      if (id.split("?")[0] !== wanted) return;
+      const html = await (page ??= buildSingleFile(root));
       return `export { PAGE_NONCE } from ${JSON.stringify(NONCE_MODULE)};\nexport default ${JSON.stringify(html)};\n`;
     },
   };
 }
+
+/** The review page in place of `src/review/built.ts`. */
+export const reviewPage = (): Plugin => singleFilePage("review-page", STAND_IN, ROOT);

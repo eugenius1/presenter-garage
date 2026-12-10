@@ -75,9 +75,10 @@ export function Presentations() {
 
   // What this browser can do with a folder does not change while it is open.
   const access = useMemo(() => folderAccess(), []);
-  /** The desktop shell, when this is the desktop app, which is when `access` is `native`. */
+  /** The desktop shell, when this is the desktop app (`native`), or the MCP server serving it, which only reads (`served`). */
   const bridge = useMemo(() => desktopBridge(), []);
   const nativeText = p.native;
+  const servedText = p.served;
   const input = useRef<HTMLInputElement>(null);
   /**
    * Bumped by every folder that starts opening. An open that finds it moved
@@ -200,7 +201,7 @@ export function Presentations() {
   const cloud = native?.workspace?.cloud === true;
 
   /** Whether anything could be written back at all, before the reader chooses. */
-  const canWrite = bridge ? native !== null : access === "readwrite" && handle !== null;
+  const canWrite = bridge ? !bridge.readOnly && native !== null : access === "readwrite" && handle !== null;
 
   const withIssues = useMemo(
     () => reports.filter((r) => r.issues.some((i) => shown.has(i.kind)) || r.error),
@@ -603,7 +604,7 @@ export function Presentations() {
     <>
       <div className="card">
         <h2>{p.name}</h2>
-        <p className="sub">{bridge ? nativeText.chooseHint : p.chooseHint}</p>
+        <p className="sub">{access === "served" ? servedText.chooseHint : bridge ? nativeText.chooseHint : p.chooseHint}</p>
 
         <div className="editor-bar">
           {/* Once a folder is chosen it replaces the button, so what is loaded
@@ -618,8 +619,9 @@ export function Presentations() {
               </span>
               {/* Not while a run is going either: it rereads the folder it
                   started with when it finishes, over whatever replaced it. */}
+              {/* Served, the button reads the server's library again: opening another is Claude's to ask. */}
               <button className="btn" onClick={choose} disabled={busy !== null || running}>
-                {p.changeFolder}
+                {access === "served" ? servedText.readAgain : p.changeFolder}
               </button>
               <button
                 className="btn icon"
@@ -699,6 +701,7 @@ export function Presentations() {
           {
             {
               native: nativeText.note,
+              served: servedText.note,
               readwrite: p.readwriteNote,
               readonly: p.readonlyNote,
               unavailable: p.unavailableNote,
