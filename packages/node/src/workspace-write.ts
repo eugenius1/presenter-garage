@@ -571,9 +571,11 @@ function checkSnapshot(item: Ready, snapshot: Uint8Array, peer: bigint): Uint8Ar
  * check the result as it will: for planning, so a document not shaped as
  * its JSON suggests -- a map that is not a container, a tree that is not a
  * tree -- is refused before anybody is asked rather than after. Writes
- * nothing. Throws `FixError` or `AttributeRangeError`.
+ * nothing. Throws `FixError` or `AttributeRangeError`. Returns the edited
+ * document's `root`, as Loro's JSON gives it, for a caller that holds the
+ * result to more than the plan (a revert, to the revision it puts back).
  */
-export function rehearseWorkspaceEdit(snapshot: Uint8Array, fixes: readonly LineFix[], changes: readonly StructureChange[]): void {
+export function rehearseWorkspaceEdit(snapshot: Uint8Array, fixes: readonly LineFix[], changes: readonly StructureChange[]): unknown {
   const doc = new LoroDoc();
   const after = new LoroDoc();
   try {
@@ -587,6 +589,7 @@ export function rehearseWorkspaceEdit(snapshot: Uint8Array, fixes: readonly Line
     after.import(doc.export({ mode: "snapshot" }));
     if (!onlyPeerAdded(version, after.version().toJSON(), String(peer))) throw new FixError("verifyFailed");
     checkEdited(after, root, edit, fixes);
+    return (after.toJSON() as { root?: unknown }).root;
   } finally {
     doc.free();
     after.free();

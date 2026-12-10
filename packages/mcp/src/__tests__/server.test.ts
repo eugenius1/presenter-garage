@@ -124,6 +124,7 @@ const READING_TOOLS = [
   "check_presentations",
   "current_library",
   "list_presentations",
+  "list_revisions",
   "list_themes",
   "open_app",
   "preview_style",

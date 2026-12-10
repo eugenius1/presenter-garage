@@ -8,6 +8,7 @@ import {
   compareRevisions,
   groupRevisions,
   revisionHistory,
+  revisionIn,
   revisionSlides,
   revisionsOf,
   rootAt,
@@ -113,6 +114,14 @@ describe("a presentation's revisions", () => {
   it("does not know this computer without its peer, and calls its sittings another computer's", () => {
     expect(revisionsOf(history(), "Gloire.pro").map((r) => r.by)).toContain("otherComputer");
     expect(revisionsOf(history(), "Gloire.pro").map((r) => r.by)).not.toContain("thisComputer");
+  });
+
+  it("finds a revision by its id saying who made it as the history does, this computer's included", () => {
+    const listed = revisionsOf(history(), "Gloire.pro", ME);
+    for (const revision of listed) {
+      expect(revisionIn(history(), revision.id, "Gloire.pro", ME)).toMatchObject({ id: revision.id, by: revision.by, version: revision.version });
+    }
+    expect(listed.map((r) => r.by)).toContain("thisComputer");
   });
 
   it("puts a timed change by the upgrade's peer down to another computer, claiming nothing more of it", () => {

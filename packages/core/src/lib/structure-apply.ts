@@ -214,6 +214,7 @@ export function applyStructure(raw: RawDoc, changes: readonly StructureChange[])
         const group = doc.cue_groups[change.groupIndex].group;
         group.name = change.after.name;
         if (change.after.color && !sameColor(change.after.color, change.before.color)) group.color = Color.fromObject(change.after.color);
+        else if (!change.after.color) delete group.color;
         if (change.after.link) {
           group.application_group_identifier = change.after.link.uuid ? UUID.fromObject({ string: change.after.link.uuid }) : null;
           group.application_group_name = change.after.link.name ?? "";

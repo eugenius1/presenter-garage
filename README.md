@@ -134,7 +134,14 @@ folder it reads that, and tells the assistant it is out of date and where the
 current one is. In a workspace the desktop app also shows a presentation's
 revision history: when it changed and on which computer (this one or
 another) or by which application (ProPresenter itself or this one), what it
-said at any revision, and what changed between two, all read only. Details are in
+said at any revision, and what changed between two, all read only. Through
+the MCP server a presentation can be **put back** as it read at one of its
+revisions (`list_revisions`, then `plan_slide_edits` with `revert`): what
+differs is planned as the same edits as any other, one tick box each, and
+written as a new change on top, so the history is kept. A revert that needs
+something no edit can make, such as a slide or a group deleted since, is
+refused, saying what. Only the words and the structure are put back, not
+formatting. Details are in
 [docs/propresenter-22-workspaces.md](docs/propresenter-22-workspaces.md) and
 [docs/propresenter-22-writing.md](docs/propresenter-22-writing.md).
 

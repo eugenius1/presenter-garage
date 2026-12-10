@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PresentationStructure, StructureSlide } from "../structure";
-import { structureChanges } from "../structure-diff";
+import { linkKey, structureChanges } from "../structure-diff";
 
 /**
  * What changed in a presentation's structure between two versions: matched
@@ -150,5 +150,14 @@ describe("what changed in a presentation's structure", () => {
       from: { slide: 1, group: "Couplet" },
       to: { slide: 1, group: "" },
     });
+  });
+});
+
+describe("a group's tie to a configured group, as compared", () => {
+  it("is its uuid, whatever its case, and its name, each empty where it records none", () => {
+    expect(linkKey(undefined)).toBe("");
+    expect(linkKey({ uuid: "AB-C", name: "Refrain" })).toBe("ab-c Refrain");
+    expect(linkKey({ name: "Refrain" })).toBe(" Refrain");
+    expect(linkKey({ uuid: "AB-C" })).toBe("ab-c ");
   });
 });

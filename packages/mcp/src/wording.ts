@@ -117,18 +117,26 @@ export function describeChange(change: StructureChange): string {
     if (after.actionName !== before.actionName) said.push(`Its action is renamed to match: “${before.actionName}” → “${after.actionName}”.`);
     return said.join(" ");
   }
-  const { before, after } = change;
-  const said = [`Group renamed: “${before.name}” → “${after.name}”.`];
+  const { before, after, restored, configured } = change;
+  const said = [before.name === after.name ? `Group “${after.name}”, its name kept.` : `Group renamed: “${before.name}” → “${after.name}”.`];
+  // Whose colour and tie these are: the configured group's, or the revision's a revert puts back.
+  const source = restored ? "as the revision has it" : "as the configured group has it";
   // Compared exactly, not as shown: a difference too small to show is still written, and still said.
   if (canonical(before.color) !== canonical(after.color)) {
     const shown = colorName(before.color) === colorName(after.color) ? " (the same to the eye, set exactly)" : "";
-    said.push(`Colour: ${colorName(before.color)} → ${colorName(after.color)}, as the configured group has it${shown}.`);
+    said.push(`Colour: ${colorName(before.color)} → ${colorName(after.color)}, ${source}${shown}.`);
   }
-  // Said alike on both sides, though a workspace's group often keeps the uuid without the name a rename writes.
-  const tie = (link: GroupLink | undefined) => [link?.name && `“${link.name}”`, link?.uuid && `(${link.uuid})`].filter(Boolean).join(" ") || "none";
-  if (before.link && !after.link) said.push(`No longer tied to configured group ${tie(before.link)}, which it would no longer be.`);
+  // Said alike on both sides, though a workspace's group often keeps the uuid without the name a rename writes: by
+  // the configured group's name, its uuid only where no configured group has it, or beside a name both sides share.
+  const [wasName, willName] = [before.link?.name ?? configured?.before, after.link?.name ?? configured?.after];
+  const tie = (link: GroupLink | undefined, name: string | undefined) => {
+    if (!name) return link?.uuid ? `uuid ${link.uuid}` : "none";
+    return wasName === willName && link?.uuid ? `“${name}” (${link.uuid})` : `“${name}”`;
+  };
+  const [was, will] = [tie(before.link, wasName), tie(after.link, willName)];
+  if (before.link && !after.link) said.push(`No longer tied to configured group ${was}, ${restored ? "as the revision has it" : "which it would no longer be"}.`);
   else if (after.link && canonical(after.link) !== canonical(before.link)) {
-    said.push(`Tied to configured group ${tie(after.link)} instead of ${tie(before.link)}.`);
+    said.push(`Tied to configured group ${will} instead of ${was}${restored ? ", as the revision has it" : ""}.`);
   }
   said.push("Arrangements name groups by uuid, which does not change, so each keeps the group where it was.");
   return said.join(" ");

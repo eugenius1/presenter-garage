@@ -1,6 +1,6 @@
 import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { MAX_REVIEW_LINES, newPlan, planFiles, planView, type RequestedChange, type RequestedEdit } from "@presenter-garage/node/edits";
+import { MAX_REVIEW_LINES, newPlan, planFiles, planView, type PlannedFile, type RequestedChange, type RequestedEdit } from "@presenter-garage/node/edits";
 import { absoluteFolder } from "@presenter-garage/node/commands/out-folder";
 import { LibraryError } from "@presenter-garage/node/library";
 import {
@@ -104,6 +104,8 @@ export interface ReviewTools {
   /** The tools only reviews have, offered and withdrawn with the other editing tools. */
   tools: RegisteredTool[];
   plan(open: OpenLibrary & { backupDir: string }, edits: RequestedEdit[], structural: RequestedChange[], out: string, signal: AbortSignal): Promise<unknown>;
+  /** As `plan`, for files already planned (a revert, planned and checked as one). */
+  planned(open: OpenLibrary & { backupDir: string }, files: PlannedFile[], out: string, signal: AbortSignal): Promise<Record<string, unknown>>;
   /** Where plans' hashes are recorded, for a review made elsewhere and then shown with `present`. */
   reviewsDir: string;
   /** Put a review already made in front of the person, as `plan` does its own. */
@@ -206,7 +208,10 @@ export function registerReviewTools(
   return {
     tools,
     async plan(open, edits, structural, out, signal) {
-      const files = await planFiles([open.root], edits, structural, MAX_REVIEW_LINES);
+      return this.planned(open, await planFiles([open.root], edits, structural, MAX_REVIEW_LINES), out, signal);
+    },
+
+    async planned(open, files, out, signal) {
       const review = await createReview(absoluteFolder(out, "the review"), [open.root], newPlan(files), { root: open.root, backupDir: open.backupDir }, reviewsDir);
       return this.present(review, signal);
     },

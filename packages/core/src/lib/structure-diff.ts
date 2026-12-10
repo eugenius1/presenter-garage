@@ -43,7 +43,7 @@ export type StructureDifference =
   | { kind: "arrangementChanged"; name: string; from: string[]; to: string[] };
 
 /** What an object is matched by: its uuid, whatever its case, or failing one its name. */
-const keyOf = (uuid: string | undefined, name: string) => (uuid ? `uuid:${uuid.toLowerCase()}` : `name:${name}`);
+export const keyOf = (uuid: string | undefined, name: string) => (uuid ? `uuid:${uuid.toLowerCase()}` : `name:${name}`);
 
 /**
  * Pair what two lists hold by key: those in both, in the later list's order,
@@ -108,7 +108,7 @@ function groupChanges(before: PresentationStructure, after: PresentationStructur
 }
 
 /** A group's tie to a configured group, as compared: its uuid whatever its case, and the name it records. */
-const linkKey = (link: GroupLink | undefined) => (link ? `${link.uuid?.toLowerCase() ?? ""} ${link.name ?? ""}` : "");
+export const linkKey = (link: GroupLink | undefined) => (link ? `${link.uuid?.toLowerCase() ?? ""} ${link.name ?? ""}` : "");
 const linkName = (link: GroupLink | undefined) => link?.name || link?.uuid || "";
 
 /**

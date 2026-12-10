@@ -108,7 +108,12 @@ rather than in a form: only the way guard 3 is asked differs. A plan made
 from a comparison's `decisions.json` (`plan_sync_edits`, the command line's
 `plan-sync`, both through `planSync()` in
 `packages/node/src/commands/sync.ts`) is such a review and nothing more:
-the decisions file is a proposal, never guard 3.
+the decisions file is a proposal, never guard 3. A revert of a ProPresenter 22
+presentation to an earlier revision (`plan_slide_edits` with `revert`,
+`planRevert()` in `packages/node/src/workspace-revert.ts`) is likewise only
+these same edits, worked out from the revision, planned through
+`planFiles()` and written through `applyPlan()`; never write one with
+Loro's `revertTo()`.
 
 A workspace is written only while ProPresenter is closed: the store is taken
 with an exclusive lock, refused while ProPresenter has it open, because a

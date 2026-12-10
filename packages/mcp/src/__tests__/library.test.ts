@@ -273,6 +273,18 @@ describe("use_library", () => {
     await client.close();
   });
 
+  it("remembers the library of the newest plan however many were made before it", async () => {
+    const { client, call } = await asking();
+    const plan = async (k: number) =>
+      (await call("plan_slide_edits", { edits: [{ path: songFile(first), boxIndex: 0, lineIndex: 0, text: `Plan ${k}` }] })).json().planId as string;
+    const oldest = await plan(0);
+    for (let k = 1; k < 51; k++) await plan(k);
+    const newest = await plan(51);
+    expect((await call("apply_slide_edits", { planId: oldest })).text).toMatch(/No such plan/);
+    expect((await call("apply_slide_edits", { planId: newest })).json().files[0].written).toBe(true);
+    await client.close();
+  });
+
   it("refuses a plan when the library changes while the person reads it", async () => {
     let roots = [first];
     const connected = await connect(first, { backupDir: backups }, { elicitation: { form: {} }, roots: { listChanged: true } }, (c) =>

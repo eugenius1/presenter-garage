@@ -422,7 +422,7 @@ export const isOwnPath = async (p: string) => (await fs.realpath(p).catch(() => 
 export const hex = (bytes: unknown) => (bytes ? Buffer.from(bytes as Uint8Array).toString("hex") : "");
 
 /** A snapshot, as the bytes of the old file of that kind. */
-function convertSnapshot(kind: string, snapshot: Uint8Array, file: string): Uint8Array {
+export function convertSnapshot(kind: string, snapshot: Uint8Array, file: string): Uint8Array {
   const doc = new LoroDoc();
   try {
     doc.import(snapshot);
