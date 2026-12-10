@@ -2,10 +2,11 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { createI18n, detectLanguage, isLang, type I18n, type Lang } from "@presenter-garage/core/i18n/core";
 
 /**
- * React binding for the translation core.
+ * React binding for the translation core, shared by the web app and the MCP
+ * server's review page.
  *
- * Separate from the barrel so this file exports only the provider and its hook
- * -- which is what keeps fast refresh granular during development.
+ * Separate from the web app's barrel so this file exports only the provider
+ * and its hook -- which is what keeps fast refresh granular during development.
  */
 const STORAGE_KEY = "presenter-garage.lang";
 
@@ -30,8 +31,14 @@ function persistLanguage(lang: Lang): void {
 
 const I18nContext = createContext<I18n | null>(null);
 
-export function I18nProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(() => storedLanguage() ?? detectLanguage());
+/**
+ * `lang` fixes the language rather than taking the reader's: the review page
+ * shows changes the server words in English, and a page in two languages at
+ * once reads worse than one in English.
+ */
+export function I18nProvider({ children, lang: fixed }: { children: ReactNode; lang?: Lang }) {
+  const [chosen, setLangState] = useState<Lang>(() => fixed ?? storedLanguage() ?? detectLanguage());
+  const lang = fixed ?? chosen;
 
   const setLang = useCallback((next: Lang) => {
     setLangState(next);

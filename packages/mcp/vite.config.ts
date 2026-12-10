@@ -1,17 +1,21 @@
 import { chmodSync } from "node:fs";
 import { join } from "node:path";
 import { defineConfig } from "vite";
+import { reviewPage } from "../ui/vite.page.ts";
 
 /**
  * The MCP server, bundled into one file Node can run with nothing installed.
  *
- * Everything is inlined -- the schema descriptor, protobuf.js, the MCP SDK --
- * so an MCP client can be pointed at the file without an `npm install` beside
- * it, and the npm package ships that one file with no dependencies. Node's own
- * modules stay external, as they must.
+ * Everything is inlined -- the schema descriptor, protobuf.js, the MCP SDK,
+ * the review page built into one HTML file (`reviewPage()`, which the suite
+ * runs too, so the tests serve the page as shipped) -- so an MCP client can
+ * be pointed at the file without an `npm install` beside it, and the npm
+ * package ships that one file with no dependencies. Node's own modules stay
+ * external, as they must.
  */
 export default defineConfig({
   plugins: [
+    reviewPage(),
     {
       // The file is the package's bin. npm marks a bin executable only when it
       // installs it, so a rebuild in this workspace -- where node_modules/.bin

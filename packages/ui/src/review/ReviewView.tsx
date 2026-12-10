@@ -1,0 +1,316 @@
+import { useEffect, useState } from "react";
+import { MAX_NOTE, type Choice, type ReviewData, type ViewChange, type ViewFile } from "@presenter-garage/core/lib/review-data";
+import { useI18n } from "../i18n";
+import { Becomes, ContextLine, LineText, SlideBlock } from "../slides";
+import { createSaver, type SaveStatus } from "./saving";
+
+/**
+ * The review page: every change a plan holds, each among the slides around
+ * it as the web app draws a finding, with a tick box and a one-line note,
+ * for the person to choose which are made. See
+ * docs/design/guard3-review-file.md; the data is `ReviewData`, built by the
+ * MCP server's `review-view.ts`.
+ *
+ * Served, it saves each choice as it is made (`saving.ts`). As the
+ * read-only snapshot, `review.html`, the data is inside the page and
+ * nothing can be changed. Every text is set as text: the data is lyrics,
+ * and a note is whatever the person typed.
+ */
+
+/** What the page asks of the server that served it. */
+export interface ReviewConnection {
+  /** Save the choices that changed; rejects with the server's words when they were not saved. */
+  saveChoices(body: string, keepalive: boolean): Promise<void>;
+  /** Write the read-only snapshot beside the review; resolves with its path. */
+  saveSnapshot(): Promise<string>;
+}
+
+type Status = SaveStatus | { kind: "copySaved"; file: string } | { kind: "copyFailed"; reason: string };
+
+export type ReviewViewProps = { data: ReviewData } & ({ connection: ReviewConnection } | { snapshotAt: string });
+
+export function ReviewView(props: ReviewViewProps) {
+  const { data } = props;
+  const readOnly = !("connection" in props);
+  const connection = "connection" in props ? props.connection : undefined;
+  const { t, f, plural, lang } = useI18n();
+  const r = t.review;
+
+  const [choices, setChoices] = useState<Record<string, Choice>>(data.choices);
+  const [status, setStatus] = useState<Status | undefined>(connection ? { kind: "saved" } : undefined);
+  const [saver] = useState(() =>
+    connection
+      ? createSaver({ send: (body, keepalive) => connection.saveChoices(body, keepalive), onStatus: setStatus })
+      : undefined
+  );
+  const stopped = status?.kind === "stopped";
+  const closed = new Set([...data.written, ...data.needNewPlan]);
+
+  useEffect(() => {
+    document.title = data.title;
+  }, [data.title]);
+
+  useEffect(() => {
+    const save = saver;
+    if (!save) return;
+    // Switching to the chat to say "done" takes the focus away: save then, not half a second later.
+    const flush = () => void save.flush();
+    const hidden = () => document.visibilityState === "hidden" && flush();
+    const leaving = (event: BeforeUnloadEvent) => {
+      if (save.busy()) event.preventDefault();
+    };
+    window.addEventListener("blur", flush);
+    document.addEventListener("visibilitychange", hidden);
+    window.addEventListener("beforeunload", leaving);
+    return () => {
+      window.removeEventListener("blur", flush);
+      document.removeEventListener("visibilitychange", hidden);
+      window.removeEventListener("beforeunload", leaving);
+    };
+  }, [saver]);
+
+  const setTicked = (ns: readonly number[], ticked: boolean) => {
+    const open = ns.filter((n) => !closed.has(n));
+    if (open.length === 0) return;
+    setChoices((before) => ({ ...before, ...Object.fromEntries(open.map((n) => [n, { ...before[n], ticked }])) }));
+    saver?.changed(open, { ticked });
+  };
+  const setNote = (n: number, note: string) => {
+    setChoices((before) => ({ ...before, [n]: { ...before[n], note } }));
+    saver?.changed([n], { note });
+  };
+  const saveCopy = async () => {
+    if (!connection || !saver) return;
+    await saver.flush();
+    // A copy of choices that did not save would show the person what they never kept.
+    if (saver.stopped()) return;
+    let copied: Status;
+    try {
+      copied = { kind: "copySaved", file: await connection.saveSnapshot() };
+    } catch (e) {
+      copied = { kind: "copyFailed", reason: e instanceof Error ? e.message : "" };
+    }
+    // A save that failed while the copy was written stopped the page: that stays said, and editing stays off.
+    setStatus((now) => (now?.kind === "stopped" ? now : copied));
+  };
+
+  const all = data.files.flatMap((file) => file.changes.map(({ n }) => n));
+  const open = Object.keys(choices).filter((n) => !closed.has(Number(n)));
+  const chosen = open.filter((n) => choices[n]?.ticked).length;
+  const when = (at: string) => new Date(at).toLocaleString(lang);
+  const said =
+    status === undefined
+      ? "snapshotAt" in props && f(r.asOf, { at: when(props.snapshotAt) })
+      : status.kind === "saving"
+        ? r.saving
+        : status.kind === "saved"
+          ? r.saved
+          : status.kind === "copySaved"
+            ? f(r.copySaved, { file: status.file })
+            : status.kind === "copyFailed"
+              ? f(r.copyFailed, { reason: status.reason })
+              : "";
+
+  return (
+    <div className="review">
+      <header className="review-head">
+        <h1>{readOnly ? r.titleSnapshot : r.title}</h1>
+        <p className="sub">{readOnly ? r.introSnapshot : r.intro}</p>
+        {data.warning && <p className="review-warning">{data.warning}</p>}
+        {!readOnly && (
+          <div className="review-actions">
+            <button type="button" className="btn" disabled={stopped} onClick={() => setTicked(all, true)}>
+              {r.selectAll}
+            </button>
+            <button type="button" className="btn" disabled={stopped} onClick={() => setTicked(all, false)}>
+              {r.deselectAll}
+            </button>
+            <button type="button" className="btn" disabled={stopped} onClick={() => void saveCopy()}>
+              {r.saveCopy}
+            </button>
+          </div>
+        )}
+        <p className="review-status">
+          <span>{plural(r.chosen, open.length, { chosen })}</span>
+          {said && " · "}
+          <span role="status">{said}</span>
+        </p>
+        {stopped && (
+          <p className="review-problem" role="alert">
+            {f(r.notSaved, { reason: status.reason })}
+          </p>
+        )}
+      </header>
+
+      {data.runs.map((run, i) => (
+        <div className="review-runs" key={i}>
+          <p>{plural(r.run, run.files.length, { at: when(run.at), written: run.files.filter((file) => file.written).length })}</p>
+          {/* A file can be written and still not read back as promised: that is said too, not hidden behind the count. */}
+          {run.files
+            .filter((file) => !file.written || file.reason)
+            .map((file, j) => (
+              <p key={j}>{f(file.written ? r.writtenBut : r.notWritten, { name: file.name, why: file.detail || file.reason || "" })}</p>
+            ))}
+        </div>
+      ))}
+
+      <main>
+        {data.files.map((file, i) => (
+          <FileView
+            key={i}
+            file={file}
+            choices={choices}
+            data={data}
+            readOnly={readOnly}
+            disabled={stopped}
+            onTick={setTicked}
+            onNote={setNote}
+          />
+        ))}
+      </main>
+    </div>
+  );
+}
+
+/** One presentation: its changes among the slides around them, and its own select and deselect all. */
+function FileView({
+  file,
+  choices,
+  data,
+  readOnly,
+  disabled,
+  onTick,
+  onNote,
+}: {
+  file: ViewFile;
+  choices: Record<string, Choice>;
+  data: ReviewData;
+  readOnly: boolean;
+  disabled: boolean;
+  onTick: (ns: readonly number[], ticked: boolean) => void;
+  onNote: (n: number, note: string) => void;
+}) {
+  const { t } = useI18n();
+  const r = t.review;
+  const byN = new Map(file.changes.map((change) => [change.n, change]));
+  const ns = file.changes.map(({ n }) => n);
+  const row = (n: number) => (
+    <ChangeRow
+      key={n}
+      change={byN.get(n)!}
+      choice={choices[n] ?? { ticked: false }}
+      written={data.written.includes(n)}
+      needNewPlan={data.needNewPlan.includes(n)}
+      readOnly={readOnly}
+      disabled={disabled}
+      onTick={onTick}
+      onNote={onNote}
+    />
+  );
+  return (
+    <section className="card finding">
+      <h2>{file.name}</h2>
+      {!readOnly && (
+        <div className="review-actions">
+          <button type="button" className="btn" disabled={disabled} onClick={() => onTick(ns, true)}>
+            {r.selectFile}
+          </button>
+          <button type="button" className="btn" disabled={disabled} onClick={() => onTick(ns, false)}>
+            {r.deselectFile}
+          </button>
+        </div>
+      )}
+      {file.runs.map((run) => (
+        <div className="context-run" key={run[0].slideIndex}>
+          {run.map((slide) => (
+            <SlideBlock
+              key={slide.slideIndex}
+              slideIndex={slide.slideIndex}
+              group={slide.group}
+              macros={slide.macros}
+              holds={slide.holds}
+              empty={slide.entries.length === 0}
+            >
+              {slide.entries.map((entry, i) => ("n" in entry ? row(entry.n) : <ContextLine key={`line-${i}`} text={entry.text} />))}
+            </SlideBlock>
+          ))}
+        </div>
+      ))}
+      {file.stray.length > 0 && <ul className="rows">{file.stray.map(row)}</ul>}
+    </section>
+  );
+}
+
+/** One change: its tick box and where it is, what it does, and its note. */
+function ChangeRow({
+  change,
+  choice,
+  written,
+  needNewPlan,
+  readOnly,
+  disabled,
+  onTick,
+  onNote,
+}: {
+  change: ViewChange;
+  choice: Choice;
+  written: boolean;
+  needNewPlan: boolean;
+  readOnly: boolean;
+  disabled: boolean;
+  onTick: (ns: readonly number[], ticked: boolean) => void;
+  onNote: (n: number, note: string) => void;
+}) {
+  const { t, f } = useI18n();
+  const r = t.review;
+  const closed = written || needNewPlan;
+  const after = written ? ` · ${r.written}` : needNewPlan ? ` · ${r.needNewPlan}` : "";
+  return (
+    <li className={closed ? "finding-row closed" : "finding-row"}>
+      <div className="fix-head">
+        <input
+          type="checkbox"
+          aria-label={f(r.change, { n: change.n, where: change.where })}
+          checked={choice.ticked}
+          disabled={readOnly || disabled || closed}
+          onChange={(e) => onTick([change.n], e.target.checked)}
+        />
+        <span className="node-count">
+          {change.n}. {change.where}
+          {after}
+        </span>
+      </div>
+      {change.kind === "structure" ? (
+        <div>{change.said}</div>
+      ) : (
+        <>
+          {change.insert ? (
+            <LineText label={change.insert === "before" ? r.addedBefore : r.addedAfter} text={change.beside ?? ""} />
+          ) : (
+            <LineText text={change.before ?? ""} />
+          )}
+          <Becomes text={change.after} />
+          {change.styling && <div className="why">{f(r.styling, { list: change.styling.join("; ") })}</div>}
+        </>
+      )}
+      {readOnly ? (
+        choice.note && (
+          <div className="why">
+            <span className="becomes-label">{r.note}</span> {choice.note}
+          </div>
+        )
+      ) : (
+        <input
+          type="text"
+          className="review-note"
+          value={choice.note ?? ""}
+          maxLength={MAX_NOTE}
+          placeholder={r.notePlaceholder}
+          aria-label={f(r.noteOn, { n: change.n })}
+          disabled={disabled}
+          onChange={(e) => onNote(change.n, e.target.value)}
+        />
+      )}
+    </li>
+  );
+}

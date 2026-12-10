@@ -277,13 +277,23 @@ describe("the read-only snapshot", () => {
     expect(fs.existsSync(path.join(review, "review.html"))).toBe(false);
   });
 
-  it("holds a script that parses, served and as a snapshot", async () => {
+  it("holds the page's script and style, each with the server's nonce, served and as a snapshot", async () => {
     const { call } = await server();
     const { review, url } = await planReview(call);
-    const scripts = (html: string) => [...html.matchAll(/<script nonce="[^"]*">(.*?)<\/script>/gs)].map((m) => m[1]);
-    for (const html of [(await request(url)).body, fs.readFileSync(path.join(review, "review.html"), "utf8")]) {
-      const [script] = scripts(html);
-      expect(script).toContain("function save()");
+    const served = await request(url);
+    const nonce = served.headers["content-security-policy"]!.toString().match(/'nonce-([^']+)'/)![1];
+    for (const [html, expected] of [
+      [served.body, nonce],
+      [fs.readFileSync(path.join(review, "review.html"), "utf8"), ""],
+    ]) {
+      expect(html).not.toContain("__presenter_garage_nonce__");
+      const [script] = [...html.matchAll(/<script nonce="[^"]*" type="module">(.*?)<\/script>/gs)].map((m) => m[1]);
+      expect(script).toContain("createRoot");
+      // Every element the browser runs or styles from carries the nonce the policy names, outside the code,
+      // which holds a `<script>` of React's own in a string; the data block is not run.
+      const tags = [...html.replace(script, "").matchAll(/<(script|style)\b([^>]*)>/g)].filter(([, , attributes]) => !attributes.includes("application/json"));
+      expect(tags.map(([, tag]) => tag)).toEqual(["script", "style", "script"]);
+      for (const [, , attributes] of tags) expect(attributes).toContain(`nonce="${expected}"`);
       expect(() => new Function(script)).not.toThrow();
     }
   });

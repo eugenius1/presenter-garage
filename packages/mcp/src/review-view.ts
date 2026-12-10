@@ -4,6 +4,7 @@ import { visibleWhitespace } from "@presenter-garage/core/lib/whitespace";
 import type { PlannedFile } from "@presenter-garage/node/edits";
 import { needNewPlan, writtenIn, type Review } from "@presenter-garage/node/review";
 import { createI18n } from "@presenter-garage/core/i18n/core";
+import type { ReviewData, ViewChange, ViewFile, ViewSlide } from "@presenter-garage/core/lib/review-data";
 import { beforeWriting, changeWhere, describeChange, lineWhere } from "./wording";
 
 const refusals = createI18n("en").t.tools.presentations.refusals;
@@ -14,49 +15,11 @@ const refusals = createI18n("en").t.tools.presentations.refusals;
  * choices and what earlier applies did. The page and its read-only snapshot
  * draw the same data.
  *
- * Built here rather than in the page, so the page stays a few lines of DOM
- * and every word it shows comes from the code the confirmation form uses.
+ * Built here rather than in the page, so the page only draws, and every
+ * word it shows of a change comes from the code the confirmation form uses.
+ * The shape is `packages/core/src/lib/review-data.ts`, which the page
+ * (`packages/ui/src/review/`) reads.
  */
-
-/** One change, ready to draw. A line's text has the whitespace that matters made visible. */
-export type ViewChange =
-  | {
-      n: number;
-      kind: "line";
-      where: string;
-      /** Null for an added line. */
-      before: string | null;
-      /** Null for a line removed. */
-      after: string | null;
-      insert?: "before" | "after";
-      /** The line an added line goes beside, as it reads now. */
-      beside?: string;
-      styling?: string[];
-    }
-  | { n: number; kind: "structure"; where: string; said: string };
-
-/** One line of a slide around the changes, or the change that stands in its place or beside it. */
-export type ViewEntry = { text: string } | { n: number };
-
-export interface ViewSlide {
-  slideIndex: number;
-  group: string;
-  macros: string[];
-  /** Whether a change is on it. */
-  holds: boolean;
-  entries: ViewEntry[];
-}
-
-/** A presentation by name only: the snapshot is for sending to someone, and its path would say where the library is, and whose. */
-export interface ViewFile {
-  name: string;
-  changes: ViewChange[];
-  /** Slides that follow one another, each run one stretch of context. */
-  runs: ViewSlide[][];
-  /** Changes with no slide around them to show them on: shown on their own, never left off. */
-  stray: number[];
-}
-
 
 function changesOf(file: PlannedFile): ViewChange[] {
   return [
@@ -110,7 +73,7 @@ function placed(file: PlannedFile): Pick<ViewFile, "runs" | "stray"> {
  * app's own sentence alone, without the system's words after it, which can
  * name a backup's path, and with it the library's and the person's.
  */
-export function reviewData(review: Review, { portable = false } = {}) {
+export function reviewData(review: Review, { portable = false } = {}): ReviewData {
   return {
     title: `Review: ${review.plan.files.length === 1 ? review.plan.files[0].name : `${review.plan.files.length} presentations`}`,
     files: review.plan.files.map((file): ViewFile => ({ name: file.name, changes: changesOf(file), ...placed(file) })),
@@ -130,5 +93,3 @@ export function reviewData(review: Review, { portable = false } = {}) {
     })),
   };
 }
-
-export type ReviewData = ReturnType<typeof reviewData>;
