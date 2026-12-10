@@ -16,8 +16,7 @@ import { PAGE_NONCE } from "./src/review/nonce.ts";
  */
 
 const ROOT = fileURLToPath(new URL("./src/review/", import.meta.url));
-// Vite gives the load hook ids with forward slashes, Windows included.
-const STAND_IN = fileURLToPath(new URL("./src/review/built.ts", import.meta.url)).replace(/\\/g, "/");
+const STAND_IN = fileURLToPath(new URL("./src/review/built.ts", import.meta.url));
 const NONCE_MODULE = fileURLToPath(new URL("./src/review/nonce.ts", import.meta.url));
 
 /**
@@ -98,10 +97,12 @@ export async function buildSingleFile(root: string): Promise<string> {
  */
 export function singleFilePage(name: string, standIn: string, root: string): Plugin {
   let page: Promise<string> | undefined;
+  // Vite gives the load hook ids with forward slashes, Windows included.
+  const wanted = standIn.replace(/\\/g, "/");
   return {
     name: `presenter-garage:${name}`,
     async load(id) {
-      if (id.split("?")[0] !== standIn) return;
+      if (id.split("?")[0] !== wanted) return;
       const html = await (page ??= buildSingleFile(root));
       return `export { PAGE_NONCE } from ${JSON.stringify(NONCE_MODULE)};\nexport default ${JSON.stringify(html)};\n`;
     },
