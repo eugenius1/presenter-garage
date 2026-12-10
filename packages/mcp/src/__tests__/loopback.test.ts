@@ -23,7 +23,8 @@ describe("openInBrowser", () => {
     vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
     const url = "http://127.0.0.1:4321/a/token_-1/";
     expect(await openInBrowser(url)).toBe(true);
-    await vi.waitFor(() => expect(fs.readFileSync(log, "utf8")).toBe(url));
+    // The opener runs on its own, after `openInBrowser()` answers: on a busy machine, well past a second.
+    await vi.waitFor(() => expect(fs.readFileSync(log, "utf8")).toBe(url), { timeout: 10_000 });
   });
 
   it.skipIf(!unix)("says it could not when there is no opener to run", async () => {

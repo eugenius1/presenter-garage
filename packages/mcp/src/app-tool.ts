@@ -35,11 +35,12 @@ export function registerAppTool(server: McpServer, library: Library, options: Se
     (_args, { signal }) =>
       answer(async () => {
         // Refused before anything is served when there is no library to read.
-        const { root } = await library.get();
+        await library.get();
         const url = await host.serve();
         const opened = await showPage(server, url, "Open Presenter Garage on your ProPresenter library. It only reads.", openUrl, signal);
         return {
-          library: root,
+          // The page opens whichever library is open when it loads: one `use_library` opened while the person was asked included.
+          library: (await library.get()).root,
           url,
           opened,
           next:

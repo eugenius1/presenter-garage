@@ -20,6 +20,8 @@ import { loopback, newToken, readJson, servePage } from "./loopback";
  * docs/design/mcp-served-app.md.
  */
 
+const OTHER_LIBRARY = "The library Claude has open has changed since this page read it. Read it again.";
+
 /** What a call sends: a few strings. */
 const MAX_BODY = 64 * 1024;
 
@@ -34,7 +36,7 @@ export function appHost(library: Library, options: { rulesDirs?: readonly string
   const base = `/a/${token}/`;
   /** The library as the page was last told of it, with the root the server had open then. */
   let shown: { root: string; open: OpenFolder } | undefined;
-  /** Bumped by every open and every close: an open overtaken while it walked the library leaves `shown` alone. */
+  /** Bumped by every open: an open overtaken while it walked the library leaves `shown` alone. */
   let generation = 0;
 
   /** Open the library the server has open now, whichever it is: the page never names one. */
@@ -42,7 +44,9 @@ export function appHost(library: Library, options: { rulesDirs?: readonly string
     const mine = ++generation;
     const { root } = await library.get();
     const { folder, open } = await describeFolder(root);
-    if (mine !== generation) throw new LibraryError(`${root} was closed or read again while it was opening.`);
+    if (mine !== generation) throw new LibraryError(`${root} was read again while it was opening.`);
+    // `use_library` while the walk ran: its listing is of a library no longer open, and every read of it would be refused.
+    if ((await library.get()).root !== root) throw new LibraryError(OTHER_LIBRARY);
     shown = { root, open };
     return folder;
   }
@@ -51,7 +55,7 @@ export function appHost(library: Library, options: { rulesDirs?: readonly string
     async () => {
       // A library opened since, through `use_library` or the client's roots, is not the one the page shows.
       const { root } = await library.get();
-      if (!shown || shown.root !== root) throw new LibraryError("The library Claude has open has changed since this page read it. Read it again.");
+      if (!shown || shown.root !== root) throw new LibraryError(OTHER_LIBRARY);
       return shown.open;
     },
     { rulesDirs: options.rulesDirs ?? [] }
@@ -61,10 +65,9 @@ export function appHost(library: Library, options: { rulesDirs?: readonly string
     ...reads,
     pickFolder: openLibrary,
     reopenLast: openLibrary,
-    async forgetLast() {
-      generation++;
-      shown = undefined;
-    },
+    // Nothing to forget: the page never names a library, and the next open is of the one open then. What
+    // was shown stays, as every tab of the page shares it: one tab closing its folder closes none of another's.
+    forgetLast: async () => {},
     // Only the library open, which the page opens itself; another is `use_library`'s, asked of the person.
     workspaces: async () => [],
     openWorkspace: () => Promise.reject(new LibraryError("Opening another library is Claude's: ask it to, with use_library.")),

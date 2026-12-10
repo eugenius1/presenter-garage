@@ -8,7 +8,11 @@ import { ElicitRequestSchema, type ElicitRequest, type ElicitResult } from "@mod
 import type { ClientCapabilities } from "@modelcontextprotocol/sdk/types.js";
 import { syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
 import { HASH_HEADER, SERVED_ELEMENT } from "@presenter-garage/core/lib/served";
-import { connect } from "./connect";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { appHost } from "../app-server";
+import type { Library } from "../library";
+import { showPage } from "../show-page";
+import { callTool, connect } from "./connect";
 
 /**
  * The web app served read-only: docs/design/mcp-served-app.md. Each test
@@ -133,6 +137,28 @@ describe("open_app", () => {
     expect(opened).toEqual([app.url]);
   });
 
+  it("answers the library the page opens, one use_library opened while the person was asked included", async () => {
+    const { client, call } = await connect(library, { openUrl: async () => true }, { elicitation: { url: {}, form: {} } }, (c) =>
+      c.setRequestHandler(ElicitRequestSchema, async (request) => {
+        if (request.params.mode !== "url") return { action: "accept", content: {} };
+        expect((await callTool(c, "use_library", { path: second })).json()).toMatchObject({ answer: "accept" });
+        return { action: "accept" };
+      })
+    );
+    clients.push(client);
+    const app = await openApp(call);
+    expect(app).toMatchObject({ library: second, opened: "client" });
+    expect(JSON.parse((await callBridge(app.url, "pickFolder")).text).root).toBe(second);
+  });
+
+  it("opens nothing for a client that gave up while the page was made ready", async () => {
+    const quit = new AbortController();
+    quit.abort();
+    const noUrls = { server: { getClientCapabilities: () => ({}) } } as unknown as McpServer;
+    await expect(showPage(noUrls, "http://127.0.0.1:1/a/t/", "Open it.", async (url) => (opened.push(url), true), quit.signal)).rejects.toThrow();
+    expect(opened).toEqual([]);
+  });
+
   it("serves the same URL each time, and is refused with no library open", async () => {
     const { call } = await server();
     expect((await openApp(call)).url).toBe((await openApp(call)).url);
@@ -207,8 +233,9 @@ describe("the calls", () => {
     const other = await callBridge(url, "openWorkspace", [second]);
     expect([other.status, other.text]).toEqual([409, "Opening another library is Claude's: ask it to, with use_library."]);
 
+    // One tab closing its folder closes none of another's: the server forgets nothing.
     expect((await callBridge(url, "forgetLast")).status).toBe(200);
-    expect((await callBridge(url, "read", [song])).status).toBe(409);
+    expect((await callBridge(url, "read", [song])).status).toBe(200);
     expect(tree(dir)).toEqual(before);
   });
 
@@ -251,6 +278,20 @@ describe("the calls", () => {
     fs.rmSync(song);
     const gone = await callBridge(url, "read", [song]);
     expect([gone.status, gone.text]).toEqual([409, `Not found in the configured library folders: ${song}`]);
+  });
+
+  it("refuse a library the server stopped having open while the page opened it", async () => {
+    // The server's library is the first at the open, the second by the time its walk is done.
+    const roots = [library, second];
+    const host = appHost({ get: async () => ({ root: roots.length > 1 ? roots.shift()! : roots[0] }) } as unknown as Library);
+    try {
+      const url = await host.serve();
+      const opening = await callBridge(url, "pickFolder");
+      expect([opening.status, opening.text]).toEqual([409, "The library Claude has open has changed since this page read it. Read it again."]);
+      expect(JSON.parse((await callBridge(url, "pickFolder")).text).root).toBe(second);
+    } finally {
+      await host.close();
+    }
   });
 
   it("refuse the library shown once the server has opened another, until the page reads it again", async () => {

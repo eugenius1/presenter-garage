@@ -73,9 +73,9 @@ that would.
 Ask it to open the app, and it opens Presenter Garage in your browser on the
 library it has open, served from your own computer: the Presentations checks,
 every song's slides and a ProPresenter 22 workspace's history, to look
-through yourself. That page only reads. To change what you find there, ask
-the assistant to plan the changes for review, and choose them on the review
-page it opens.
+through yourself. That page only reads. To change what you find there, turn
+editing on if it is off, ask the assistant to plan the changes for review,
+and choose them on the review page it opens.
 
 Editing needs a client that can ask you a question mid-task (MCP
 *elicitation*); with one that cannot, no slide is changed. The tools that

@@ -30,5 +30,7 @@ export async function showPage(
       // A client that says it can and then cannot: the browser, as for one that never said.
     }
   }
+  // Nor for one that gave up while the page was made ready.
+  signal.throwIfAborted();
   return (await openUrl(url)) ? "browser" : "notOpened";
 }

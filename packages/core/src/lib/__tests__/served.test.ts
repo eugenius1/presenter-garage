@@ -71,6 +71,9 @@ describe("httpBridge", () => {
     expect(await httpBridge("/a/t/", send).read("/lib/Song.pro")).toEqual({ bytes: new Uint8Array([1, 2, 3]), sha256: "abc" });
     const { send: hashless } = recording(() => new Response(new Uint8Array([1])));
     await expect(httpBridge("/a/t/", hashless).read("/lib/Song.pro")).rejects.toThrow("came back without its hash");
+    // A workspace document stored without a hash is read with an empty one, as the desktop app reads it.
+    const { send: unhashed } = recording(() => new Response(new Uint8Array([1]), { headers: { [HASH_HEADER]: "" } }));
+    expect((await httpBridge("/a/t/", unhashed).read("/lib/Song.pro")).sha256).toBe("");
   });
 
   it("fails with the server's refusal, word for word", async () => {
