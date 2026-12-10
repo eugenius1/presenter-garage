@@ -180,6 +180,28 @@ describe("the review page", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Saved a read-only copy as /out/review/review.html");
   });
 
+  it("keeps saying a save failed when a copy finishes after it, and keeps taking no choices", async () => {
+    let finishCopy: (file: string) => void = () => {};
+    render(
+      <I18nProvider lang="en">
+        <ReviewView
+          data={data()}
+          connection={{ ...connection, saveSnapshot: () => new Promise<string>((resolve) => (finishCopy = resolve)) }}
+        />
+      </I18nProvider>
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save a read-only copy" }));
+    });
+    failSaves = "This review's folder is gone.";
+    fireEvent.click(box(1));
+    await wait();
+    await act(async () => finishCopy("/out/review/review.html"));
+    expect(screen.getByRole("alert")).toHaveTextContent("Not saved: ask Claude to reopen this review. This review's folder is gone.");
+    expect(screen.getByRole("status")).not.toHaveTextContent("read-only copy");
+    expect(box(2)).toBeDisabled();
+  });
+
   it("says when a read-only copy could not be saved, in the server's words", async () => {
     render(
       <I18nProvider lang="en">

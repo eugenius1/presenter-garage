@@ -16,7 +16,8 @@ import { PAGE_NONCE } from "./src/review/nonce.ts";
  */
 
 const ROOT = fileURLToPath(new URL("./src/review/", import.meta.url));
-const STAND_IN = fileURLToPath(new URL("./src/review/built.ts", import.meta.url));
+// Vite gives the load hook ids with forward slashes, Windows included.
+const STAND_IN = fileURLToPath(new URL("./src/review/built.ts", import.meta.url)).replace(/\\/g, "/");
 const NONCE_MODULE = fileURLToPath(new URL("./src/review/nonce.ts", import.meta.url));
 
 /**

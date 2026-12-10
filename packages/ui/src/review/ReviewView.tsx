@@ -84,11 +84,14 @@ export function ReviewView(props: ReviewViewProps) {
     await saver.flush();
     // A copy of choices that did not save would show the person what they never kept.
     if (saver.stopped()) return;
+    let copied: Status;
     try {
-      setStatus({ kind: "copySaved", file: await connection.saveSnapshot() });
+      copied = { kind: "copySaved", file: await connection.saveSnapshot() };
     } catch (e) {
-      setStatus({ kind: "copyFailed", reason: e instanceof Error ? e.message : "" });
+      copied = { kind: "copyFailed", reason: e instanceof Error ? e.message : "" };
     }
+    // A save that failed while the copy was written stopped the page: that stays said, and editing stays off.
+    setStatus((now) => (now?.kind === "stopped" ? now : copied));
   };
 
   const all = data.files.flatMap((file) => file.changes.map(({ n }) => n));
