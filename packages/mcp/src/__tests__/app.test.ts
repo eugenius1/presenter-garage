@@ -3,8 +3,9 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { ElicitRequestSchema, type ElicitRequest, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
+import { pathToFileURL } from "node:url";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ElicitRequestSchema, ListRootsRequestSchema, type ElicitRequest, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import type { ClientCapabilities } from "@modelcontextprotocol/sdk/types.js";
 import { syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
 import { HASH_HEADER, SERVED_ELEMENT } from "@presenter-garage/core/lib/served";
@@ -149,6 +150,29 @@ describe("open_app", () => {
     const app = await openApp(call);
     expect(app).toMatchObject({ library: second, opened: "client" });
     expect(JSON.parse((await callBridge(app.url, "pickFolder")).text).root).toBe(second);
+  });
+
+  it("still answers where the page is when the library closes while the person is asked", async () => {
+    let roots = [library];
+    const { client, call } = await connect(
+      { problem: "No ProPresenter library was found." },
+      { openUrl: async () => true },
+      { elicitation: { url: {} }, roots: { listChanged: true } },
+      (c) => {
+        c.setRequestHandler(ListRootsRequestSchema, () => ({ roots: roots.map((dir) => ({ uri: pathToFileURL(dir).href })) }));
+        c.setRequestHandler(ElicitRequestSchema, async () => {
+          // The client drops its roots, and with them the only library there was.
+          roots = [];
+          await c.sendRootsListChanged();
+          await vi.waitFor(async () => expect((await callTool(c, "current_library")).isError).toBe(true));
+          return { action: "accept" };
+        });
+      }
+    );
+    clients.push(client);
+    const app = await openApp(call);
+    expect(app).toMatchObject({ library: null, opened: "client", warning: "No library is open now: the page reads nothing until one is." });
+    expect(app.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/a\/[\w-]+\/$/);
   });
 
   it("opens nothing for a client that gave up while the page was made ready", async () => {

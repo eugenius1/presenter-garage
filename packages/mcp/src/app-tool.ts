@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { answer, READ_ONLY } from "./answer";
 import { appHost } from "./app-server";
+import { LibraryError } from "@presenter-garage/node/library";
 import type { Library } from "./library";
 import { openInBrowser } from "./loopback";
 import type { ServerOptions } from "./server";
@@ -38,11 +39,17 @@ export function registerAppTool(server: McpServer, library: Library, options: Se
         await library.get();
         const url = await host.serve();
         const opened = await showPage(server, url, "Open Presenter Garage on your ProPresenter library. It only reads.", openUrl, signal);
+        // The page opens whichever library is open when it loads: one `use_library` opened while the person was asked
+        // included. Closed meanwhile, as when the client drops its roots, the page is shown all the same.
+        const now = await library.get().catch((e: unknown) => {
+          if (e instanceof LibraryError) return undefined;
+          throw e;
+        });
         return {
-          // The page opens whichever library is open when it loads: one `use_library` opened while the person was asked included.
-          library: (await library.get()).root,
+          library: now?.root ?? null,
           url,
           opened,
+          ...(!now && { warning: "No library is open now: the page reads nothing until one is." }),
           next:
             opened === "declined"
               ? "The person declined to open the app; it is at `url` whenever they want it."

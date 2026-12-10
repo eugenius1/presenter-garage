@@ -25,7 +25,7 @@ describe("openInBrowser", () => {
     expect(await openInBrowser(url)).toBe(true);
     // The opener runs on its own, after `openInBrowser()` answers: on a busy machine, well past a second.
     await vi.waitFor(() => expect(fs.readFileSync(log, "utf8")).toBe(url), { timeout: 10_000 });
-  });
+  }, 15_000);
 
   it.skipIf(!unix)("says it could not when there is no opener to run", async () => {
     vi.stubEnv("PATH", fs.mkdtempSync(path.join(os.tmpdir(), "pp-empty-")));
