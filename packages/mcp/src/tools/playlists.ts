@@ -38,13 +38,21 @@ function compactItem(item: MediaItem) {
   };
 }
 
+/**
+ * Which ProPresenter last saved the document, when it says: a ProPresenter 22
+ * workspace's documents carry no `application_info`, and an empty version
+ * with platform `unknown` read as though something were wrong with this one.
+ */
+function savedBy({ appVersion, platform }: { appVersion: string; platform: string }) {
+  return appVersion ? { appVersion, platform } : {};
+}
+
 export async function readMediaBin(root: string, file?: string) {
   const { path: real, converted, loaded } = await loadMediaBin(root, file);
   const { mediaBin } = loaded;
   return {
     path: real,
-    appVersion: mediaBin.appVersion,
-    platform: mediaBin.platform,
+    ...savedBy(mediaBin),
     fidelity: fidelityOf(converted, loaded.fidelity),
     itemCount: mediaBin.items.length,
     playlists: mediaBin.playlists.map((playlist) => ({
@@ -102,7 +110,7 @@ export async function readPlaylists(root: string, file?: string) {
   }
   return {
     path: read.path,
-    ...applicationInfo(read.decoded.application_info),
+    ...savedBy(applicationInfo(read.decoded.application_info)),
     fidelity: fidelityOf(read.converted, checkFidelity(read.bytes).fidelity),
     playlists: read.playlists,
   };
