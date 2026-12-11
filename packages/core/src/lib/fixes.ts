@@ -232,23 +232,23 @@ function planLine(
  */
 export function planFixes(doc: PresentationDoc, issues: readonly TextIssue[]): LineFix[] {
   const boxes = new Map(doc.textBoxes.map((box) => [box.boxIndex, box]));
-  /** Each box's lines a blank-line finding removes, by index. */
-  const removed = new Map<number, Set<number>>();
-  for (const issue of issues) {
-    if (issue.kind !== "blankLine" && issue.kind !== "paddingLine") continue;
-    const set = removed.get(issue.boxIndex) ?? new Set<number>();
-    removed.set(issue.boxIndex, set.add(issue.lineIndex));
-  }
-  const fixes: LineFix[] = [];
-  for (const group of groupBy(issues, fixKey).values()) {
+  const groups = [...groupBy(issues, fixKey).values()].flatMap((group) => {
     const box = boxes.get(group[0].boxIndex);
     const line = box?.lines[group[0].lineIndex];
-    if (!box || !line) continue;
+    return box && line ? [{ box, line, group }] : [];
+  });
+  const last = ({ box, line }: (typeof groups)[number]) => line.index === box.lines.length - 1;
+  const fixes: LineFix[] = [];
+  /** Each box's lines a planned fix removes, by index: a box's last line waits on the line above it. */
+  const removed = new Map<number, Set<number>>();
+  for (const { box, line, group } of [...groups.filter((g) => !last(g)), ...groups.filter(last)]) {
     const fix = planLine(box, line, group, removed.get(box.boxIndex) ?? new Set());
     // A box's last line removed is checked as `planLineEdits()` checks it,
     // since what goes with it is more than the line: one that would not
     // read back is left reported and untouched.
-    if (fix && (fix.lineIndex < box.lines.length - 1 || fix.after !== null || readsBack(box, [fix]))) fixes.push(fix);
+    if (!fix || !(fix.lineIndex < box.lines.length - 1 || fix.after !== null || readsBack(box, [fix]))) continue;
+    fixes.push(fix);
+    if (fix.after === null) removed.set(box.boxIndex, (removed.get(box.boxIndex) ?? new Set()).add(fix.lineIndex));
   }
 
   // Back into reading order, which is the order the findings were listed in.

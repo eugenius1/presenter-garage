@@ -168,7 +168,11 @@ async function markMissing(root: string, playlists: Playlist[]): Promise<void> {
   for (const playlist of playlists) {
     playlist.items = await Promise.all(
       playlist.items.map(async (entry) => {
-        if (entry.kind !== "presentation" || !entry.file || !isInside(root, entry.file) || (await exists(entry.file))) return entry;
+        // A path as stored rather than absolute -- another computer's, or one
+        // the entry gives only relative to a root -- would be resolved against
+        // wherever this runs, and say nothing about this workspace either.
+        if (entry.kind !== "presentation" || !entry.file || !path.isAbsolute(entry.file) || !isInside(root, entry.file)) return entry;
+        if (await exists(entry.file)) return entry;
         const { name, ...rest } = entry;
         return { ...rest, missing: true as const, lastKnownName: name || undefined };
       })

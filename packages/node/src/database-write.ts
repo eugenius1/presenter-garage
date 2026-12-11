@@ -131,7 +131,14 @@ export function syncedWithCloud(row: Row, version: ReadonlyMap<string, number>):
 export function unsentChanges(row: Row, file: string): string {
   const shared = ArrayBuffer.isView(row.last_shared_version_vector) ? decodeVersionVector(row.last_shared_version_vector) : undefined;
   if (row.last_shared_version_vector_absence_reason !== null || !shared) return "";
-  const unsent = historyOf(row.snapshot, file).filter((change) => change.counter + change.length > (shared.get(change.peer) ?? 0));
+  let history;
+  try {
+    history = historyOf(row.snapshot, file);
+  } catch {
+    // A history that will not read must not turn the refusal into another.
+    return "";
+  }
+  const unsent = history.filter((change) => change.counter + change.length > (shared.get(change.peer) ?? 0));
   const edits = unsent.filter(isEdit);
   const last = edits.at(-1)?.at;
   if (edits.length > 0) {

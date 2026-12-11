@@ -219,6 +219,12 @@ describe("what a Cloud document has not sent, said beside the refusal", () => {
     expect(unsentAfter()).toBe("");
     expect(unsentAfter((root) => root.set("name", "x"), { shared: false })).toBe("");
   });
+
+  it("says nothing, rather than throwing, where the history will not read", () => {
+    const shared = encodeVersionVector(new Map([["1", 1]]));
+    const row = { snapshot: new Uint8Array([1, 2, 3]), sha256: new Uint8Array(), version_vector: new Uint8Array(), last_shared_version_vector: shared, last_shared_version_vector_absence_reason: null };
+    expect(unsentChanges(row, "Gloire.pro")).toBe("");
+  });
 });
 
 describe("version vectors as stored", () => {
