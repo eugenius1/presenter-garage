@@ -193,6 +193,11 @@ And these in particular documents:
   A group's `color` there is one plain value, not a map. A write that finds a
   document shaped otherwise is refused at plan time (*A group renamed, a macro
   swapped* in [propresenter-22-writing.md](propresenter-22-writing.md)).
+- **A slide's label.** A cue's `name`, read as stored. A Windows Cloud
+  workspace held 82 labels such as `"-1"`, `"-3"` and `" 5-1"` across
+  1,227 presentations, and the 1,217 `.pro` files it was upgraded from held
+  none like them, so ProPresenter 22 writes them itself, it seems when a
+  slide is copied; the reader passes them through as it finds them.
 - **Playlists.** One tree of nodes whose `meta.Kind` is `group`, `playlist`
   or `item`, with `meta.name` and `meta.uuid`; the one top node is the old
   root. Children are in display order.
