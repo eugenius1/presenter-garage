@@ -20,6 +20,7 @@ import {
   type PresentationReport,
   type ReadProblem,
   type TextIssue,
+  type TextBox,
   type TextIssueKind,
   type TrailingPunctuation,
 } from "./presentation";
@@ -159,6 +160,7 @@ function cutsFor(kind: TextIssueKind, text: string): TextCut[] {
         ];
       });
     case "blankLine":
+    case "paddingLine":
       // Handled as a whole-line removal; a blank line has no text to cut.
       return [];
     default: {
@@ -187,10 +189,12 @@ function preview(text: string, cuts: readonly TextCut[]): string {
  * repaired approximately.
  */
 function planLine(
-  rtf: string,
+  box: TextBox,
   line: RtfLine,
-  issues: readonly TextIssue[]
+  issues: readonly TextIssue[],
+  removed: ReadonlySet<number>
 ): LineFix | null {
+  const rtf = box.rtf;
   const first = issues[0];
   const kinds = issues.map((i) => i.kind);
   const site = {
@@ -204,10 +208,16 @@ function planLine(
     source: rtf,
   };
 
-  if (kinds.includes("blankLine")) {
+  if (kinds.includes("blankLine") || kinds.includes("paddingLine")) {
     // A blank line is removed outright: there is nothing on it to trim, and
-    // leaving the paragraph behind is the problem being reported.
-    const edits = lineEdit(line);
+    // leaving the paragraph behind is the problem being reported. The last
+    // line of a box has no break of its own to take, so it goes with the
+    // break before it, as `planLineEdits()` removes one -- but not beside
+    // the line above it going too, which takes that same break (`lastLines`):
+    // the rest of a trailing run is left for the next pass.
+    const last = line.index === box.lines.length - 1;
+    if (last && removed.has(line.index - 1)) return null;
+    const edits = last ? lastLineEdit(rtf, box.lines) : lineEdit(line);
     return edits && { ...site, before: line.text, after: null, edits };
   }
 
@@ -229,13 +239,23 @@ function planLine(
  */
 export function planFixes(doc: PresentationDoc, issues: readonly TextIssue[]): LineFix[] {
   const boxes = new Map(doc.textBoxes.map((box) => [box.boxIndex, box]));
+  /** Each box's lines a blank-line finding removes, by index. */
+  const removed = new Map<number, Set<number>>();
+  for (const issue of issues) {
+    if (issue.kind !== "blankLine" && issue.kind !== "paddingLine") continue;
+    const set = removed.get(issue.boxIndex) ?? new Set<number>();
+    removed.set(issue.boxIndex, set.add(issue.lineIndex));
+  }
   const fixes: LineFix[] = [];
   for (const group of groupBy(issues, fixKey).values()) {
     const box = boxes.get(group[0].boxIndex);
     const line = box?.lines[group[0].lineIndex];
     if (!box || !line) continue;
-    const fix = planLine(box.rtf, line, group);
-    if (fix) fixes.push(fix);
+    const fix = planLine(box, line, group, removed.get(box.boxIndex) ?? new Set());
+    // A box's last line removed is checked as `planLineEdits()` checks it,
+    // since what goes with it is more than the line: one that would not
+    // read back is left reported and untouched.
+    if (fix && (fix.lineIndex < box.lines.length - 1 || fix.after !== null || readsBack(box, [fix]))) fixes.push(fix);
   }
 
   // Back into reading order, which is the order the findings were listed in.

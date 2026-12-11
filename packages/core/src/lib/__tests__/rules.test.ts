@@ -113,6 +113,13 @@ describe("rules.json", () => {
     expect(one({ check: "repeated-space", ignoreLineBreaks: true })).toThrow("rules[0] (r): unknown key ignoreLineBreaks for repeated-space");
   });
 
+  it("takes ignorePadding only as true or false, and only on blank-line", () => {
+    const one = (rule: object) => () => parseRules({ version: 1, rules: [{ id: "r", tier: 1, ...rule }] });
+    expect(one({ check: "blank-line", ignorePadding: true })).not.toThrow();
+    expect(one({ check: "blank-line", ignorePadding: "yes" })).toThrow("rules[0] (r): ignorePadding must be true or false");
+    expect(one({ check: "repeated-space", ignorePadding: true })).toThrow("rules[0] (r): unknown key ignorePadding for repeated-space");
+  });
+
   it("says when the file is not shaped like rules at all", () => {
     const problems = (value: unknown) => {
       try {
@@ -162,6 +169,17 @@ describe("the checks", () => {
       ["trailing-comma", 2],
       ["trailing-full-stop", 3],
     ]);
+  });
+
+  it("reports empty lines at a box's edges with the gaps, unless the team pads on purpose", () => {
+    const doc = song([{ group: "Verse", lines: ["", "Lyric line", "", "Next", ""] }]);
+    const kinds = (findings: Finding[]) => findings.map((f) => [f.detail.kind === "text" ? f.detail.issue : f.detail.kind, f.lineIndex]);
+    expect(kinds(run(doc, rules({ id: "blank", check: "blank-line", tier: 1 })))).toEqual([
+      ["paddingLine", 0],
+      ["blankLine", 2],
+      ["paddingLine", 4],
+    ]);
+    expect(kinds(run(doc, rules({ id: "blank", check: "blank-line", tier: 1, ignorePadding: true })))).toEqual([["blankLine", 2]]);
   });
 
   it("finds a line marker as a whole word, with its count", () => {

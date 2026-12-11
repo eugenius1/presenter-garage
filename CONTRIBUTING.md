@@ -514,9 +514,14 @@ the document; copy them rather than writing a third variant.
 
 **Empty text boxes are counted, not reported.** ProPresenter's themes leave
 placeholders on slides as a matter of course — 77 across three real files --
-so listing each as a problem buries the findings that matter. A blank line is
-only an issue when it sits *between* lines that have text; a leading or
-trailing one is padding.
+so listing each as a problem buries the findings that matter. In a box that
+has text, a blank line *between* two lines of it is a gap (`blankLine`), and
+one before the first or after the last is padding (`paddingLine`), reported
+apart: a trailing one nudges centred text upwards, but a team that pads on
+purpose sets `ignorePadding` on its blank-line rule. Removing a box's last
+line takes the break before it (`lastLineEdit`), the same break the line
+above's removal would take, so of a trailing run of empty lines one pass
+removes all but one, and the next pass the last.
 
 **Specificity beats intent in CSS.** `.btn:hover:not(:disabled)` outranks
 `.btn.primary`, so an unscoped hover rule replaced the accent background while

@@ -33,6 +33,7 @@ export const ALL_KINDS: TextIssueKind[] = [
   "leadingSpace",
   "trailingSpace",
   "blankLine",
+  "paddingLine",
   "repeatedSpace",
   ...OPTIONAL_KINDS,
 ];

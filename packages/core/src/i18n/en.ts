@@ -263,6 +263,7 @@ export const en = {
         leadingSpace: "Leading space",
         trailingSpace: "Trailing space",
         blankLine: "Blank line",
+        paddingLine: "Blank line at the edge",
         repeatedSpace: "Double space",
         trailingComma: "Trailing comma",
         trailingSemicolon: "Trailing semicolon",
@@ -272,6 +273,8 @@ export const en = {
         leadingSpace: "The line begins with a space, which shifts it right on screen.",
         trailingSpace: "The line ends with a space. Invisible in the editor, but it affects centring.",
         blankLine: "A line between two lines of text that shows nothing — it leaves a gap on the slide.",
+        paddingLine:
+          "An empty line before the first line of text in the box or after the last. A trailing one nudges centred text upwards.",
         repeatedSpace: "Two or more spaces in a row inside the line.",
         trailingComma:
           "The line ends with a comma. Fine in prose, but it reads oddly at the end of a slide.",

@@ -271,6 +271,7 @@ export const fr: Dictionary = {
         leadingSpace: "Espace au début",
         trailingSpace: "Espace à la fin",
         blankLine: "Ligne vide",
+        paddingLine: "Ligne vide en bordure",
         repeatedSpace: "Espace double",
         trailingComma: "Virgule finale",
         trailingSemicolon: "Point-virgule final",
@@ -280,6 +281,8 @@ export const fr: Dictionary = {
         leadingSpace: "La ligne commence par une espace, ce qui la décale vers la droite à l'écran.",
         trailingSpace: "La ligne finit par une espace. Invisible dans l'éditeur, mais cela affecte le centrage.",
         blankLine: "Une ligne entre deux lignes de texte qui n'affiche rien — elle laisse un trou sur la diapositive.",
+        paddingLine:
+          "Une ligne vide avant la première ligne de texte de la zone ou après la dernière. À la fin, elle remonte un texte centré.",
         repeatedSpace: "Deux espaces ou plus à la suite dans la ligne.",
         trailingComma:
           "La ligne se termine par une virgule. Normal dans un texte, mais cela se remarque en fin de diapositive.",

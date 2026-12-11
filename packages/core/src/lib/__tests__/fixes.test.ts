@@ -8,12 +8,13 @@ import {
 } from "../presentation";
 import { extractLines } from "../rtf";
 import { hasRealLibrary, libraryFiles, readWorkspaceFile } from "./corpus";
-import { syntheticTextPresentation, textLines } from "./synthetic";
+import { syntheticTextPresentation, textLines, withBodies } from "./synthetic";
 
 const ALL: TextIssueKind[] = [
   "leadingSpace",
   "trailingSpace",
   "blankLine",
+  "paddingLine",
   "repeatedSpace",
   "trailingComma",
   "trailingSemicolon",
@@ -155,6 +156,29 @@ describe("applying", () => {
     expect(after[3]).toEqual(["Above", "Below"]);
   });
 
+  it("removes empty lines at the edges of a box, the last with the break before it", () => {
+    // The song the check was widened for: slides reading ["<lyric line>", ""].
+    const bytes = withBodies(synthetic(), {
+      0: "\\cb3 Tidy line\\par\\pard\\cb3 ",
+      3: "\\cb3 \\par\\pard\\cb3 Above\\par\\pard\\cb3 \\par\\pard\\cb3 Below",
+    });
+    expect(textLines(bytes)[0]).toEqual(["Tidy line", ""]);
+    expect(textLines(bytes)[3]).toEqual(["", "Above", "", "Below"]);
+    const after = textLines(applyFixes(bytes, plan(bytes, ["blankLine", "paddingLine"])));
+    expect(after[0]).toEqual(["Tidy line"]);
+    expect(after[3]).toEqual(["Above", "Below"]);
+  });
+
+  it("leaves the rest of a trailing run of empty lines for the next pass", () => {
+    const bytes = withBodies(synthetic(), { 0: "\\cb3 Tidy line\\par\\pard\\cb3 \\par\\pard\\cb3 " });
+    const fixes = plan(bytes, ["paddingLine"]);
+    // The last line's removal takes the break the line above it would: one of them, not both.
+    expect(fixes.map((f) => [f.boxIndex, f.lineIndex])).toEqual([[0, 1]]);
+    const once = applyFixes(bytes, fixes);
+    expect(textLines(once)[0]).toEqual(["Tidy line", ""]);
+    expect(textLines(applyFixes(once, plan(once, ["paddingLine"])))[0]).toEqual(["Tidy line"]);
+  });
+
   it("clears every finding when everything is ticked", () => {
     const bytes = applyFixes(synthetic(), plan(synthetic()));
     const doc = readPresentation(decodePresentation(bytes));
@@ -232,19 +256,43 @@ describe.skipIf(!hasRealLibrary)("a whole real workspace", () => {
     files = libraryFiles();
   });
 
+  /**
+   * The fixes for one file, applied, or nothing where the file is refused
+   * because a box's formatting cannot be moved with its text: a refusal that
+   * writes nothing, which is the right answer to it.
+   */
+  const applyOrRefuse = (bytes: Uint8Array, fixes: LineFix[]) => {
+    try {
+      return applyFixes(bytes, fixes);
+    } catch (e) {
+      if (e instanceof FixError && e.reason === "attributeRanges") return undefined;
+      throw e;
+    }
+  };
+
   it("fixes every findable problem and finds none afterwards", () => {
     let fixed = 0;
     let filesTouched = 0;
+    let refused = 0;
 
     for (const file of files) {
       const bytes = readWorkspaceFile(file);
-      const fixes = plan(bytes);
-      if (fixes.length === 0) continue;
-
-      filesTouched++;
-      fixed += fixes.length;
-
-      const after = applyFixes(bytes, fixes);
+      let after: Uint8Array | undefined = bytes;
+      // A pass can leave work for the next: a line reading only "." emptied
+      // at the end of a box is then an empty line at its edge, and of a
+      // trailing run of empty lines one pass takes all but one.
+      for (let pass = 0; pass < 3 && after; pass++) {
+        const fixes = plan(after);
+        if (fixes.length === 0) break;
+        if (pass === 0) filesTouched++;
+        fixed += fixes.length;
+        after = applyOrRefuse(after, fixes);
+      }
+      if (!after) {
+        refused++;
+        continue;
+      }
+      if (after === bytes) continue;
       const doc = readPresentation(decodePresentation(after));
       // The file is clean now, and still a presentation: same name, same
       // slides, same sections.
@@ -256,6 +304,8 @@ describe.skipIf(!hasRealLibrary)("a whole real workspace", () => {
 
     expect(filesTouched).toBeGreaterThan(0);
     expect(fixed).toBeGreaterThan(0);
+    // A handful at most: one in each of two real workspaces when this was written.
+    expect(refused).toBeLessThan(filesTouched / 50);
   }, 120_000);
 
   it("changes only the lines it said it would", () => {
@@ -265,7 +315,9 @@ describe.skipIf(!hasRealLibrary)("a whole real workspace", () => {
       if (fixes.length === 0) continue;
 
       const before = textLines(bytes);
-      const after = textLines(applyFixes(bytes, fixes));
+      const fixed = applyOrRefuse(bytes, fixes);
+      if (!fixed) continue;
+      const after = textLines(fixed);
       const touched = new Set(fixes.map((f) => f.boxIndex));
 
       before.forEach((box, index) => {

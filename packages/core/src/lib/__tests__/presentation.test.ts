@@ -241,6 +241,16 @@ describe("blank lines", () => {
     expect(found[0].lineIndex).toBe(1);
   });
 
+  it("reports an empty line before the first line of text or after the last as padding", () => {
+    const report = checkPresentation("One.pro", boxOf("", "Lyric line", "", "Next", "", ""));
+    expect(report.issues.map((i) => [i.kind, i.lineIndex])).toEqual([
+      ["paddingLine", 0],
+      ["blankLine", 2],
+      ["paddingLine", 4],
+      ["paddingLine", 5],
+    ]);
+  });
+
   it("counts an entirely empty text box instead of reporting it", () => {
     // Real presentations are full of empty placeholder boxes -- three actual
     // files carried ten between them. Reporting each as a problem would bury
