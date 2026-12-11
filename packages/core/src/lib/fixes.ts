@@ -248,8 +248,9 @@ export function planFixes(doc: PresentationDoc, issues: readonly TextIssue[]): L
     // read back, alone or with the box's other fixes -- a line above it left
     // empty no longer reads as a line once the break after it goes -- is left
     // reported and untouched, for the next pass.
-    const sameBox = fixes.filter((f) => f.boxIndex === box.boxIndex);
-    if (!fix || !(fix.lineIndex < box.lines.length - 1 || fix.after !== null || (readsBack(box, [fix]) && readsBack(box, [...sameBox, fix])))) continue;
+    if (!fix) continue;
+    const lastRemoved = fix.lineIndex === box.lines.length - 1 && fix.after === null;
+    if (lastRemoved && !(readsBack(box, [fix]) && readsBack(box, [...fixes.filter((f) => f.boxIndex === box.boxIndex), fix]))) continue;
     fixes.push(fix);
     if (fix.after === null) removed.set(box.boxIndex, (removed.get(box.boxIndex) ?? new Set()).add(fix.lineIndex));
   }
