@@ -7,19 +7,19 @@ import { answer, CONFIRM_TIMEOUT_MS, READ_ONLY } from "./answer";
 import { isProPresenterWorkspace, type WorkspaceHolder, type WorkspaceAnswer } from "./workspace-holder";
 
 /**
- * Which library is open, and opening another: `current_library` and
+ * Which workspace is open, and opening another: `current_library` and
  * `use_library`. A switch is the person's to make, asked through their
- * client, never the model's: the library decides what every other tool can
+ * client, never the model's: the workspace decides what every other tool can
  * read and write.
  */
 export function registerWorkspaceTools(server: McpServer, workspace: WorkspaceHolder): void {
   server.registerTool(
     "current_library",
     {
-      title: "Which library is open",
+      title: "Which workspace is open",
       description:
-        "Say which ProPresenter library the server reads now: its path, whether it is a folder of files or a " +
-        "ProPresenter 22 workspace, where it came from (`configured`, `default`, `client` roots, or `approved` " +
+        "Say which ProPresenter workspace the server reads now: its path, its `kind` (`folder` for ProPresenter 7, " +
+        "`database` for a ProPresenter 22 workspace), where it came from (`configured`, `default`, `client` roots, or `approved` " +
         "through use_library), whether its slide text can be edited and where backups go, the team's rules as " +
         "found, and `notes`: what to know before trusting what it reads.",
       inputSchema: {},
@@ -31,37 +31,37 @@ export function registerWorkspaceTools(server: McpServer, workspace: WorkspaceHo
   server.registerTool(
     "use_library",
     {
-      title: "Open another library",
+      title: "Open another workspace",
       description:
-        "Open another ProPresenter library in place of the one open now: a folder of ProPresenter 7 files or a " +
+        "Open another ProPresenter workspace in place of the one open now: a ProPresenter 7 folder or a " +
         "ProPresenter 22 workspace, by its absolute path. The person is asked, by their app, to approve the switch, " +
         "shown both paths, and a ProPresenter 22 workspace's name beside its path; nothing changes unless they do, and " +
-        "a client that cannot ask them gets a refusal. Every tool then reads that library alone, and a plan made " +
+        "a client that cannot ask them gets a refusal. Every tool then reads that workspace alone, and a plan made " +
         "before the switch can no longer be applied.",
-      inputSchema: { path: z.string().describe("The library's absolute path, or a file: URI.") },
+      inputSchema: { path: z.string().describe("The workspace's absolute path, or a file: URI.") },
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
     ({ path: given }, { signal }) =>
       answer(async (): Promise<{ answer: "accept" | "decline" | "cancel"; unchanged?: true; workspace?: WorkspaceAnswer }> => {
         const dir = given.startsWith("file:") ? fileURLToPath(given) : given;
-        if (!path.isAbsolute(dir)) throw new UserError(`Give the library's absolute path, not ${given}.`);
+        if (!path.isAbsolute(dir)) throw new UserError(`Give the workspace's absolute path, not ${given}.`);
         const [root] = await openRoots([dir]);
-        // Once any change under way is made, so the person is shown the library they are really leaving.
+        // Once any change under way is made, so the person is shown the workspace they are really leaving.
         const current = await workspace.get().catch(() => undefined);
         if (current?.root === root) return { answer: "accept", unchanged: true, workspace: await workspace.describe() };
 
         const reply = await approve(server, signal, {
           message:
-            `Open ${await workspace.label(root)} in place of ${current ? await workspace.label(current.root) : "no library"}? ` +
-            `Presenter Garage would then work in that library alone.${await doubtAbout(root)}`,
+            `Open ${await workspace.label(root)} in place of ${current ? await workspace.label(current.root) : "no workspace"}? ` +
+            `Presenter Garage would then work in that workspace alone.${await doubtAbout(root)}`,
           cannotAsk:
-            "This MCP client cannot ask its user to approve opening another library, so the library was not " +
-            `changed${current ? `: it is still ${current.root}` : ""}. Start the server on the library instead.`,
-          unchanged: "the library was not changed",
+            "This MCP client cannot ask its user to approve opening another workspace, so the workspace was not " +
+            `changed${current ? `: it is still ${current.root}` : ""}. Start the server on the workspace instead.`,
+          unchanged: "the workspace was not changed",
         });
-        // The library left as it was, which may be none at all.
+        // The workspace left as it was, which may be none at all.
         if (reply.action !== "accept") return { answer: reply.action, workspace: await workspace.describe().catch(() => undefined) };
-        if (signal.aborted) throw new UserError("The call was cancelled before the answer came back, so the library was not changed.");
+        if (signal.aborted) throw new UserError("The call was cancelled before the answer came back, so the workspace was not changed.");
         await workspace.switchTo(root);
         return { answer: "accept", workspace: await workspace.describe() };
       })
@@ -89,9 +89,9 @@ export async function approve(
   }
 }
 
-/** What to tell the person about a folder that does not look like a library, or nothing. */
+/** What to tell the person about a folder that does not look like a workspace, or nothing. */
 export async function doubtAbout(root: string): Promise<string> {
   return (await isProPresenterWorkspace(root))
     ? ""
-    : " It does not look like a ProPresenter library: it is no ProPresenter 22 workspace and holds no Libraries or Playlists folder.";
+    : " It does not look like a ProPresenter workspace: it is no ProPresenter 22 workspace and holds no Libraries or Playlists folder.";
 }

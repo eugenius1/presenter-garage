@@ -54,7 +54,7 @@ describe("replaceWithBackup", () => {
     expect(path.relative(run.backupFolder!, backup)).toBe(path.join("ProPresenter", "Libraries", "Default", "Amazing Grace.pro"));
   });
 
-  it("keeps apart two library folders that share a name", async () => {
+  it("keeps apart two workspaces that share a name", async () => {
     const other = path.join(tmp, "Elsewhere", "ProPresenter");
     fs.mkdirSync(path.join(other, "Libraries", "Default"), { recursive: true });
     const both = await openRoots([library, other]);
@@ -170,9 +170,9 @@ describe("openBackupDir", () => {
     expect(fs.statSync(backups).isDirectory()).toBe(true);
   });
 
-  it("refuses a folder inside a library, where backups would show up as songs", async () => {
-    await expect(openBackupDir(path.join(library, "Backups"), roots)).rejects.toThrow(/inside a library folder/);
-    // Refused before it was made, so nothing is left behind in the library.
+  it("refuses a folder inside a workspace, where backups would show up as songs", async () => {
+    await expect(openBackupDir(path.join(library, "Backups"), roots)).rejects.toThrow(/inside a workspace/);
+    // Refused before it was made, so nothing is left behind in the workspace.
     expect(fs.existsSync(path.join(library, "Backups"))).toBe(false);
   });
 });

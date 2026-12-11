@@ -19,7 +19,7 @@ import { failuresText, sourceCounts, sourceMeta, type Source, type SourceCounts 
  * wrote, never a lyric. Everything goes through `writeOut()`, which makes
  * each run a new folder of its own inside the one it is given.
  *
- * `libraries` is every library the run read or knows of, beyond the sources
+ * `workspaces` is every workspace the run read or knows of, beyond the sources
  * it is handed: a folder inside one is refused.
  */
 
@@ -42,7 +42,7 @@ function claimer(): (wanted: string) => string {
 
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
-/** Every library a source was read from: a workspace's `.pro` folder, read for its older edit dates, is one too. */
+/** Every workspace a source was read from: the `.pro` folder a database was made from, read for its older edit dates, is one too. */
 const readFrom = (...sources: Source[]) => sources.flatMap((s) => [s.root, ...(s.legacy ? [s.legacy] : [])]);
 
 export interface DumpWritten {
@@ -51,7 +51,7 @@ export interface DumpWritten {
   source: SourceCounts;
 }
 
-/** One JSON and one text file per song, laid out as the library is, and an index without lyrics. */
+/** One JSON and one text file per song, laid out as the workspace is, and an index without lyrics. */
 export async function writeDump(out: string, source: Source, workspaces: readonly string[] = []): Promise<DumpWritten> {
   return writeOut(out, "dump", [...readFrom(source), ...workspaces], async (folder) => {
     const claim = claimer();
@@ -140,7 +140,7 @@ export async function writeCompare(
       created,
       a: sourceMeta(a),
       b: sourceMeta(b),
-      /** The library a plan made from this comparison writes into. */
+      /** The workspace a plan made from this comparison writes into. */
       base,
       summary,
       pairs: pairs.map((pair) => ({
@@ -257,7 +257,7 @@ export interface DuplicatesWritten {
 }
 
 /**
- * The songs of one library saved more than once, by their words:
+ * The songs of one workspace saved more than once, by their words:
  * `duplicates.json`, every set with each copy's playlists and how it
  * differs, the differing lines of a variant included, and `duplicates.txt`,
  * the same without lyrics. The team's line markers, from `rules`, are set
@@ -279,7 +279,7 @@ export async function writeDuplicates(
     if (!(e instanceof UserError) && !(typeof errno.code === "string" && errno.syscall)) throw e;
     notes.push(`The playlists could not be read, so no copy lists any: ${errno.message}`);
   }
-  if (!read && !notes.length) notes.push("No presentation playlists found in this library, so no copy lists any.");
+  if (!read && !notes.length) notes.push("No presentation playlists found in this workspace, so no copy lists any.");
   const playlists = read?.playlists ?? [];
   const uses = playlistUses(playlists, source.songs.map((s) => s.file));
   const minSimilarity = options.minSimilarity;
@@ -300,7 +300,7 @@ export async function writeDuplicates(
       out: folder.dir,
       files: {
         json: await folder.put("duplicates.json", json(document)),
-        text: await folder.put("duplicates.txt", `${duplicatesText(sets, summary, source.kind === "workspace")}${failuresText(source)}\n`),
+        text: await folder.put("duplicates.txt", `${duplicatesText(sets, summary, source.kind === "database")}${failuresText(source)}\n`),
       },
       source: sourceCounts(source),
       summary,
@@ -313,21 +313,21 @@ export async function writeDuplicates(
 export interface SourcesWritten {
   out: string;
   files: { json: string; text: string };
-  /** How many of each kind of library were found. */
+  /** How many of each kind of workspace were found. */
   workspaces: number;
   folderWorkspaces: number;
   documents: boolean;
   active: boolean;
 }
 
-/** Every library found on this computer, whose folders a run that reads none of them is still kept out of. */
+/** Every workspace found on this computer, whose folders a run that reads none of them is still kept out of. */
 export const knownWorkspaces = (found: Found) => [
   ...found.workspaces.filter((w) => w.present).map((w) => w.root),
   ...found.folders,
   ...(found.documents ? [found.documents] : []),
 ];
 
-/** The libraries on this computer: `sources.json`, and `sources.txt` as the command line prints it. */
+/** The workspaces on this computer: `sources.json`, and `sources.txt` as the command line prints it. */
 export async function writeSources(out: string, found: Found, workspaces: readonly string[] = []): Promise<SourcesWritten> {
   return writeOut(out, "sources", [...knownWorkspaces(found), ...workspaces], async (folder) => ({
     out: folder.dir,

@@ -22,13 +22,13 @@ export { isInside, UserError, type FoundFile, type FoundTheme };
  * A root can also be a ProPresenter 22 workspace, which keeps its documents
  * in a database instead of files. `database.ts` gives each document the path
  * its file used to have, and every function here asks it before asking the
- * disk, so a caller never has to know which kind of library it is reading.
+ * disk, so a caller never has to know which kind of workspace it is reading.
  */
 
-/** Larger than any real library file by a wide margin, small enough to refuse a disk image. */
+/** Larger than any real workspace file by a wide margin, small enough to refuse a disk image. */
 export const MAX_FILE_BYTES = 64 * 1024 * 1024;
 
-/** Enough for a big church library several times over; a stop for a root pointed at `/`. */
+/** Enough for a big church's workspace several times over; a stop for a root pointed at `/`. */
 export const MAX_WALK_FILES = 20_000;
 
 /** The same stop for a root with few presentations under a huge tree, which never reaches the file count. */
@@ -36,14 +36,14 @@ export const MAX_WALK_DIRS = 50_000;
 
 /** Resolve the configured roots, refusing any that is not a readable folder. */
 export async function openRoots(dirs: readonly string[]): Promise<string[]> {
-  if (dirs.length === 0) throw new UserError("No library folder configured.");
+  if (dirs.length === 0) throw new UserError("No workspace configured.");
   const roots: string[] = [];
   for (const dir of dirs) {
     let real: string;
     try {
       real = await fs.realpath(dir);
     } catch {
-      throw new UserError(`Library folder not found: ${dir}`);
+      throw new UserError(`Workspace not found: ${dir}`);
     }
     if (!(await fs.stat(real)).isDirectory()) {
       throw new UserError(`Not a folder: ${dir}`);
@@ -51,7 +51,7 @@ export async function openRoots(dirs: readonly string[]): Promise<string[]> {
     roots.push(real);
     // Recognised now, so a path handed out later is known to be a document's.
     if (await databaseAt(real)) continue;
-    // The folder of workspaces is not one, and would read as an empty library
+    // The folder of workspaces is not one, and would read as an empty workspace
     // with nothing to say the folder inside it was meant.
     const inside = await workspacesIn(real);
     if (inside.length > 0) {
@@ -69,7 +69,7 @@ export async function openRoots(dirs: readonly string[]): Promise<string[]> {
  * A relative path is tried against each root in order, so a model can pass
  * back exactly what a listing showed it. Containment is checked after
  * `realpath`, never before: checking the string first is what lets a symlink
- * inside the library point somewhere it should not.
+ * inside the workspace point somewhere it should not.
  */
 export async function resolveInRoots(roots: readonly string[], p: string): Promise<string> {
   const candidates = path.isAbsolute(p) ? [p] : roots.map((root) => path.join(root, p));
@@ -88,15 +88,15 @@ export async function resolveInRoots(roots: readonly string[], p: string): Promi
     outside = true;
   }
   throw new UserError(
-    outside ? `Outside the configured library folders: ${p}` : `Not found in the configured library folders: ${p}`
+    outside ? `Outside the configured workspaces: ${p}` : `Not found in the configured workspaces: ${p}`
   );
 }
 
 /**
- * A document of a workspace, or a folder of them, by the path it had in the
+ * A document of a database, or a folder of them, by the path it had in the
  * old layout. There is no file to `realpath`, and nothing to follow out of
- * the root either: the path is only ever a key into the workspace's own list.
- * Only a workspace that is one of the roots answers.
+ * the root either: the path is only ever a key into the database's own list.
+ * Only a database that is one of the roots answers.
  */
 async function resolveInDatabase(roots: readonly string[], p: string): Promise<string | undefined> {
   const database = await databaseOf(p);
@@ -140,7 +140,7 @@ async function isSameFile(file: string, handle: FileHandle): Promise<boolean> {
  * What is left is a swap timed separately around each of those calls.
  *
  * Every failure comes back as a `UserError`, because to a caller scanning
- * a library one unreadable file is a finding about that file, not a crash.
+ * a workspace one unreadable file is a finding about that file, not a crash.
  */
 export async function readFoundFile(file: string): Promise<FoundFile> {
   const stored = await documentAt(file);
@@ -203,7 +203,7 @@ export async function resolveFolder(roots: readonly string[], p: string): Promis
 /**
  * Every presentation under the given folders, in a stable order.
  *
- * Symlinked folders are not followed. A library has no reason to contain one,
+ * Symlinked folders are not followed. A workspace has no reason to contain one,
  * and following them is how a walk escapes its root or loops forever. Which
  * files count is `isPresentationFile`, the rule the browser's folder scan uses.
  *
@@ -218,7 +218,7 @@ export async function findPresentations(
   const files: string[] = [];
   const pending: string[] = [];
   for (const dir of dirs) {
-    // A workspace has no presentation files to walk to: its list is the answer.
+    // A database has no presentation files to walk to: its list is the answer.
     const database = await databaseOf(dir);
     if (!database) pending.push(dir);
     else files.push(...(await database.list("Presentation", dir)));

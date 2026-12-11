@@ -49,7 +49,7 @@ function absolutePathOf(url: any): string | undefined {
  * A path relative to the show folder is joined to it when that folder is
  * known. Any other entry, or one read from a playlists file whose show folder
  * is not, gives the absolute path ProPresenter recorded beside it: a path
- * relative to Documents, say, would otherwise be looked up under the library
+ * relative to Documents, say, would otherwise be looked up under the workspace
  * folders and miss, or find another file of the same name.
  */
 function playlistEntry(item: any, showFolder: string | undefined): PlaylistEntry {
@@ -142,13 +142,13 @@ const pathKey = (p: string) => p.normalize("NFC").toLowerCase().replaceAll("\\",
 
 /**
  * Which playlists play each song, keyed by the song's path inside the
- * library (`file`, as `readSource` gives it).
+ * workspace (`file`, as `readSource` gives it).
  *
  * An entry is matched by the longest tail of its path that is a song's: a
- * library moves between computers and its playlists keep the absolute paths
- * of the one they were made on, while the path inside the library stays the
+ * workspace moves between computers and its playlists keep the absolute paths
+ * of the one they were made on, while the path inside the workspace stays the
  * same (see *Compare on relative paths* in CONTRIBUTING.md). An entry no
- * song's path ends it plays something outside the library, and is left out.
+ * song's path ends it plays something outside the workspace, and is left out.
  */
 export function playlistUses(playlists: readonly Playlist[], files: readonly string[]): Map<string, PlaylistUse[]> {
   // As written first; then however it is cased or composed, but only where

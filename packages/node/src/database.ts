@@ -32,10 +32,10 @@ import { historyOf, type DocumentChange } from "./database-history";
  * by converting its snapshot back into the bytes that file would have held. The paths are the
  * ones ProPresenter's own playlists still record for their entries, so a
  * playlist's entry opens the presentation it names with nothing translated.
- * No such file exists; `library.ts` asks here before it asks the disk.
+ * No such file exists; `workspace.ts` asks here before it asks the disk.
  *
  * Read-only, and not only by omission: nothing here opens the database for
- * writing, and `write.ts` refuses a path inside a workspace outright. The
+ * writing, and `write.ts` refuses a path inside a database outright. The
  * bytes handed out are a conversion, so writing them anywhere would not be
  * writing the document back; slide text is written into the document itself,
  * by `database-write.ts` alone. ProPresenter keeps the database open while it
@@ -70,8 +70,8 @@ export { isEdit, type DocumentChange } from "./database-history";
 const keyOf = (p: string) => p.normalize("NFC").toLowerCase().replaceAll("\\", "/");
 
 /**
- * How much converted content a workspace keeps to hand. Enough for the whole
- * of a large library, whose conversions come to a third or so of its
+ * How much converted content a database keeps to hand. Enough for the whole
+ * of a large workspace, whose conversions come to a third or so of its
  * snapshots, so a second search does not convert it again; a stop for one
  * that would otherwise sit in an idle server's memory without limit.
  */
@@ -91,8 +91,8 @@ const FIXED_PATHS: Record<string, string> = {
  *
  * Nothing, too, for a path that is not plainly a name inside a folder. The
  * path is a string out of a database, and one reading `../../private/Secret`
- * would otherwise be handed out as a file beside the workspace: a listing
- * would name it, nothing in the workspace would answer to it, and the read
+ * would otherwise be handed out as a file beside the database: a listing
+ * would name it, nothing in the database would answer to it, and the read
  * would fall through to whatever is on disk there.
  */
 function legacyPath(kind: string, corePath: string | null): string | undefined {
@@ -162,7 +162,7 @@ export async function openDatabase(file: string): Promise<Sqlite> {
     } catch {
       // Node takes a URL here only from 22.15. Before that the choice is
       // between leaving two empty files beside the database and not reading
-      // the workspace at all, and a library that will not open helps nobody.
+      // the database at all, and a workspace that will not open helps nobody.
       return new sqlite.DatabaseSync(file, { readOnly: true });
     }
   } catch (e) {
@@ -236,7 +236,7 @@ export class Database {
   /**
    * Read the list of documents again if the database changed since it was
    * last read. ProPresenter saves as it goes, and a server that listed the
-   * library once at start-up would answer from this morning's.
+   * workspace once at start-up would answer from this morning's.
    *
    * Callers arriving while one read is under way share it: a listing asks
    * about two hundred documents at once, and each would otherwise find the
@@ -454,15 +454,15 @@ export function convertRoot(kind: string, root: unknown, file: string): Uint8Arr
 const databases = new Map<string, Promise<Database | undefined>>();
 
 /**
- * The workspace at a folder, if it is one: a folder holding the document
- * database. `root` must already be a real path. Answered once per folder; a
- * folder does not become a workspace while the server runs.
+ * The ProPresenter 22 workspace at a folder, if it is one: a folder holding
+ * the document database. `root` must already be a real path. Answered once
+ * per folder; a folder does not become one while the server runs.
  */
 export function databaseAt(root: string): Promise<Database | undefined> {
   let found = databases.get(root);
   if (!found) {
     const store = path.join(root, STORE);
-    // Not a workspace if its database is reached through a link: see `withStore`.
+    // Not one if its database is reached through a link: see `withStore`.
     found = Promise.all([fs.stat(store), isOwnPath(store)])
       .then(([stat, own]) => (stat.isFile() && own ? new Database(root) : undefined))
       .catch(() => undefined);
@@ -488,9 +488,9 @@ export async function workspacesIn(dir: string): Promise<string[]> {
 }
 
 /**
- * The workspace a path is inside, among the folders already recognised as
+ * The database a path is inside, among the folders already recognised as
  * one. A path can only have come from a listing or a lookup that started at
- * a root, and those are what recognise a workspace.
+ * a root, and those are what recognise a database.
  */
 export async function databaseOf(p: string): Promise<Database | undefined> {
   for (const [root, found] of databases) {
@@ -502,7 +502,7 @@ export async function databaseOf(p: string): Promise<Database | undefined> {
   return undefined;
 }
 
-/** The document a path names in the workspace it is inside, with that workspace, if there is one. */
+/** The document a path names in the database it is inside, with that database, if there is one. */
 export async function documentAt(p: string): Promise<{ database: Database; document: StoredDocument } | undefined> {
   const database = await databaseOf(p);
   const document = await database?.find(p);
@@ -510,7 +510,7 @@ export async function documentAt(p: string): Promise<{ database: Database; docum
 }
 
 /**
- * Said where a file write is refused inside a workspace, so the person is
+ * Said where a file write is refused inside a database, so the person is
  * told what to do rather than only that it did not happen.
  */
 export const DATABASE_READ_ONLY =
@@ -519,9 +519,9 @@ export const DATABASE_READ_ONLY =
   "make any other change in ProPresenter itself.";
 
 /**
- * Whether a workspace's folder carries ProPresenter Cloud's marker. The
+ * Whether a database's folder carries ProPresenter Cloud's marker. The
  * registry says so too, as `cloud_uuid`; this is the half that needs no
- * registry, asked by whatever decides whether a workspace can be written.
+ * registry, asked by whatever decides whether a database can be written.
  */
 export const hasCloudImprint = (root: string) =>
   fs.stat(path.join(root, "imprint.cloud")).then(
@@ -604,11 +604,11 @@ export async function folderWorkspaces(dir: string = folderWorkspacesDir()): Pro
 }
 
 /**
- * What to say about a library that is a folder ProPresenter 22 made a
+ * What to say about a ProPresenter 7 folder that ProPresenter 22 made a
  * workspace from.
  *
  * The upgrade copies the folder and never touches it again, so it goes on
- * reading perfectly as the library of the day of the upgrade. Nothing in the
+ * reading perfectly as the workspace of the day of the upgrade. Nothing in the
  * folder says so; only the registry does.
  */
 export function staleNotes(root: string, registered: readonly RegisteredWorkspace[]): string[] {
@@ -619,13 +619,13 @@ export function staleNotes(root: string, registered: readonly RegisteredWorkspac
     .map(
       (w) =>
         `${w.copiedFrom} is the folder ProPresenter 22 made the workspace "${w.name}" from. ` +
-        `ProPresenter no longer reads or updates it, so it shows the library as it was before the upgrade. ` +
+        `ProPresenter no longer reads or updates it, so it shows the workspace as it was before the upgrade. ` +
         `The current one is ${w.root}.`
     );
 }
 
 /**
- * A library as a person asked about it is shown it: a ProPresenter 22
+ * A workspace as a person asked about it is shown it: a ProPresenter 22
  * workspace by the name ProPresenter gives it, since its folder ends in a
  * UUID nobody can read, and anything else by its path alone.
  *
@@ -640,11 +640,11 @@ export function workspaceLabel(root: string, registered: readonly RegisteredWork
 }
 
 /**
- * The library to read when none was named, most certain first.
+ * The workspace to read when none was named, most certain first.
  *
  * The workspace ProPresenter 22 has open, since its registry says so. Then
  * `Documents/ProPresenter`, where every version before 20 keeps its only
- * library and later ones keep the first. Then a workspace ProPresenter 20 or
+ * workspace and later ones keep the first. Then a workspace ProPresenter 20 or
  * 21 made elsewhere, but only when there is one: with several there is no
  * telling which is in use, and reading the wrong church's songs without a
  * word is worse than asking, so that is an error naming them.

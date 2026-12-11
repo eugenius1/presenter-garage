@@ -5,7 +5,7 @@ import { wordMatches } from "./words";
 import { nameKey, type Edited, type Group, type Song } from "./song";
 
 /**
- * Two libraries, song by song: which songs are the same song, how far apart
+ * Two workspaces, song by song: which songs are the same song, how far apart
  * each pair is, and which version to keep, with the reason.
  */
 
@@ -65,7 +65,7 @@ export interface Difference extends Proposal {
 }
 
 export interface Pair {
-  /** Stable across runs of the same two libraries: what a decision is filed under. */
+  /** Stable across runs of the same two workspaces: what a decision is filed under. */
   id: string;
   bucket: Bucket;
   /**
@@ -92,7 +92,7 @@ export interface Pair {
   copies?: { a?: OtherCopy[]; b?: OtherCopy[] };
 }
 
-/** Another song of the same library with the same song's words. */
+/** Another song of the same workspace with the same song's words. */
 export interface OtherCopy {
   name: string;
   file: string;
@@ -104,7 +104,7 @@ export type MatchedBy = "id" | "name" | "words";
 
 export interface CompareOptions {
   labels: { a: string; b: string };
-  /** The label whose version wins when nothing else tells two apart: the main library. */
+  /** The label whose version wins when nothing else tells two apart: the main workspace. */
   prefer?: string;
   /** The team's line markers, from `markersOf()`, set aside as words are matched. */
   markers?: readonly RegExp[];
@@ -117,7 +117,7 @@ export function compareSongs(as: readonly Song[], bs: readonly Song[], options: 
   const usedB = new Set<Song>();
   const unmatched: Song[] = [];
 
-  // By uuid first. A library can hold two copies of one song, copied in
+  // By uuid first. A workspace can hold two copies of one song, copied in
   // ProPresenter and so sharing a uuid; among several, the one with the same
   // name is the match, and with no such one the uuid alone decides nothing.
   const byIdB = groupBy(bs, (s) => s.id);
@@ -239,7 +239,7 @@ export function contentOf(a: readonly Group[], b: readonly Group[]): Content {
  * When a version was last edited, as far as the ranking trusts it: only a
  * date from a ProPresenter 22 workspace's own history of edits. A `.pro`
  * file's date is never one. ProPresenter 20 and 21 moved it whenever a song
- * was shown -- in 493 of 919 files of one library and 367 of 619 of another
+ * was shown -- in 493 of 919 files of one workspace and 367 of 619 of another
  * it equals the date last shown to the minute, and is never earlier -- so it
  * says "edited or shown", which is shown in the report and decides nothing.
  */
@@ -258,7 +258,7 @@ export function laterOf(a: Edited, b: Edited): Later {
   return "unknown";
 }
 
-/** Which side is the base, the library the merge is made into: the main one, or the first named. */
+/** Which side is the base, the workspace the merge is made into: the main one, or the first named. */
 export function baseOf({ labels, prefer }: CompareOptions): "a" | "b" {
   return prefer === labels.b ? "b" : "a";
 }
@@ -347,7 +347,7 @@ function propose(differences: readonly Difference[], options: CompareOptions): P
 }
 
 /**
- * The differences where the library that is not the base has the version
+ * The differences where the workspace that is not the base has the version
  * the ranking prefers, by a rule or by an edit date: what it has to offer.
  * A pick by default is not among them, nor a group only it has, since
  * nothing ranked it; that is a person's to decide.
@@ -394,13 +394,13 @@ export interface Summary {
   /** Songs saved more than once within each side, by their words: sets, and the songs in them. */
   duplicates?: { a: { sets: number; songs: number }; b: { sets: number; songs: number } };
   buckets: Record<Bucket, number>;
-  /** The library a plan from the decisions writes into. */
+  /** The workspace a plan from the decisions writes into. */
   base: "a" | "b";
   /** Over the pairs that differ (not identical, matched): who edited later. */
   later: Record<Later, number>;
   /** Every difference, by what decided it. */
   decidedBy: Record<Decider, number>;
-  /** The songs where the library that is not the base has a difference the ranking prefers: `offered()`. */
+  /** The songs where the workspace that is not the base has a difference the ranking prefers: `offered()`. */
   offers: number;
 }
 
@@ -459,7 +459,7 @@ export function summaryText(s: Summary): string {
 }
 
 /**
- * The songs the library that is not the base has something to offer in,
+ * The songs the workspace that is not the base has something to offer in,
  * each difference it is preferred at with what decided it: group names and
  * counts, no lyrics.
  */

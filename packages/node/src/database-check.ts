@@ -5,7 +5,7 @@ import { hasCloudImprint, openDatabase, REGISTRY, registryRoot, type Database } 
 
 /**
  * Which ProPresenter 22 workspaces may be written to at all: the half of
- * guard 1 that is about the workspace rather than a document, a format this
+ * guard 1 that is about the database rather than a document, a format this
  * was checked against. `database-write.ts` runs it before it reads a row,
  * at plan time and again at apply time.
  */
@@ -37,7 +37,7 @@ async function registryRows(registry: string): Promise<RegistryRow[]> {
 }
 
 /**
- * Refuse a workspace whose format is not a version this was checked
+ * Refuse a database whose format is not a version this was checked
  * against. Part of guard 1: the gate on a document means little if the
  * store around it is a format nobody has looked at. Says whether it is a
  * ProPresenter Cloud workspace, by its registry row or its `imprint.cloud`:
@@ -45,9 +45,9 @@ async function registryRows(registry: string): Promise<RegistryRow[]> {
  * in it (`syncedWithCloud()` in `database-write.ts`), and the person is told
  * it is Cloud before they choose.
  *
- * The registry is the one in the folder above the workspace, where
- * ProPresenter keeps it, and the workspace's row is the one named by the
- * folder's own name, which is the workspace's uuid, or the one whose
+ * The registry is the one in the folder above the database, where
+ * ProPresenter keeps it, and the database's row is the one named by the
+ * folder's own name, which is the database's uuid, or the one whose
  * `root_path` is the folder (`registryRoot()`, since ProPresenter writes it
  * with a trailing separator in some rows). Two different rows for one
  * folder are refused: which one holds its format is not known.

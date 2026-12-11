@@ -12,12 +12,12 @@ export async function callTool(client: Client, name: string, args: Record<string
 }
 
 /**
- * A server on the given library, and a client talking to it over an
+ * A server on the given workspace, and a client talking to it over an
  * in-memory pipe. ProPresenter 22's registry is this computer's only when a
  * test says so, so nothing on the machine running the tests can change them.
  */
 export async function connect(
-  /** The library to start on, or why there is none. */
+  /** The workspace to start on, or why there is none. */
   folder: string | { problem: string },
   options: ServerOptions = {},
   capabilities: ClientCapabilities = {},

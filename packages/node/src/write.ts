@@ -15,7 +15,7 @@ import { isInDatabase, DATABASE_READ_ONLY } from "./database";
  * what a browser could not do for itself:
  *
  * - **A backup, made and checked first.** Every file about to change is
- *   copied out of the library, flushed, read back and compared before any of
+ *   copied out of the workspace, flushed, read back and compared before any of
  *   them is touched. One that fails stops the whole run: AGENTS.md's second
  *   guard is a backup of *exactly* the files about to change, and a run that
  *   wrote some without one would break it for those.
@@ -54,7 +54,7 @@ export function appDataDir(name: "Backups" | "Reviews"): string {
 }
 
 /**
- * The backup folder, created if need be, refusing one inside a library.
+ * The backup folder, created if need be, refusing one inside a workspace.
  *
  * Inside a root, every backed-up song would turn up again in listings and
  * searches as a second copy of itself -- and a backup that ProPresenter can
@@ -63,11 +63,11 @@ export function appDataDir(name: "Backups" | "Reviews"): string {
 export async function openBackupDir(dir: string, roots: readonly string[]): Promise<string> {
   const refuseInside = (real: string) => {
     if (roots.some((root) => root === real || isInside(root, real))) {
-      throw new UserError(`The backup folder ${real} is inside a library folder. Choose one outside them with --backup-dir.`);
+      throw new UserError(`The backup folder ${real} is inside a workspace. Choose one outside it with --backup-dir.`);
     }
   };
   // Checked before anything is created, so a refused folder is not left
-  // behind in the library: the nearest folder that exists, resolved, with
+  // behind in the workspace: the nearest folder that exists, resolved, with
   // the rest of the path on top.
   let existing = path.resolve(dir);
   while (!(await fs.stat(existing).catch(() => undefined)) && path.dirname(existing) !== existing) {

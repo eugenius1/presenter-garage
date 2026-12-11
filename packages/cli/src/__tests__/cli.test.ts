@@ -147,7 +147,7 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
       const upgrade = { source: "none", notAfter: "2026-11-07T16:50:47.000Z" };
       expect(pair("Same").b.edited).toEqual(upgrade);
       expect(pair("Only haut").b.edited).toEqual(upgrade);
-      expect(json.b).toMatchObject({ kind: "workspace", upgradedAt: "2026-11-07T16:50:47.000Z", legacy });
+      expect(json.b).toMatchObject({ kind: "database", upgradedAt: "2026-11-07T16:50:47.000Z", legacy });
       // No words in the data an agent reads.
       expect(JSON.stringify(json)).not.toMatch(/Digne|Seulement|ligne/);
     });
@@ -188,7 +188,7 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
       expect(tree(next)).toEqual(tree(out).filter((f) => f !== "text/bas/notes.txt"));
     });
 
-    it("lists what the library that is not the base has to offer, and what decided each, without lyrics", async () => {
+    it("lists what the workspace that is not the base has to offer, and what decided each, without lyrics", async () => {
       expect(io.stdout).toContain("bas has something the ranking prefers in 0 songs");
       expect(io.stdout).toContain("Differences decided by rule breaks: tier 1 0, tier 2 0, tier 3 0; by edit date 0; haut by default 2; kept for you 0");
       const offers = capture();
@@ -228,7 +228,7 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
       const before = fs.readdirSync(legacy, { recursive: true });
       const io = capture();
       expect(await run(["dump", `haut=${haut}`, "--out", path.join(legacy, "results")], io)).toBe(1);
-      expect(io.stderr).toContain("is inside the library");
+      expect(io.stderr).toContain("is inside the workspace");
       expect(fs.readdirSync(legacy, { recursive: true })).toEqual(before);
     });
 
@@ -290,7 +290,7 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
   });
 
   describe("sources", () => {
-    it("lists the registered workspaces, the folder workspaces and Documents, and which is active", async () => {
+    it("lists the ProPresenter 22 workspaces, the ProPresenter 7 folders and Documents, and which is active", async () => {
       const folders = path.join(tmp, "LocalWorkspaces");
       const found = await discover({ workspaces: registry, folders, documents: path.join(tmp, "nowhere") });
       expect(found).toMatchObject({ active: haut, folders: [legacy], documents: undefined });
@@ -308,8 +308,8 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
       expect(written).toMatchObject({ out, workspaces: 1, folderWorkspaces: 1, documents: false, active: true });
       expect(fs.readFileSync(path.join(out, "sources.txt"), "utf8")).toBe(`${text}\n`);
       expect(JSON.parse(fs.readFileSync(path.join(out, "sources.json"), "utf8"))).toEqual(JSON.parse(JSON.stringify(found)));
-      // Not into a folder inside a library it found.
-      await expect(writeSources(path.join(haut, "results"), found)).rejects.toThrow("is inside the library");
+      // Not into a folder inside a workspace it found.
+      await expect(writeSources(path.join(haut, "results"), found)).rejects.toThrow("is inside the workspace");
       await expect(activeWorkspace(path.join(tmp, "nowhere"))).rejects.toThrow("no active workspace");
     });
   });
@@ -325,7 +325,7 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
       }
       const missing = capture();
       expect(await run(["dump", `x=${path.join(tmp, "missing")}`, "--lyrics", "--json"], missing)).toBe(1);
-      expect(JSON.parse(missing.stderr)).toEqual({ error: `Library folder not found: ${path.join(tmp, "missing")}` });
+      expect(JSON.parse(missing.stderr)).toEqual({ error: `Workspace not found: ${path.join(tmp, "missing")}` });
       const file = path.join(tmp, "a-file");
       fs.writeFileSync(file, "");
       const notFolder = capture();

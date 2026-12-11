@@ -9,8 +9,8 @@ import { connect } from "./connect";
 /**
  * The tools that write their results to a folder: what each leaves there,
  * that its answer is counts and paths without a lyric, and which folders it
- * refuses. The libraries are built for the test, and every run names its
- * rules and where libraries are looked for, so nothing on the computer
+ * refuses. The workspaces are built for the test, and every run names its
+ * rules and where workspaces are looked for, so nothing on the computer
  * running the suite is read.
  */
 
@@ -125,7 +125,7 @@ describe("check_presentations with out", () => {
     expect(text(path.join(out, "check.txt"))).toContain(`>   ${LYRIC}`);
   });
 
-  it("checks only the file or folder it is given, against the whole library's lists", async () => {
+  it("checks only the file or folder it is given, against the whole workspace's lists", async () => {
     const result = (await session.call("check_presentations", { out: path.join(tmp, "check-one"), path: "Libraries/Songs/Clean.pro" })).json();
     expect(result).toMatchObject({ source: { songs: 1 }, breaks: { total: 0 } });
     expect((await session.call("check_presentations", { out: path.join(tmp, "check-two"), path: "Playlists" })).isError).toBe(true);
@@ -133,7 +133,7 @@ describe("check_presentations with out", () => {
 });
 
 describe("compare_libraries", () => {
-  it("reads the other library only once the person approves, and writes the comparison", async () => {
+  it("reads the other workspace only once the person approves, and writes the comparison", async () => {
     asked.length = 0;
     reply = "accept";
     const result = await session.call("compare_libraries", { other, out: path.join(tmp, "compare") });
@@ -165,12 +165,12 @@ describe("compare_libraries", () => {
     reply = "accept";
   });
 
-  it("refuses labels the file system would take for one, and the open library itself, before asking", async () => {
+  it("refuses labels the file system would take for one, and the open workspace itself, before asking", async () => {
     asked.length = 0;
     const out = path.join(tmp, "unasked");
     const same = await session.call("compare_libraries", { other, out, labels: { open: "A", other: "a" } });
     expect(same.text).toContain("give each its own in `labels`");
-    expect((await session.call("compare_libraries", { other: church, out })).text).toContain("is the library open now");
+    expect((await session.call("compare_libraries", { other: church, out })).text).toContain("is the workspace open now");
     expect(asked).toHaveLength(0);
     expect(fs.existsSync(out)).toBe(false);
   });
@@ -225,7 +225,7 @@ describe("find_duplicate_songs", () => {
 });
 
 describe("find_libraries and check_rules", () => {
-  it("write the libraries found and the rules loaded, answering with counts", async () => {
+  it("write the workspaces found and the rules loaded, answering with counts", async () => {
     const found = (await session.call("find_libraries", { out: path.join(tmp, "sources") })).json();
     const sources = made(path.join(tmp, "sources"), found, "sources");
     expect(found).toMatchObject({
@@ -245,17 +245,17 @@ describe("find_libraries and check_rules", () => {
 });
 
 describe("the out folder", () => {
-  it("is refused inside the library, and nothing is made there", async () => {
+  it("is refused inside the workspace, and nothing is made there", async () => {
     const before = listing(church);
     for (const out of [path.join(church, "results"), church]) {
       const result = await session.call("dump_library", { out });
       expect(result.isError, out).toBe(true);
-      expect(result.text).toContain("is inside the library");
+      expect(result.text).toContain("is inside the workspace");
     }
     expect(listing(church)).toEqual(before);
   });
 
-  it("may hold the library, since the call's own folder is new and beside it", async () => {
+  it("may hold the workspace, since the call's own folder is new and beside it", async () => {
     const result = await session.call("dump_library", { out: tmp });
     expect(result.isError).toBe(false);
     fs.rmSync(made(tmp, result.json(), "dump"), { recursive: true });

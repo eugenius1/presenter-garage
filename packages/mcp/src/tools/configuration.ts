@@ -31,7 +31,7 @@ async function readConfigured<T>(
   const file = await find([root]);
   if (!file) return { items: [], problem: missing };
   try {
-    // Through the library folder, as every other read: `Configuration` can be a symlink leading out of it.
+    // Through the workspace folder, as every other read: `Configuration` can be a symlink leading out of it.
     const { path: real, bytes } = await readWorkspaceFile([root], file);
     return { path: real, items: read(bytes) };
   } catch (e) {
@@ -50,10 +50,10 @@ async function readConfigured<T>(
  */
 export async function readConfiguration(root: string): Promise<Configuration> {
   const [groups, macros] = await Promise.all([
-    readConfigured(root, findGroups, "No `Configuration/Groups` beside `Libraries`, and no workspace `Groups` document.", (bytes) =>
+    readConfigured(root, findGroups, "No `Configuration/Groups` beside `Libraries`, and no ProPresenter 22 `Groups` document.", (bytes) =>
       readGroups(decodeGroupsDocument(bytes))
     ),
-    readConfigured(root, findMacros, "No `Configuration/Macros` beside `Libraries`, and no workspace `Macros` document.", (bytes) =>
+    readConfigured(root, findMacros, "No `Configuration/Macros` beside `Libraries`, and no ProPresenter 22 `Macros` document.", (bytes) =>
       readMacros(decodeMacrosDocument(bytes))
     ),
   ]);

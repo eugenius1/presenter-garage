@@ -20,17 +20,17 @@ import { rulesFor } from "./tools/rules";
  * The command line's commands as tools, each writing what it finds to a
  * folder on disk and answering with counts and the paths it wrote.
  *
- * An answer is read by the model and sent to its provider; a library's
+ * An answer is read by the model and sent to its provider; a workspace's
  * lyrics have no reason to go there, so they stay in the folder until the
  * person asks for one to be read. The files are the ones the command line
  * writes with `--out`, written by the same code in `packages/node`, which
  * makes each call a new folder of its own inside `out`, never inside, nor
- * holding, a library the call reads, and never writes over or removes a file.
+ * holding, a workspace the call reads, and never writes over or removes a file.
  *
  * Offered only when the server may write: Read only means no file at all.
  */
 
-/** Where the libraries on this computer are looked for; a test names its own. */
+/** Where the workspaces on this computer are looked for; a test names its own. */
 export interface SourcesDirs {
   workspaces?: string;
   folders?: string;
@@ -43,7 +43,7 @@ const WRITES = { readOnlyHint: false, destructiveHint: false, idempotentHint: fa
 export const OUT = z
   .string()
   .describe(
-    "An absolute folder, outside the library, to put the results in. Each call makes a new folder inside it, " +
+    "An absolute folder, outside the workspace, to put the results in. Each call makes a new folder inside it, " +
       "named for the tool and the time, and writes only there; nothing already in `out` is touched. The answer's " +
       "`out` is that new folder."
   );
@@ -62,7 +62,7 @@ async function writing<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-/** A library's label, which names its folder of text views: its folder's name where that can be one. */
+/** A workspace's label, which names its folder of text views: its folder's name where that can be one. */
 const labelOf = (root: string, fallback: string) => (isLabel(path.basename(root)) ? path.basename(root) : fallback);
 
 /**
@@ -81,7 +81,7 @@ export async function checkToOut(
     throw new UserError(`Not a presentation (.pro) file: ${target}`);
   }
   const loaded = await rulesFor(inline, rulesDirs);
-  const source = await readSource({ label: labelOf(root, "library"), path: root }, { rules: loaded.set, within });
+  const source = await readSource({ label: labelOf(root, "workspace"), path: root }, { rules: loaded.set, within });
   return writing(() => writeCheck(dir, source, loaded, createI18n(lang)));
 }
 
@@ -91,7 +91,7 @@ export function registerOutTools(
   options: { rulesDirs?: readonly string[]; sources?: SourcesDirs }
 ): void {
   const rulesDirs = options.rulesDirs ?? [];
-  /** The library open now, or none: a folder inside it is refused even by a tool that does not read it. */
+  /** The workspace open now, or none: a folder inside it is refused even by a tool that does not read it. */
   const open = async () => {
     const opened = await workspace.get().catch(() => undefined);
     return opened ? [opened.root] : [];
@@ -100,9 +100,9 @@ export function registerOutTools(
   server.registerTool(
     "find_libraries",
     {
-      title: "Find the libraries on this computer",
+      title: "Find the workspaces on this computer",
       description:
-        "Find the ProPresenter libraries on this computer, where ProPresenter keeps them: the ProPresenter 22 " +
+        "Find the ProPresenter workspaces on this computer, where ProPresenter keeps them: the ProPresenter 22 " +
         "workspaces in its registry, the folder workspaces ProPresenter 20 and 21 made, and Documents/ProPresenter. " +
         "Writes sources.json and sources.txt to a new folder in `out` and answers with how many of each were found; read " +
         "sources.json for their paths, to hand to use_library or compare_libraries.",
@@ -121,8 +121,8 @@ export function registerOutTools(
     {
       title: "Write out every song",
       description:
-        "Write every song in the library to a new folder in `out`: under songs/, one JSON file (groups, slides, lines, macros, " +
-        "edit date) and one text file per song, laid out as the library is, and index.json listing them without " +
+        "Write every song in the workspace to a new folder in `out`: under songs/, one JSON file (groups, slides, lines, macros, " +
+        "edit date) and one text file per song, laid out as the workspace is, and index.json listing them without " +
         "their words. Answers with how many songs were written and how many could not be read, and the paths: " +
         "no lyrics. Read a song's file only when the person asks for it.",
       inputSchema: { out: OUT },
@@ -132,7 +132,7 @@ export function registerOutTools(
       answer(async () => {
         const dir = outFolder(out);
         const { root } = await workspace.get();
-        const source = await readSource({ label: labelOf(root, "library"), path: root });
+        const source = await readSource({ label: labelOf(root, "workspace"), path: root });
         return writing(() => writeDump(dir, source));
       })
   );
@@ -140,33 +140,33 @@ export function registerOutTools(
   server.registerTool(
     "compare_libraries",
     {
-      title: "Compare two libraries song by song",
+      title: "Compare two workspaces song by song",
       description:
-        "Match the songs of the library open now with another library's, by uuid, then by name, then by their words (a match by " +
+        "Match the songs of the workspace open now with another workspace's, by uuid, then by name, then by their words (a match by " +
           "words is marked with how alike the two are, for the person to confirm), flagging songs saved more than once within " +
           "either, and for each " +
         "place two versions differ propose one by the team's rules, then by which was edited later in a ProPresenter 22 " +
           "workspace's history since the upgrade (a .pro file's date never decides), then by the " +
-        "preferred library. The person is asked, by their app, to let the other library be read; nothing is read " +
+        "preferred workspace. The person is asked, by their app, to let the other workspace be read; nothing is read " +
         "unless they do. Writes to a new folder in `out` compare.json (every pair, where they differ and what is proposed, " +
         "without the words), report.html (both versions side by side, every differing word marked), offers.txt (the songs " +
-          "the library that is not the base has a difference the ranking prefers in, each with what decided it) and " +
+          "the workspace that is not the base has a difference the ranking prefers in, each with what decided it) and " +
         "text/<label>/ (a text file per song, for `git diff --no-index --word-diff`). Answers with counts and " +
         "paths: no lyrics.",
       inputSchema: {
-        other: z.string().describe("The other library's absolute path: a folder of ProPresenter 7 files or a ProPresenter 22 workspace."),
+        other: z.string().describe("The other workspace's absolute path: a ProPresenter 7 folder or a ProPresenter 22 workspace."),
         out: OUT,
         labels: z
           .object({
-            open: z.string().optional().describe("The open library's label (default its folder's name)."),
-            other: z.string().optional().describe("The other library's label (default its folder's name)."),
+            open: z.string().optional().describe("The open workspace's label (default its folder's name)."),
+            other: z.string().optional().describe("The other workspace's label (default its folder's name)."),
           })
           .optional()
-          .describe("What to call each library in the report and its text folders: a word of letters, digits, '-', '_' or '.'."),
+          .describe("What to call each workspace in the report and its text folders: a word of letters, digits, '-', '_' or '.'."),
         prefer: z
           .enum(["open", "other"])
           .optional()
-          .describe("The main library, kept where nothing else decides (default the open one)."),
+          .describe("The main workspace, kept where nothing else decides (default the open one)."),
       },
       annotations: WRITES,
     },
@@ -175,22 +175,22 @@ export function registerOutTools(
         const dir = outFolder(out);
         const opened = await workspace.get();
         const given = other.startsWith("file:") ? fileURLToPath(other) : other;
-        if (!path.isAbsolute(given)) throw new UserError(`Give the other library's absolute path, not ${other}.`);
+        if (!path.isAbsolute(given)) throw new UserError(`Give the other workspace's absolute path, not ${other}.`);
         const [root] = await openRoots([given]);
-        if (root === opened.root) throw new UserError(`${root} is the library open now: give another to compare it with.`);
+        if (root === opened.root) throw new UserError(`${root} is the workspace open now: give another to compare it with.`);
         const names = { open: labels.open ?? labelOf(opened.root, "open"), other: labels.other ?? labelOf(root, "other") };
         for (const name of Object.values(names)) {
           if (!isLabel(name)) throw new UserError(`${name} cannot be a label: use a word of letters, digits, '-', '_' or '.'.`);
         }
         if (labelKey(names.open) === labelKey(names.other)) {
-          throw new UserError(`Both libraries would be labelled ${names.open}, one folder to the file system: give each its own in \`labels\`.`);
+          throw new UserError(`Both workspaces would be labelled ${names.open}, one folder to the file system: give each its own in \`labels\`.`);
         }
-        // The other library is read only once the person has let it be: it is not the one they opened.
+        // The other workspace is read only once the person has let it be: it is not the one they opened.
         const reply = await approve(server, signal, {
           message:
             `Read ${await workspace.label(root)} to compare it with ${await workspace.label(opened.root)}? Nothing in either ` +
             `is changed; the comparison, lyrics included, is written to ${dir}.${await doubtAbout(root)}`,
-          cannotAsk: "This MCP client cannot ask its user to approve reading another library, so nothing was compared.",
+          cannotAsk: "This MCP client cannot ask its user to approve reading another workspace, so nothing was compared.",
           unchanged: "nothing was compared",
         });
         if (reply.action !== "accept") return { answer: reply.action };
@@ -211,13 +211,13 @@ export function registerOutTools(
     {
       title: "Find songs saved more than once",
       description:
-        "Find the songs in the library open now that are one song saved more than once, by their words rather than " +
+        "Find the songs in the workspace open now that are one song saved more than once, by their words rather than " +
         "their names: accents, case, punctuation, spacing, line and slide breaks and the team's line markers set aside. " +
         "Exact copies are told apart from variants (a verse added or missing, groups in another order, a line reworded), " +
         "each variant with how alike it is and which groups differ. Writes to a new folder in `out` duplicates.json " +
         "(every set; for each copy its path, uuid, edit date, group and slide counts, the playlists that play it, and " +
         "for a variant the lines that differ) and duplicates.txt (the same without lyrics). Answers with counts and " +
-        "paths: no lyrics. Nothing in the library is changed; the person decides which copy to keep.",
+        "paths: no lyrics. Nothing in the workspace is changed; the person decides which copy to keep.",
       inputSchema: {
         out: OUT,
         min_similarity: z
@@ -234,7 +234,7 @@ export function registerOutTools(
         const dir = outFolder(out);
         const { root } = await workspace.get();
         const rules = await loadRules(await findRules(undefined, rulesDirs));
-        const source = await readSource({ label: labelOf(root, "library"), path: root });
+        const source = await readSource({ label: labelOf(root, "workspace"), path: root });
         return writing(() => writeDuplicates(dir, source, { rules, minSimilarity: min_similarity }));
       })
   );

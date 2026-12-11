@@ -6,13 +6,13 @@ import type { Song, SongFinding } from "./song";
 import { sourceMeta, type Source } from "./source";
 
 /**
- * `check`: every rule break in a library, for a person at a terminal or an
+ * `check`: every rule break in a workspace, for a person at a terminal or an
  * agent reading JSON.
  *
  * A person sees each break with two slides either side (`contextWindows()`), since whether a
  * repeat marker is already sung out, or a Pause belongs where it is, is
  * plain only from what is around it. An agent gets where each break is and
- * what it says, and the words only when it asks: a library's worth of lyrics
+ * what it says, and the words only when it asks: a workspace's worth of lyrics
  * would fill its context and leave this computer for nothing.
  */
 

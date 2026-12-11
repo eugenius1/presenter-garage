@@ -7,7 +7,7 @@ import { COMMON_RUN, dice, lyricWords, MIN_SIMILARITY, shinglesOf } from "./word
 export { lyricWords, markersOf, MIN_SIMILARITY } from "./words";
 
 /**
- * The songs in one library that are the same song saved more than once,
+ * The songs in one workspace that are the same song saved more than once,
  * found by their words rather than their names: copies made under another
  * name, and versions that drifted apart (a verse added, the groups put in
  * another order, a line reworded). Read-only: it says which copies there
@@ -48,7 +48,7 @@ export interface GroupDifferences {
 
 export interface Copy {
   name: string;
-  /** Inside the library, as `readSource` gives it. */
+  /** Inside the workspace, as `readSource` gives it. */
   file: string;
   /** The presentation's uuid: what names it in a ProPresenter 22 workspace. */
   id?: string;
@@ -166,7 +166,7 @@ export function findDuplicates(songs: readonly Song[], options: DuplicatesOption
   const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
 
   // Pairs worth comparing: those sharing a run few songs have, gathered one
-  // song at a time so a large library never holds every pair at once.
+  // song at a time so a large workspace never holds every pair at once.
   const postings = new Map<string, number[]>();
   buckets.forEach((bucket, i) => {
     for (const s of bucket[0].shingles) push(postings, s, i);
@@ -360,7 +360,7 @@ function editedText(edited: Edited): string {
 
 /**
  * The sets as a person reads them: each copy's path (and uuid in a
- * workspace), when it was edited, its size, the playlists that play it, and
+ * database), when it was edited, its size, the playlists that play it, and
  * how it differs from the reference by group name. No lyrics: those are in
  * the JSON beside it.
  */

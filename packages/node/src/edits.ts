@@ -8,7 +8,7 @@
  * AGENTS.md for the four guards and where each is kept.
  *
  * Planning is `planning.ts`, with the plan itself in `plans.ts` and the
- * styling of a workspace edit in `styling.ts`; applying is `apply.ts`.
+ * styling of a database edit in `styling.ts`; applying is `apply.ts`.
  *
  * Shared by every surface that writes from Node, so there is one write path:
  * the MCP server plans from a model's edits and asks the person through MCP

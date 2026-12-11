@@ -24,7 +24,7 @@ import {
 } from "@presenter-garage/node/commands/source";
 
 /**
- * `presenter-garage`: read-only commands over ProPresenter libraries.
+ * `presenter-garage`: read-only commands over ProPresenter workspaces.
  *
  * What goes to the terminal is counts and paths, never lyrics unless asked
  * for: an agent running this over a thousand songs should not have them
@@ -43,10 +43,10 @@ export interface Io {
 export const USAGE = `Usage: presenter-garage <command> [options]
 
 Commands:
-  sources                       List the ProPresenter libraries and workspaces on this computer
+  sources                       List the ProPresenter workspaces on this computer
   dump <source> --out <dir>     Write every song as JSON and as text
   dump <source> --lyrics        Print every song's text (JSON with --json)
-  compare <a> <b> --out <dir>   Match two libraries song by song, by ID, then name, then
+  compare <a> <b> --out <dir>   Match two workspaces song by song, by ID, then name, then
                                 words (a match by words to be checked), flagging songs
                                 saved twice in either; write compare.json, report.html
                                 and text views, and print a summary
@@ -59,7 +59,7 @@ Commands:
   rules check [<file>]          Read the rules, and say whether they are older than RULES.md
   plan-sync <compare> <decisions> --out <dir>
                                 Plan the changes a report's decisions.json takes from the
-                                other library into the base one, writing nothing to either:
+                                other workspace into the base one, writing nothing to either:
                                 a review folder to open with the MCP server's open_review,
                                 where a person ticks each change before apply_slide_edits
                                 writes it, and sync.json and sync.txt saying what could not
@@ -78,16 +78,16 @@ A source is a folder of .pro files, a ProPresenter 22 workspace folder, or
 
 Options:
   --out <dir>             Where each run makes a new folder for its files, never inside, nor
-                          holding, a library the run reads
+                          holding, a workspace the run reads
   --json                  Print JSON instead of text, for scripts and agents
-  --prefer <label>        The main library, kept when nothing else decides (default: haut)
-  --legacy <label>=<dir>  The .pro folder a workspace was made from, for the dates songs show
-                          from before the upgrade, which never decide (default: what
-                          ProPresenter's registry says, if present)
+  --prefer <label>        The main workspace, kept when nothing else decides (default: haut)
+  --legacy <label>=<dir>  The .pro folder a ProPresenter 22 workspace was made from, for the
+                          dates songs show from before the upgrade, which never decide
+                          (default: what ProPresenter's registry says, if present)
   --rules <file>          A rules.json or RULES.md, or a folder holding them (default: the
                           current folder's, then Documents/ProPresenter's, then the text checks)
   --lang <en|fr>          The language rule breaks are reported in (default: the system's)
-  --offers                With compare, list the songs the library that is not the base has a
+  --offers                With compare, list the songs the workspace that is not the base has a
                           difference the ranking prefers in, each with what decided it; the
                           report.html written starts with its Offers filter on
   --lyrics                With check --json, include each broken line
@@ -97,7 +97,7 @@ Options:
                           review uses (default: the app's own)
   --help                  This text
 
-Nothing is ever written to a library or workspace.`;
+Nothing is ever written to a workspace.`;
 
 class UsageError extends Error {}
 
@@ -169,7 +169,7 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
         if (args[0] !== "check" || args.length > 2) throw new UsageError("rules takes check, and a file if it is not the one found.");
         const loaded = await loadRules(await findRules(args[1] ?? values.rules));
         if (values.out) {
-          // No library is read here, so the ones on this computer are what the folder is kept out of.
+          // No workspace is read here, so the ones on this computer are what the folder is kept out of.
           const written = await writeRulesCheck(values.out, loaded, knownWorkspaces(await discover()));
           io.out(values.json ? JSON.stringify(written, null, 2) : [rulesText(loaded), `Written to ${written.out}`].join("\n"));
         } else io.out(values.json ? JSON.stringify(rulesMeta(loaded), null, 2) : rulesText(loaded));
@@ -211,7 +211,7 @@ async function sources(out: string | undefined, json: boolean, io: Io): Promise<
     io.out(
       json
         ? JSON.stringify(written, null, 2)
-        : `${written.workspaces} ProPresenter 22 workspaces, ${written.folderWorkspaces} older workspaces` +
+        : `${written.workspaces} ProPresenter 22 workspaces, ${written.folderWorkspaces} ProPresenter 7 folders` +
             `${written.documents ? ", Documents/ProPresenter" : ""} written to ${written.out}`
     );
   } else io.out(json ? JSON.stringify(found, null, 2) : foundText(found));

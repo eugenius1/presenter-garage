@@ -1,4 +1,4 @@
-// Kept whole: one transaction. Every step of a workspace write runs inside the
+// Kept whole: one transaction. Every step of a database write runs inside the
 // same exclusive lock, in the order AGENTS.md's guards need; split, the
 // lock's start and its end would sit in different files.
 
@@ -28,7 +28,7 @@ import { checkWritableDatabase, unverified, VERIFIED_USER_VERSION } from "./data
 /**
  * Writing slide text into a ProPresenter 22 workspace.
  *
- * The disk half of the workspace write path, as `write.ts` is for `.pro`
+ * The disk half of the database write path, as `write.ts` is for `.pro`
  * files: `database-edit.ts` in core says what each edit is in the Loro
  * document's terms and checks the result, and this takes the lock, makes
  * the backup, edits the document and replaces its row. What was found out
@@ -54,7 +54,7 @@ export const PROPRESENTER_OPEN =
   "ProPresenter has this workspace open, so nothing in it was written: a change made under it is lost the next " +
   "time it saves the presentation. Quit ProPresenter, then plan and apply the edits again.";
 
-// The workspace-level half of guard 1 is `database-check.ts`.
+// The database-level half of guard 1 is `database-check.ts`.
 export { checkWritableDatabase, VERIFIED_SCHEMA_VERSION } from "./database-check";
 
 /** A row of `workspace_streams`, as the write path reads it. */
@@ -154,7 +154,7 @@ export async function readForPlanning(
   } finally {
     db.close();
   }
-  // And again once read, as `Workspace.withStore` does: SQLite opens by path
+  // And again once read, as `Database.withStore` does: SQLite opens by path
   // and gives nothing back to check, so a store swapped for a link in between
   // is caught on this side.
   if (!(await isOwnPath(database.store))) {
@@ -191,7 +191,7 @@ function checkStoreVersion(db: Sqlite): void {
 
 /**
  * Let the store go. Best effort: a close that fails after a COMMIT does not
- * undo it, and one that throws must not keep another workspace's store from
+ * undo it, and one that throws must not keep another database's store from
  * being let go after it.
  */
 function closeQuietly(db: Sqlite): void {
@@ -256,13 +256,13 @@ export interface DatabaseReplacement {
 const chosen = (r: DatabaseReplacement) => r.fixes.length + (r.changes?.length ?? 0);
 
 /**
- * Why a presentation in a workspace was not written, beyond the refusals the
+ * Why a presentation in a database was not written, beyond the refusals the
  * `.pro` path shares (`attributeRanges` among them: a box's character
  * ranges cannot be moved with its text, or a line added to it, without a
  * guess, as `moveRanges()` in core says):
  *
- * - `rolledBack`: this one was fine, but another in the same workspace was
- *   not, and a workspace's run is written whole or not at all.
+ * - `rolledBack`: this one was fine, but another in the same database was
+ *   not, and a database's run is written whole or not at all.
  */
 export type DatabaseRefusal =
   | FixRefusal
@@ -310,7 +310,7 @@ const failure = (e: unknown, fallback: DatabaseRefusal = "verifyFailed") =>
       : new WriteFailed(fallback, errorDetail(e));
 
 /**
- * A workspace run taken and backed up, and not yet written: the store is
+ * A database run taken and backed up, and not yet written: the store is
  * held exclusively, so the rows backed up are the rows `commit()` replaces.
  * Every way out ends in `commit()` or `release()`, or ProPresenter is kept
  * from its own store.
@@ -336,12 +336,12 @@ export interface StagedDatabaseWrite {
  * `backupDir` must already be open (`openBackupDir`). A presentation refused
  * before the backup -- stale, failing the gate, ranges off its lines -- is
  * left out and the rest go ahead, as a `.pro` file refused would be. Throws,
- * holding nothing, when the workspace cannot be written at all: ProPresenter
+ * holding nothing, when the database cannot be written at all: ProPresenter
  * has it open, or it is not a format this was checked against.
  *
  * Kept apart from the commit so a call that writes into more than one root
  * can make every backup before any root is written: AGENTS.md's second
- * guard is for the whole run, not for each workspace by itself.
+ * guard is for the whole run, not for each database by itself.
  */
 export async function stageDatabaseEdits(
   database: Database,
@@ -396,7 +396,7 @@ export async function stageDatabaseEdits(
     // Again now it is open: a store swapped for a link between the check
     // above and the open would have the run write somewhere else. What is
     // left is a link swapped in and out again around the open, the same
-    // window `Workspace.withStore` leaves the read path.
+    // window `Database.withStore` leaves the read path.
     if (!(await isOwnPath(database.store))) {
       throw new UserError(`Could not open ${database.store}: it is reached through a symlink`);
     }
@@ -469,9 +469,9 @@ export async function stageDatabaseEdits(
 }
 
 /**
- * Write each presentation's chosen lines into the workspace, in one
+ * Write each presentation's chosen lines into the database, in one
  * transaction, or none of them: `stageDatabaseEdits`, then `commit()`, for
- * a run in this one workspace. `applyPlan()` takes the two steps apart, to
+ * a run in this one database. `applyPlan()` takes the two steps apart, to
  * back up every root of a call first.
  *
  * `backupDir` must already be open (`openBackupDir`). Past the backup, one

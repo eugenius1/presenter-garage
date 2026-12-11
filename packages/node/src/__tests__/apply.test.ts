@@ -55,7 +55,7 @@ afterEach(() => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-/** Every snapshot in a workspace's store, for telling whether a run changed it. */
+/** Every snapshot in a database's store, for telling whether a run changed it. */
 function snapshots(root: string): Uint8Array[] {
   const db = new sqlite!.DatabaseSync(storeOf(root), { readOnly: true });
   const all = db.prepare("SELECT snapshot FROM workspace_streams ORDER BY document_id").all() as { snapshot: Uint8Array }[];
@@ -63,7 +63,7 @@ function snapshots(root: string): Uint8Array[] {
   return all.map((row) => row.snapshot);
 }
 
-/** A workspace in a folder of its own under `tmp`, holding one song. */
+/** A database in a folder of its own under `tmp`, holding one song. */
 function workspace(name: string): string {
   const root = createWritableWorkspace(path.join(tmp, name));
   putPresentation(root, "Song", presentationRoot());
@@ -94,7 +94,7 @@ async function changeEverySong(roots: string[], signal?: AbortSignal) {
 }
 
 describe.skipIf(!sqlite)("a plan that spans several roots", () => {
-  it("writes nothing in a workspace when the backup of a .pro file in another root cannot be made", async () => {
+  it("writes nothing in a database when the backup of a .pro file in another root cannot be made", async () => {
     const roots = await openRoots([workspace("Church"), folder("Songs")]);
     const [church, songs] = roots;
     const before = { rows: snapshots(church), file: fs.readFileSync(songIn(songs)) };
@@ -113,7 +113,7 @@ describe.skipIf(!sqlite)("a plan that spans several roots", () => {
     expect(fs.readFileSync(songIn(songs))).toEqual(before.file);
     expect(failing.fired).toBe(1);
 
-    // And the workspace was let go: with nothing failing, the same call writes both.
+    // And the database was let go: with nothing failing, the same call writes both.
     failing.marker = undefined;
     const again = await changeEverySong(roots);
     expect(again.files.map((file) => [file.written, file.reason])).toEqual([
@@ -122,10 +122,10 @@ describe.skipIf(!sqlite)("a plan that spans several roots", () => {
     ]);
   });
 
-  it("writes nothing in the first workspace when the second workspace's backup cannot be made", async () => {
+  it("writes nothing in the first database when the second database's backup cannot be made", async () => {
     const roots = await openRoots([workspace("First"), workspace("Second")]);
     const before = roots.map(snapshots);
-    // Both workspaces are folders named by their uuid, so their backups are told apart by number.
+    // Both databases are folders named by their uuid, so their backups are told apart by number.
     failing.marker = `${UUID} (2)`;
 
     const result = await changeEverySong(roots);
@@ -136,7 +136,7 @@ describe.skipIf(!sqlite)("a plan that spans several roots", () => {
     ]);
     expect(result.files[0].detail).toMatch(/another file's backup could not be made/);
     expect(roots.map(snapshots)).toEqual(before);
-    // The second workspace's three copies: snapshot, columns and conversion.
+    // The second database's three copies: snapshot, columns and conversion.
     expect(failing.fired).toBeGreaterThan(0);
 
     failing.marker = undefined;
@@ -157,7 +157,7 @@ describe.skipIf(!sqlite)("a plan that spans several roots", () => {
     expect(snapshots(church)).toEqual(before.rows);
     expect(fs.readFileSync(songIn(songs))).toEqual(before.file);
 
-    // And the workspace was let go.
+    // And the database was let go.
     failing.marker = undefined;
     failing.cancel = undefined;
     const again = await changeEverySong(roots);

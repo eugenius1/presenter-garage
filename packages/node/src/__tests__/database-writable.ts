@@ -17,7 +17,7 @@ import { sqlite, storeOf } from "./database-db";
  * mode at `user_version` 9, and each document a Loro snapshot made of nested
  * containers, with its real hash and version vector beside it, every number
  * Loro's integer or its double as the message's field is one or the other.
- * No real library data: the documents are the synthetic presentation.
+ * No real workspace data: the documents are the synthetic presentation.
  *
  * `database-db.ts` builds the simpler kind the read path needs, whose
  * snapshots hold one value each and whose bookkeeping is made up.

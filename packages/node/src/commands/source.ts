@@ -12,7 +12,7 @@ import { fileEdited, nameKey, songOf, type Edited, type Song, type SongRules } f
  * Where songs come from: a folder of `.pro` files, a ProPresenter 22
  * workspace, or `active`, the workspace ProPresenter has open. Each is read
  * through `packages/node`, the code the MCP server and the desktop app read
- * with, so a workspace is opened only by `openDatabase()` and never written.
+ * with, so a database is opened only by `openDatabase()` and never written.
  */
 
 export interface SourceSpec {
@@ -49,7 +49,7 @@ export interface Source {
   label: string;
   /** The folder read, resolved. */
   root: string;
-  kind: "workspace" | "folder";
+  kind: "database" | "folder";
   /** Every song is under `Libraries/`, which each song's `file` leaves out. */
   libraries: boolean;
   songs: Song[];
@@ -57,7 +57,7 @@ export interface Source {
   failures: SongFailure[];
   /** The walk stopped at its limit before reading everything. */
   truncated: boolean;
-  /** For a workspace: when ProPresenter 22 made it, from the earliest change any document carries. */
+  /** For a ProPresenter 22 workspace: when ProPresenter 22 made it, from the earliest change any document carries. */
   upgradedAt?: string;
   /** The folder of `.pro` files the workspace was made from, when edit dates before the upgrade came from it. */
   legacy?: string;
@@ -81,7 +81,7 @@ export interface ReadOptions {
   /**
    * Leave the songs nobody has edited since the upgrade undated rather than
    * read that folder for their dates: for a caller that needs the words
-   * alone, which would otherwise read a whole library more.
+   * alone, which would otherwise read a whole workspace more.
    */
   undated?: boolean;
   /** Told each file as it is read, for a progress line. */
@@ -91,7 +91,7 @@ export interface ReadOptions {
   /**
    * Read only this file or folder inside the source, resolved, as the MCP
    * server's `check_presentations` takes one: each song still checked
-   * against its whole library's configured lists.
+   * against its whole workspace's configured lists.
    */
   within?: string;
 }
@@ -125,14 +125,14 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
   const undated: Song[] = [];
   const paths = files.map((file) => path.relative(root, file).split(path.sep).join("/"));
   // `Libraries/` is left out only where every song is under it, as in a
-  // ProPresenter folder or workspace, so no two songs can end up one path.
+  // ProPresenter 7 folder or a database, so no two songs can end up one path.
   const strip = paths.length > 0 && paths.every((p) => p.startsWith("Libraries/"));
 
   for (const [i, file] of files.entries()) {
     options.progress?.(i, files.length);
     const relative = strip ? paths[i].slice("Libraries/".length) : paths[i];
     try {
-      // In a workspace the song and its history come from one read of its snapshot.
+      // In a database the song and its history come from one read of its snapshot.
       const stored = database ? await documentAt(file) : undefined;
       const found = stored ? await stored.database.readWithHistory(stored.document) : { ...(await readFoundFile(file)), history: [] };
       const opened = openPresentation(found.bytes);
@@ -174,7 +174,7 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
   return {
     label: spec.label,
     root,
-    kind: database ? "workspace" : "folder",
+    kind: database ? "database" : "folder",
     libraries: strip,
     songs,
     failures,
@@ -188,8 +188,8 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
 /**
  * The folder ProPresenter 22 made this workspace from, if its registry says
  * so and the folder is still on this computer. The registry is the one
- * beside the workspace, so a copy of the `Workspaces` folder brings its own;
- * a workspace is told from the others by its folder's name, which is its
+ * beside the database, so a copy of the `Workspaces` folder brings its own;
+ * a database is told from the others by its folder's name, which is its
  * uuid, because a copy's recorded root is the computer it came from.
  */
 async function madeFrom(root: string): Promise<string | undefined> {
@@ -213,7 +213,7 @@ async function dateFromLegacy(songs: Song[], legacy: string, upgradedAt?: string
 }
 
 /**
- * Finds the file a workspace song was made from, or nothing where that is
+ * Finds the file a ProPresenter 22 song was made from, or nothing where that is
  * not certain. Matched by uuid, since the upgrade keeps it, and by path only
  * where one side carries none: two songs whose uuids differ are not one song,
  * wherever they sit. Copies made in ProPresenter share a uuid, so among
@@ -242,7 +242,7 @@ export function legacyMatcher(before: readonly Song[]): (song: Song) => Song | u
   };
 }
 
-/** Where a song of the source is: the path the library code reads it by. */
+/** Where a song of the source is: the path the workspace code reads it by. */
 export const songPath = (source: Pick<Source, "root" | "libraries">, song: Pick<Song, "file">) =>
   path.join(source.root, ...(source.libraries ? ["Libraries"] : []), ...song.file.split("/"));
 

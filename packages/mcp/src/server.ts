@@ -31,16 +31,16 @@ import {
 
 /**
  * An MCP server that reads, and edits the slide text of, one ProPresenter
- * library on disk at a time. Started by `main.ts`; built separately so tests
+ * workspace on disk at a time. Started by `main.ts`; built separately so tests
  * can drive it over an in-memory pipe.
  *
  * ProPresenter's own network API can show and trigger slides but cannot edit
  * them; this works on the files instead, through the same decoding, checks
  * and write path the browser app uses. Started with `readOnly`, the editing
  * tools are not offered at all, so a model never sees them; nor are they
- * while the library open has no usable backup folder.
+ * while the workspace open has no usable backup folder.
  *
- * Which library is open is `library.ts`: the folder it was started on, the
+ * Which workspace is open is `workspace-holder.ts`: the folder it was started on, the
  * client's roots when it has any, or one the person approved through
  * `use_library`.
  */
@@ -67,7 +67,7 @@ const CREATION_DATE_NOTE =
   "whenever a file is copied, synced or restored from backup, so it would mislead.";
 
 const MEDIA_BIN_INPUT = {
-  path: z.string().optional().describe("The media bin file. Defaults to Playlists/Media in the library folder."),
+  path: z.string().optional().describe("The media bin file. Defaults to Playlists/Media in the workspace folder."),
 };
 
 /**
@@ -83,24 +83,24 @@ function rulesInstruction({ rules, readOnly }: ServerOptions): string {
   return ` The team's rules are in ${rules.markdown}: read them with read_rules before checking songs or proposing edits.${compile}`;
 }
 
-/** Which library the server starts on, and that it can change. */
+/** Which workspace the server starts on, and that it can change. */
 function workspaceInstruction(start: OpenWorkspace | { problem: string }): string {
   return (
-    "Reads one ProPresenter library at a time: a folder of ProPresenter 7 files or a ProPresenter 22 workspace. " +
-    ("root" in start ? `It starts on ${start.root}` : `No library is open yet (${start.problem})`) +
+    "Reads one ProPresenter workspace at a time: a ProPresenter 7 folder or a ProPresenter 22 workspace. " +
+    ("root" in start ? `It starts on ${start.root}` : `No workspace is open yet (${start.problem})`) +
     "; the client's roots, or use_library once the person approves, can open another (compare_libraries reads a " +
     "second beside it, once the person approves, without opening it), and current_library says " +
-    "which is open and what to know before trusting it. Paths may be absolute or relative to the library folder. "
+    "which is open and what to know before trusting it. Paths may be absolute or relative to the workspace folder. "
   );
 }
 
 /**
- * The server, starting on `start`: the library opened from the command line
- * or by default, or why none could be. See `Library` for what can change it.
+ * The server, starting on `start`: the workspace opened from the command line
+ * or by default, or why none could be. See `WorkspaceHolder` for what can change it.
  */
 export function createServer(start: OpenWorkspace | { problem: string }, options: ServerOptions = {}): McpServer {
   const workspace = new WorkspaceHolder(start, options);
-  // The editing tools are offered only while the library open can be backed up, so the instructions say so too.
+  // The editing tools are offered only while the workspace open can be backed up, so the instructions say so too.
   const editing = !options.readOnly && "root" in start && start.backupDir !== undefined;
   const server = new McpServer(
     { name: "presenter-garage", version },
@@ -109,7 +109,7 @@ export function createServer(start: OpenWorkspace | { problem: string }, options
         workspaceInstruction(start) +
         (options.readOnly
           ? "Nothing is written."
-          : "For a whole library, prefer the tools that write to a folder (dump_library, compare_libraries, find_duplicate_songs, " +
+          : "For a whole workspace, prefer the tools that write to a folder (dump_library, compare_libraries, find_duplicate_songs, " +
             "check_presentations with `out`): they answer with counts and paths, and leave the lyrics on disk " +
             "until the person asks for one to be read. ") +
         (options.readOnly
@@ -121,15 +121,15 @@ export function createServer(start: OpenWorkspace | { problem: string }, options
               "person chooses on a review page and can come back to it later. The decisions a person saved from " +
               "compare_libraries' report become such a review with plan_sync_edits. Their choices and notes are theirs: never " +
               "tick, untick or note anything for them, and never edit a review folder's files."
-            : "Slide text cannot be edited in this library, since it cannot be backed up; the notes say why.") +
+            : "Slide text cannot be edited in this workspace, since it cannot be backed up; the notes say why.") +
         rulesInstruction({ ...options, readOnly: !editing }) +
         ("root" in start && start.notes.length ? ` Important: ${start.notes.join(" ")}` : ""),
     }
   );
-  /** A tool's answer, from the library open once any change under way is made. */
+  /** A tool's answer, from the workspace open once any change under way is made. */
   const inWorkspace = (run: (root: string) => Promise<unknown>) => answer(async () => run((await workspace.get()).root));
 
-  // The client's roots, when it has them, name the library; read again whenever they change.
+  // The client's roots, when it has them, name the workspace; read again whenever they change.
   const readClientRoots = () => {
     if (!server.server.getClientCapabilities()?.roots) return;
     workspace
@@ -144,7 +144,7 @@ export function createServer(start: OpenWorkspace | { problem: string }, options
     {
       title: "List presentations",
       description:
-        "List ProPresenter presentation (.pro) files in the library, optionally filtered by a " +
+        "List ProPresenter presentation (.pro) files in the workspace, optionally filtered by a " +
         "case- and accent-insensitive substring of the file name. Each entry has the file's size and " +
         "`fileModified` (the file system's time). " +
         "Filtering or sorting by when a presentation was last shown (`notUsedSince`, `usedSince`, " +
@@ -271,13 +271,13 @@ export function createServer(start: OpenWorkspace | { problem: string }, options
       title: "Check presentation text",
       description:
         "Run the team's rules (their rules.json, compiled from RULES.md) on one .pro file or a folder; with neither, " +
-        "on the whole library. With no rules.json, runs the default text checks: leading/trailing/repeated spaces, blank " +
+        "on the whole workspace. With no rules.json, runs the default text checks: leading/trailing/repeated spaces, blank " +
         "lines inside a slide, and lines ending in a comma, semicolon or full stop. Each finding gives its rule, tier, " +
         "slide, group and line, and a message. Lists only files with findings; `notes` says what to know before trusting them." +
         (options.readOnly
           ? ""
           : " With `out`, nothing of the songs is answered: every break, with its line and two slides either side, is " +
-            "written to check.json and check.txt in a new folder inside it, and the answer is counts and paths. Prefer it for a whole library."),
+            "written to check.json and check.txt in a new folder inside it, and the answer is counts and paths. Prefer it for a whole workspace."),
       inputSchema: {
         path: z.string().optional().describe("A .pro file or a folder."),
         limit: z.number().int().min(1).max(1000).optional().describe("Maximum files listed (default 100)."),
@@ -352,7 +352,7 @@ export function createServer(start: OpenWorkspace | { problem: string }, options
         path: z
           .string()
           .optional()
-          .describe("The presentation playlists file. Defaults to Playlists/Library in the library folder."),
+          .describe("The presentation playlists file. Defaults to Playlists/Library in the workspace folder."),
       },
       annotations: READ_ONLY,
     },
@@ -438,7 +438,7 @@ export function createServer(start: OpenWorkspace | { problem: string }, options
         ({ rules, compiledFrom }) => inWorkspace((root) => saveRulesFile(options.rulesDirs ?? [], rules, root, compiledFrom))
       ),
     ];
-    // Offered only while the library open can be backed up: no backup, no write.
+    // Offered only while the workspace open can be backed up: no backup, no write.
     const offer = (open: OpenWorkspace | undefined) => {
       for (const tool of editing) {
         if (open?.backupDir) tool.enable();

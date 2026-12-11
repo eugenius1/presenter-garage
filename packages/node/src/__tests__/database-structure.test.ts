@@ -21,7 +21,7 @@ import { createWritableWorkspace, putPresentation } from "./database-writable";
 /**
  * A group renamed and a macro swapped in a ProPresenter 22 workspace built
  * as a real one was seen to be: the groups and slides a Loro tree, every
- * message a map of its own but a colour, a plain value. No real library data.
+ * message a map of its own but a colour, a plain value. No real workspace data.
  */
 
 type Json = any;
@@ -69,7 +69,7 @@ async function read(name: string) {
   return (await readForPlanning(ws, document)).bytes;
 }
 
-describe.skipIf(!sqlite)("structural changes in a workspace", () => {
+describe.skipIf(!sqlite)("structural changes in a database", () => {
   beforeEach(async () => {
     tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-database-structure-")));
     root = createWritableWorkspace(tmp);

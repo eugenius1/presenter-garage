@@ -2,9 +2,9 @@ import path from "node:path";
 import type { DatabaseRefusalCode } from "@presenter-garage/core/lib/desktop";
 
 /**
- * What both halves of reading a library need: the folder of files in
- * `library.ts`, and the ProPresenter 22 workspace in `database.ts`, which
- * `library.ts` asks before it asks the disk. Kept apart from both so neither
+ * What both halves of reading a workspace need: the folder of files in
+ * `workspace.ts`, and the ProPresenter 22 database in `database.ts`, which
+ * `workspace.ts` asks before it asks the disk. Kept apart from both so neither
  * has to import the other to get at it.
  */
 
@@ -17,7 +17,7 @@ export class UserError extends Error {
 }
 
 /**
- * A workspace that cannot be written at all, which refuses a whole run. The
+ * A database that cannot be written at all, which refuses a whole run. The
  * message is English for a model; `code` is what an app words for itself.
  */
 export class DatabaseRefused extends UserError {
@@ -57,7 +57,7 @@ export interface FoundFile {
   size: number;
   modified: Date;
   /**
-   * Set when the bytes are not a file's but a workspace document converted
+   * Set when the bytes are not a file's but a database document converted
    * into what its file would have held. They read like any other; they must
    * never be written back, and say nothing of whether the document could be.
    */

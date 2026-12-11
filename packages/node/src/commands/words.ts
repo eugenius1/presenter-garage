@@ -4,7 +4,7 @@ import type { Song } from "./song";
 /**
  * A song's words as a person singing them would compare them, and how alike
  * two songs' words are: what the duplicate finder (`duplicates.ts`) groups
- * one library's songs by, and what `compare` matches two libraries' songs
+ * one workspace's songs by, and what `compare` matches two workspaces' songs
  * by when neither their uuid nor their name does.
  *
  * Accents, case, punctuation, `_` written for `'`, spacing, where a line or
@@ -67,7 +67,7 @@ export function dice(a: Set<string>, b: Set<string>): number {
  * A run shared by more songs than this is a phrase, not a song: it does not
  * suggest pairs, though it still counts once a pair is compared. So two songs
  * whose only runs in common are such phrases are never compared, however
- * short they are; it takes a library of hundreds of songs all holding one
+ * short they are; it takes a workspace of hundreds of songs all holding one
  * line for that to matter.
  */
 export const COMMON_RUN = 300;
@@ -75,7 +75,7 @@ export const COMMON_RUN = 300;
 /**
  * Pairs of `as` and `bs` whose words are alike enough to be one song, each
  * song in one pair at most, the most alike taken first. Only songs sharing a
- * run few others share are compared, so two large libraries are not set
+ * run few others share are compared, so two large workspaces are not set
  * against each other song by song. A song with no words is never matched.
  */
 export function wordMatches(
@@ -110,7 +110,7 @@ export function wordMatches(
       if (similarity >= min) candidates.push({ i, j, similarity });
     }
   });
-  // Most alike first, then by path, so the same libraries always pair the same way.
+  // Most alike first, then by path, so the same workspaces always pair the same way.
   candidates.sort((x, y) => y.similarity - x.similarity || ra[x.i].song.file.localeCompare(ra[y.i].song.file) || rb[x.j].song.file.localeCompare(rb[y.j].song.file));
   const usedA = new Set<number>();
   const usedB = new Set<number>();

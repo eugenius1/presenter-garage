@@ -74,9 +74,9 @@ const REQUESTS: StructureRequest[] = [
   { kind: "dropGroup", groupIndex: 2 },
 ];
 
-describe.skipIf(!sqlite)("slides moved, copied and removed in a workspace", () => {
+describe.skipIf(!sqlite)("slides moved, copied and removed in a database", () => {
   beforeEach(async () => {
-    tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-workspace-slides-")));
+    tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-database-slides-")));
     root = createWritableWorkspace(tmp);
     putPresentation(root, "Song", workspacePresentation(syntheticBridgeSong()));
     putPresentation(root, "Other", workspacePresentation(syntheticBridgeSong()));

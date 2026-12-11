@@ -17,7 +17,7 @@ import { callTool, connect } from "./connect";
 
 /**
  * The web app served read-only: docs/design/mcp-served-app.md. Each test
- * has its own library, and a second one to switch to.
+ * has its own workspace, and a second one to switch to.
  */
 
 let dir: string;
@@ -36,7 +36,7 @@ beforeEach(() => {
   song = path.join(library, "Libraries", "Default", "Song.pro");
   fs.writeFileSync(song, syntheticTextPresentation("Song"));
   fs.writeFileSync(path.join(second, "Libraries", "Default", "Second.pro"), syntheticTextPresentation("Second"));
-  // Beside the library, never listed by it.
+  // Beside the workspace, never listed by it.
   fs.writeFileSync(path.join(dir, "secret.txt"), "not the page's business");
   opened = [];
 });
@@ -45,7 +45,7 @@ afterAll(async () => {
   for (const client of clients) await client.close();
 });
 
-/** A server on the library, whose client has `capabilities` and approves whatever it is asked. */
+/** A server on the workspace, whose client has `capabilities` and approves whatever it is asked. */
 async function server(capabilities: ClientCapabilities = {}, options: { readOnly?: boolean } = {}) {
   const asked: ElicitRequest[] = [];
   const accept = (request: ElicitRequest): ElicitResult =>
@@ -105,7 +105,7 @@ function tree(root: string): Record<string, string> {
 }
 
 describe("open_app", () => {
-  it("opens the app in the browser on the library open, read-only server or not", async () => {
+  it("opens the app in the browser on the workspace open, read-only server or not", async () => {
     for (const readOnly of [false, true]) {
       opened = [];
       const { call } = await server({}, { readOnly });
@@ -138,7 +138,7 @@ describe("open_app", () => {
     expect(opened).toEqual([app.url]);
   });
 
-  it("answers the library the page opens, one use_library opened while the person was asked included", async () => {
+  it("answers the workspace the page opens, one use_library opened while the person was asked included", async () => {
     const { client, call } = await connect(library, { openUrl: async () => true }, { elicitation: { url: {}, form: {} } }, (c) =>
       c.setRequestHandler(ElicitRequestSchema, async (request) => {
         if (request.params.mode !== "url") return { action: "accept", content: {} };
@@ -152,16 +152,16 @@ describe("open_app", () => {
     expect(JSON.parse((await callBridge(app.url, "pickFolder")).text).root).toBe(second);
   });
 
-  it("still answers where the page is when the library closes while the person is asked", async () => {
+  it("still answers where the page is when the workspace closes while the person is asked", async () => {
     let roots = [library];
     const { client, call } = await connect(
-      { problem: "No ProPresenter library was found." },
+      { problem: "No ProPresenter workspace was found." },
       { openUrl: async () => true },
       { elicitation: { url: {} }, roots: { listChanged: true } },
       (c) => {
         c.setRequestHandler(ListRootsRequestSchema, () => ({ roots: roots.map((dir) => ({ uri: pathToFileURL(dir).href })) }));
         c.setRequestHandler(ElicitRequestSchema, async () => {
-          // The client drops its roots, and with them the only library there was.
+          // The client drops its roots, and with them the only workspace there was.
           roots = [];
           await c.sendRootsListChanged();
           await vi.waitFor(async () => expect((await callTool(c, "current_library")).isError).toBe(true));
@@ -171,7 +171,7 @@ describe("open_app", () => {
     );
     clients.push(client);
     const app = await openApp(call);
-    expect(app).toMatchObject({ workspace: null, opened: "client", warning: "No library is open now: the page reads nothing until one is." });
+    expect(app).toMatchObject({ workspace: null, opened: "client", warning: "No workspace is open now: the page reads nothing until one is." });
     expect(app.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/a\/[\w-]+\/$/);
   });
 
@@ -183,13 +183,13 @@ describe("open_app", () => {
     expect(opened).toEqual([]);
   });
 
-  it("serves the same URL each time, and is refused with no library open", async () => {
+  it("serves the same URL each time, and is refused with no workspace open", async () => {
     const { call } = await server();
     expect((await openApp(call)).url).toBe((await openApp(call)).url);
-    const { call: none } = await connect({ problem: "No ProPresenter library was found." }, { openUrl: async () => true });
+    const { call: none } = await connect({ problem: "No ProPresenter workspace was found." }, { openUrl: async () => true });
     const refused = await none("open_app");
     expect(refused.isError).toBe(true);
-    expect(refused.text).toContain("No ProPresenter library was found.");
+    expect(refused.text).toContain("No ProPresenter workspace was found.");
   });
 });
 
@@ -229,7 +229,7 @@ describe("the page", () => {
 });
 
 describe("the calls", () => {
-  it("open the library the server has open, and read only the presentations it listed", async () => {
+  it("open the workspace the server has open, and read only the presentations it listed", async () => {
     const before = tree(dir);
     const { call } = await server();
     const { url } = await openApp(call);
@@ -252,10 +252,10 @@ describe("the calls", () => {
     expect(JSON.parse((await callBridge(url, "readConfiguration")).text)).toHaveProperty("problems");
     expect(JSON.parse((await callBridge(url, "loadTeamRules")).text)).toMatchObject({ defaulted: true });
 
-    // Another library is use_library's: the page lists none and opens none.
+    // Another workspace is use_library's: the page lists none and opens none.
     expect(JSON.parse((await callBridge(url, "workspaces")).text)).toEqual([]);
     const other = await callBridge(url, "openWorkspace", [second]);
-    expect([other.status, other.text]).toEqual([409, "Opening another library is Claude's: ask it to, with use_library."]);
+    expect([other.status, other.text]).toEqual([409, "Opening another workspace is Claude's: ask it to, with use_library."]);
 
     // One tab closing its folder closes none of another's: the server forgets nothing.
     expect((await callBridge(url, "forgetLast")).status).toBe(200);
@@ -301,30 +301,30 @@ describe("the calls", () => {
     // Listed, then gone: a refusal the person can read, as from the desktop app.
     fs.rmSync(song);
     const gone = await callBridge(url, "read", [song]);
-    expect([gone.status, gone.text]).toEqual([409, `Not found in the configured library folders: ${song}`]);
+    expect([gone.status, gone.text]).toEqual([409, `Not found in the configured workspaces: ${song}`]);
   });
 
-  it("refuse a library the server stopped having open while the page opened it", async () => {
-    // The server's library is the first at the open, the second by the time its walk is done.
+  it("refuse a workspace the server stopped having open while the page opened it", async () => {
+    // The server's workspace is the first at the open, the second by the time its walk is done.
     const roots = [library, second];
     const host = appHost({ get: async () => ({ root: roots.length > 1 ? roots.shift()! : roots[0] }) } as unknown as WorkspaceHolder);
     try {
       const url = await host.serve();
       const opening = await callBridge(url, "pickFolder");
-      expect([opening.status, opening.text]).toEqual([409, "The library Claude has open has changed since this page read it. Read it again."]);
+      expect([opening.status, opening.text]).toEqual([409, "The workspace Claude has open has changed since this page read it. Read it again."]);
       expect(JSON.parse((await callBridge(url, "pickFolder")).text).root).toBe(second);
     } finally {
       await host.close();
     }
   });
 
-  it("refuse the library shown once the server has opened another, until the page reads it again", async () => {
+  it("refuse the workspace shown once the server has opened another, until the page reads it again", async () => {
     const { call } = await server({ elicitation: { form: {} } });
     const { url } = await openApp(call);
     await callBridge(url, "reopenLast");
     expect((await call("use_library", { path: second })).json()).toMatchObject({ answer: "accept" });
     const stale = await callBridge(url, "read", [song]);
-    expect([stale.status, stale.text]).toEqual([409, "The library Claude has open has changed since this page read it. Read it again."]);
+    expect([stale.status, stale.text]).toEqual([409, "The workspace Claude has open has changed since this page read it. Read it again."]);
     const again = JSON.parse((await callBridge(url, "pickFolder")).text);
     expect(again.root).toBe(second);
     expect((await callBridge(url, "read", [again.files[0].path])).status).toBe(200);

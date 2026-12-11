@@ -228,7 +228,7 @@ export function registerReviewTools(
     async apply(folder, signal) {
       const review = await readReview(folder, reviewsDir);
       const made = { root: review.root, backupDir: review.backupDir };
-      // Refused before the person is asked anything when another library is open already.
+      // Refused before the person is asked anything when another workspace is open already.
       refuseUnlessOpen(made, await workspace.get().catch(() => undefined));
       // Every change starts ticked: a review nobody has opened would otherwise be applied whole, unseen.
       if (!review.choices.shown) {

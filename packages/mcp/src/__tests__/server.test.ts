@@ -36,7 +36,7 @@ import { auditMediaBin } from "../tools";
 import { toJson } from "../server";
 
 /**
- * The server end to end, over an in-memory pipe, against a library built on
+ * The server end to end, over an in-memory pipe, against a workspace built on
  * disk from the synthetic fixtures. Going through a real client means the
  * schemas, the argument parsing and the error wrapping are all exercised, not
  * just the functions behind them.
@@ -98,7 +98,7 @@ beforeAll(async () => {
     fs.chmodSync(path.join(songs, "Locked.pro"), 0o000);
   }
   fs.writeFileSync(path.join(library, "Playlists", "Media"), syntheticMediaFile());
-  // A library of its own, so the shared one's counts stay what they were.
+  // A workspace of its own, so the shared one's counts stay what they were.
   church = path.join(tmp, "Church");
   fs.mkdirSync(path.join(church, "Libraries", "Chants"), { recursive: true });
   fs.mkdirSync(path.join(church, "Configuration"));
@@ -106,7 +106,7 @@ beforeAll(async () => {
   fs.writeFileSync(path.join(church, "Configuration", "Groups"), syntheticGroupsFile());
   fs.writeFileSync(path.join(church, "Configuration", "Macros"), syntheticMacrosFile());
 
-  // Outside the library, and a link inside it pointing there.
+  // Outside the workspace, and a link inside it pointing there.
   fs.writeFileSync(path.join(tmp, "secret.txt"), "not yours");
   if (can.symlink) fs.symlinkSync(path.join(tmp, "secret.txt"), path.join(songs, "escape.pro"));
 
@@ -226,13 +226,13 @@ describe("read_presentation", () => {
     expect(result.text).toMatch(/ChordPro/);
   });
 
-  it.skipIf(!can.symlink)("refuses a symlink that leads out of the library", async () => {
+  it.skipIf(!can.symlink)("refuses a symlink that leads out of the workspace", async () => {
     const result = await call("read_presentation", { path: "Libraries/Default/escape.pro" });
     expect(result.isError).toBe(true);
     expect(result.text).toMatch(/Outside/);
   });
 
-  it("refuses a path that climbs out of the library", async () => {
+  it("refuses a path that climbs out of the workspace", async () => {
     const result = await call("read_presentation", { path: "../secret.txt" });
     expect(result.isError).toBe(true);
     expect(result.text).toMatch(/Outside/);
@@ -515,7 +515,7 @@ describe.skipIf(!can.symlink)("a folder swapped for a symlink mid-read", () => {
 
 describe("findPresentations", () => {
   it("stops at the folder cap even with no presentation found", async () => {
-    // The library itself, capped at one folder: the root is listed, and the
+    // The workspace itself, capped at one folder: the root is listed, and the
     // folders it queued are not.
     const { files, truncated } = await findPresentations([library], 1);
     expect(files).toEqual([]);
@@ -524,7 +524,7 @@ describe("findPresentations", () => {
 });
 
 describe("what a presentation records about itself", () => {
-  // A library of its own, so the counts the tests above assert stay put.
+  // A workspace of its own, so the counts the tests above assert stay put.
   let dated: string;
   let server: Awaited<ReturnType<typeof connect>>;
   const at = (iso: string) => ({ seconds: Date.parse(iso) / 1000 });
@@ -1226,7 +1226,7 @@ describe("editing slide text", () => {
     expect(result.text).toMatch(/box 0 line 1: .*line break.*Nothing was planned/);
   });
 
-  it("refuses to plan a path outside the library", async () => {
+  it("refuses to plan a path outside the workspace", async () => {
     const result = await edit("plan_slide_edits", { edits: [{ path: "../../secret.pro", boxIndex: 0, lineIndex: 0, text: "x" }] });
     expect(result.isError).toBe(true);
   });
@@ -1261,8 +1261,8 @@ describe("the command line", () => {
     expect(parseArgs(["--backup-dir=/x=y", "/a"])).toMatchObject({ backupDir: "/x=y" });
   });
 
-  it("refuses a second folder rather than reading two libraries", () => {
-    expect(() => parseArgs(["/a", "/b"])).toThrow(/One library folder at a time: \/a and \/b/);
+  it("refuses a second folder rather than reading two workspaces", () => {
+    expect(() => parseArgs(["/a", "/b"])).toThrow(/One workspace folder at a time: \/a and \/b/);
     expect(() => parseArgs(["/a", "--read-only", "/b"])).toThrow(/use_library/);
   });
 

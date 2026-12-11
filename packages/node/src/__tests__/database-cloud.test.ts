@@ -19,7 +19,7 @@ import { createWritableWorkspace, presentationRoot, putPresentation, UUID } from
  * document all of whose changes Cloud has confirmed, its
  * `last_shared_version_vector` covering its version vector. Against a
  * synthetic Cloud workspace -- a registry row with a `cloud_uuid`, and an
- * `imprint.cloud` in its folder -- never a real library.
+ * `imprint.cloud` in its folder -- never a real workspace.
  */
 
 let tmp: string;
@@ -85,7 +85,7 @@ async function cloudWorkspace(shared: Parameters<typeof putPresentation>[3]): Pr
 
 suite("writing to a ProPresenter Cloud workspace", () => {
   beforeEach(() => {
-    tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-workspace-cloud-")));
+    tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-database-cloud-")));
   });
 
   afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));

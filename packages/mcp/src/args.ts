@@ -1,10 +1,10 @@
 /**
- * The command line: at most one library folder, and two options.
+ * The command line: at most one workspace folder, and two options.
  *
- * One folder, because the server serves one library at a time: a song is
- * checked against its own library's configured groups and macros, and a
+ * One folder, because the server serves one workspace at a time: a song is
+ * checked against its own workspace's configured groups and macros, and a
  * second folder's songs would be checked against the wrong lists. Another
- * library is opened with `use_library`, or by the client's roots.
+ * workspace is opened with `use_library`, or by the client's roots.
  *
  * `--read-only` also takes `=true` or `=false`, because the Claude Desktop
  * extension can only pass a setting's value inside a fixed argument, and an
@@ -22,7 +22,7 @@ export function parseArgs(argv: readonly string[]): Args {
     if (!arg.startsWith("--")) {
       if (args.folder !== undefined) {
         throw new Error(
-          `One library folder at a time: ${args.folder} and ${arg} were both given. ` +
+          `One workspace folder at a time: ${args.folder} and ${arg} were both given. ` +
             "Start the server on one; another can be opened with use_library."
         );
       }

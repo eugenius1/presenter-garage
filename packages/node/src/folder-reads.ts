@@ -9,7 +9,7 @@ import { compareRevisions, revisionHistory, revisionSlides } from "./database-re
 
 /**
  * The calls of `DesktopBridge` that only read, answered from a folder that
- * is open, for the two surfaces that serve the web app a library: the
+ * is open, for the two surfaces that serve the web app a workspace: the
  * desktop app's shell and the MCP server's loopback page. Neither has
  * anything here that writes; each keeps what it writes, if anything, to
  * itself.
@@ -41,7 +41,7 @@ export async function describeFolder(dir: string): Promise<{ folder: NativeFolde
   const opened = await openRoots([dir]);
   const root = opened[0];
   const database = await databaseAt(root);
-  // The registry is the one ProPresenter keeps in the folder above a workspace.
+  // The registry is the one ProPresenter keeps in the folder above a database.
   const registered = database ? (await registeredWorkspaces(path.dirname(root))).find((w) => w.root === root) : undefined;
   // Either says Cloud, as the write path's own check (`checkWritableDatabase`) takes either.
   const cloud = registered?.cloud === true || (await hasCloudImprint(root));
@@ -73,7 +73,7 @@ export interface FolderReadsDeps {
 
 /**
  * The read calls, against whatever `current` answers when each is made. An
- * async `current` may refuse, as the MCP server's does once its library has
+ * async `current` may refuse, as the MCP server's does once its workspace has
  * changed under a page still showing the one before.
  */
 export function folderReads(current: () => OpenFolder | Promise<OpenFolder>, deps: FolderReadsDeps = {}): FolderReads {

@@ -14,7 +14,7 @@ import { connect } from "./connect";
 
 /**
  * Choosing slide edits on a review page: docs/design/guard3-review-file.md.
- * Each test has its own library, `out` and reviews folder, and servers that
+ * Each test has its own workspace, `out` and reviews folder, and servers that
  * share the reviews folder, as one computer's servers do across restarts.
  */
 
@@ -124,20 +124,20 @@ describe("planning into a review folder", () => {
     expect([fs.readFileSync(song), fs.readFileSync(other)]).toEqual(before);
   });
 
-  it("never makes the folder inside the library, nor anywhere a relative path would land", async () => {
+  it("never makes the folder inside the workspace, nor anywhere a relative path would land", async () => {
     const { call } = await server();
     const result = await call("plan_slide_edits", { edits: EDITS, out: path.join(library, "out") });
     expect(result.isError).toBe(true);
-    expect(result.text).toMatch(/inside the library/);
+    expect(result.text).toMatch(/inside the workspace/);
     expect(fs.existsSync(path.join(library, "out"))).toBe(false);
     expect((await call("plan_slide_edits", { edits: EDITS, out: "out" })).text).toMatch(/Give an absolute folder for the review, not out/);
   });
 
-  it("never makes the folder it records plans in inside the library", async () => {
+  it("never makes the folder it records plans in inside the workspace", async () => {
     const inside = path.join(library, "Reviews");
     const { call } = await connect(library, { backupDir: backups, reviewsDir: inside, openUrl: async () => true });
     const result = await call("plan_slide_edits", { edits: EDITS, out });
-    expect([result.isError, result.text]).toEqual([true, expect.stringMatching(/is inside a library folder/)]);
+    expect([result.isError, result.text]).toEqual([true, expect.stringMatching(/is inside a workspace/)]);
     expect(fs.existsSync(inside)).toBe(false);
   });
 
@@ -436,7 +436,7 @@ describe("reading and applying a review", () => {
     expect(fs.readFileSync(song)).toEqual(before);
   });
 
-  it("refuses a review made in another library", async () => {
+  it("refuses a review made in another workspace", async () => {
     const { call } = await server();
     const { review } = await planReview(call);
     const elsewhere = path.join(dir, "Elsewhere");

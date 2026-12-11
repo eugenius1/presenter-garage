@@ -58,15 +58,15 @@ function stopIfCancelled(signal?: AbortSignal): void {
 /**
  * The run, in two halves, so AGENTS.md's second guard holds for the whole
  * call and not only for each root by itself: a plan can span several roots,
- * a workspace and a folder of `.pro` files, or two workspaces.
+ * a database and a folder of `.pro` files, or two databases.
  *
- * 1. Every workspace is taken and stays held, its rows checked and backed
+ * 1. Every database is taken and stays held, its rows checked and backed
  *    up; every `.pro` file is read, checked and backed up. Nothing changes.
  * 2. Only once every backup is made and read back, and the call is still
  *    wanted, does each group write.
  *
  * A backup that fails anywhere writes nothing anywhere. A refusal in the
- * first half -- ProPresenter open, a workspace that cannot be written --
+ * first half -- ProPresenter open, a database that cannot be written --
  * refuses the whole call, which is clearest while nothing has been written.
  */
 async function applyPlanNow(
@@ -102,7 +102,7 @@ async function applyPlanNow(
         continue;
       }
       const database = await databaseAt(root);
-      if (!database) throw new UserError(`${root} is no longer a ProPresenter workspace, so nothing in it was written.`);
+      if (!database) throw new UserError(`${root} is no longer a ProPresenter 22 workspace, so nothing in it was written.`);
       stopIfCancelled(signal);
       const write = await stageDatabaseEdits(
         database,
@@ -199,7 +199,7 @@ async function applyPlanNow(
     if (backedUp?.backups) record(onDiskWaiting, await replaceBackedUp(roots, replacements, backedUp.backups));
     return { backupFolder, files: everyFile() };
   } finally {
-    // However the run ended, no workspace is kept from ProPresenter.
+    // However the run ended, no database is kept from ProPresenter.
     for (const { write } of staged) write.abandon();
   }
 }

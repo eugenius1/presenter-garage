@@ -8,7 +8,7 @@ import { loopback, newToken, readJson, servePage } from "./loopback";
 
 /**
  * The web app, served read-only on the MCP server's own loopback server
- * (`loopback.ts`) at `/a/<token>/`, reading the library the server has open
+ * (`loopback.ts`) at `/a/<token>/`, reading the workspace the server has open
  * through the same `DesktopBridge` the desktop app's shell answers, over
  * HTTP (`packages/core/src/lib/served.ts`).
  *
@@ -20,7 +20,7 @@ import { loopback, newToken, readJson, servePage } from "./loopback";
  * docs/design/mcp-served-app.md.
  */
 
-const OTHER_WORKSPACE = "The library Claude has open has changed since this page read it. Read it again.";
+const OTHER_WORKSPACE = "The workspace Claude has open has changed since this page read it. Read it again.";
 
 /** What a call sends: a few strings. */
 const MAX_BODY = 64 * 1024;
@@ -34,18 +34,18 @@ export interface AppHost {
 export function appHost(workspace: WorkspaceHolder, options: { rulesDirs?: readonly string[] } = {}): AppHost {
   const token = newToken();
   const base = `/a/${token}/`;
-  /** The library as the page was last told of it, with the root the server had open then. */
+  /** The workspace as the page was last told of it, with the root the server had open then. */
   let shown: { root: string; open: OpenFolder } | undefined;
-  /** Bumped by every open: an open overtaken while it walked the library leaves `shown` alone. */
+  /** Bumped by every open: an open overtaken while it walked the workspace leaves `shown` alone. */
   let generation = 0;
 
-  /** Open the library the server has open now, whichever it is: the page never names one. */
+  /** Open the workspace the server has open now, whichever it is: the page never names one. */
   async function openServed(): Promise<NativeFolder> {
     const mine = ++generation;
     const { root } = await workspace.get();
     const { folder, open } = await describeFolder(root);
     if (mine !== generation) throw new UserError(`${root} was read again while it was opening.`);
-    // `use_library` while the walk ran: its listing is of a library no longer open, and every read of it would be refused.
+    // `use_library` while the walk ran: its listing is of a workspace no longer open, and every read of it would be refused.
     if ((await workspace.get()).root !== root) throw new UserError(OTHER_WORKSPACE);
     shown = { root, open };
     return folder;
@@ -53,7 +53,7 @@ export function appHost(workspace: WorkspaceHolder, options: { rulesDirs?: reado
 
   const reads = folderReads(
     async () => {
-      // A library opened since, through `use_library` or the client's roots, is not the one the page shows.
+      // A workspace opened since, through `use_library` or the client's roots, is not the one the page shows.
       const { root } = await workspace.get();
       if (!shown || shown.root !== root) throw new UserError(OTHER_WORKSPACE);
       return shown.open;
@@ -65,12 +65,12 @@ export function appHost(workspace: WorkspaceHolder, options: { rulesDirs?: reado
     ...reads,
     pickFolder: openServed,
     reopenLast: openServed,
-    // Nothing to forget: the page never names a library, and the next open is of the one open then. What
+    // Nothing to forget: the page never names a workspace, and the next open is of the one open then. What
     // was shown stays, as every tab of the page shares it: one tab closing its folder closes none of another's.
     forgetLast: async () => {},
-    // Only the library open, which the page opens itself; another is `use_library`'s, asked of the person.
+    // Only the workspace open, which the page opens itself; another is `use_library`'s, asked of the person.
     workspaces: async () => [],
-    openWorkspace: () => Promise.reject(new UserError("Opening another library is Claude's: ask it to, with use_library.")),
+    openWorkspace: () => Promise.reject(new UserError("Opening another workspace is Claude's: ask it to, with use_library.")),
   };
 
   /** The built app, marked as served so it installs the HTTP bridge, its favicon left out: it would be a second file. */
@@ -105,7 +105,7 @@ export function appHost(workspace: WorkspaceHolder, options: { rulesDirs?: reado
       return send(200, bytes, "application/octet-stream", { [HASH_HEADER]: sha256 });
     }
     return send(200, JSON.stringify(answer ?? null), "application/json");
-  }, "The library could not be read.");
+  }, "The workspace could not be read.");
 
   return {
     serve: async () => `${await server.origin()}${base}`,

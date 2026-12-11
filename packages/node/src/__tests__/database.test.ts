@@ -113,7 +113,7 @@ beforeEach(async (context) => {
 
 afterEach(() => tmp && fs.rmSync(tmp, { recursive: true, force: true }));
 
-describe("a workspace as a library", () => {
+describe("a database read as a workspace", () => {
   it("lists its presentations at the paths their files used to have", async () => {
     const { files, truncated } = await findPresentations(roots);
     expect(truncated).toBe(false);
@@ -153,7 +153,7 @@ describe("a workspace as a library", () => {
 
   it("refuses the folder of workspaces, naming the ones inside it", async () => {
     await expect(openRoots([path.dirname(workspace)])).rejects.toThrow(workspace);
-    // A folder that merely has folders in it is still a library like any other.
+    // A folder that merely has folders in it is still a workspace like any other.
     expect(await openRoots([tmp])).toEqual([tmp]);
   });
 
@@ -167,7 +167,7 @@ describe("a workspace as a library", () => {
     expect(files).toHaveLength(3);
     for (const file of files) expect(file.startsWith(workspace + path.sep)).toBe(true);
     // Nothing answers to it by name either, so the file on disk there is not read as the workspace's.
-    await expect(resolveInRoots(roots, outside)).rejects.toThrow("Outside the configured library folders");
+    await expect(resolveInRoots(roots, outside)).rejects.toThrow("Outside the configured workspaces");
   });
 
   it.skipIf(!canSymlink)("is not a workspace if its database is reached through a link", async () => {
@@ -341,7 +341,7 @@ describe("a workspace as a library", () => {
   });
 });
 
-describe("a workspace is never written", () => {
+describe("a database is never written", () => {
   it("knows a path inside one", async () => {
     expect(await isInDatabase(inWorkspace("Libraries", "Default", "Céleste.pro"))).toBe(true);
     expect(await isInDatabase(path.join(tmp, "elsewhere.pro"))).toBe(false);
@@ -399,7 +399,7 @@ describe("the registry of workspaces", () => {
   });
 });
 
-describe("the library read when none is named", () => {
+describe("the workspace read when none is named", () => {
   const registered = (active: boolean): RegisteredWorkspace => ({
     root: "/ws/v22",
     name: "Church",
@@ -432,7 +432,7 @@ describe("the library read when none is named", () => {
     const [note] = staleNotes(DOCUMENTS, [upgraded]);
     expect(note).toContain(DOCUMENTS);
     expect(note).toContain("/ws/v22");
-    // The folder above is read as holding it, so it is the same stale library.
+    // The folder above is read as holding it, so it is the same stale workspace.
     expect(staleNotes(path.dirname(DOCUMENTS), [upgraded])).toHaveLength(1);
     expect(staleNotes("/somewhere/else", [upgraded])).toEqual([]);
     expect(staleNotes(DOCUMENTS, [registered(true)])).toEqual([]);
@@ -463,7 +463,7 @@ describe("the library read when none is named", () => {
   it("is Documents when that is there, and when nothing is", () => {
     const none = { registered: [registered(false)], documents: DOCUMENTS };
     expect(defaultWorkspace({ ...none, documentsExists: true, folders: ["/a", "/b"] })).toBe(DOCUMENTS);
-    // Named anyway, so "folder not found" says where a library was expected.
+    // Named anyway, so "folder not found" says where a workspace was expected.
     expect(defaultWorkspace({ ...none, documentsExists: false, folders: [] })).toBe(DOCUMENTS);
   });
 
@@ -475,15 +475,15 @@ describe("the library read when none is named", () => {
 });
 
 /**
- * The proof the conversion rests on: a real library before ProPresenter 22
- * upgraded it, and the workspace the upgrade made from it. Every presentation
- * must read the same from both. Skipped where there is no such pair, which
+ * The proof the conversion rests on: a real ProPresenter 7 folder before
+ * ProPresenter 22 upgraded it, and the workspace the upgrade made from it.
+ * Every presentation must read the same from both. Skipped where there is no such pair, which
  * includes CI; see *Testing against real files* in CONTRIBUTING.md.
  */
 const REAL_WORKSPACE = process.env.PP_WORKSPACE_DIR;
 const REAL_LEGACY = process.env.PP_LEGACY_LIBRARY_DIR;
 
-describe.skipIf(!REAL_WORKSPACE || !REAL_LEGACY)("a real workspace against the library it was made from", () => {
+describe.skipIf(!REAL_WORKSPACE || !REAL_LEGACY)("a real ProPresenter 22 workspace against the ProPresenter 7 folder it was made from", () => {
   it("reads every presentation's slides, groups, macros and text as the old file did", async () => {
     const real = await openRoots([REAL_WORKSPACE!]);
     const { files } = await findPresentations(real);
@@ -496,7 +496,7 @@ describe.skipIf(!REAL_WORKSPACE || !REAL_LEGACY)("a real workspace against the l
     for (const file of (await findPresentations(await openRoots([REAL_LEGACY!]))).files) {
       const bytes = fs.readFileSync(file);
       const opened = openPresentation(bytes);
-      // A library holds files that are not presentations; they have no counterpart to find.
+      // A ProPresenter 7 folder holds files that are not presentations; they have no counterpart to find.
       const uuid: string | undefined = opened.problem ? undefined : opened.raw.uuid?.string;
       if (uuid) legacy.set(uuid.toLowerCase(), bytes);
     }
@@ -527,7 +527,7 @@ describe.skipIf(!REAL_WORKSPACE || !REAL_LEGACY)("a real workspace against the l
       compared++;
       if (JSON.stringify(shape(converted)) !== JSON.stringify(shape(before))) different.push(file);
     }
-    // Nearly all of them: a library is not rebuilt in the days after an upgrade.
+    // Nearly all of them: a workspace is not rebuilt in the days after an upgrade.
     expect(compared).toBeGreaterThan(files.length * 0.9);
     expect(different).toEqual([]);
   }, 300_000);

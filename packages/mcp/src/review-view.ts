@@ -71,7 +71,7 @@ function placed(file: PlannedFile): Pick<ViewFile, "runs" | "stray"> {
  * What the page is sent, or the snapshot holds. `portable` for the
  * snapshot, which is for sending to someone: an outcome is said in the
  * app's own sentence alone, without the system's words after it, which can
- * name a backup's path, and with it the library's and the person's.
+ * name a backup's path, and with it the workspace's and the person's.
  */
 export function reviewData(review: Review, { portable = false } = {}): ReviewData {
   return {

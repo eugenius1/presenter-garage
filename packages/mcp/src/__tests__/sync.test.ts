@@ -10,7 +10,7 @@ import { writeLibrary, type SongSpec } from "@presenter-garage/node/__tests__/so
 import { connect } from "./connect";
 
 /**
- * From a comparison to the base library reading as the person chose, end to
+ * From a comparison to the base workspace reading as the person chose, end to
  * end through the server: compare_libraries, a decisions.json as the report
  * saves one, plan_sync_edits making a review the page shows, and
  * apply_slide_edits writing what was left ticked there.
@@ -123,7 +123,7 @@ describe("plan_sync_edits", () => {
     expect(song.groups).toEqual((await readSource({ label: "bas", path: bas })).songs[0].groups);
   });
 
-  it("refuses a comparison whose base is not the library open", async () => {
+  it("refuses a comparison whose base is not the workspace open", async () => {
     const call = await server();
     const { compare, decisions } = await compared(call, () => "b");
     const json = path.join(compare, "compare.json");

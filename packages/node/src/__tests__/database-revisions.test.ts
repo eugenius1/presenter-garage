@@ -185,7 +185,7 @@ describe("grouping saves into revisions", () => {
   });
 });
 
-describe.skipIf(!sqlite)("a presentation's revisions in a workspace", () => {
+describe.skipIf(!sqlite)("a presentation's revisions in a database", () => {
   let tmp: string;
   let file: string;
 
