@@ -272,7 +272,7 @@ export function createServer(start: OpenWorkspace | { problem: string }, options
       description:
         "Run the team's rules (their rules.json, compiled from RULES.md) on one .pro file or a folder; with neither, " +
         "on the whole workspace. With no rules.json, runs the default text checks: leading/trailing/repeated spaces, blank " +
-        "lines inside a slide, and lines ending in a comma, semicolon or full stop. Each finding gives its rule, tier, " +
+        "lines inside a slide or around its text, and lines ending in a comma, semicolon or full stop. Each finding gives its rule, tier, " +
         "slide, group and line, and a message. Lists only files with findings; `notes` says what to know before trusting them." +
         (options.readOnly
           ? ""
@@ -345,9 +345,11 @@ export function createServer(start: OpenWorkspace | { problem: string }, options
       title: "Read the presentation playlists",
       description:
         "Read ProPresenter's presentation playlists (the services built from songs, headers and media, as " +
-        "opposed to the media bin): every playlist and its entries in order. A presentation or media entry's " +
-        "`file` is an absolute path wherever one can be worked out, and a presentation's can be " +
-        "passed to read_presentation; `arrangement` is the arrangement it plays, when it names one.",
+        "opposed to the media bin): every playlist, with its `uuid` to tell apart two of the same name, and its " +
+        "entries in order. A presentation or media entry's `file` is an absolute path wherever one can be worked " +
+        "out, and a presentation's can be passed to read_presentation; `arrangement` is the arrangement it plays, " +
+        "when it names one. A presentation entry marked `missing` plays nothing: its presentation is gone, and " +
+        "`lastKnownName` is only the name the entry still carries.",
       inputSchema: {
         path: z
           .string()

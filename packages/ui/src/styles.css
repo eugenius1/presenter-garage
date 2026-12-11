@@ -586,7 +586,7 @@ select.mini { max-width: 9em; }
 .whitespace { white-space: pre-wrap; }
 
 .tag.leadingSpace, .tag.trailingSpace { background: var(--renamed-soft); color: var(--renamed-strong); }
-.tag.blankLine { background: var(--moved-soft); color: var(--moved-strong); }
+.tag.blankLine, .tag.paddingLine { background: var(--moved-soft); color: var(--moved-strong); }
 .tag.repeatedSpace { background: var(--retimed-soft); color: var(--retimed-strong); }
 /* One hue for all three trailing-punctuation checks: they are one family and
    the label already says which mark it is. */

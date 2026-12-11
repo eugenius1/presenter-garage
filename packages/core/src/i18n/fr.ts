@@ -271,6 +271,7 @@ export const fr: Dictionary = {
         leadingSpace: "Espace au début",
         trailingSpace: "Espace à la fin",
         blankLine: "Ligne vide",
+        paddingLine: "Ligne vide en bordure",
         repeatedSpace: "Espace double",
         trailingComma: "Virgule finale",
         trailingSemicolon: "Point-virgule final",
@@ -280,6 +281,8 @@ export const fr: Dictionary = {
         leadingSpace: "La ligne commence par une espace, ce qui la décale vers la droite à l'écran.",
         trailingSpace: "La ligne finit par une espace. Invisible dans l'éditeur, mais cela affecte le centrage.",
         blankLine: "Une ligne entre deux lignes de texte qui n'affiche rien — elle laisse un trou sur la diapositive.",
+        paddingLine:
+          "Une ligne vide avant la première ligne de texte de la zone ou après la dernière. À la fin, elle remonte un texte centré.",
         repeatedSpace: "Deux espaces ou plus à la suite dans la ligne.",
         trailingComma:
           "La ligne se termine par une virgule. Normal dans un texte, mais cela se remarque en fin de diapositive.",
@@ -446,7 +449,7 @@ export const fr: Dictionary = {
       },
       // Dit avant qu’on choisisse des modifications dans un espace de travail ProPresenter Cloud.
       cloudWrite:
-        "Ceci est un espace de travail ProPresenter Cloud. Une modification de la même zone de texte faite sur un autre ordinateur, et pas encore synchronisée ici, peut remplacer celle-ci à la prochaine synchronisation, la zone de texte tout entière.",
+        "Ceci est un espace de travail ProPresenter Cloud. Si la même zone de texte a été modifiée sur un autre ordinateur et que cette modification n’est pas encore synchronisée ici, une seule des deux modifications survit à la prochaine synchronisation : la zone de texte entière d’un côté remplace celle de l’autre, et l’autre modification est perdue sans que ProPresenter ne dise rien. La plus récente ne survit pas forcément. Si quelqu’un peut modifier ces chants ailleurs, laissez d’abord ProPresenter synchroniser cet espace de travail.",
       runRefusals: {
         propresenterOpen:
           "ProPresenter a cet espace de travail ouvert : rien n’a été écrit, car une modification faite sous lui serait perdue à son prochain enregistrement. Quittez ProPresenter et enregistrez de nouveau.",
@@ -479,7 +482,7 @@ export const fr: Dictionary = {
         documentShape:
           "ce document de ProPresenter 22 ne contient pas ce que la modification change à l’endroit ou sous la forme où il a été lu : il a donc été laissé tel quel",
         unsynced:
-          "cette présentation Cloud a des modifications que ProPresenter n’a pas encore envoyées à Cloud. Ouvrez ProPresenter, laissez-le synchroniser, quittez-le, puis réessayez",
+          "cette présentation Cloud a des modifications que ProPresenter n’a pas encore envoyées à Cloud. Ouvrez ProPresenter, reprenez la synchronisation Cloud si elle est en pause, laissez-le synchroniser, quittez-le, puis réessayez",
         needsChange:
           "une modification choisie en demande une autre qui n’a pas été choisie : un groupe n’est supprimé qu’une fois toutes ses diapositives déplacées ou supprimées, donc rien n’a été écrit",
       },

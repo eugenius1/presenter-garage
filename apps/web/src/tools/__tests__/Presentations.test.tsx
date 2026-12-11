@@ -13,7 +13,8 @@ import {
   writeTextBoxes,
 } from "@presenter-garage/core/lib/presentation";
 import { MACROS, rtfWithHeader, syntheticMacroSong, syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
-import { applyFixes, examine, fixKey, planFixes } from "@presenter-garage/core/lib/fixes";
+import { examine } from "@presenter-garage/core/lib/examine";
+import { applyFixes, fixKey, planFixes } from "@presenter-garage/core/lib/fixes";
 import { DEFAULT_RULES, parseRules } from "@presenter-garage/core/lib/rules";
 import type { FolderAccess, PickedFolder } from "@presenter-garage/core/lib/folder";
 import {
@@ -787,7 +788,7 @@ describe("the desktop app", () => {
     const [file] = applied[0];
     expect(file.path).toBe(`${ROOT}/Chants/Checked Song.pro`);
     expect(file.sha256).toBe(`sha of ${ROOT}/Chants/Checked Song.pro`);
-    expect(file.kinds).toEqual(["leadingSpace", "trailingSpace", "blankLine", "repeatedSpace"]);
+    expect(file.kinds).toEqual(["leadingSpace", "trailingSpace", "blankLine", "paddingLine", "repeatedSpace"]);
     expect(file.lines).toHaveLength(boxes.length - 1);
     // What was shown, never bytes: the shell works the fix out again itself.
     for (const line of file.lines) expect(Object.keys(line).sort()).toEqual(["after", "before", "boxIndex", "lineIndex"]);
@@ -1073,7 +1074,7 @@ describe("the desktop app", () => {
     const user = userEvent.setup();
     renderTool();
     await openFolder(user);
-    expect(screen.getByText(/^This is a ProPresenter Cloud workspace\. A change made to the same text box on another computer/)).toBeInTheDocument();
+    expect(screen.getByText(/^This is a ProPresenter Cloud workspace\. If the same text box was changed on another computer/)).toBeInTheDocument();
     const fix = screen.getByRole("button", { name: /^Fix \d+ lines?$/ });
     expect(fix).toBeEnabled();
     await user.click(fix);

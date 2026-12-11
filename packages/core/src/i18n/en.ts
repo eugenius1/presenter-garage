@@ -263,6 +263,7 @@ export const en = {
         leadingSpace: "Leading space",
         trailingSpace: "Trailing space",
         blankLine: "Blank line",
+        paddingLine: "Blank line at the edge",
         repeatedSpace: "Double space",
         trailingComma: "Trailing comma",
         trailingSemicolon: "Trailing semicolon",
@@ -272,6 +273,8 @@ export const en = {
         leadingSpace: "The line begins with a space, which shifts it right on screen.",
         trailingSpace: "The line ends with a space. Invisible in the editor, but it affects centring.",
         blankLine: "A line between two lines of text that shows nothing — it leaves a gap on the slide.",
+        paddingLine:
+          "An empty line before the first line of text in the box or after the last. A trailing one nudges centred text upwards.",
         repeatedSpace: "Two or more spaces in a row inside the line.",
         trailingComma:
           "The line ends with a comma. Fine in prose, but it reads oddly at the end of a slide.",
@@ -440,7 +443,7 @@ export const en = {
       // Why a desktop run wrote nothing at all.
       // Said before a person chooses changes to a ProPresenter Cloud workspace.
       cloudWrite:
-        "This is a ProPresenter Cloud workspace. A change made to the same text box on another computer, and not yet synced here, can replace this one, the whole text box at once, at the next sync.",
+        "This is a ProPresenter Cloud workspace. If the same text box was changed on another computer and that change has not synced here yet, only one of the two changes survives the next sync: one side's whole text box replaces the other's, and the other change is lost without a word from ProPresenter. The one made later does not necessarily survive. If anyone may be editing these songs elsewhere, let ProPresenter sync this workspace first.",
       runRefusals: {
         propresenterOpen:
           "ProPresenter has this workspace open, so nothing was written: a change made under it would be lost the next time it saves. Quit ProPresenter and save again.",
@@ -467,7 +470,7 @@ export const en = {
         documentShape:
           "this ProPresenter 22 document does not hold what the change edits where or as it was read, so it was left alone",
         unsynced:
-          "this Cloud presentation has changes ProPresenter has not sent to Cloud yet. Open ProPresenter, let it sync, quit it, and try again",
+          "this Cloud presentation has changes ProPresenter has not sent to Cloud yet. Open ProPresenter, resume Cloud sync if it is paused, let it sync, quit it, and try again",
         needsChange:
           "a change chosen needs another that was not chosen: a group is dropped only once every slide it holds is moved or removed, so nothing was written",
       },

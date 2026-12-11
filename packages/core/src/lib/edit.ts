@@ -46,6 +46,16 @@ export type Edit = LineFix | StructureChange;
 export const isLine = (edit: Edit): edit is LineFix => edit.kind === "line";
 export const isStructural = (edit: Edit): edit is StructureChange => edit.kind !== "line";
 
+/**
+ * How many of a file's edits are lines of text and how many structural
+ * changes: reported apart, since a person who ticked five lines and two
+ * structural changes changed five lines, not seven.
+ */
+export function countEdits(edits: readonly Edit[]): { lines: number; structural: number } {
+  const lines = edits.filter(isLine).length;
+  return { lines, structural: edits.length - lines };
+}
+
 /** A plan's edits as the writers take them: the lines, and the structural changes, each in the order given. */
 export function split(edits: readonly Edit[]): { lines: LineFix[]; changes: StructureChange[] } {
   return { lines: edits.filter(isLine), changes: edits.filter(isStructural) };

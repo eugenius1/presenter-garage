@@ -742,7 +742,11 @@ and `last_shared_version_vector_absence_reason` has to be `NULL`. Otherwise the 
 has a change Cloud has not confirmed -- made in ProPresenter with sync
 paused, say -- and ours would go up together with it, so the person is told
 that ProPresenter has changes it has not sent to Cloud yet, and to open
-ProPresenter, let it sync, quit, and try again; the warning about another
+ProPresenter, resume Cloud sync if it is paused, let it sync, quit, and
+try again. At plan time it also says what the change is where it can
+(`unsentChanges()`): an edit, and when, or only the arrangement a song was
+opened on, which ProPresenter records on opening a song and so holds back
+whenever sync is paused. The warning about another
 computer's changes is the confirmation's, below. That is also why a
 second write to a document waits: our own change lags until ProPresenter has
 sent it. A row with no snapshot (`availability = 1`, listed but not
@@ -750,10 +754,13 @@ downloaded) is still refused.
 
 **The person is told it is Cloud before they choose** (guard 3): the MCP
 server's confirmation, and the desktop app beside its button that writes
-(`FixCard.tsx`), say so on every Cloud write, and that a change made to the
-same text box on another computer, not yet synced here, can replace this one
-whole at the next sync (`tools.presentations.cloudWrite` in
-`packages/core/src/i18n`). From the Loro rules above, one whole box replaces
+(`FixCard.tsx`), say so on every Cloud write, and say plainly what a change
+to the same text box on another computer, not yet synced here, costs: only
+one of the two survives the next sync, one side's whole box replacing the
+other's with no word from ProPresenter, and not the later one by the clock
+(`tools.presentations.cloudWrite` in `packages/core/src/i18n`; seen on a
+real Cloud workspace in
+[#55](https://github.com/eugenius1/presenter-garage/issues/55)). From the Loro rules above, one whole box replaces
 the other, so guard 4 holds only until then. A plan records whether it read
 the workspace as Cloud, and applying refuses it as `stale` if the workspace
 reads otherwise by then, either way: the person chose with or without the

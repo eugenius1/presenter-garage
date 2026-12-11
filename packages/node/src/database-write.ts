@@ -24,6 +24,7 @@ import { UserError, LossyFile, UnsyncedDocument, DatabaseRefused } from "./paths
 import { backupPath, errorDetail, runFolder, same, sha256, writeBackups, type WriteOutcome } from "./write";
 import { hex, isOwnPath, openDatabase, type StoredDocument, type Database } from "./database";
 import { checkWritableDatabase, unverified, VERIFIED_USER_VERSION } from "./database-check";
+import { historyOf, isEdit, NOT_EDITS } from "./database-history";
 
 /**
  * Writing slide text into a ProPresenter 22 workspace.
@@ -119,6 +120,36 @@ export function syncedWithCloud(row: Row, version: ReadonlyMap<string, number>):
   if (row.last_shared_version_vector_absence_reason !== null || !decoded || !coversVersion(decoded, version)) throw new FixError("unsynced");
 }
 
+/**
+ * What a Cloud document's changes Cloud has not confirmed are, in a
+ * sentence for the person `syncedWithCloud()` refused, or nothing when it
+ * cannot be told. Opening a song in ProPresenter records the arrangement it
+ * opened on, a change like any other, held back with the rest while sync is
+ * paused; told apart from an edit by `isEdit()`'s rule. Only says: it
+ * refuses nothing, and lets nothing through.
+ */
+export function unsentChanges(row: Row, file: string): string {
+  const shared = ArrayBuffer.isView(row.last_shared_version_vector) ? decodeVersionVector(row.last_shared_version_vector) : undefined;
+  if (row.last_shared_version_vector_absence_reason !== null || !shared) return "";
+  let history;
+  try {
+    history = historyOf(row.snapshot, file);
+  } catch {
+    // A history that will not read must not turn the refusal into another.
+    return "";
+  }
+  const unsent = history.filter((change) => change.counter + change.length > (shared.get(change.peer) ?? 0));
+  const edits = unsent.filter(isEdit);
+  const last = edits.at(-1)?.at;
+  if (edits.length > 0) {
+    return `The change not sent yet is an edit${last ? `, the last made ${last.toISOString()}` : ""}.`;
+  }
+  if (unsent.length > 0 && unsent.every((change) => change.at && !change.message && change.fields.length > 0 && change.fields.every((f) => NOT_EDITS.has(f)))) {
+    return "The change not sent yet only records the arrangement the song was opened on, which ProPresenter writes whenever a song is opened.";
+  }
+  return "";
+}
+
 type Sqlite = import("node:sqlite").DatabaseSync;
 
 /** A document's frontiers in one spelling, in order. */
@@ -174,7 +205,8 @@ export async function readForPlanning(
     try {
       syncedWithCloud(row, version);
     } catch {
-      throw new UnsyncedDocument(`${document.path}: ${refusals.unsynced}. Nothing was planned.`);
+      const what = unsentChanges(row, document.path);
+      throw new UnsyncedDocument(`${document.path}: ${refusals.unsynced}.${what ? ` ${what}` : ""} Nothing was planned.`);
     }
   }
   const { message } = presentationFromDatabase(root);

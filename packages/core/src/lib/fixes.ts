@@ -3,23 +3,19 @@
 // plan are one contract, kept together so guards 1 and 4 read in one place.
 
 import {
-  checkPresentation,
   checkPresentationFidelity,
   decodePresentation,
   encodePresentation,
-  openPresentation,
   readPresentation,
   RUN_CLASS,
   textBoxRanges,
   SPACE_CLASS,
   TRAILING_PUNCTUATION,
-  unreadableReport,
   writeTextBoxes,
   type AttributeRange,
   type PresentationDoc,
-  type PresentationReport,
-  type ReadProblem,
   type TextIssue,
+  type TextBox,
   type TextIssueKind,
   type TrailingPunctuation,
 } from "./presentation";
@@ -37,12 +33,10 @@ import {
   type TextCut,
 } from "./rtf-edit";
 import { groupBy } from "./collections";
-import { contextSlides, type ContextSlide } from "./slide-context";
 import type { RawDoc } from "./decode";
-import type { Finding } from "./rules";
 import { AttributeRangeError, rangesAfter, type LineStyling } from "./ranges";
 import { readStructure, sameStructure, type SlideAdd } from "./structure";
-import { split, type Edit } from "./edit";
+import { countEdits, split, type Edit } from "./edit";
 import { asRead, readsBackWhole } from "./read-back";
 import { addedBoxes, applyStructure, boxSources, expectStructure, reordered, structural } from "./structure-apply";
 import { newSlideWords, writeNewSlides } from "./new-slide";
@@ -159,6 +153,7 @@ function cutsFor(kind: TextIssueKind, text: string): TextCut[] {
         ];
       });
     case "blankLine":
+    case "paddingLine":
       // Handled as a whole-line removal; a blank line has no text to cut.
       return [];
     default: {
@@ -187,10 +182,12 @@ function preview(text: string, cuts: readonly TextCut[]): string {
  * repaired approximately.
  */
 function planLine(
-  rtf: string,
+  box: TextBox,
   line: RtfLine,
-  issues: readonly TextIssue[]
+  issues: readonly TextIssue[],
+  removed: ReadonlySet<number>
 ): LineFix | null {
+  const rtf = box.rtf;
   const first = issues[0];
   const kinds = issues.map((i) => i.kind);
   const site = {
@@ -204,10 +201,16 @@ function planLine(
     source: rtf,
   };
 
-  if (kinds.includes("blankLine")) {
+  if (kinds.includes("blankLine") || kinds.includes("paddingLine")) {
     // A blank line is removed outright: there is nothing on it to trim, and
-    // leaving the paragraph behind is the problem being reported.
-    const edits = lineEdit(line);
+    // leaving the paragraph behind is the problem being reported. The last
+    // line of a box has no break of its own to take, so it goes with the
+    // break before it, as `planLineEdits()` removes one -- but not beside
+    // the line above it going too, which takes that same break (`lastLines`):
+    // the rest of a trailing run is left for the next pass.
+    const last = line.index === box.lines.length - 1;
+    if (last && removed.has(line.index - 1)) return null;
+    const edits = last ? lastLineEdit(rtf, box.lines) : lineEdit(line);
     return edits && { ...site, before: line.text, after: null, edits };
   }
 
@@ -229,13 +232,27 @@ function planLine(
  */
 export function planFixes(doc: PresentationDoc, issues: readonly TextIssue[]): LineFix[] {
   const boxes = new Map(doc.textBoxes.map((box) => [box.boxIndex, box]));
-  const fixes: LineFix[] = [];
-  for (const group of groupBy(issues, fixKey).values()) {
+  const groups = [...groupBy(issues, fixKey).values()].flatMap((group) => {
     const box = boxes.get(group[0].boxIndex);
     const line = box?.lines[group[0].lineIndex];
-    if (!box || !line) continue;
-    const fix = planLine(box.rtf, line, group);
-    if (fix) fixes.push(fix);
+    return box && line ? [{ box, line, group }] : [];
+  });
+  const last = ({ box, line }: (typeof groups)[number]) => line.index === box.lines.length - 1;
+  const fixes: LineFix[] = [];
+  /** Each box's lines a planned fix removes, by index: a box's last line waits on the line above it. */
+  const removed = new Map<number, Set<number>>();
+  for (const { box, line, group } of [...groups.filter((g) => !last(g)), ...groups.filter(last)]) {
+    const fix = planLine(box, line, group, removed.get(box.boxIndex) ?? new Set());
+    // A box's last line removed is checked as `planLineEdits()` checks it,
+    // since what goes with it is more than the line: one that would not
+    // read back, alone or with the box's other fixes -- a line above it left
+    // empty no longer reads as a line once the break after it goes -- is left
+    // reported and untouched, for the next pass.
+    if (!fix) continue;
+    const lastRemoved = fix.lineIndex === box.lines.length - 1 && fix.after === null;
+    if (lastRemoved && !(readsBack(box, [fix]) && readsBack(box, [...fixes.filter((f) => f.boxIndex === box.boxIndex), fix]))) continue;
+    fixes.push(fix);
+    if (fix.after === null) removed.set(box.boxIndex, (removed.get(box.boxIndex) ?? new Set()).add(fix.lineIndex));
   }
 
   // Back into reading order, which is the order the findings were listed in.
@@ -652,8 +669,10 @@ export interface FileFixPlan {
 
 export interface FixOutcome {
   path: string;
-  /** How many changes this file's plan makes: lines, and structural changes. */
+  /** How many lines of text this file's plan changes. */
   lines: number;
+  /** How many structural changes it makes besides: a group renamed, a slide moved. */
+  structural: number;
   /** The fixed file, when one could be produced. */
   bytes?: Uint8Array;
   /** Why it was refused or could not be saved, when it was. */
@@ -696,7 +715,7 @@ export async function fixFiles(
   const outcomes: FixOutcome[] = [];
 
   for (const [index, plan] of plans.entries()) {
-    const lines = plan.edits.length;
+    const { lines, structural } = countEdits(plan.edits);
     let bytes: Uint8Array;
 
     await onFile?.(plan.path, index, plans.length);
@@ -707,6 +726,7 @@ export async function fixFiles(
       outcomes.push({
         path: plan.path,
         lines,
+        structural,
         reason: e instanceof FixError ? e.reason : "unreadable",
       });
       continue;
@@ -718,76 +738,13 @@ export async function fixFiles(
       } catch {
         // The bytes were good; the folder would not take them. Permission can
         // lapse mid-run, and a file can be open elsewhere.
-        outcomes.push({ path: plan.path, lines, reason: "writeFailed" });
+        outcomes.push({ path: plan.path, lines, structural, reason: "writeFailed" });
         continue;
       }
     }
 
-    outcomes.push({ path: plan.path, lines, bytes });
+    outcomes.push({ path: plan.path, lines, structural, bytes });
   }
 
   return outcomes;
-}
-
-export interface Examined {
-  report: PresentationReport;
-  /**
-   * Just the text boxes carrying findings.
-   *
-   * Enough to plan any fix, and a fraction of the memory: a real workspace of
-   * 880 presentations holds ten megabytes of RTF, of which the boxes with
-   * something wrong in them are two. Keeping those means the reader can switch
-   * a check on or off, or press a filter, and see the fixes change instantly
-   * rather than waiting for the folder to be read again.
-   */
-  fixable: PresentationDoc;
-  /**
-   * The slides around every finding, for showing each fix among its
-   * neighbours. Kept here for the same reason as `findings`: `fixable` has
-   * only the boxes with a problem, and the neighbours are mostly others.
-   */
-  context: ContextSlide[];
-  /**
-   * What a team's rules found, when `examine` was given them. Worked out here
-   * rather than later because `fixable` keeps only the boxes with a text
-   * problem, and the rules look at every slide, group and macro.
-   */
-  findings?: Finding[];
-}
-
-/** A file that will not open: reported, with nothing to fix. */
-export function unreadable(filename: string, problem: ReadProblem, detail?: string): Examined {
-  return {
-    report: unreadableReport(filename, problem, detail),
-    fixable: { name: filename, slideCount: 0, slides: [], textBoxes: [] },
-    context: [],
-  };
-}
-
-/** Read a file, report on it, and keep what a fix would need. */
-export function examine(
-  filename: string,
-  bytes: Uint8Array,
-  rules?: (doc: PresentationDoc) => Finding[]
-): Examined {
-  const opened = openPresentation(bytes);
-  if (opened.problem) return unreadable(filename, opened.problem, opened.detail);
-
-  const { doc } = opened;
-  let report: PresentationReport;
-  let findings: Finding[] | undefined;
-  try {
-    report = checkPresentation(filename, doc);
-    findings = rules?.(doc);
-  } catch (e) {
-    // A check tripping over one file's text marks that file, not the scan.
-    return unreadable(filename, "unreadable", (e as Error).message);
-  }
-  const wanted = new Set(report.issues.map((issue) => issue.boxIndex));
-  return {
-    report,
-    fixable: { ...doc, textBoxes: doc.textBoxes.filter((box) => wanted.has(box.boxIndex)) },
-    context: contextSlides(doc, report.issues),
-    ...(findings ? { findings } : {}),
-  };
 }

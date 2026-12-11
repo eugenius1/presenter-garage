@@ -728,6 +728,7 @@ describe("playlists and themes", () => {
     expect(result.playlists).toEqual([
       {
         path: "Sunday",
+        uuid: expect.any(String),
         items: [
           { kind: "header", name: "Chants" },
           { kind: "presentation", name: "Checked Song", file: song() },
@@ -741,6 +742,29 @@ describe("playlists and themes", () => {
   it("hands out a presentation's file in a form read_presentation takes back", async () => {
     const entry = (await json("read_playlists")).playlists[0].items[1];
     expect((await json("read_presentation", { path: entry.file })).name).toBe("Checked Song");
+  });
+
+  it("marks an entry whose song is no longer in the workspace missing", async () => {
+    const aside = path.join(show, "aside.pro");
+    fs.renameSync(song(), aside);
+    try {
+      const entry = (await json("read_playlists")).playlists[0].items[1];
+      expect(entry).toEqual({ kind: "presentation", missing: true, lastKnownName: "Checked Song", file: song() });
+    } finally {
+      fs.renameSync(aside, song());
+    }
+  });
+
+  it.skipIf(!can.lock)("does not call a song missing because its folder cannot be looked in", async () => {
+    const folder = path.dirname(song());
+    fs.chmodSync(folder, 0o600);
+    try {
+      const entry = (await json("read_playlists")).playlists[0].items[1];
+      expect(entry).toMatchObject({ kind: "presentation", name: "Checked Song", file: song() });
+      expect(entry).not.toHaveProperty("missing");
+    } finally {
+      fs.chmodSync(folder, 0o755);
+    }
   });
 
   it("gives the recorded absolute path for a copy kept outside Playlists", async () => {

@@ -69,6 +69,14 @@ export type TextIssueKind =
   | "leadingSpace"
   | "trailingSpace"
   | "blankLine"
+  /**
+   * An empty line before the first line of text in a box or after the last:
+   * padding rather than a gap, but a trailing one nudges centred text
+   * upwards and is otherwise noise. Its own kind, so a team that pads on
+   * purpose can leave it out (`ignorePadding` on the blank-line rule)
+   * without losing the gaps.
+   */
+  | "paddingLine"
   | "repeatedSpace"
   /**
    * A line whose visible text ends with punctuation that carries on.
@@ -645,9 +653,10 @@ const ENDS_WITH = Object.fromEntries(
 /**
  * Check one presentation's text.
  *
- * A blank line is only reported when it sits between lines that do have text.
- * A box that is blank throughout is an unused placeholder, not a gap in a
- * slide, and there are far more of those than there are real findings.
+ * A blank line between lines that have text is a gap (`blankLine`); one
+ * before the first or after the last is padding (`paddingLine`). A box that
+ * is blank throughout is an unused placeholder, not a gap in a slide, and
+ * there are far more of those than there are real findings.
  */
 export function checkPresentation(
   filename: string,
@@ -676,9 +685,9 @@ export function checkPresentation(
 
     box.lines.forEach((line, i) => {
       if (line.text.trim() === "") {
-        // Only a gap once there is text on both sides of it. A blank line
-        // before the first or after the last is padding, not a hole.
-        if (i > firstReal && i < lastReal) issues.push(at("blankLine", line));
+        // A gap once there is text on both sides of it; before the first or
+        // after the last, padding, which is reported apart.
+        issues.push(at(i > firstReal && i < lastReal ? "blankLine" : "paddingLine", line));
         return;
       }
       if (LEADING_SPACE.test(line.text)) issues.push(at("leadingSpace", line));

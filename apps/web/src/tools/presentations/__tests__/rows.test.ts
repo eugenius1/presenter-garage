@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { examine } from "@presenter-garage/core/lib/fixes";
+import { examine } from "@presenter-garage/core/lib/examine";
 import { decodePresentation, encodePresentation, type TextIssueKind } from "@presenter-garage/core/lib/presentation";
 import { syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
 import { reviewRuns, rowsFor, type ReviewSlide, type Row } from "../rows";

@@ -107,7 +107,8 @@ describe("arranging a song's slides through the MCP server", () => {
     expect(context).toContain("⟦3: copied⟧");
     expect(context).toContain("⟦4: removed⟧");
 
-    expect(result).toMatchObject({ answer: "accept", files: [{ written: true, lines: 5 }] });
+    // Structural changes are counted apart: none of the five is a line of text.
+    expect(result).toMatchObject({ answer: "accept", files: [{ written: true, lines: 0, structural: 5 }] });
     expect(order()).toEqual(["Clean", "Clean", "Leading", "Trailing", "Gap", "Doubled", "Comma", "Punctuation"]);
     const structure = readStructure(read());
     expect(structure.groups.map((g) => g.name)).toEqual(["Couplet 1", "Chorus"]);

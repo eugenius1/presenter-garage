@@ -23,7 +23,7 @@ import {
   remember,
   requestHandlePermission,
 } from "../lib/persistence";
-import { examine, unreadable, type Examined } from "@presenter-garage/core/lib/fixes";
+import { examine, unreadable, type Examined } from "@presenter-garage/core/lib/examine";
 import type { TextIssueKind, TrailingPunctuation } from "@presenter-garage/core/lib/presentation";
 import { toggled } from "@presenter-garage/core/lib/collections";
 import { checkRules, libraryOfSong, type RuleConfiguration } from "@presenter-garage/core/lib/rules";

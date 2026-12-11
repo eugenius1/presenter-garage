@@ -64,6 +64,47 @@ const PLAYLISTS = {
   ],
 };
 
+/**
+ * What a Cloud workspace's playlists were seen to hold, put back by hand
+ * since no real one is at hand: a video known only by its asset id, a song
+ * deleted on another computer whose entry kept its name and lost its path,
+ * one whose path names a song no longer there, and two playlists of one name.
+ */
+const CLOUD_PLAYLISTS = {
+  type: 1,
+  live_video_playlist_nodes: [],
+  playlists: [
+    treeNode("group", "PLAYLIST", {}, [
+      treeNode("playlist", "Sunday", { LinkData: { __tag: null } }, [
+        treeNode("item", "", {
+          ItemType: {
+            __tag: "cue",
+            cue: {
+              uuid: "cue-1",
+              name: "",
+              actions: [
+                {
+                  type: 2,
+                  name: "Countdown Loop",
+                  ActionTypeData: {
+                    __tag: "media",
+                    media: { element: { uuid: "m-1", asset_id: "asset-1", identity_schema_version: "1", TypeProperties: { __tag: "video", video: {} } } },
+                  },
+                },
+              ],
+            },
+          },
+        }),
+        treeNode("item", "Espérance", { ItemType: { __tag: "presentation", presentation: { arrangement_name: "" } } }),
+        treeNode("item", "Gone Song", {
+          ItemType: { __tag: "presentation", presentation: { arrangement_name: "", document_path: localUrl("Libraries/Default/Gone Song.pro") } },
+        }),
+      ]),
+      { ...treeNode("playlist", "Sunday", { LinkData: { __tag: null } }), meta: { uuid: "u-Sunday-2", name: "Sunday", Kind: { __tag: "playlist", playlist: {} } } },
+    ]),
+  ],
+};
+
 const suite = describe.skipIf(!sqlite);
 
 beforeAll(async () => {
@@ -158,6 +199,35 @@ suite("a ProPresenter 22 workspace through the server", () => {
     // names wherever the library was before the upgrade.
     expect(entry.file).toBe(path.join(workspace, "Libraries", "Default", "Amazing Grace.pro"));
     expect((await call("read_presentation", { path: entry.file })).json().name).toBe("Amazing Grace");
+  });
+
+  it("reads a Cloud workspace's media cue, a gone presentation and two playlists of one name", async () => {
+    const replacePlaylists = (root: Record<string, unknown>) => {
+      const db = new sqlite!.DatabaseSync(storeOf(workspace));
+      db.prepare("DELETE FROM workspace_streams WHERE kind = 'PlaylistLibrary'").run();
+      db.close();
+      putDocument(workspace, "PlaylistLibrary", null, root);
+    };
+    replacePlaylists(CLOUD_PLAYLISTS);
+    let answer;
+    try {
+      answer = (await call("read_playlists")).json();
+    } finally {
+      replacePlaylists(PLAYLISTS);
+    }
+    // A workspace's documents say nothing of which ProPresenter saved them, so nothing is said.
+    expect(answer).not.toHaveProperty("appVersion");
+    expect(answer).not.toHaveProperty("platform");
+    expect(answer.playlists.map((p: any) => [p.path, p.uuid])).toEqual([
+      ["Sunday", "u-Sunday"],
+      ["Sunday", "u-Sunday-2"],
+    ]);
+    expect(answer.playlists[0].items).toEqual([
+      // Not a blank cue: a video, under its action's name, with no path to give.
+      { kind: "media", name: "Countdown Loop" },
+      { kind: "presentation", missing: true, lastKnownName: "Espérance" },
+      { kind: "presentation", missing: true, lastKnownName: "Gone Song", file: path.join(workspace, "Libraries", "Default", "Gone Song.pro") },
+    ]);
   });
 
   it("refuses to filter by when a song was last shown rather than calling every one unused", async () => {
@@ -319,7 +389,7 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
       const result = (await cloudCall("apply_slide_edits", { planId: planned.planId })).json();
       const { message } = asks[0].params as { message: string };
       expect(message.startsWith(createI18n("en").t.tools.presentations.cloudWrite)).toBe(true);
-      expect(message).toMatch(/not yet synced here, can replace this one/);
+      expect(message).toMatch(/only one of the two changes survives the next sync/);
       expect(result.files).toEqual([expect.objectContaining({ written: true, lines: 1 })]);
       const read = (await cloudCall("read_presentation", { path: song })).json();
       expect(read.slides[6].textBoxes[0].lines[0]).toBe("Que ton nom");

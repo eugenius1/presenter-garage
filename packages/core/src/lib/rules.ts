@@ -67,7 +67,12 @@ export interface RuleBase {
 
 export type Rule = RuleBase &
   (
-    | { check: "leading-trailing-space" | "repeated-space" | "blank-line" | "trailing-comma" | "trailing-full-stop" | "trailing-semicolon" }
+    | { check: "leading-trailing-space" | "repeated-space" | "trailing-comma" | "trailing-full-stop" | "trailing-semicolon" }
+    | {
+        check: "blank-line";
+        /** For a team that pads on purpose: an empty line above or below a box's text is then left alone. */
+        ignorePadding?: boolean;
+      }
     | {
         check: "repeated-group-text";
         /** Where a line breaks on a slide does not count, only the words. Off by default: a repeat is shown as it was first. */
@@ -129,7 +134,9 @@ export interface RuleSet {
 export const CHECK_GUIDE: Record<CheckName, string> = {
   "leading-trailing-space": "A line that starts or ends with a space. No parameters.",
   "repeated-space": "Two or more spaces in a row inside a line. No parameters.",
-  "blank-line": "An empty line between two lines of text in one box. No parameters.",
+  "blank-line":
+    "An empty line in a box that has text: between two lines of text, or before the first or after the last, which nudges " +
+    "centred text. ignorePadding: true for a team that pads on purpose, to report only the empty lines between two lines of text.",
   "trailing-comma": "A line ending in a comma. No parameters.",
   "trailing-full-stop": "A line ending in a full stop; an ellipsis is not one. No parameters.",
   "trailing-semicolon": "A line ending in a semicolon. No parameters.",
@@ -174,7 +181,7 @@ const COMMON_KEYS = ["id", "check", "tier", "libraries", "note"];
 const PARAMS: Record<CheckName, { required: string[]; optional: string[] }> = {
   "leading-trailing-space": { required: [], optional: [] },
   "repeated-space": { required: [], optional: [] },
-  "blank-line": { required: [], optional: [] },
+  "blank-line": { required: [], optional: ["ignorePadding"] },
   "trailing-comma": { required: [], optional: [] },
   "trailing-full-stop": { required: [], optional: [] },
   "trailing-semicolon": { required: [], optional: [] },
@@ -251,6 +258,9 @@ export function parseRules(value: unknown): RuleSet {
         break;
       case "group-names":
         if (r.names !== undefined && !isStrings(r.names)) at(name, "names must be a list of group names");
+        break;
+      case "blank-line":
+        if (r.ignorePadding !== undefined && typeof r.ignorePadding !== "boolean") at(name, "ignorePadding must be true or false");
         break;
       case "repeated-group-text":
         if (r.ignoreLineBreaks !== undefined && typeof r.ignoreLineBreaks !== "boolean") at(name, "ignoreLineBreaks must be true or false");
@@ -395,7 +405,7 @@ export interface RuleTarget {
 const TEXT_ISSUES: Partial<Record<CheckName, TextIssueKind[]>> = {
   "leading-trailing-space": ["leadingSpace", "trailingSpace"],
   "repeated-space": ["repeatedSpace"],
-  "blank-line": ["blankLine"],
+  "blank-line": ["blankLine", "paddingLine"],
   "trailing-comma": ["trailingComma"],
   "trailing-full-stop": ["trailingFullStop"],
   "trailing-semicolon": ["trailingSemicolon"],
@@ -437,6 +447,7 @@ export function checkRules(doc: PresentationDoc, set: RuleSet, target: RuleTarge
       textIssues ??= checkPresentation(target.song, doc).issues;
       for (const issue of textIssues) {
         if (!kinds.includes(issue.kind)) continue;
+        if (issue.kind === "paddingLine" && rule.check === "blank-line" && rule.ignorePadding) continue;
         add(
           issue.slideIndex,
           { kind: "text", issue: issue.kind },

@@ -557,6 +557,17 @@ export function withAttributes(bytes: Uint8Array, byBox: Record<number, object[]
   return encodePresentation(doc);
 }
 
+/** A presentation with these text boxes' RTF bodies replaced, by box, each written as `textSlide` writes one. */
+export function withBodies(bytes: Uint8Array, byBox: Record<number, string>): Uint8Array {
+  const doc = decodePresentation(bytes);
+  for (const { boxIndex, cueUuid, actionIndex, elementIndex } of textBoxAddresses(doc)) {
+    if (byBox[boxIndex] === undefined) continue;
+    const cue = doc.cues.find((c: any) => c.uuid?.string === cueUuid);
+    cue.actions[actionIndex].slide.presentation.base_slide.elements[elementIndex].element.text.rtf_data = rtfDocument(byBox[boxIndex]);
+  }
+  return encodePresentation(doc);
+}
+
 /** Whether index `i` of `s` falls between the two halves of a surrogate pair. */
 export function insidePair(s: string, i: number): boolean {
   return /[\uD800-\uDBFF]$/.test(s.slice(0, i)) && /^[\uDC00-\uDFFF]/.test(s.slice(i));

@@ -1,5 +1,5 @@
 import { useMemo, useRef } from "react";
-import type { Examined } from "@presenter-garage/core/lib/fixes";
+import type { Examined } from "@presenter-garage/core/lib/examine";
 import type { Finding } from "@presenter-garage/core/lib/rules";
 import { describeFinding, findingTags } from "@presenter-garage/core/i18n/rules";
 import { useI18n } from "../../i18n";

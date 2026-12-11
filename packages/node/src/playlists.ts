@@ -1,9 +1,11 @@
+import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DecodeError, enumLabel, type RawDoc } from "@presenter-garage/core/lib/decode";
 import { LOCAL_ROOT, rawChildren, rawItems } from "@presenter-garage/core/lib/model";
 import { decodePlaylistsDocument } from "@presenter-garage/core/lib/playlists";
-import { findPlaylists, UserError, readWorkspaceFile } from "./workspace";
+import { documentAt } from "./database";
+import { findPlaylists, isInside, readWorkspaceFile, UserError } from "./workspace";
 
 /**
  * ProPresenter's presentation playlists, the services built from songs,
@@ -15,16 +17,27 @@ import { findPlaylists, UserError, readWorkspaceFile } from "./workspace";
 /** One entry of a presentation playlist, cut down to what says what it plays. */
 export interface PlaylistEntry {
   kind: "presentation" | "header" | "media" | "cue" | "placeholder" | "planningCenter" | "other";
-  name: string;
+  /** Absent for a presentation that is missing: its stored name is then only `lastKnownName`. */
+  name?: string;
   /** Absolute where the entry says where it is; else as stored. */
   file?: string;
   /** The arrangement a presentation entry plays, when it names one. */
   arrangement?: string;
+  /**
+   * A presentation entry whose presentation is gone: it names no file, or a
+   * file inside the workspace that is no longer there. ProPresenter shows
+   * one as an empty presentation named `/`, with no library.
+   */
+  missing?: true;
+  /** The name a missing presentation's entry still carries, which is no presentation's now. */
+  lastKnownName?: string;
 }
 
 export interface Playlist {
   /** Folders and the playlist's own name, joined by ` / `. */
   path: string;
+  /** The playlist's own uuid, which tells apart two of the same name. */
+  uuid?: string;
   items: PlaylistEntry[];
 }
 
@@ -62,17 +75,22 @@ function playlistEntry(item: any, showFolder: string | undefined): PlaylistEntry
     return absolutePathOf(url) ?? (local?.path || undefined);
   };
   if (item.presentation) {
-    return {
-      kind: "presentation",
-      name,
-      file: fileOf(item.presentation.document_path),
-      arrangement: item.presentation.arrangement_name || undefined,
-    };
+    const file = fileOf(item.presentation.document_path);
+    const arrangement = item.presentation.arrangement_name || undefined;
+    // A presentation deleted elsewhere and synced here leaves its entry
+    // behind with no path at all, still under the song's old name.
+    if (!file) return { kind: "presentation", missing: true, lastKnownName: name || undefined, arrangement };
+    return { kind: "presentation", name, file, arrangement };
   }
   if (item.header) return { kind: "header", name };
   if (item.cue) {
-    const url = item.cue.actions?.find((a: any) => a.media)?.media?.element?.url;
-    return url ? { kind: "media", name, file: fileOf(url) } : { kind: "cue", name };
+    // A media action makes the entry media whether or not the file's path
+    // survives: a ProPresenter 22 workspace can know a file by its asset id
+    // alone, and such a cue read as a blank cue before.
+    const action = item.cue.actions?.find((a: any) => a.media?.element);
+    if (!action) return { kind: "cue", name };
+    const file = action.media.element.url ? fileOf(action.media.element.url) : undefined;
+    return { kind: "media", name: name || item.cue.name || action.name || (file ? path.basename(file) : ""), file };
   }
   if (item.placeholder) return { kind: "placeholder", name };
   if (item.planning_center) return { kind: "planningCenter", name };
@@ -85,7 +103,11 @@ export function playlistTree(node: any, showFolder: string | undefined, ancestry
     const trail = [...ancestry, child.name ?? ""];
     // A folder holds playlists, not entries; an empty playlist is still listed.
     if (rawChildren(child).length === 0 || rawItems(child).length > 0) {
-      out.push({ path: trail.join(" / "), items: rawItems(child).map((item) => playlistEntry(item, showFolder)) });
+      out.push({
+        path: trail.join(" / "),
+        uuid: child.uuid?.string || undefined,
+        items: rawItems(child).map((item) => playlistEntry(item, showFolder)),
+      });
     }
     playlistTree(child, showFolder, trail, out);
   }
@@ -127,7 +149,47 @@ export async function readPresentationPlaylists(root: string, file?: string) {
       : path.basename(path.dirname(real)) === "Playlists"
         ? path.dirname(path.dirname(real))
         : undefined;
-  return { path: real, bytes, converted, decoded, playlists: playlistTree(decoded.root_node, showFolder) };
+  const playlists = playlistTree(decoded.root_node, showFolder);
+  await markMissing(root, playlists);
+  return { path: real, bytes, converted, decoded, playlists };
+}
+
+/**
+ * Mark each presentation entry whose file should be inside the workspace and
+ * is not. An entry outside it is left alone: a copy of a playlists file from
+ * another computer names that computer's paths, and those say nothing about
+ * whether the song is gone.
+ */
+async function markMissing(root: string, playlists: Playlist[]): Promise<void> {
+  const known = new Map<string, Promise<boolean>>();
+  // Gone only when the folder says there is no such file: a check that
+  // fails for another reason, such as a folder it may not look in, says
+  // nothing either way, and the entry is left as it is.
+  const gone = async (file: string) => {
+    if (await documentAt(file)) return false;
+    return fs.lstat(file).then(
+      () => false,
+      (e: NodeJS.ErrnoException) => e.code === "ENOENT" || e.code === "ENOTDIR"
+    );
+  };
+  const exists = (file: string) => {
+    let found = known.get(file);
+    if (!found) known.set(file, (found = gone(file).then((g) => !g)));
+    return found;
+  };
+  for (const playlist of playlists) {
+    playlist.items = await Promise.all(
+      playlist.items.map(async (entry) => {
+        // A path as stored rather than absolute -- another computer's, or one
+        // the entry gives only relative to a root -- would be resolved against
+        // wherever this runs, and say nothing about this workspace either.
+        if (entry.kind !== "presentation" || !entry.file || !path.isAbsolute(entry.file) || !isInside(root, entry.file)) return entry;
+        if (await exists(entry.file)) return entry;
+        const { name, ...rest } = entry;
+        return { ...rest, missing: true as const, lastKnownName: name || undefined };
+      })
+    );
+  }
 }
 
 /** Where a song is used: one playlist, and how often and with which arrangements it plays the song there. */
@@ -162,7 +224,7 @@ export function playlistUses(playlists: readonly Playlist[], files: readonly str
   const uses = new Map<string, PlaylistUse[]>();
   for (const playlist of playlists) {
     for (const entry of playlist.items) {
-      if (entry.kind !== "presentation" || !entry.file) continue;
+      if (entry.kind !== "presentation" || !entry.file || entry.missing) continue;
       const segments = entry.file.replaceAll("\\", "/").split("/").filter(Boolean);
       let file: string | undefined;
       for (let i = 0; i < segments.length && !file; i++) file = lookup(segments.slice(i).join("/"));

@@ -94,8 +94,10 @@ export type ApplyRefusal =
 
 export interface NativeFileOutcome {
   path: string;
-  /** Lines chosen in it. */
+  /** Lines of text chosen in it. */
   lines: number;
+  /** Structural changes chosen in it besides, when there are any: never counted as lines. */
+  structural?: number;
   written: boolean;
   /** Where its copy from before the change is, once it was made. */
   backup?: string;
