@@ -20,7 +20,11 @@ concurrency:
 jobs:
   review:
     name: Code review
+    # Paused while the architecture-review PRs land, to save Claude usage:
+    # each is reviewed locally with /code-review and by CodeRabbit. The
+    # security review below still runs. Remove `false &&` to resume.
     if: >-
+      false &&
       !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.actor != 'dependabot[bot]'
