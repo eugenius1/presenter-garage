@@ -83,7 +83,7 @@ describe("ReorganiseView", () => {
     await userEvent.click(screen.getByRole("button", { name: /Remove 1 duplicate entry/ }));
     await userEvent.click(screen.getByRole("button", { name: /Remove 1 empty playlist/ }));
 
-    // Quick fixes re-derive from the edited library, not the loaded one.
+    // Quick fixes re-derive from the edited media bin, not the loaded one.
     expect(
       await screen.findByText("The audit found nothing to fix automatically.")
     ).toBeInTheDocument();
@@ -115,7 +115,7 @@ describe("ReorganiseView", () => {
       await waitFor(() => expect(captured.name).toBeTruthy());
 
       // Never the original name: overwriting ProPresenter's own file is how a
-      // library gets destroyed.
+      // workspace gets destroyed.
       expect(captured.name).not.toBe("Media");
       expect(captured.name).toMatch(/^Media-edited-\d{8}-\d{4}$/);
 

@@ -58,7 +58,7 @@ export interface NativeRead {
   bytes: Uint8Array;
   /**
    * What applying checks the file against: of the file's bytes, or for a
-   * workspace document, of its stored snapshot. Handed back with the lines
+   * database document, of its stored snapshot. Handed back with the lines
    * chosen, so a file that changed since it was read is left alone.
    */
   sha256: string;
@@ -151,7 +151,7 @@ export interface NativeRevision {
   from?: string;
   to?: string;
   by: RevisionAuthor;
-  /** The computer's peer id, which is all a workspace says of another computer. */
+  /** The computer's peer id, which is all a database says of another computer. */
   peer: string;
   /** ProPresenter's own, or ours, where it named what it did. */
   message?: string;

@@ -104,13 +104,13 @@ describe("the configured groups", () => {
     ]);
   });
 
-  it("reads a workspace's Groups document the same", () => {
+  it("reads a database's Groups document the same", () => {
     const message = decodeGroupsDocument(syntheticGroupsFile());
     const { message: converted, unmapped } = groupsFromDatabase(
       workspaceDocument("rv.data.ProGroupsDocument", message)
     );
     expect(unmapped).toEqual([]);
-    // The workspace writes uuids in another case; nothing else differs.
+    // The database writes uuids in another case; nothing else differs.
     expect(readGroups(converted).map(({ uuid, ...rest }) => ({ ...rest, uuid: uuid?.toLowerCase() }))).toEqual(
       readGroups(message)
     );
@@ -145,8 +145,8 @@ describe("the configured macros", () => {
     ]);
   });
 
-  it("reads a workspace's Macros document, which holds each macro inside its collection", () => {
-    // Written out from what a real workspace was seen to hold: no macro at
+  it("reads a database's Macros document, which holds each macro inside its collection", () => {
+    // Written out from what a real database was seen to hold: no macro at
     // the top, upper-case uuids, and the action's oneof as `__tag`.
     const root = {
       macro_collections: [
@@ -294,7 +294,7 @@ describe.skipIf(!hasRealConfiguration)("a real Configuration folder", () => {
     }
   });
 
-  it.skipIf(!hasRealLibrary)("knows most of the macros the library's slides trigger", () => {
+  it.skipIf(!hasRealLibrary)("knows most of the macros the workspace's slides trigger", () => {
     const configured = new Set(
       readMacros(decodeMacrosDocument(fs.readFileSync(realConfig("Macros")))).map((m) => m.uuid?.toLowerCase())
     );

@@ -11,7 +11,7 @@ import { loadMediaBytes, type LoadedFile } from "@presenter-garage/core/lib/load
 import { decodeMediaDocument } from "@presenter-garage/core/lib/model";
 import { syntheticMediaFile } from "@presenter-garage/core/lib/__tests__/synthetic";
 
-/** The synthetic library, and a copy with one item renamed and one removed. */
+/** The synthetic media bin, and a copy with one item renamed and one removed. */
 function pair(): { baseline: LoadedFile; compare: LoadedFile } {
   const bytes = syntheticMediaFile();
   const doc = decodeMediaDocument(bytes);

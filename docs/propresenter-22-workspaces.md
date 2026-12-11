@@ -2,7 +2,7 @@
 
 ProPresenter 22 added Cloud workspaces, and with them a new on-disk format
 for **every** workspace, local ones included. Renewed Vision does not document
-it. This is what it was found to be, by upgrading a real library from 20.0.1
+it. This is what it was found to be, by upgrading a real workspace from 20.0.1
 to 22.0.1 on macOS and comparing the disk before and after, and then checked
 against a Cloud workspace on Windows
 ([#51](https://github.com/eugenius1/presenter-garage/issues/51)).
@@ -20,7 +20,7 @@ On first launch a one-time dialog offers **Upgrade Workspace**. Choosing it:
 
 - leaves the old folder (`~/Documents/ProPresenter` by default) untouched.
   Not one file changes. ProPresenter never reads it again, so it stays a
-  readable copy of the library as it was that day;
+  readable copy of the workspace as it was that day;
 - makes a new workspace at
   `~/Library/Application Support/RenewedVision/ProPresenter/Workspaces/<uuid>/`
   on macOS, `%APPDATA%\RenewedVision\ProPresenter\Workspaces\<uuid>\` on
@@ -279,7 +279,7 @@ and three of a Cloud test one:
 
 ## How it was checked
 
-Two libraries, each read from its new workspace and from the folder it was
+Two workspaces, each read from its new database and from the folder it was
 upgraded from, and compared presentation by presentation: 474 on macOS in a
 local workspace, and 1,227 on Windows in a Cloud workspace that had been in
 use for a week. Every slide, its group, and every line of every text box
@@ -290,7 +290,7 @@ and macros, name for name and uuid for uuid. The differences that remain are Pro
 names stored in composed rather than decomposed Unicode, media paths moved
 into the workspace, and some effect defaults rewritten.
 
-The comparison is a test, skipped without a library to run it on: see
+The comparison is a test, skipped without a real workspace to run it on: see
 *Testing against real files* in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## What is not done

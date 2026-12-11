@@ -16,7 +16,7 @@ import { slidesInOrder } from "./presentation";
  * sees around them -- its groups, the order of its slides, its arrangements,
  * and the macros each slide triggers. A structural change is planned here
  * from the decoded message, as a text fix is, and carried out by the same
- * writers: `applyFixes()` for a `.pro` file, and the workspace staging for a
+ * writers: `applyFixes()` for a `.pro` file, and the database staging for a
  * ProPresenter 22 document, which says each change again in the Loro
  * document's terms (`database-edit.ts`).
  *
@@ -28,7 +28,7 @@ import { slidesInOrder } from "./presentation";
  *
  * Most structural changes set values on messages that are already there,
  * or take messages out. A slide copied and a macro added make new ones: in
- * a workspace document, new containers, made and checked as
+ * a database document, new containers, made and checked as
  * `database-copy.ts` and `packages/node/src/loro-edit.ts` say.
  */
 
@@ -124,7 +124,7 @@ function macroActions(cue: any): SlideMacroAction[] {
   });
 }
 
-/** A presentation's structure, from its decoded message (or a workspace document converted to one). */
+/** A presentation's structure, from its decoded message (or a database document converted to one). */
 export function readStructure(raw: RawDoc): PresentationStructure {
   const doc = raw as any;
   return {
@@ -414,7 +414,7 @@ export const sameUuid = (a: string | undefined, b: string | undefined) => !!a &&
 
 /**
  * `value` in the case `model` is written in. A `.pro` file writes uuids
- * lower-case and a workspace upper-case, so a uuid copied in follows the one
+ * lower-case and a database upper-case, so a uuid copied in follows the one
  * it replaces; with nothing to follow, the configured list's own spelling,
  * which is the same format's.
  */

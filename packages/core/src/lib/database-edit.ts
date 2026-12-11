@@ -24,7 +24,7 @@ import {
  * that need neither SQLite nor Loro, so they can be held to account here
  * with nothing but JSON.
  *
- * A workspace document is edited in its own form, never by converting back
+ * A database document is edited in its own form, never by converting back
  * from the message `database.ts` makes of it, which is a projection with
  * fields dropped. So the plan is made here as for a `.pro` file -- the same
  * `LineFix`es, the same `spliceBoxes` -- and then said again in the Loro
@@ -342,7 +342,7 @@ function varint(n: bigint, out: number[]): void {
  * of peers, then for each peer in ascending order of id the id as a varint
  * and its counter as a zigzag varint. Not what Loro's own `encode()` gives,
  * which is in no particular order. Reproduced for every row of a real
- * workspace.
+ * database.
  *
  * Keys are peer ids in decimal, as `VersionVector.toJSON()` gives them.
  */

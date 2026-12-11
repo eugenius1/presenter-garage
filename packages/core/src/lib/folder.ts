@@ -27,7 +27,7 @@ import { desktopBridge } from "./desktop";
  * handle here; see `desktop.ts`.
  *
  * The MCP server serving the app is a fourth, `served`: the same bridge,
- * answered over HTTP, reading only the library the server has open, and
+ * answered over HTTP, reading only the workspace the server has open, and
  * writing nothing; see `served.ts`.
  */
 
@@ -230,7 +230,7 @@ export function readFolderFromInput(
 /**
  * The presentations in a ProPresenter workspace.
  *
- * Dotfiles are not presentations, whatever they are named. A real library
+ * Dotfiles are not presentations, whatever they are named. A real workspace
  * turned up a 51 KB file called `.pro` that decodes to a presentation with no
  * slides in it, and macOS scatters `._Song.pro` resource forks across any
  * folder that has been near a USB stick -- those decode to nothing at all and

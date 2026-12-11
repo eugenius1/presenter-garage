@@ -66,7 +66,7 @@ export function httpBridge(base: string, send: typeof fetch = (...args) => fetch
     async read(path) {
       const response = await call("read", [path]);
       const sha256 = response.headers.get(HASH_HEADER);
-      // Empty is a hash too: a workspace document whose snapshot was stored without one (`readWithHash()`).
+      // Empty is a hash too: a database document whose snapshot was stored without one (`readWithHash()`).
       if (sha256 === null) throw new Error(`${path} came back without its hash.`);
       return { bytes: new Uint8Array(await response.arrayBuffer()), sha256 };
     },

@@ -22,7 +22,7 @@ The four guards, and where each surface keeps them, are in
   its own dark mode and no French.
 - **The desktop app has to be installed.** Someone who uses Presenter
   Garage through Claude already runs the MCP server, which already has a
-  loopback server and reads the library through `packages/node`, the code
+  loopback server and reads the workspace through `packages/node`, the code
   the desktop app's shell uses. A browser pointed at that server is the
   desktop app without Electron, ProPresenter 22 workspaces included,
   which the browser alone cannot read.
@@ -158,21 +158,21 @@ last folder, writing -- stays in the shell.
 
 | Call | Served | How |
 | --- | --- | --- |
-| `pickFolder` | Stand-in | No dialog: there is no person at the server's end to answer one, and a page that could name any folder would read whatever the model asked it to. It answers the library the MCP server has open: the folder it was started on, a client root, or one the person approved through `use_library`. Opening another is `use_library`'s, asked by elicitation. |
-| `reopenLast` | Stand-in | The same library, so the page opens on it. |
+| `pickFolder` | Stand-in | No dialog: there is no person at the server's end to answer one, and a page that could name any folder would read whatever the model asked it to. It answers the workspace the MCP server has open: the folder it was started on, a client root, or one the person approved through `use_library`. Opening another is `use_library`'s, asked by elicitation. |
+| `reopenLast` | Stand-in | The same workspace, so the page opens on it. |
 | `forgetLast` | Stand-in | Forgets nothing on the server; the page closes the folder. |
-| `workspaces` | Stand-in | None: the page opens the server's library itself, and a list would offer what only `use_library` can open. |
-| `openWorkspace` | Refused | Opening another library is `use_library`'s. |
-| `read` | Yes | Only files the open library listed, resolved again inside it, and refused once the server has opened another library since the page read this one. |
+| `workspaces` | Stand-in | None: the page opens the server's workspace itself, and a list would offer what only `use_library` can open. |
+| `openWorkspace` | Refused | Opening another workspace is `use_library`'s. |
+| `read` | Yes | Only files the open workspace listed, resolved again inside it, and refused once the server has opened another workspace since the page read this one. |
 | `loadTeamRules` | Yes | Read only. |
 | `readConfiguration` | Yes | Read only. |
-| `history`, `revision`, `compareRevisions` | Yes | Read only, a workspace's. |
+| `history`, `revision`, `compareRevisions` | Yes | Read only, a ProPresenter 22 workspace's. |
 | `showBackups` | No | It opens a folder in the file manager of the server's computer, and this page makes no backups. |
 | `applyFixes` | **No** | See *Writing*. |
 
 The bridge says it is served (`readOnly: true` on it), and
 `folderAccess()` answers `served` for it. The button that changes folder
-reads the server's library again instead. Where the desktop app offers
+reads the server's workspace again instead. Where the desktop app offers
 the write button, the served app says how changes are made instead: ask
 Claude to plan them, with `out`, and choose them on the review page it
 opens.
@@ -239,7 +239,7 @@ of these, together:
    showed them, so a model that swapped the lines cannot pass.
 4. **The model hears of it.** A write the person started from the page
    reaches the model in the conversation, as a tool result or a
-   notification, so it does not plan against a library it believes
+   notification, so it does not plan against a workspace it believes
    unchanged.
 5. **AGENTS.md gets a column for it** before it is merged, with how it
    keeps each guard, and the threat model in

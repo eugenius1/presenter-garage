@@ -6,13 +6,13 @@ import { decodePresentation, encodePresentation, readPresentation, textBoxAddres
  * A synthetic media-bin document, built rather than committed.
  *
  * Real ProPresenter files cannot be committed -- they are somebody's actual
- * media library -- so without this the suites that matter most only ran on a
+ * media bin -- so without this the suites that matter most only ran on a
  * machine that happened to have one, and skipped in CI. Generating the fixture
  * keeps it auditable (it is this file, not a binary blob) and guarantees it
  * contains nobody's data.
  *
  * It is deliberately shaped to contain one of everything the analysis cares
- * about, so the same assertions hold against it and against a real library:
+ * about, so the same assertions hold against it and against a real media bin:
  *
  * - nested groups, leaf playlists, and one empty playlist
  * - image and video items, with playback settings on a video
@@ -20,7 +20,7 @@ import { decodePresentation, encodePresentation, readPresentation, textBoxAddres
  *   (a true duplicate) and another spanning two playlists
  * - two files that each back several entries with *different* modifications
  *   (mirroring, and a colour effect) -- variants, not duplicates
- * - absolute paths under two different roots, as libraries accumulate when
+ * - absolute paths under two different roots, as workspaces accumulate when
  *   they move between machines
  * - one item on an external volume, one hidden item, and one filename still
  *   carrying ProPresenter's import UUID prefix
@@ -45,7 +45,7 @@ interface ItemSpec {
   /** Path relative to the show folder, e.g. "Media/Assets/rose.jpg". */
   file: string;
   kind: "image" | "video";
-  /** Which absolute root this item records. Libraries drift between these. */
+  /** Which absolute root this item records. Workspaces drift between these. */
   absoluteRoot?: string;
   hidden?: boolean;
   mirrored?: boolean;
@@ -72,7 +72,7 @@ function url(spec: ItemSpec) {
   return {
     platform: "PLATFORM_WIN32",
     // Both forms are always present in real files, and they disagree about
-    // where the library lives once it has moved. The analysis keys on the
+    // where the workspace lives once it has moved. The analysis keys on the
     // relative form for exactly that reason.
     absolute_string: `${base}\\${spec.file.replace(/^Media\//, "").replace(/\//g, "\\")}`,
     local: { root: "ROOT_SHOW", path: spec.file },
@@ -451,7 +451,7 @@ const macroAction = (id: number, macro: { name: string; uuid: string }, enabled 
 let cachedMacroSong: Uint8Array | undefined;
 
 /**
- * The checked song with a macro on its slides, the way a church library
+ * The checked song with a macro on its slides, the way a church's workspace
  * carries them: "Bienvenue" on the first, "Louange" on the rest, one slide
  * with a second, switched-off macro and one with none. Its first group is
  * named `Couplet` + non-breaking space + `1`, which looks exactly like the

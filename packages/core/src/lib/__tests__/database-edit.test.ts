@@ -16,13 +16,13 @@ import { workspacePresentation } from "./database-fixtures";
 
 /**
  * The pure half of writing to a ProPresenter 22 workspace. The documents
- * are the synthetic presentation in the shape a workspace stores it; the
+ * are the synthetic presentation in the shape a database stores it; the
  * half that touches SQLite and Loro is tested in `packages/node`.
  */
 
 const caps = (start: number, end: number) => ({ Attribute: { __tag: "capitalization", capitalization: 1 }, range: { start, end } });
 
-/** The synthetic presentation as a workspace document, with All Caps ranges on each line of the three-line box. */
+/** The synthetic presentation as a database document, with All Caps ranges on each line of the three-line box. */
 function document(ranges?: { start: number; end: number }[]) {
   const root = workspacePresentation(syntheticTextPresentation());
   const doc = readPresentation(presentationFromDatabase(root).message);

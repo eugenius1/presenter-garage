@@ -1,7 +1,7 @@
 /**
  * Writing a zip file, without a dependency.
  *
- * The backup a reader downloads before anything is written to their library is
+ * The backup a reader downloads before anything is written to their workspace is
  * one artefact holding every file about to change, and a zip is the only
  * container a reader can open on any machine without being told how.
  *
@@ -12,7 +12,7 @@
  * provides the hard part: `CompressionStream("deflate-raw")` is DEFLATE, which
  * is what a zip means by method 8. The only arithmetic left is CRC-32.
  *
- * Nothing here streams. A library of presentations is tens of megabytes and
+ * Nothing here streams. A workspace's presentations are tens of megabytes and
  * every file is in memory already, so the entries are buffered and the sizes
  * are known before a header is written -- which avoids data descriptors and
  * the flag that goes with them.

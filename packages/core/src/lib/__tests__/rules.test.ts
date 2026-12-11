@@ -426,8 +426,8 @@ describe("the synthetic macro song", () => {
   });
 });
 
-/** Every rule on, over a real library: none may throw, and every finding must point at a slide that exists. */
-describe.skipIf(!hasRealLibrary)("a real library", () => {
+/** Every rule on, over a real workspace: none may throw, and every finding must point at a slide that exists. */
+describe.skipIf(!hasRealLibrary)("a real workspace", () => {
   let files: string[] = [];
   beforeAll(() => {
     files = libraryFiles();

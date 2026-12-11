@@ -264,10 +264,10 @@ describe("latin-1 payloads", () => {
  *
  * If splicing cannot reproduce a real text box byte for byte, the offsets are
  * wrong and nothing built on them can be trusted -- so this runs over every
- * text box in a real library rather than over a sample. Only a machine with
- * one runs it; CI has no library and skips.
+ * text box in a real workspace rather than over a sample. Only a machine with
+ * one runs it; CI has no workspace and skips.
  */
-describe.skipIf(!hasRealLibrary)("every text box in a real library", () => {
+describe.skipIf(!hasRealLibrary)("every text box in a real workspace", () => {
   let payloads: { file: string; rtf: string; bytes: Uint8Array }[] = [];
 
   beforeAll(() => {

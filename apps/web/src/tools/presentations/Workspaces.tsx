@@ -2,7 +2,7 @@ import type { NativeWorkspace } from "@presenter-garage/core/lib/desktop";
 import { useI18n } from "../../i18n";
 
 /**
- * ProPresenter 22 keeps its libraries in its own support folder, which
+ * ProPresenter 22 keeps its workspaces in its own support folder, which
  * nobody finds in a dialog, so the desktop app offers the ones its registry
  * knows directly.
  */

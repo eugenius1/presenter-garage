@@ -78,7 +78,7 @@ export type TextIssueKind =
    * looks wrong once lyrics are broken across slides. Whether it is a problem
    * is a matter of house style, so each is asked for rather than assumed --
    * and separately, since a house that strips commas may well keep the full
-   * stop that ends a verse. In a real library of 24,181 lines, nearly a
+   * stop that ends a verse. In a real workspace of 24,181 lines, nearly a
    * thousand end with a full stop against 43 with a semicolon, which is the
    * difference between a habit and a slip.
    */
@@ -396,7 +396,7 @@ export function readPresentation(doc: RawDoc): PresentationDoc {
  * last edited and last shown, and a copy carries it along.
  *
  * There is deliberately no creation date. The file has no field for one, and
- * the file system's is reset by every copy, sync or restore -- a library moved
+ * the file system's is reset by every copy, sync or restore -- a workspace moved
  * to a new computer would report every song as created that day.
  */
 export interface PresentationDetails {
@@ -625,7 +625,7 @@ export const TRAILING_PUNCTUATION: Record<TrailingPunctuation, string> = {
    *
    * "Gloire..." and "Gloire\u2026" are a line running on into the next slide,
    * which is the opposite of the thing being reported -- 30 of them in a real
-   * library of 24,181 lines. The lookbehind is what separates the two: the
+   * workspace of 24,181 lines. The lookbehind is what separates the two: the
    * last stop of "..." has another before it, so it never matches.
    */
   trailingFullStop: "(?<![.\\u2026])\\.",

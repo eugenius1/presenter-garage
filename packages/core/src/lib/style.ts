@@ -142,7 +142,7 @@ export interface StyleOptions {
    *
    * On by default. A song's title slide is laid out differently from its
    * lyrics -- title and authors in two boxes, often over artwork -- and
-   * restyling it as a lyric slide is never what was meant. In a real library
+   * restyling it as a lyric slide is never what was meant. In a real workspace
    * those slides were the ones carrying a different macro ("Bienvenue" where
    * every lyric slide carried "Louange"), which is a better signal than
    * position: not every song opens with one. A slide with no macro at all is
@@ -438,7 +438,7 @@ function stretchAttribute(verdict: any, lines: readonly string[]): any[] {
  * pours in.
  *
  * Its Themes menu writes one `original_font` range across the whole box, and
- * nothing else in a real library of 476 files carries one, so it is the mark
+ * nothing else in a real workspace of 476 files carries one, so it is the mark
  * of a box filled by a theme. The schema keeps it beside `original_font_size`
  * and `font_scale_factor`, which suggests it is what shrink-to-fit scales
  * from. A style box that already has one, being a themed slide itself, passes

@@ -11,7 +11,7 @@ The four guards and where each surface keeps them are in
 Today `apply_slide_edits` asks the person through MCP form elicitation, one
 tick box per change with the slides around it (#86), in
 `packages/mcp/src/edits.ts`. That works for a few corrections to one song.
-It does not work for a cleanup across a library:
+It does not work for a cleanup across a workspace:
 
 - **Too big for a form.** A plan holds at most 200 changes
   (`MAX_PLAN_LINES`), and a client's form is no reading pane.
@@ -21,7 +21,7 @@ It does not work for a cleanup across a library:
 - **Some clients can't ask.** A client without form elicitation gets
   nothing written at all.
 - **The model reads every line.** `plan_slide_edits` returns every line as
-  it is and as it would read, so a library's lyrics go to the model's
+  it is and as it would read, so a workspace's lyrics go to the model's
   provider, which is what the out tools (#83) avoid.
 - **"No" says nothing.** An unticked box tells the model nothing about why.
 
@@ -30,7 +30,7 @@ It does not work for a cleanup across a library:
 1. **Plan into a folder.** `plan_slide_edits` takes an optional `out`, as
    `check_presentations` does. With `out`, it makes a new folder inside
    `out`, named for the tool and the time. It follows #83's rules: never
-   inside a library or holding one, and never writing over or removing
+   inside a workspace or holding one, and never writing over or removing
    anything. The plan is written there, and the model is answered with
    counts and the folder's path, not the lines. A plan with `out` holds up
    to 2,000 changes.
@@ -68,7 +68,7 @@ ask gets nothing written. The refusal suggests planning again with `out`.
 
 | File | Written | Holds |
 | --- | --- | --- |
-| `plan.json` | Once, at plan time | The plan as `applyPlan()` takes it. That is each `PlannedFile` with its `sha256`, its numbered lines and structural changes, and the slides around them. It also holds the library root it was made in and its backup folder, which `refuseUnlessOpen()` compares. |
+| `plan.json` | Once, at plan time | The plan as `applyPlan()` takes it. That is each `PlannedFile` with its `sha256`, its numbered lines and structural changes, and the slides around them. It also holds the workspace root it was made in and its backup folder, which `refuseUnlessOpen()` compares. |
 | `choices.json` | On every save, batched to about half a second, atomically (temp file, then rename) | The plan's hash. For each change: ticked or not, and its note. |
 | `runs.json` | After every apply | Each apply's outcome: which changes were written, and why each file that was not, was not. |
 | `review.html` | At plan time, after every apply, and on request (`export_review(folder)`, or the page's "Save a read-only copy") | One self-contained, read-only snapshot with the plan, choices and outcomes embedded, headed with when it was made: "Choices as of 28 Nov 2026, 14:32". |
@@ -173,7 +173,7 @@ form that is already long.
    client that cannot ask, would write everything unseen: no tampering
    needed, only haste. The page records, in `choices.json`, when it first
    loaded the review.
-4. Refuses unless the plan's library is the one open, as
+4. Refuses unless the plan's workspace is the one open, as
    `refuseUnlessOpen()` does today.
 5. Asks the one summary confirmation where the client can. Once the
    person accepts, it reads the choices again, and writes nothing if the
@@ -186,7 +186,7 @@ form that is already long.
 So guards 1, 2 and 4 run exactly as they do today:
 
 - `applyFixes()` again on each file as read now, or `stageDatabaseEdits()`
-  for a workspace, with its lock and `syncedWithCloud()`
+  for a database, with its lock and `syncedWithCloud()`
 - every backup made before anything is written
 - every file read back
 
@@ -309,7 +309,7 @@ is built (`packages/mcp/src/review.ts`, say):
 
 | Guard | MCP server, review page (`packages/mcp/src/review.ts`) |
 | --- | --- |
-| 1 | As the MCP server's column: `applyFixes()` run again on each file as read at apply time, or `gate()` inside the workspace's lock, through `applyPlan()` |
+| 1 | As the MCP server's column: `applyFixes()` run again on each file as read at apply time, or `gate()` inside the database's lock, through `applyPlan()` |
 | 2 | As the MCP server's column: `applyPlan()` makes every root's backups before it writes into any |
 | 3 | Every change shown on a page served on `127.0.0.1` from a review folder inside `out`, with a tick box (all ticked to start, select and deselect all) and a note, saved to `choices.json` as made. `apply_slide_edits` takes only the folder, refuses a review whose page never loaded it, a `plan.json` whose hash differs from plan time or was recorded for another folder, and a `choices.json` naming another plan, and writes only ticked changes in presentations no run has written. Where the client can ask, the server asks the person to confirm the chosen set. Where it cannot, the saved choices are taken as theirs, and the model is told never to edit them |
 | 4 | As the MCP server's column: `applyFixes()` and `checkDatabaseEdit()` through `applyPlan()` |

@@ -244,7 +244,7 @@ function coveredBySchema(type: protobuf.Type, bytes: Uint8Array): boolean {
  *
  * protobuf.js discards fields the schema does not declare. Since the schema is
  * reverse-engineered from the application, a field ProPresenter writes but the
- * protos omit would silently vanish on re-encode and corrupt the library. This
+ * protos omit would silently vanish on re-encode and corrupt the workspace. This
  * decodes, re-encodes, and when the bytes differ checks both that the original
  * carries nothing the schema leaves out and that the decoded content matches,
  * so a merely non-canonical original is not mistaken for data loss and a lossy

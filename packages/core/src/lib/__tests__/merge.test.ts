@@ -177,7 +177,7 @@ describe.each(SOURCES)("merge [$name]", (source) => {
   });
 
   it("keeps the target's identity when replacing an entry", () => {
-    // Two snapshots of one library can give the same media different uuids, so
+    // Two snapshots of one media bin can give the same media different uuids, so
     // the diff matches those pairs by path instead. Taking the source entry
     // verbatim would hand the target the source's uuid -- breaking any later
     // operation naming the original, and turning the entry into a different

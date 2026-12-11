@@ -50,7 +50,7 @@ describe("a presentation entry", () => {
     );
   });
 
-  it("writes a Windows path for a Windows library", () => {
+  it("writes a Windows path for a Windows workspace", () => {
     const entry = asObject(
       presentationEntry({
         path: "Libraries/Chants/Majeste.pro",

@@ -202,7 +202,7 @@ describe("trailing semicolons and full stops", () => {
   it("says nothing about a line that ends in an ellipsis", () => {
     // Both spellings. An ellipsis is a line running on into the next slide,
     // which is the opposite of the thing being reported -- 30 of them in a
-    // real library of 24,181 lines.
+    // real workspace of 24,181 lines.
     const doc = readPresentation(decodePresentation(syntheticTextPresentation()));
     const punctuation = doc.textBoxes[7];
     expect(punctuation.lines.map((l) => l.text)).toEqual([
@@ -261,7 +261,7 @@ describe.skipIf(!hasRealLibrary)("against real presentations", () => {
     files = libraryFiles();
   });
 
-  it("decodes every file in the library", () => {
+  it("decodes every file in the workspace", () => {
     expect(files.length).toBeGreaterThan(0);
     let slides = 0;
 
@@ -271,8 +271,8 @@ describe.skipIf(!hasRealLibrary)("against real presentations", () => {
       slides += result.slideCount;
     }
 
-    // Counted across the library rather than asserted per file: eight of the
-    // 879 presentations in the library this was written against hold no cues
+    // Counted across the workspace rather than asserted per file: eight of the
+    // 879 presentations in the workspace this was written against hold no cues
     // at all. Somebody made them and never filled them in, which is ordinary
     // and not something the reader should be told about.
     expect(slides).toBeGreaterThan(files.length);
@@ -280,7 +280,7 @@ describe.skipIf(!hasRealLibrary)("against real presentations", () => {
 
   it("reads the dates ProPresenter keeps as plausible ones", () => {
     // Guards the timestamp reading: a wrong epoch or a unit slip lands decades
-    // away, which no real library spans.
+    // away, which no real workspace spans.
     const earliest = Date.parse("2000-01-01");
     const latest = Date.now() + 24 * 3600 * 1000;
     let dated = 0;

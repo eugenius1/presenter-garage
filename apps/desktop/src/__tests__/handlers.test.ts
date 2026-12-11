@@ -409,7 +409,7 @@ describe("a folder of .pro files", () => {
   it("writes nothing when no backup can be made (guard 2)", async () => {
     const file = song("Checked Song");
     const before = fs.readFileSync(file);
-    // A backup folder inside the library is refused before anything is copied.
+    // A backup folder inside the workspace is refused before anything is copied.
     bridge = make(path.join(library, "Backups"));
     shown.push(library);
     await bridge.pickFolder();

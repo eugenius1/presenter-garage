@@ -50,7 +50,7 @@ import { newSlideWords, writeNewSlides } from "./new-slide";
  *
  * Everything here is a pure function from a decoded presentation to bytes, so
  * the whole write path can be exercised without a folder, a browser or a
- * reader's library. The interface's job is only to decide which fixes are
+ * reader's workspace. The interface's job is only to decide which fixes are
  * ticked; nothing below this line asks a question it cannot answer from the
  * file in front of it.
  *
@@ -519,7 +519,7 @@ export interface PlannedRanges {
 
 /**
  * Where a `.pro` file's attribute ranges go once the fixes are in, by
- * `rangesAfter`, the rule a workspace's ranges move by too. ProPresenter
+ * `rangesAfter`, the rule a database's ranges move by too. ProPresenter
  * does not move them itself on opening the file, so left alone they would
  * put the capitals on the wrong characters. `raw` is the decoded message
  * `before` was read from. Throws `AttributeRangeError`.
@@ -686,7 +686,7 @@ export interface FixRun {
  * testable without a folder, and so the same code serves both routes: writing
  * back in Chromium, and building a zip of fixed copies everywhere else.
  *
- * One file's refusal does not stop the others. A library where a single
+ * One file's refusal does not stop the others. A workspace where a single
  * presentation cannot be read is the ordinary case, not the exceptional one,
  * and abandoning the other five hundred would be the wrong answer to it.
  */
@@ -735,7 +735,7 @@ export interface Examined {
   /**
    * Just the text boxes carrying findings.
    *
-   * Enough to plan any fix, and a fraction of the memory: a real library of
+   * Enough to plan any fix, and a fraction of the memory: a real workspace of
    * 880 presentations holds ten megabytes of RTF, of which the boxes with
    * something wrong in them are two. Keeping those means the reader can switch
    * a check on or off, or press a filter, and see the fixes change instantly

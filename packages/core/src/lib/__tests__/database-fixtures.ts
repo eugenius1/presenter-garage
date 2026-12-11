@@ -7,13 +7,13 @@ import { decodePresentation } from "../presentation";
  * Documents in the shape a ProPresenter 22 workspace stores them, made from
  * the synthetic files the rest of the suite already uses.
  *
- * A real workspace is somebody's library and is never committed, so the
+ * A real database is somebody's workspace and is never committed, so the
  * fixtures are built by running the conversion backwards: each difference
  * `database.ts` undoes is applied here to a message of the old format. That
  * alone would only prove the two agree with each other, so
- * `workspace.test.ts` also holds documents written out by hand from what a
- * real workspace was seen to contain, and the comparison against a real
- * library is in `packages/node`, skipped where there is none.
+ * `database.test.ts` also holds documents written out by hand from what a
+ * real database was seen to contain, and the comparison against a real
+ * database is in `packages/node`, skipped where there is none.
  */
 
 type Json = any;

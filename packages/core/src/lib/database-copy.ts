@@ -29,7 +29,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * Fields the conversion leaves out that are known to name something outside
  * the slide, which a copy refers to as its original does: `asset_id`, a
  * media file in ProPresenter 22's own media store (a slide's media action,
- * or an element's media fill), found on 636 cues of a real workspace.
+ * or an element's media fill), found on 636 cues of a real database.
  */
 const REFERENCES = new Set(["asset_id"]);
 

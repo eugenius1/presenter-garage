@@ -290,7 +290,7 @@ describe.each(SOURCES)("operations [$name]", (source) => {
 
 describe("export filename", () => {
   it("never reuses the original name", () => {
-    // Writing back over ProPresenter's own file is how a library gets lost.
+    // Writing back over ProPresenter's own file is how a media bin gets lost.
     const name = exportFilename("Media", new Date(2026, 8, 11, 14, 35));
     expect(name).not.toBe("Media");
     // Local time, as every other download is stamped.

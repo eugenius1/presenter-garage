@@ -17,7 +17,7 @@ import { localUrl, treeNode, workspacePlaylists, workspacePresentation } from ".
 /**
  * A ProPresenter 22 workspace's documents, read back into the old messages.
  *
- * The documents written out by hand below are the shape a real workspace was
+ * The documents written out by hand below are the shape a real database was
  * seen to hold, cut down to what each test is about. The rest are synthetic
  * files turned into that shape, to check that nothing a whole document holds
  * is dropped on the way back.
@@ -25,7 +25,7 @@ import { localUrl, treeNode, workspacePlaylists, workspacePresentation } from ".
 
 const rtf = (text: string) => new TextEncoder().encode(rtfWithHeader(`\\cb3 ${text}`));
 
-/** A slide's cue as a workspace stores it: every oneof wrapped, every UUID a bare string. */
+/** A slide's cue as a database stores it: every oneof wrapped, every UUID a bare string. */
 const cue = (uuid: string, name: string, text: string) => ({
   uuid,
   name,
@@ -92,7 +92,7 @@ const PRESENTATION = {
   cue_group_placements: [placement("g-verse", "Verse", ["c-1", "c-2"]), placement("g-chorus", "Chorus", ["c-3"])],
 };
 
-describe("a presentation from a workspace", () => {
+describe("a presentation from a database", () => {
   it("puts the slides in the order of the placements, not of the map", () => {
     const { message } = presentationFromDatabase(PRESENTATION);
     expect(message.cues.map((c: any) => c.name)).toEqual(["One", "Two", "Three"]);
@@ -229,7 +229,7 @@ const PLAYLISTS = {
   ],
 };
 
-describe("a playlist document from a workspace", () => {
+describe("a playlist document from a database", () => {
   it("makes the tree's one top node the root", () => {
     const { message, unmapped } = playlistDocumentFromDatabase(PLAYLISTS);
     expect(unmapped).toEqual([]);
@@ -374,7 +374,7 @@ describe("a playlist document from a workspace", () => {
   });
 });
 
-describe("a theme from a workspace", () => {
+describe("a theme from a database", () => {
   it("is the same document under the same names", () => {
     const { message, unmapped } = themeFromDatabase({
       value_array_migration_version: "1",

@@ -9,7 +9,7 @@ import { buildMediaBin, decodeMediaDocument } from "@presenter-garage/core/lib/m
 import { syntheticMediaFile } from "@presenter-garage/core/lib/__tests__/synthetic";
 
 describe("AuditView", () => {
-  it("shows each finding the library has, with its count, and none it does not", () => {
+  it("shows each finding the media bin has, with its count, and none it does not", () => {
     const lib = buildMediaBin(decodeMediaDocument(syntheticMediaFile()));
     const audit = auditMediaBin(lib);
     const { container } = render(

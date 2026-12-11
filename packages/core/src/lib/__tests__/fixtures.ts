@@ -5,7 +5,7 @@ import { syntheticMediaFile } from "./synthetic";
 
 /**
  * Real ProPresenter files are not committed -- they are somebody's actual media
- * library. Point PP_MEDIA_FILE at one to run the round-trip and parity tests.
+ * bin. Point PP_MEDIA_FILE at one to run the round-trip and parity tests.
  *
  * The default is a local copy of an installation kept for development, not an
  * install location: ProPresenter itself lives under ~/Documents/ProPresenter.
@@ -36,7 +36,7 @@ export function readRealFile(): Uint8Array {
  * The synthetic fixture always runs, so CI protects the same invariants a
  * developer sees locally. A real ProPresenter file is an extra pass when one is
  * present -- it is the only thing that proves the schema copes with a genuine
- * 482-item library, but it cannot be committed.
+ * 482-item media bin, but it cannot be committed.
  */
 export const SOURCES = [
   { name: "synthetic", available: true, read: syntheticMediaFile },

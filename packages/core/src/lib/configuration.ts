@@ -8,7 +8,7 @@ import { formatColor } from "./model";
  * Each is a document of its own: `Configuration/Groups` and
  * `Configuration/Macros` beside `Libraries` in the old layout, and the
  * `Groups` and `Macros` documents of a ProPresenter 22 workspace. Both are
- * read the same way here, from the bytes the file holds or the workspace
+ * read the same way here, from the bytes the file holds or the database
  * document is converted to. Read-only: nothing here writes either back.
  *
  * Names are handed over exactly as stored. A real list held `Couplet 1` to
@@ -88,7 +88,7 @@ export function readGroups(doc: RawDoc): ConfiguredGroup[] {
  *
  * The two layouts keep them in different places. A `Configuration/Macros`
  * file lists every macro at the top and has each collection name its macros
- * by uuid; a workspace keeps none at the top and holds each macro inside its
+ * by uuid; a database keeps none at the top and holds each macro inside its
  * collection. Both are read, and a macro found in both places, or in two
  * collections, is listed once with every collection it is in.
  */

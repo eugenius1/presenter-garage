@@ -137,7 +137,7 @@ export function MediaBin() {
             {t.tools.mediaBin.whereIntro}
 
             {/* The workspace moved in ProPresenter 20, so both locations are
-                still in the wild -- one real library recorded paths under each. */}
+                still in the wild -- one real media bin recorded paths under each. */}
             <dl className="where">
               <dt>{t.tools.mediaBin.whereWindows}</dt>
               <dd className="mono">

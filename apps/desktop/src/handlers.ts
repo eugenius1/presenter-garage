@@ -32,7 +32,7 @@ export interface ShellDeps {
   showFolder(dir: string): Promise<void>;
   /** Where the folder open last time is remembered. */
   stateFile: string;
-  /** Where each run's backups go, as the MCP server's default is: outside every library. */
+  /** Where each run's backups go, as the MCP server's default is: outside every workspace. */
   backupDir: string;
   /** ProPresenter 22's `Workspaces` folder, beside its registry. */
   workspacesDir?: string;

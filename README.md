@@ -8,7 +8,7 @@ A web app holding a suite of utilities for ProPresenter 7 files.
 
 **<https://presenter-garage.eusebius.tech/>**
 
-The app runs entirely in the browser. No server, no upload: your media library
+The app runs entirely in the browser. No server, no upload: your workspace
 never leaves the machine. The [MCP server](#for-ai-assistants-mcp) is different, because it hands
 what it reads to an AI assistant.
 
@@ -16,7 +16,7 @@ what it reads to an AI assistant.
 
 ### Presentations
 
-Checks the text of every presentation in a library — a whole folder of `.pro`
+Checks the text of every presentation in a workspace — a whole folder of `.pro`
 files at once. It finds the things nobody spots by opening thirty songs one at
 a time: a space at the start of a line that shifts it right on screen, a space
 at the end that spoils centring, a doubled space, and lines that show nothing
@@ -24,7 +24,7 @@ while still taking up room.
 
 Trailing punctuation is checked too — commas, semicolons and full stops — each
 switched on separately, since whether they belong on a slide is a matter of
-house style and not one decision: a library of 24,000 lines ends nearly a
+house style and not one decision: a workspace of 24,000 lines ends nearly a
 thousand of them with a full stop and 43 with a semicolon, so a house that
 strips commas may well keep the full stop that closes a verse. A line ending
 in an ellipsis is left alone either way: that is a line running on into the
@@ -36,7 +36,7 @@ changed that you have not looked at. In Chrome and Edge the corrected files go
 back into the folder — but only after you have downloaded a zip of those files
 exactly as they stand, which the button insists on. Everywhere else, the
 corrected presentations come as a zip for you to move into place yourself, and
-your library is not touched at all.
+your workspace is not touched at all.
 
 Behind that: each file is checked against the schema before it is written, and
 read back afterwards to confirm it says what was promised. Anything that fails
@@ -54,7 +54,7 @@ result as a new file.
 ### For AI assistants (MCP)
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server that lets an
-assistant such as Claude read your library from disk: list and search
+assistant such as Claude read your workspace from disk: list and search
 presentations, read their slides line by line with each slide's group and
 macros, read ProPresenter's configured groups and macros, run the
 Presentations checks or your team's own rules, read or audit the media bin, read the presentation
@@ -63,15 +63,15 @@ exactly as stored, with a non-breaking space shown as `\u00a0`, so a group
 named `Couplet 1` with one can be told from the one without. It can also **edit slides**: ask
 it to fix a typo, reword a line, or add one, rename a group (taking the configured group's colour)
 or drop one left empty, swap a macro on a slide for another or add one, or move, copy or remove a
-slide (copying a slide and adding a macro only in a `.pro` library for now), and before anything is written your app
+slide (copying a slide and adding a macro only in a ProPresenter 7 folder for now), and before anything is written your app
 shows you every change as it is and as it would be, with a tick box for each.
-Every file is backed up outside your library first, and the result is read
+Every file is backed up outside your workspace first, and the result is read
 back before it is kept. Started with `--read-only` (or the extension's *Read
 only* setting), it never writes a file and does not even offer the tools
 that would.
 
 Ask it to open the app, and it opens Presenter Garage in your browser on the
-library it has open, served from your own computer: the Presentations checks,
+workspace it has open, served from your own computer: the Presentations checks,
 every song's slides and a ProPresenter 22 workspace's history, to look
 through yourself. That page only reads. To change what you find there, turn
 editing on if it is off, ask the assistant to plan the changes for review,
@@ -79,8 +79,8 @@ and choose them on the review page it opens.
 
 Editing needs a client that can ask you a question mid-task (MCP
 *elicitation*); with one that cannot, no slide is changed. The tools that
-write a whole library to a folder (below) still make their new folder there,
-never inside, nor holding, a library they read, and never over a file. Close a song in
+write a whole workspace to a folder (below) still make their new folder there,
+never inside, nor holding, a workspace they read, and never over a file. Close a song in
 ProPresenter before editing it: ProPresenter may save its own copy over the
 change. Backups go to `~/Library/Application Support/Presenter
 Garage/Backups` on macOS and `%APPDATA%\Presenter Garage\Backups` on
@@ -99,18 +99,18 @@ ProPresenter's own network API can show and trigger slides, and there are MCP
 servers for that, but it cannot read a presentation's file or edit its text.
 This works on the files instead, through the same code as the app.
 
-It works in one library at a time. The usual one is
+It works in one workspace at a time. The usual one is
 `Documents/ProPresenter`, which holds `Libraries` and `Playlists` on both macOS
 and Windows. The assistant can ask to open another with `use_library`, but
-only you can say yes: your app shows you the library open now and the one
+only you can say yes: your app shows you the workspace open now and the one
 asked for, and nothing changes unless you approve. A client that cannot ask
 you, such as one without MCP elicitation, cannot switch at all. In a client
 that tells its servers which folders you are working in (its *roots*), the
-first of them that is itself a ProPresenter library (a ProPresenter folder or
-a ProPresenter 22 workspace) is the one read; the others are ignored, and so is
-a folder that only holds one, such as `Documents`. Outside the library open it
-reads only what a tool needs: a second library that `compare_libraries` sets
-beside it once you approve, the places ProPresenter keeps its libraries for
+first of them that is itself a ProPresenter workspace (a ProPresenter 7 folder
+or a ProPresenter 22 workspace) is the one read; the others are ignored, and so is
+a folder that only holds one, such as `Documents`. Outside the workspace open it
+reads only what a tool needs: a second workspace that `compare_libraries` sets
+beside it once you approve, the places ProPresenter keeps its workspaces for
 `find_libraries`, and your team's rules (below).
 
 The folder has moved twice since. **ProPresenter 20** introduced workspaces,
@@ -122,7 +122,7 @@ Give the server that folder and it reads it like any other.
 **ProPresenter 22** changed the format as well. A workspace is now a database
 under `Library/Application Support/RenewedVision/ProPresenter/Workspaces`, and
 the folder it was upgraded from is left behind as it was that day. The server
-reads a workspace too, and edits slide text in one kept on this computer, as
+reads these too, and edits slide text in one kept on this computer, as
 long as **ProPresenter is closed**: it refuses to write while ProPresenter
 has the workspace open, because ProPresenter would save over the change. In
 a ProPresenter Cloud workspace it edits only a presentation whose changes
@@ -131,7 +131,7 @@ the same text box on another computer can replace yours at the next sync.
 The desktop app does the same. Started with
 no folder it reads the workspace ProPresenter has open; pointed at the old
 folder it reads that, and tells the assistant it is out of date and where the
-current one is. In a workspace the desktop app also shows a presentation's
+current one is. In a ProPresenter 22 workspace the desktop app also shows a presentation's
 revision history: when it changed and on which computer (this one or
 another) or by which application (ProPresenter itself or this one), what it
 said at any revision, and what changed between two, all read only. Through
@@ -151,17 +151,17 @@ file names, media-bin entries — goes into the conversation with your
 assistant, and an assistant that runs on a hosted model, such as Claude, sends
 the conversation to that model's provider like anything else you type.
 
-So for a whole library the server writes to a folder instead of answering:
-`dump_library` writes out every song, `compare_libraries` sets the library
+So for a whole workspace the server writes to a folder instead of answering:
+`dump_library` writes out every song, `compare_libraries` sets the workspace
 beside another (once you approve reading that one), `find_duplicate_songs`
 lists the songs saved more than once (below), `check_presentations`
 given an `out` folder writes every rule break with its line, and
-`find_libraries` and `check_rules` list the libraries on your computer and
+`find_libraries` and `check_rules` list the workspaces on your computer and
 the rules as loaded. Each answers with counts and the paths it wrote, so the
 lyrics stay on your computer until you ask the assistant to read one. They
 are the command line's files (below), written by the same code: each call
 makes a new folder of its own inside the folder you give, never inside, nor
-holding, a library the call reads, and nothing already there is touched. In
+holding, a workspace the call reads, and nothing already there is touched. In
 read-only mode none of them writes: `check_presentations` is offered without `out`, answering with its
 findings, and the others are not offered at all.
 
@@ -212,8 +212,8 @@ which starts the same `npx` server and offers a **Read only** option:
 /plugin install presenter-garage@presenter-garage
 ```
 
-The plugin reads the library it finds on its own (see above), or the folder
-you start Claude Code in when that is a ProPresenter library. To point it at
+The plugin reads the workspace it finds on its own (see above), or the folder
+you start Claude Code in when that is a ProPresenter workspace. To point it at
 another, start Claude Code there, approve the switch when the assistant asks,
 or use `claude mcp add` as shown instead.
 
@@ -225,22 +225,22 @@ npm ci && npm run mcp:build
 claude mcp add presenter-garage -- node "$PWD/packages/mcp/dist/presenter-garage-mcp.mjs" ~/Documents/ProPresenter
 ```
 
-### Comparing two libraries (command line)
+### Comparing two workspaces (command line)
 
-`presenter-garage` reads two ProPresenter libraries, matches their songs and
+`presenter-garage` reads two ProPresenter workspaces, matches their songs and
 sorts each pair by how far apart the two versions are: identical, spacing or
 end punctuation only, group names only, real differences, renamed, or only
 on one side. For each pair it gives both dates, which side was edited
 later, and, for each place the two differ, the version it would take there,
 with the reason: fewer breaks of your rules (tier 1, then tier 2, then
 tier 3), then the later edit in a ProPresenter 22 workspace's own history
-since the upgrade, then the library you call the main one (`--prefer`),
+since the upgrade, then the workspace you call the main one (`--prefer`),
 which is the base everything else is merged into. A `.pro` file's date
 never decides: ProPresenter 20 and 21 moved it whenever a song was shown, so
 it is shown as "edited or shown" and nothing more. Spelling and grammar are
 yours, or your assistant's, to judge. A group only
 one version has is never proposed for dropping: it is kept, and the song is
-left for you to decide. It never writes to a library.
+left for you to decide. It never writes to a workspace.
 
 ```bash
 npm ci && npm run protos
@@ -255,44 +255,44 @@ apostrophes as straight ones and accents however they were composed, then
 by their words, as `duplicates` reads them (below): a song saved under
 another name, or a version that drifted. A match by words is marked with
 how alike the two are, for you to confirm they are one song. A song saved
-more than once within one library is flagged too, with its other copies.
+more than once within one workspace is flagged too, with its other copies.
 
 `compare` writes `report.html`, one song to a page with the two versions side
 by side, aligned by group and with every differing word marked, each
 difference saying what decided the version proposed there: rule breaks of
-a tier, the edit date, or the base library by default. Filter by bucket, by
+a tier, the edit date, or the base workspace by default. Filter by bucket, by
 who edited later, by whether you have decided, and to the songs where the
-library you are bringing in has a difference the ranking prefers, and choose
+workspace you are bringing in has a difference the ranking prefers, and choose
 each difference from one side or the other, or skip it: a group's name, a
 slide, a run of lines, a slide's macros, with the whole group and the whole
 song as shortcuts. Download your picks as `decisions.json`. It also writes
 `compare.json` and a text view of every song, so
 `git diff --no-index --word-diff text/bas text/haut` works in a terminal,
-and `offers.txt`, the songs the library you are bringing in has something
+and `offers.txt`, the songs the workspace you are bringing in has something
 to offer in, each difference with what decided it; `--offers` prints that
 list too, and `report.html` starts with its Offers filter on.
 `plan-sync <compare> <decisions> --out <dir>` turns those picks into a plan
-for the base library, writing nothing to either: every difference you took
-from the other library becomes a change, a line replaced, removed or added,
+for the base workspace, writing nothing to either: every difference you took
+from the other workspace becomes a change, a line replaced, removed or added,
 a group renamed or dropped, a slide removed or added with the other's words
 (made from a slide beside it with the same macros), a macro swapped or added. The
-plan is a review folder; ask the MCP server, with the base library open, to
+plan is a review folder; ask the MCP server, with the base workspace open, to
 `open_review` it, tick there what to write, and `apply_slide_edits` writes
 it, under the same four guards as any edit. Your picks are a proposal, not
 the approval: nothing is written until you tick it on that page. What cannot
-be planned, a group only the other library has, a slide with no slide of the
+be planned, a group only the other workspace has, a slide with no slide of the
 same macros beside it to be made from, or a change the file refuses, is
 listed with why in `sync.txt`. Through the MCP server,
 `plan_sync_edits` does the same in one step.
-`dump <source> --out <dir>` writes every song of one library as JSON and text.
+`dump <source> --out <dir>` writes every song of one workspace as JSON and text.
 `sources`, `check` and `rules check` take `--out` too, and then write what they
 would print there. Each run makes a new folder of its own inside `--out`,
 named for the command and the time (`compare-2026-11-26T10-12-02Z`), and
-prints where; never inside, nor holding, a library the run reads. Nothing already in `--out` is replaced
+prints where; never inside, nor holding, a workspace the run reads. Nothing already in `--out` is replaced
 or removed, so earlier runs, and any a failure stopped part way, stay
 beside the new one until you delete them.
 
-`duplicates <source> --out <dir>` finds the songs one library holds more
+`duplicates <source> --out <dir>` finds the songs one workspace holds more
 than once, under any name, by their words: accents, case, punctuation,
 spacing, where lines and slides break and your rules' line markers (`x2`,
 `(bis)`) are set aside. Exact copies are told apart from variants, a copy
@@ -301,17 +301,17 @@ each variant with how alike it is (`--min-similarity`, 0.5 by default, is
 how alike two songs must be to count as one; a copy alike enough to another
 copy joins its set even when it is less alike the first) and which groups
 differ. Two songs are compared only if they share a run of three words that
-300 songs or fewer hold, so in a library where hundreds of songs share one
+300 songs or fewer hold, so in a workspace where hundreds of songs share one
 line, two songs sharing only that line are never put side by side. For
-every copy it gives the path (and in a workspace the presentation's ID), the
+every copy it gives the path (and in a ProPresenter 22 workspace the presentation's ID), the
 edit date, how many groups and slides it has and which playlists play it,
 so you can see which one to keep. `duplicates.txt` lists them without
 lyrics; `duplicates.json` adds, for a variant, the lines that differ, up to
 20 on each side, so a variant that differs more lists only the first 20. It
 changes nothing: removing a copy is yours to do in ProPresenter.
 
-ProPresenter 22 records no edit dates from before the upgrade, so a workspace
-song nobody has edited since shows the date of the `.pro` file it was made
+ProPresenter 22 records no edit dates from before the upgrade, so a song
+nobody has edited since shows the date of the `.pro` file it was made
 from, found through ProPresenter's registry or given with
 `--legacy haut=/path/to/the/old/folder`, as "edited or shown"; where no
 such file is found, it shows only that it was not edited since the
@@ -383,7 +383,7 @@ tool — diff, audit, browse, reorganise and export — with the fidelity gate
 behind everything written, English and French, and light, dark or system
 appearance. Also the **MCP server**, which reads everything the app does and
 edits slide text line by line under the same four write guards in
-[AGENTS.md](AGENTS.md), and the **command line**, which compares two libraries
+[AGENTS.md](AGENTS.md), and the **command line**, which compares two workspaces
 and writes a report to review them in, and turns the choices made there into
 a plan to tick and apply.
 

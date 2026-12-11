@@ -23,7 +23,7 @@ const config: StructureConfiguration = {
   macros: readMacros(decodeMacrosDocument(syntheticMacrosFile())),
 };
 
-/** The macro song as a workspace document, with what a test needs done to its message first. */
+/** The macro song as a database document, with what a test needs done to its message first. */
 function document(edit?: (doc: Json) => void): Json {
   const doc = decodePresentation(syntheticMacroSong()) as Json;
   edit?.(doc);
@@ -41,7 +41,7 @@ const refusal = (fn: () => unknown) => {
   return undefined;
 };
 
-describe("a structural change in a workspace document", () => {
+describe("a structural change in a database document", () => {
   it("renames a group by setting values on its node's map, and reads back as promised", () => {
     const root = document((doc) => (doc.cue_groups[1].group.color = { red: 0.5, green: 0.5, blue: 0.5, alpha: 1 }));
     const changes = plan(root, [{ kind: "renameGroup", groupIndex: 1, name: "Refrain" }]);
@@ -147,7 +147,7 @@ describe("a structural change in a workspace document", () => {
     expect(refusal(() => planDatabaseEdit(root, [], changes))).toBe("stale");
   });
 
-  it("swaps a macro the workspace way: upper-case uuids, the collection the slide records moved with it", () => {
+  it("swaps a macro the database way: upper-case uuids, the collection the slide records moved with it", () => {
     const root = document();
     const [planned] = plan(root, [{ kind: "swapMacro", slideIndex: 2, from: "Louange", to: "Bienvenue" }]) as { cueUuid: string; actionIndex: number }[];
     const id = ["cues", planned.cueUuid, "actions", planned.actionIndex, "ActionTypeData", "macro", "identification"];

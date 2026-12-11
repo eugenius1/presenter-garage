@@ -443,7 +443,7 @@ describe("where a style comes from", () => {
   });
 });
 
-describe.skipIf(!hasRealLibrary)("applying a style across a real library", () => {
+describe.skipIf(!hasRealLibrary)("applying a style across a real workspace", () => {
   let files: string[];
   beforeAll(() => {
     files = libraryFiles();

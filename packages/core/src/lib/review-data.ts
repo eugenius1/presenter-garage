@@ -43,7 +43,7 @@ export interface ViewSlide {
   entries: ViewEntry[];
 }
 
-/** A presentation by name only: the snapshot is for sending to someone, and its path would say where the library is, and whose. */
+/** A presentation by name only: the snapshot is for sending to someone, and its path would say where the workspace is, and whose. */
 export interface ViewFile {
   name: string;
   changes: ViewChange[];

@@ -470,7 +470,7 @@ function breakSource(rtf: string, line: RtfLine | undefined): string | undefined
  * The break is the one already between the two lines the new one goes
  * between, or failing that any break in the box, or `\par` in a box that
  * has none, which is what ProPresenter writes. Every break in a real
- * library of 8,079 boxes is `\par` or a backslash and a newline, and no
+ * workspace of 8,079 boxes is `\par` or a backslash and a newline, and no
  * box mixes the two.
  *
  * Several lines at one place are several of these at one offset, which
