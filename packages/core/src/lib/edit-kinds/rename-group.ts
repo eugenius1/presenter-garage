@@ -4,7 +4,7 @@ import { FixError } from "../fixes";
 import { hasLineControl } from "../rtf-edit";
 import { CHANNELS, groupNodes, valueAt, valueSetter, type LoroKey, type ValueEdit } from "../database-structure";
 import { isObject } from "../database";
-import { plannedGroup } from "../planned-change";
+import { plannedRename } from "../planned-change";
 import { canonical, caseLike, groupSlides, lookOf, sameUuid, StructureError, type GroupLink, type GroupLook, type GroupRename, type StructureConfiguration, type StructureRequest } from "../structure";
 import type { StructureKind } from "../edit";
 import { fits, sameColor } from "./shared";
@@ -101,9 +101,7 @@ export const renameGroup: StructureKind<GroupRename> = {
     return { values, ops: [] };
   },
 
-  view(n, { groupIndex, slides, before, after, configured }) {
-    return { n, kind: "renameGroup", groupIndex, slides, before: plannedGroup(before, configured?.before), after: plannedGroup(after, configured?.after) };
-  },
+  view: plannedRename,
 
   slides: (change) => change.slides,
 

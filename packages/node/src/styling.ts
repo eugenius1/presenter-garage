@@ -4,9 +4,10 @@ import type { PresentationDoc } from "@presenter-garage/core/lib/presentation";
 import { AttributeRangeError, type LineStyling } from "@presenter-garage/core/lib/ranges";
 import { isLine, type Edit } from "@presenter-garage/core/lib/edit";
 import { planDatabaseEdit } from "@presenter-garage/core/lib/database-edit";
+import type { StylingNote } from "@presenter-garage/core/lib/change-view";
 
 /**
- * What an edit does to the styling on its lines, in words a person reads
+ * What an edit does to the styling on its lines, which a person is shown
  * before choosing them, or why it cannot be made at all: for a ProPresenter
  * 22 workspace document and for a `.pro` file alike.
  */
@@ -32,24 +33,26 @@ function attributeName({ kind, value }: { kind: string; value?: unknown }): stri
 }
 
 /**
- * What one line's change does to the styling on it, a sentence per range,
- * so the person sees every range that moves before choosing the line.
+ * What one line's change does to the styling on it, a note per range that
+ * changes, so the person sees every range that moves before choosing the
+ * line. A range on the whole line before and after changes nothing a
+ * person would see, and is left out rather than buried among those that
+ * do; a line added is new, so all of its styling is said.
  */
-export function describeStyling(fix: LineFix, styling: LineStyling, cutBack: boolean): string[] {
-  const quote = (text: string) => (text === "" ? "none of it" : `“${text}”`);
-  const said = styling.ranges.map((range) => {
-    const name = attributeName(range);
-    if (fix.insert) return range.after === fix.after ? `${name} on the whole line, as on the line beside it` : `${name} on ${quote(range.after ?? "")}`;
-    if (range.after === null) return `${name} on ${quote(range.before)} goes with the line`;
-    if (range.before === fix.before && range.after === fix.after) return `${name} on the whole line, as before`;
-    return `${name} on ${quote(range.before)} → on ${quote(range.after)}`;
+export function describeStyling(fix: LineFix, styling: LineStyling, cutBack: boolean): StylingNote[] {
+  const notes = styling.ranges.flatMap((range): StylingNote[] => {
+    const attribute = attributeName(range);
+    if (fix.insert) return range.after === fix.after ? [{ kind: "likeBeside", attribute }] : [{ kind: "added", attribute, after: range.after ?? "" }];
+    if (range.after === null) return [{ kind: "goes", attribute, before: range.before }];
+    if (range.before === fix.before && range.after === fix.after) return [];
+    return [{ kind: "moves", attribute, before: range.before, after: range.after }];
   });
-  if (cutBack) said.push("formatting that ran past the end of the text box is cut back to its end, which changes nothing visible");
-  return said;
+  if (cutBack) notes.push({ kind: "cutBack" });
+  return notes;
 }
 
-/** Each fix's styling in words, from the plan of its whole document; `cutBack` the boxes with a range cut back to the text. */
-function stylingOf(fixes: readonly LineFix[], styling: readonly LineStyling[], cutBack: ReadonlySet<number>): string[][] {
+/** Each fix's styling, from the plan of its whole document; `cutBack` the boxes with a range cut back to the text. */
+function stylingOf(fixes: readonly LineFix[], styling: readonly LineStyling[], cutBack: ReadonlySet<number>): StylingNote[][] {
   return fixes.map((fix, i) => describeStyling(fix, styling[i], cutBack.has(fix.boxIndex)));
 }
 
@@ -66,7 +69,7 @@ function stylingOf(fixes: readonly LineFix[], styling: readonly LineStyling[], c
 export function planStyling(
   source: { root: unknown } | { raw: RawDoc; doc: PresentationDoc },
   edits: readonly Edit[]
-): { styling?: string[][]; refusal?: AttributeRangeError | FixError } {
+): { styling?: StylingNote[][]; refusal?: AttributeRangeError | FixError } {
   const fixes = edits.filter(isLine);
   try {
     if ("root" in source) {

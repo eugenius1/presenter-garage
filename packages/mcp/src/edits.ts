@@ -1,6 +1,5 @@
 import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { createI18n } from "@presenter-garage/core/i18n/core";
 import {
   applyPlan as applyShared,
   changesOf,
@@ -12,12 +11,13 @@ import {
   planView,
   type AppliedFile,
   type Plan,
-  type PlannedFile,
   type RequestedChange,
 } from "@presenter-garage/node/edits";
-import { CONTEXT_SLIDES, macroNames, slideHeading, type ContextSlide } from "@presenter-garage/core/lib/slide-context";
-import type { SlidePlace } from "@presenter-garage/core/lib/structure";
-import { editSlides, isLine } from "@presenter-garage/core/lib/edit";
+import { isLine } from "@presenter-garage/core/lib/edit";
+import { MAX_CONTEXT_SLIDES, showChanges } from "@presenter-garage/core/lib/change-view";
+import { changesAsText, marksExplained, type Mark } from "@presenter-garage/core/lib/change-text";
+import { wordsFor } from "@presenter-garage/core/lib/change-words";
+import { LANGUAGES, type Lang } from "@presenter-garage/core/i18n/core";
 import { UserError } from "@presenter-garage/node/workspace";
 import { thisComputerPeer } from "@presenter-garage/node/database-peer";
 import { planRevert } from "@presenter-garage/node/database-revert";
@@ -25,9 +25,8 @@ import { answer, CONFIRM_TIMEOUT_MS } from "./answer";
 import { refuseUnlessOpen, type WorkspaceHolder, type OpenWorkspace } from "./workspace-holder";
 import { registerReviewTools, type ReviewApplyResult, type ReviewOptions } from "./review-tools";
 import { registerSyncTool } from "./sync-tools";
-import { beforeWriting, changeWhere, count, describeChange, lineSaid, lineWhere } from "./wording";
-
-export { describeChange } from "./wording";
+import { beforeWriting, osLanguage, sayRefusals, shownChanges } from "./wording";
+import { PAGE_CONTEXT_SLIDES } from "./review-view";
 
 export { MAX_PLAN_LINES, planSlideEdits, PlanStore, type Plan } from "@presenter-garage/node/edits";
 
@@ -40,148 +39,53 @@ export { MAX_PLAN_LINES, planSlideEdits, PlanStore, type Plan } from "@presenter
  * where each is kept on this surface.
  */
 
-const { t } = createI18n("en");
-const refusals = t.tools.presentations.refusals;
+/** Slides shown either side of a change in the confirmation form, which has less room than the review page; a plan can set it. */
+export const FORM_CONTEXT_SLIDES = 1;
 
-/** A confirmation form: one tick box per change, all ticked, each saying what it changes and showing the slides around it. */
+/**
+ * A confirmation form: one tick box per change, all ticked, each saying
+ * what it changes and showing the slides around it, in the person's
+ * language. How many slides, and the language, change only how each change
+ * reads: every change of the plan is offered, as it is and as it would be.
+ */
 export function confirmationRequest(plan: Plan, backupDir: string) {
+  const lang = plan.shown?.lang ?? osLanguage();
+  const words = wordsFor(lang);
+  const c = words.t.change;
+  const radius = plan.shown?.contextSlides ?? FORM_CONTEXT_SLIDES;
+  const used = new Set<Mark>();
+  let shownAny = false;
   const properties: Record<string, { type: "boolean"; title: string; description: string; default: boolean }> = {};
   for (const file of plan.files) {
-    const around = contextOf(file);
-    for (const { edit: fix, n, styling } of file.edits) {
-      if (!isLine(fix)) continue;
-      properties[`line${n}`] = {
-        type: "boolean",
-        title: `${n}. ${file.name} (${lineWhere(fix)})`,
-        description: lineSaid(fix, styling) + (around.get(n) ?? ""),
-        default: true,
-      };
-    }
-    for (const { change, n } of changesOf(file)) {
-      properties[`change${n}`] = {
-        type: "boolean",
-        title: `${n}. ${file.name} (${changeWhere(change)})`,
-        description: describeChange(change) + (around.get(n) ?? ""),
-        default: true,
-      };
+    const changes = shownChanges(file);
+    const shown = showChanges(changes, file.context ?? [], radius);
+    shownAny ||= shown.runs.length > 0;
+    const text = changesAsText(words, { name: file.name, changes: changes.map(({ change }) => change), shown }, used);
+    // Lines first, then structural changes, as the person has always been asked them.
+    for (const { n, edit } of [...file.edits.filter(({ edit }) => isLine(edit)), ...file.edits.filter(({ edit }) => !isLine(edit))]) {
+      const { title, description } = text.get(n)!;
+      properties[`${isLine(edit) ? "line" : "change"}${n}`] = { type: "boolean", title, description, default: true };
     }
   }
   const lines = plan.files.reduce((sum, f) => sum + linesOf(f).length, 0);
   const changes = plan.files.reduce((sum, f) => sum + changesOf(f).length, 0);
-  const what = [lines && count(lines, "line"), changes && count(changes, "other change")].filter(Boolean).join(" and ");
-  const { cloud, closed } = beforeWriting(plan.files);
+  const what = words.list([lines && words.plural(c.lines, lines, { n: lines }), changes && words.plural(c.otherChanges, changes, { n: changes })].filter((part): part is string => Boolean(part)));
+  const { cloud, closed } = beforeWriting(plan.files, lang);
+  const around = radius === 0 ? c.aroundNone : words.plural(c.around, radius, { n: radius });
   return {
-    message:
-      cloud +
-      `Make ${what} in ${count(plan.files.length, "presentation")}? ` +
-      `Untick any change to leave that as it is. Each presentation is backed up to ${backupDir} before it is changed. ` +
-      closed +
-      ` Under each change are the ${CONTEXT_SLIDES} slides either side of it as they read now, to read it by: ` +
-      "⏎ between lines, ‖ between text boxes, ∅ for a blank line or a slide with no text. " +
-      "Nothing there changes but the line marked ⟦n: …⟧, which change n changes, and ⟦n: added⟧, where change n adds a line; " +
-      "a group name or macro marked ⟦n: …⟧ is the one change n renames or swaps, ⟦n: + …⟧ a macro change n adds, " +
-      "and a mark after a slide's heading says what change n does to that slide, or puts beside it. " +
-      "A > marks a slide holding a change.",
+    message: [
+      cloud + words.f(c.ask, { what, presentations: words.plural(c.presentations, plan.files.length, { n: plan.files.length }) }),
+      c.untick,
+      words.f(c.backedUp, { dir: backupDir }),
+      closed,
+      // Only where some change has slides under it to read it by.
+      shownAny && around,
+      marksExplained(words, used),
+    ]
+      .filter(Boolean)
+      .join(" "),
     requestedSchema: { type: "object" as const, properties },
   };
-}
-
-/**
- * The slides around a file's changes, as text to put under each change:
- * the whole run under the first change in it, and a pointer to that under
- * the others, so changes close together share their context instead of
- * repeating it. Compact, since a client's form is no reading pane. Display
- * only: nothing here is a field, so nothing here can be ticked or written.
- */
-function contextOf(file: PlannedFile): Map<number, string> {
-  const out = new Map<number, string>();
-  const everything = file.edits.map(({ n, edit }) => ({ n, slides: editSlides(edit) })).sort((a, b) => a.n - b.n);
-  for (const run of runs(file.context ?? [])) {
-    const first = run[0].slideIndex;
-    const last = run.at(-1)!.slideIndex;
-    const inRun = everything.filter(({ slides }) => slides.some((i) => i >= first && i <= last));
-    if (inRun.length === 0) continue;
-    const span = first === last ? `Slide ${first + 1}` : `Slides ${first + 1}–${last + 1}`;
-    out.set(inRun[0].n, `\n\n${span}:\n${run.map((slide) => slideText(slide, file)).join("\n")}`);
-    for (const { n } of inRun.slice(1)) if (!out.has(n)) out.set(n, `\n\n${span}: shown under change ${inRun[0].n}.`);
-  }
-  return out;
-}
-
-/** Slides that follow one another, each run one stretch of context. */
-function runs(slides: readonly ContextSlide[]): ContextSlide[][] {
-  const out: ContextSlide[][] = [];
-  for (const slide of slides) {
-    const run = out.at(-1);
-    if (run && run.at(-1)!.slideIndex === slide.slideIndex - 1) run.push(slide);
-    else out.push([slide]);
-  }
-  return out;
-}
-
-/**
- * One slide on one line: number, group and macros, then its lines, each
- * change on it marked where it falls. The marks and separators are ones
- * lyrics do not use: French sets its quotes in « », and a line can hold a
- * slash, or read "(blank)".
- */
-function slideText(slide: ContextSlide, file: PlannedFile): string {
-  const here = linesOf(file).filter(({ fix }) => fix.slideIndex === slide.slideIndex);
-  const added = (side: "before" | "after", at: typeof here) => at.filter(({ fix }) => fix.insert === side).map(({ n }) => `⟦${n}: added⟧`);
-  const boxes: string[][] = [];
-  let box: number | undefined;
-  for (const line of slide.lines) {
-    if (line.boxIndex !== box) boxes.push([]);
-    box = line.boxIndex;
-    const at = here.filter(({ fix }) => fix.boxIndex === line.boxIndex && fix.lineIndex === line.lineIndex);
-    const text = line.text === "" ? "∅" : line.text;
-    const changed = at.find(({ fix }) => !fix.insert);
-    boxes.at(-1)!.push(...added("before", at), changed ? `⟦${changed.n}: ${text}⟧` : text, ...added("after", at));
-  }
-  // A group renamed, or a macro swapped or added, marked where the heading names it; a slide moved, copied or removed, after it.
-  let group = slide.groupName ?? "";
-  const macros = macroNames(slide.macros);
-  const notes: string[] = [];
-  const at = slide.slideIndex;
-  /** Where a slide moved or copied goes, said on the slide it goes beside. */
-  const lands = (n: number, what: string, to: SlidePlace) => {
-    if (to.beforeSlide === at) notes.push(`⟦${n}: ${what} goes before this⟧`);
-    else if (to.afterCue !== undefined && to.afterSlide === at) notes.push(`⟦${n}: ${what} goes right after this⟧`);
-    else if (to.beforeSlide === undefined && to.afterSlide === at) notes.push(`⟦${n}: ${what} goes at the end of “${to.groupName}”⟧`);
-  };
-  for (const { n, change } of changesOf(file)) {
-    switch (change.kind) {
-      case "renameGroup":
-        if (change.slides.includes(at)) group = `⟦${n}: ${group}⟧`;
-        break;
-      case "swapMacro":
-        if (change.slideIndex === at && macros[change.macroIndex] !== undefined) macros[change.macroIndex] = `⟦${n}: ${macros[change.macroIndex]}⟧`;
-        break;
-      case "addMacro":
-        if (change.slideIndex === at) macros.push(`⟦${n}: + ${change.macro.name}⟧`);
-        break;
-      case "moveSlide":
-        if (change.slideIndex === at) notes.push(`⟦${n}: moves to “${change.to.groupName}”⟧`);
-        lands(n, `slide ${change.slideIndex + 1}`, change.to);
-        break;
-      case "duplicateSlide":
-        if (change.slideIndex === at) notes.push(`⟦${n}: copied⟧`);
-        lands(n, `a copy of slide ${change.slideIndex + 1}`, change.to);
-        break;
-      case "addSlide":
-        lands(n, `a new slide: ${change.lines.join(" ⏎ ")}`, change.to);
-        break;
-      case "removeSlide":
-        if (change.slideIndex === at) notes.push(`⟦${n}: removed⟧`);
-        break;
-      case "dropGroup":
-        if (change.slides.includes(at)) notes.push(`⟦${n}: its group dropped⟧`);
-        break;
-    }
-  }
-  const structural = notes.length > 0 || group !== (slide.groupName ?? "") || macros.some((m, i) => m !== macroNames(slide.macros)[i]) || macros.length > slide.macros.length;
-  const head = slideHeading(slide.slideIndex, group, macros, here.length > 0 || structural) + (notes.length ? ` ${notes.join(" ")}` : "");
-  return `${head}: ${boxes.length ? boxes.map((lines) => lines.join(" ⏎ ")).join(" ‖ ") : "∅"}`;
 }
 
 export interface ApplyResult {
@@ -189,6 +93,22 @@ export interface ApplyResult {
   answer: "accept" | "decline" | "cancel";
   backupFolder?: string;
   files: Omit<AppliedFile, "rangeReason">[];
+}
+
+/**
+ * Apply what the person left ticked in the one workspace open, each
+ * refusal with only the system's own words: kept so in a review, whose page
+ * says the app's sentence for it in the person's language.
+ */
+export async function applyUnsaid(
+  root: string,
+  plan: Plan,
+  ticked: ReadonlySet<number>,
+  backupDir: string,
+  signal?: AbortSignal
+): Promise<Omit<ApplyResult, "answer">> {
+  const run = await applyShared([root], plan, ticked, backupDir, signal);
+  return { backupFolder: run.backupFolder, files: run.files };
 }
 
 /** Apply what the person left ticked in the one workspace open, each refusal said in the app's own English sentence. */
@@ -199,13 +119,7 @@ export async function applyPlan(
   backupDir: string,
   signal?: AbortSignal
 ): Promise<Omit<ApplyResult, "answer">> {
-  const run = await applyShared([root], plan, ticked, backupDir, signal);
-  return {
-    backupFolder: run.backupFolder,
-    files: run.files.map((file) =>
-      file.reason ? { ...file, detail: [refusals[file.reason], file.detail].filter(Boolean).join(": ") } : file
-    ),
-  };
+  return sayRefusals(await applyUnsaid(root, plan, ticked, backupDir, signal));
 }
 
 /** How many plans' workspaces are remembered: more than the plan store keeps. */
@@ -220,7 +134,7 @@ const MAX_REMEMBERED_PLANS = 50;
  */
 export function registerEditTools(server: McpServer, workspace: WorkspaceHolder, options: ReviewOptions = {}): RegisteredTool[] {
   const plans = new PlanStore();
-  const reviews = registerReviewTools(server, workspace, applyPlan, options);
+  const reviews = registerReviewTools(server, workspace, applyUnsaid, options);
   /** The workspace each plan was made in: applied anywhere else, its paths and backups would be another workspace's. */
   const madeIn = new Map<string, OpenWorkspace & { backupDir: string }>();
 
@@ -377,6 +291,23 @@ export function registerEditTools(server: McpServer, workspace: WorkspaceHolder,
           })
           .optional()
           .describe("Put the presentation back as it read at the end of this revision, instead of any edit given here."),
+        contextSlides: z
+          .number()
+          .int()
+          .min(0)
+          .max(MAX_CONTEXT_SLIDES)
+          .optional()
+          .describe(
+            "How many slides either side of each change the person is shown, to read it by, in the confirmation form and on " +
+              "the review page alike. By default 1 in each."
+          ),
+        lang: z
+          .enum(LANGUAGES as [Lang, ...Lang[]])
+          .optional()
+          .describe(
+            "The language the person writes to you in, if it is one of these: the confirmation form speaks it. Without it, " +
+              "the form speaks this computer's language. The review page follows the browser's. Only how changes read."
+          ),
         out: z
           .string()
           .optional()
@@ -389,11 +320,14 @@ export function registerEditTools(server: McpServer, workspace: WorkspaceHolder,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     (
-      { edits = [], renameGroups = [], swapMacros = [], addMacros = [], moveSlides = [], duplicateSlides = [], addSlides = [], removeSlides = [], dropGroups = [], revert, out },
+      { edits = [], renameGroups = [], swapMacros = [], addMacros = [], moveSlides = [], duplicateSlides = [], addSlides = [], removeSlides = [], dropGroups = [], revert, out, contextSlides, lang },
       { signal }
     ) =>
       answer(async () => {
         const open = await editable();
+        // How the person is shown the plan, kept with it; the slides kept are as many as either surface shows.
+        const shown = { ...(lang && { lang }), ...(contextSlides !== undefined && { contextSlides }) };
+        const radius = contextSlides ?? Math.max(FORM_CONTEXT_SLIDES, PAGE_CONTEXT_SLIDES);
         const remember = (planId: string) => {
           madeIn.set(planId, open);
           while (madeIn.size > MAX_REMEMBERED_PLANS) madeIn.delete(madeIn.keys().next().value!);
@@ -402,10 +336,10 @@ export function registerEditTools(server: McpServer, workspace: WorkspaceHolder,
           const given = [edits, renameGroups, swapMacros, addMacros, moveSlides, duplicateSlides, addSlides, removeSlides, dropGroups];
           if (given.some((list) => list.length > 0)) throw new UserError("Give `revert` alone: a revert is planned whole, from the revision, with no other edit beside it.");
           const max = out !== undefined ? MAX_REVIEW_LINES : MAX_PLAN_LINES;
-          const { file, revision } = await planRevert([open.root], revert.path, revert.revision, max, await thisComputerPeer());
+          const { file, revision } = await planRevert([open.root], revert.path, revert.revision, max, await thisComputerPeer(), radius);
           const reverting = { id: revision.id, by: revision.by, ...(revision.to && { at: revision.to.toISOString() }) };
-          if (out !== undefined) return { revert: reverting, ...(await reviews.planned(open, [file], out, signal)) };
-          const made = plans.add([file]);
+          if (out !== undefined) return { revert: reverting, ...(await reviews.planned(open, [file], out, signal, shown)) };
+          const made = plans.add([file], shown);
           remember(made.id);
           return { planId: made.id, revert: reverting, files: planView(made) };
         }
@@ -419,8 +353,8 @@ export function registerEditTools(server: McpServer, workspace: WorkspaceHolder,
           ...removeSlides.map((r) => ({ kind: "removeSlide" as const, ...r })),
           ...dropGroups.map((r) => ({ kind: "dropGroup" as const, ...r })),
         ];
-        if (out !== undefined) return reviews.plan(open, edits, structural, out, signal);
-        const planned = await planSlideEdits([open.root], plans, edits, structural);
+        if (out !== undefined) return reviews.plan(open, edits, structural, out, signal, shown, radius);
+        const planned = await planSlideEdits([open.root], plans, edits, structural, shown, radius);
         remember(planned.planId);
         return planned;
       })

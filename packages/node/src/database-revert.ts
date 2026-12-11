@@ -148,7 +148,7 @@ export function differenceSentence(d: StructureDifference, names: GroupNames = (
  * this computer's ProPresenter peer, says who made the revision as
  * `revisionHistory()` says it.
  */
-export async function planRevert(roots: readonly string[], file: string, id: string, max: number, thisPeer?: string): Promise<PlannedRevert> {
+export async function planRevert(roots: readonly string[], file: string, id: string, max: number, thisPeer?: string, radius?: number): Promise<PlannedRevert> {
   const real = await resolveInRoots(roots, file);
   // One read for both versions, so "now" is the state the plan must be made from.
   const { snapshot, sha256 } = await presentationSnapshot(real);
@@ -184,7 +184,7 @@ export async function planRevert(roots: readonly string[], file: string, id: str
 
   const edits: RequestedEdit[] = lines.map((line) => ({ path: real, ...line }));
   const changes: RequestedChange[] = structure.map((request) => ({ path: real, ...request }));
-  const [planned] = await planFiles(roots, edits, changes, max);
+  const [planned] = await planFiles(roots, edits, changes, max, radius);
   // Planned from another read than the one the edits were worked out on: the presentation changed in between.
   if (planned.sha256 !== sha256) {
     throw new UserError(`${real} changed while the revert was being planned. Plan it again. Nothing was planned.`);

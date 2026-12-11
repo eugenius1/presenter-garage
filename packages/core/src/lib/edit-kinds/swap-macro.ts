@@ -1,6 +1,6 @@
 import { FixError } from "../fixes";
 import { cueKey, locate, valueAt, valueSetter, type LoroKey, type ValueEdit } from "../database-structure";
-import { inGroup } from "../planned-change";
+import { plannedSwap } from "../planned-change";
 import { canonical, caseLike, sameUuid, StructureError, type MacroSwap } from "../structure";
 import type { StructureKind } from "../edit";
 import { collectionFor, configuredMacro, cueIn, fits, MACRO_FIELDS, setMacro } from "./shared";
@@ -80,17 +80,7 @@ export const swapMacro: StructureKind<MacroSwap> = {
     return { values, ops: [] };
   },
 
-  view(n, { slideIndex, groupName, before, after }) {
-    return {
-      n,
-      kind: "swapMacro",
-      slideIndex,
-      ...inGroup(groupName),
-      before: before.name,
-      after: after.name,
-      ...(after.collection && { collection: { before: before.collection?.name, after: after.collection.name } }),
-    };
-  },
+  view: plannedSwap,
 
   slides: (change) => [change.slideIndex],
 

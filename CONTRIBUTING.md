@@ -798,8 +798,15 @@ serves on 127.0.0.1 (`review-server.ts`; the page is the React view in
 `review-page.ts`, drawn from what `review-view.ts` builds, and written
 beside the review as a read-only `review.html` too), and applied from
 the choices they saved there; `sync-tools.ts` makes such a review from a
-comparison's decisions. `wording.ts` says each change the same way in
-the form and on the page. `out-tools.ts` offers the command line's commands as tools
+comparison's decisions. The form and the page show a change the same
+way, through `packages/core`: `change-view.ts` places it among the slides
+around it (`showChanges()`), `change-words.ts` says it in the person's
+language -- the form in the plan's `lang` or this computer's, the page in
+the browser's -- and `change-text.ts` draws it as plain text for the form,
+where the page draws it in React; `wording.ts` turns a plan's edits into
+what those take. Each keeps its own number of slides either side
+(`FORM_CONTEXT_SLIDES`, `PAGE_CONTEXT_SLIDES`), which a plan's
+`contextSlides` sets for both. What the model reads stays English. `out-tools.ts` offers the command line's commands as tools
 (`find_libraries`, `dump_library`, `compare_libraries`, `find_duplicate_songs`, `check_rules`, and
 `check_presentations` given `out`), which write to a folder through
 `packages/node/src/commands/` and answer with counts and paths: an answer

@@ -84,9 +84,10 @@ A new kind is one file, its variant in `StructureChange` and in
 `PlannedChange` (`planned-change.ts`, what its `view()` gives), and one line
 in the registry, whose keys come from `StructureChange`; the compiler names
 every method it still lacks, and every switch over the kinds that has no
-case for it (`changeWhere()` and the sentences in
-`packages/mcp/src/wording.ts`, the slide text in
-`packages/mcp/src/edits.ts`, `requestSite()` in
+case for it (`changeWhere()` and `describeChange()` in
+`packages/core/src/lib/change-words.ts`, with their sentences in both
+dictionaries, the marks on a slide in `marksOn()` in
+`packages/core/src/lib/change-view.ts`, `requestSite()` in
 `packages/node/src/planning.ts`). For the model to ask for it,
 `plan_slide_edits` also needs a field for it in its input schema, mapped to
 its request (`packages/mcp/src/edits.ts`): nothing makes that one fail to

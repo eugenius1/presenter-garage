@@ -11,7 +11,12 @@ import { shownBounds, type PresentationDoc, type SlideMacro } from "./presentati
  * ticked, or reaches a write.
  */
 
-/** Slides shown either side of a change; fewer at the start or end of a presentation. */
+/**
+ * Slides shown either side of a change where the web app and the command
+ * line show one; fewer at the start or end of a presentation. The MCP
+ * server's form and page keep their own (`FORM_CONTEXT_SLIDES`,
+ * `PAGE_CONTEXT_SLIDES`), which a plan can set.
+ */
 export const CONTEXT_SLIDES = 2;
 
 /** A group name as it is drawn in plain text: a non-breaking space shown, since ProPresenter tells it from a space. */
@@ -144,12 +149,14 @@ export interface PlacedSlide<T> extends Omit<ContextSlide, "lines"> {
  * a line keep the order they are given in, which is the order they are
  * written. `holding` names every slide an item is on -- a group renamed is on
  * all of its slides -- for the runs and for `holds`; it is placed on the first.
+ * `radius` slides either side are shown, of those `context` holds.
  */
 export function placeAmongSlides<T extends Placeable>(
   items: readonly T[],
   context: readonly ContextSlide[],
   slideCount: number,
-  holding: (item: T) => readonly number[] = (item) => [item.slideIndex]
+  holding: (item: T) => readonly number[] = (item) => [item.slideIndex],
+  radius = CONTEXT_SLIDES
 ): { runs: PlacedSlide<T>[][]; stray: T[] } {
   const slides = new Map(context.map((slide) => [slide.slideIndex, slide]));
   const placed = new Set<T>();
@@ -158,7 +165,7 @@ export function placeAmongSlides<T extends Placeable>(
     placed.add(item);
     return [{ item }];
   };
-  const runs = contextWindows(items.flatMap(holding), slideCount).map(({ from, to }) => {
+  const runs = contextWindows(items.flatMap(holding), slideCount, radius).map(({ from, to }) => {
     const run: PlacedSlide<T>[] = [];
     for (let i = from; i <= to; i++) {
       const slide = slides.get(i);

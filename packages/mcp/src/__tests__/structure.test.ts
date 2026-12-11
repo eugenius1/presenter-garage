@@ -8,7 +8,12 @@ import { decodePresentation, readPresentation } from "@presenter-garage/core/lib
 import { readStructure } from "@presenter-garage/core/lib/structure";
 import { syntheticGroupsFile, syntheticMacroSong, syntheticMacrosFile } from "@presenter-garage/core/lib/__tests__/synthetic";
 import { connect } from "./connect";
-import { describeChange } from "../edits";
+import { plannedChange } from "@presenter-garage/node/edits";
+import { wordsFor } from "@presenter-garage/core/lib/change-words";
+import type { StructureChange } from "@presenter-garage/core/lib/structure";
+
+/** A change as the form and the page say it, in English. */
+const describeChange = (change: StructureChange) => wordsFor("en").describeChange(plannedChange(0, change));
 
 /**
  * Renaming a group and swapping a macro through the MCP server, end to end:
@@ -88,8 +93,18 @@ describe("changing a song's structure through the MCP server", () => {
         slides: [2, 3, 4, 5, 6, 7],
         before: { name: "Chorus", color: "none" },
         after: { name: "Refrain", color: "rgba(255,69,0,0.5)" },
+        recolored: {},
       },
-      { n: 2, kind: "swapMacro", slideIndex: 2, group: "Chorus", before: "Louange", after: "Bienvenue" },
+      {
+        n: 2,
+        kind: "swapMacro",
+        slideIndex: 2,
+        macroIndex: 0,
+        group: "Chorus",
+        before: "Louange",
+        after: "Bienvenue",
+        actionName: { before: "Louange", after: "Bienvenue" },
+      },
     ]);
     expect(fs.readFileSync(file)).toEqual(before);
   });
@@ -112,7 +127,7 @@ describe("changing a song's structure through the MCP server", () => {
     expect(message).toMatch(/^Make 1 line and 3 other changes in 1 presentation\?/);
     expect(Object.keys(requestedSchema.properties)).toEqual(["line1", "change2", "change3", "change4"]);
     const { change2, change3 } = requestedSchema.properties;
-    expect(change2.title).toBe("2. Macro Song (group 2, slides 3, 4, 5, 6, 7, 8)");
+    expect(change2.title).toBe("2. Macro Song (group 2 “Chorus”, slides 3, 4, 5, 6, 7, 8)");
     expect(change2.description.split("\n\n")[0]).toBe(
       "Group renamed: “Chorus” → “Refrain”. Colour: none → rgba(255,69,0,0.5), as the configured group has it. " +
         "Arrangements name groups by uuid, which does not change, so each keeps the group where it was."

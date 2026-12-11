@@ -21,7 +21,8 @@ import type { PresentationDoc } from "@presenter-garage/core/lib/presentation";
 import { checkPresentationFidelity } from "@presenter-garage/core/lib/presentation";
 import { examine } from "@presenter-garage/core/lib/examine";
 import { AttributeRangeError } from "@presenter-garage/core/lib/ranges";
-import { contextSlides } from "@presenter-garage/core/lib/slide-context";
+import { CONTEXT_SLIDES, contextSlides } from "@presenter-garage/core/lib/slide-context";
+import { wordsFor } from "@presenter-garage/core/lib/change-words";
 import { StructureError, type StructureChange, type StructureConfiguration, type StructureRequest } from "@presenter-garage/core/lib/structure";
 import { editSlides, isLine, kindOf, type Edit } from "@presenter-garage/core/lib/edit";
 import type { PlannedChange } from "@presenter-garage/core/lib/planned-change";
@@ -31,7 +32,8 @@ import { planStructure } from "@presenter-garage/core/lib/structure-plan";
 import type { AppliedFile } from "./apply";
 import { UserError, readFoundFile, resolveInRoots } from "./workspace";
 import { LossyFile, UnsyncedDocument, DatabaseRefused } from "./paths";
-import { MAX_PLAN_LINES, newPlan, type Plan, type PlannedFile, type PlanStore } from "./plans";
+import { MAX_PLAN_LINES, newPlan, type Plan, type PlannedFile, type PlanShown, type PlanStore } from "./plans";
+import type { StylingNote } from "@presenter-garage/core/lib/change-view";
 import { open, presentationName } from "./presentations";
 import { rulesConfiguration } from "./rules";
 import { planStyling } from "./styling";
@@ -117,9 +119,11 @@ export async function planSlideEdits(
   roots: readonly string[],
   store: PlanStore,
   edits: readonly RequestedEdit[],
-  requested: readonly RequestedChange[] = []
+  requested: readonly RequestedChange[] = [],
+  shown: PlanShown = {},
+  radius?: number
 ): Promise<PlanResult> {
-  const plan = store.add(await planFiles(roots, edits, requested));
+  const plan = store.add(await planFiles(roots, edits, requested, MAX_PLAN_LINES, radius), shown);
   return { planId: plan.id, files: planView(plan) };
 }
 
@@ -127,12 +131,15 @@ export async function planSlideEdits(
  * Every file's changes worked out, each file read now, writing nothing:
  * `planSlideEdits` without the store, for a plan kept somewhere else -- a
  * review folder, which takes more changes than a form in a chat can show.
+ * The slides around the changes are kept `radius` either side, or as many
+ * as any surface shows by default.
  */
 export async function planFiles(
   roots: readonly string[],
   edits: readonly RequestedEdit[],
   requested: readonly RequestedChange[] = [],
-  max = MAX_PLAN_LINES
+  max = MAX_PLAN_LINES,
+  radius = CONTEXT_SLIDES
 ): Promise<PlannedFile[]> {
   if (edits.length === 0 && requested.length === 0) throw new UserError("No edits given.");
   if (edits.length + requested.length > max) {
@@ -209,7 +216,7 @@ export async function planFiles(
       }
     }
     const sites = [...fixes, ...changes.flatMap(editSlides).map((slideIndex) => ({ slideIndex }))];
-    files.push({ ...plannedFile(real, doc, read, edits, n, styling), context: contextSlides(doc, sites) });
+    files.push({ ...plannedFile(real, doc, read, edits, n, styling), context: contextSlides(doc, sites, radius) });
     n += edits.length;
   }
 
@@ -235,7 +242,8 @@ export function planView(plan: Plan): PlanResult["files"] {
               ...(fix.insert && { insert: fix.insert }),
               before: fix.insert ? null : fix.before,
               after: fix.after,
-              ...(styling && { styling }),
+              // Said to the model in English, as every answer is.
+              ...(styling && { styling: styling.map((note) => wordsFor("en").stylingList([note])) }),
             },
           ]
         : []
@@ -294,7 +302,7 @@ export async function readWithHash(real: string): Promise<{ bytes: Uint8Array; s
 }
 
 /** A file's plan, its edits numbered on from `numberedFrom`; `styling` is one per line, in the order of the lines. */
-function plannedFile(real: string, doc: PresentationDoc, read: ReadForPlan, edits: readonly Edit[], numberedFrom: number, styling?: string[][]): PlannedFile {
+function plannedFile(real: string, doc: PresentationDoc, read: ReadForPlan, edits: readonly Edit[], numberedFrom: number, styling?: StylingNote[][]): PlannedFile {
   let line = 0;
   return {
     path: real,

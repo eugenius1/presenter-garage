@@ -109,6 +109,7 @@ export const addMacro: StructureKind<MacroAdd> = {
       ...inGroup(change.groupName),
       macro: change.macro.name,
       ...(change.macro.collection && { collection: change.macro.collection.name }),
+      like: change.template.slideIndex,
     };
   },
 

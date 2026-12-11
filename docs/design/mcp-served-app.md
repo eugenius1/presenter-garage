@@ -84,12 +84,15 @@ page imports nothing that needs Node. `MAX_NOTE` moved there with it.
   it Loro's WebAssembly, 2.3 MB gzipped) and of the extension. Preact would
   have saved most of React's share, at the cost of a second renderer under
   components the web app renders with React, and was not worth it.
-- **English, for now.** The page's own words are in both dictionaries, but
-  the page fixes the language to English (`<I18nProvider lang="en">`):
-  every change on it is worded by the server, in English, as the
-  confirmation form is (`wording.ts`), and a page half in French reads
-  worse than one in English. Once `wording.ts` speaks French the page can
-  take the reader's language.
+- **The reader's language.** The page speaks the browser's language
+  (`detectLanguage()`, as the web app starts in), with nothing to switch
+  and nothing stored. The server sends each change as data, never words
+  (`PlannedChange` and a line's structured `LineChange`), and the page says
+  it from core's dictionaries through `change-words.ts`, the code the
+  confirmation form says it with; the form speaks the language the model
+  names in `plan_slide_edits`' `lang`, or else this computer's. Only how
+  each change reads differs: which are offered, and which are written, do
+  not. What the model reads stays English.
 - **Behaviour kept.** Each of these is held by a test, in
   `packages/ui/src/review/__tests__/` or
   `packages/mcp/src/__tests__/review.test.ts`:
@@ -258,7 +261,6 @@ sentence to the model. That is why it is not built.
   file with no dependencies, which is what lets `npx` start it with nothing
   to install. A string in that file keeps it so.
 - **Preact for the page.** See *Size*.
-- **The page in the reader's language.** See *English, for now*.
 - **A write route behind a second secret** -- a cookie the model never
   sees, a key it cannot read. Each falls to an agent with a shell, as
   [guard3-review-file.md](guard3-review-file.md) found for the choices.

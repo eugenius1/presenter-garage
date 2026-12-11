@@ -942,8 +942,8 @@ describe("editing slide text", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  const plan = async (edits: Record<string, unknown>[]) =>
-    (await edit("plan_slide_edits", { edits: edits.map((e) => ({ path: "Libraries/Default/Song.pro", ...e })) })).json();
+  const plan = async (edits: Record<string, unknown>[], options: Record<string, unknown> = {}) =>
+    (await edit("plan_slide_edits", { edits: edits.map((e) => ({ path: "Libraries/Default/Song.pro", ...e })), ...options })).json();
 
   it("plans without writing, showing each line as it is and as it would read", async () => {
     const before = fs.readFileSync(file);
@@ -1047,9 +1047,9 @@ describe("editing slide text", () => {
   });
 
   describe("shows each change among the slides around it", () => {
-    /** The form for a plan, with every line left ticked and nothing written that matters here. */
-    const formFor = async (edits: Record<string, unknown>[]) => {
-      const { planId } = await plan(edits);
+    /** The form for a plan, with every line left ticked and nothing written that matters here; two slides either side unless said. */
+    const formFor = async (edits: Record<string, unknown>[], options: Record<string, unknown> = { contextSlides: 2, lang: "en" }) => {
+      const { planId } = await plan(edits, options);
       await edit("apply_slide_edits", { planId });
       return form(asked.at(-1)!);
     };
@@ -1068,7 +1068,68 @@ describe("editing slide text", () => {
           "  6 [Chorus]: ∅",
         ].join("\n")
       );
-      expect(message).toMatch(/the 2 slides either side of it as they read now/);
+      expect(message).toMatch(/the slides around it as they read now, 2 either side/);
+    });
+
+    it("one slide either side by default, explaining only the marks it uses", async () => {
+      const { message, requestedSchema } = await formFor([{ boxIndex: 3, lineIndex: 0, text: "Above it" }], { lang: "en" });
+      expect(around(requestedSchema.properties.line1).split("\n")).toEqual([
+        "Slides 3–5:",
+        "  3 [Chorus]: trailing space  ⏎ Fine",
+        "> 4 [Chorus]: ⟦1: Above⟧ ⏎ ∅ ⏎ Below",
+        "  5 [Chorus]: two  spaces here",
+      ]);
+      expect(message).toContain("1 either side");
+      expect(message).toContain(
+        "Marks: ⏎ between lines; ∅ a blank line or a slide with no text; ⟦n: …⟧ the line change n changes; > a slide holding a change."
+      );
+      for (const unused of ["‖", "⟦n: added⟧", "⟦n: + …⟧", "a slide's heading"]) expect(message).not.toContain(unused);
+    });
+
+    it("the change's own slide alone with none either side, and no mark for a slide holding a change, which every slide is", async () => {
+      const { message, requestedSchema } = await formFor([{ boxIndex: 3, lineIndex: 0, text: "Above it" }], { contextSlides: 0, lang: "en" });
+      expect(around(requestedSchema.properties.line1)).toBe("Slide 4:\n4 [Chorus]: ⟦1: Above⟧ ⏎ ∅ ⏎ Below");
+      expect(message).toContain("Under each change is its slide as it reads now");
+      expect(message).not.toContain("> a slide");
+    });
+
+    it("speaks the person's language, and only how the changes read differs", async () => {
+      const edits = [{ boxIndex: 3, lineIndex: 0, text: "Above it" }];
+      // Turned down, so the second plan is made from the same file as the first.
+      reply = () => ({ action: "decline" });
+      const en = await formFor(edits, { lang: "en" });
+      const fr = await formFor(edits, { lang: "fr" });
+      expect(fr.message).toMatch(/^Faire 1 ligne dans 1 présentation\u202f\?/);
+      expect((fr.requestedSchema.properties.line1 as { title?: string }).title).toBe("1. Song (diapositive 4, Chorus, zone de texte 4, ligne 1)");
+      expect(change(fr.requestedSchema.properties.line1)).toBe("«\u202fAbove\u202f» → «\u202fAbove it\u202f»");
+      expect(Object.keys(fr.requestedSchema.properties)).toEqual(Object.keys(en.requestedSchema.properties));
+    });
+
+    it("offers every change, as it is and as it would be, one tick box each, whatever the language and the slides around it", async () => {
+      // Guard 3: the language and the number of slides change only how each change reads, never which are offered.
+      reply = () => ({ action: "decline" });
+      const edits = [
+        { boxIndex: 0, lineIndex: 0, text: "First" },
+        { boxIndex: 7, lineIndex: 3, text: "Gloire!", insert: "after" },
+      ];
+      const forms = [];
+      for (const lang of ["en", "fr"]) {
+        for (const contextSlides of [0, 1, 5]) {
+          const { planId } = await plan(edits, { moveSlides: [{ path: "Libraries/Default/Song.pro", slideIndex: 4, toGroup: 0 }], lang, contextSlides });
+          await edit("apply_slide_edits", { planId });
+          forms.push({ lang, ...form(asked.at(-1)!) });
+        }
+      }
+      for (const { lang, requestedSchema } of forms) {
+        const fields = requestedSchema.properties as Record<string, { type: string; default: boolean; description: string }>;
+        expect(Object.keys(fields)).toEqual(["line1", "line2", "change3"]);
+        for (const field of Object.values(fields)) expect([field.type, field.default]).toEqual(["boolean", true]);
+        const [open, close] = lang === "fr" ? ["«\u202f", "\u202f»"] : ["“", "”"];
+        expect(change(fields.line1)).toBe(`${open}A tidy line${close} → ${open}First${close}`);
+        expect(change(fields.line2)).toContain(`${open}Gloire!${close}`);
+        expect(change(fields.change3)).toMatch(lang === "fr" ? /^Diapositive déplacée\u202f: .+ → .+\./ : /^Slide moved: .+ → .+\./);
+      }
+      expect(fs.readFileSync(file)).toEqual(syntheticTextPresentation("Song"));
     });
 
     it("fewer at the start and at the end", async () => {
@@ -1094,7 +1155,7 @@ describe("editing slide text", () => {
       raw.cue_groups = [{ ...raw.cue_groups[0], cue_identifiers: raw.cue_groups[0].cue_identifiers.slice(0, 1) }];
       fs.writeFileSync(file, encodePresentation(raw));
       const { requestedSchema } = await formFor([{ boxIndex: 0, lineIndex: 0, text: "Before", insert: "before" }]);
-      expect(around(requestedSchema.properties.line1)).toBe("Slide 1:\n> 1 [Verse]: ⟦1: added⟧ ⏎ A tidy line ⏎ And another");
+      expect(around(requestedSchema.properties.line1)).toBe("Slide 1:\n1 [Verse]: ⟦1: added⟧ ⏎ A tidy line ⏎ And another");
     });
 
     it("tells one text box from the next on a slide", async () => {
