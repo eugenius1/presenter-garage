@@ -42,11 +42,12 @@ have been a third list, or another round of `case`s.
 - The registry (`kinds()` in `edit.ts`) is typed by every `StructureChange`
   kind, so a kind without a module, or a module missing one of these, does
   not compile.
-- `applyFixes()`, `planDatabaseEdit()`, `rehearseDatabaseEdit()`,
-  `checkDatabaseEdit()` and `applyPlan()` take one `Edit[]`. They split it
-  where text and structure are still handled apart (text through `fixes.ts`'s
-  line machinery, before the structure is made) and otherwise ask each
-  change's kind.
+- `applyFixes()`, `planDatabaseEdit()`, `rehearseDatabaseEdit()` and
+  `checkDatabaseEdit()` take one `Edit[]`. They split it where text and
+  structure are still handled apart (text through `fixes.ts`'s line
+  machinery, before the structure is made) and otherwise ask each change's
+  kind. `applyPlan()` takes the whole `Plan` and the numbers the person
+  ticked, and hands each file's ticked edits, in that one list, to them.
 - What each surface shows, and where, is unchanged. Only the data feeding it
   moved: `planView()` still reports `lines` and `changes` apart.
 
@@ -78,7 +79,9 @@ constraints:
 
 ## Consequences
 
-A new kind is one file and one line in the registry; the compiler names
+A new kind is one file, its variant in `StructureChange` and in
+`StructureRequest` (`packages/core/src/lib/structure.ts`), and one line in
+the registry, whose keys come from `StructureChange`; the compiler names
 every method it still lacks. The four guards are untouched: every kind goes
 through the same `applyFixes()`, `stageDatabaseEdits()` and `applyPlan()`.
 

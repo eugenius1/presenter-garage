@@ -63,7 +63,8 @@ function byKey(list: readonly Json[] | undefined, uuidOf: (item: Json) => unknow
 /** The whole message as plain values, every field it holds, with its cues and groups keyed by uuid. */
 export function keyed(raw: RawDoc): Json {
   const type = messageType("rv.data.Presentation");
-  const plain = type.toObject(raw as never, { longs: String, enums: String, bytes: String });
+  // An empty list or map kept as one, as a footprint taking out its last item leaves it.
+  const plain = type.toObject(raw as never, { longs: String, enums: String, bytes: String, arrays: true, objects: true });
   plain.cues = byKey(plain.cues, cueUuid);
   plain.cue_groups = byKey(plain.cue_groups, groupUuid);
   return plain;
@@ -88,8 +89,12 @@ export function footprintContext(raw: RawDoc): FootprintContext {
   const groups: Json[] = [...(doc.cue_groups ?? [])];
   const cueKeys = keysOf(cues, cueUuid);
   const groupKeys = keysOf(groups, groupUuid);
-  const keyOf = (keys: string[], list: Json[], uuidOf: (item: Json) => unknown, uuid: string) => {
-    const at = list.findIndex((item) => typeof uuidOf(item) === "string" && (uuidOf(item) as string).toLowerCase() === uuid.toLowerCase());
+  // The item a writer finds by that uuid: a cue by exactly that uuid (`cueIn()`), a group by the first that matches it in any case (`groupIn()`).
+  const keyOf = (keys: string[], list: Json[], uuidOf: (item: Json) => unknown, uuid: string, exactly: boolean) => {
+    const at = list.findIndex((item) => {
+      const its = uuidOf(item);
+      return typeof its === "string" && (exactly ? its === uuid : its.toLowerCase() === uuid.toLowerCase());
+    });
     // A uuid that is not there names a key nothing has: one that is only after, a copy's, say.
     return at >= 0 ? keys[at] : uuid.toLowerCase();
   };
@@ -100,8 +105,8 @@ export function footprintContext(raw: RawDoc): FootprintContext {
     ])
   );
   return {
-    cue: (uuid) => ["cues", keyOf(cueKeys, cues, cueUuid, uuid)],
-    group: (uuid) => ["cue_groups", keyOf(groupKeys, groups, groupUuid, uuid)],
+    cue: (uuid) => ["cues", keyOf(cueKeys, cues, cueUuid, uuid, true)],
+    group: (uuid) => ["cue_groups", keyOf(groupKeys, groups, groupUuid, uuid, false)],
     groupAt: (index) => ["cue_groups", groupKeys[index] ?? `#${index}`],
     text: (boxIndex) => texts.get(boxIndex),
   };

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { decodeGroupsDocument, decodeMacrosDocument, readGroups, readMacros } from "../configuration";
 import { applyFixes, FixError, planLineEdits } from "../fixes";
-import { decodePresentation, readPresentation, textBoxAddresses } from "../presentation";
+import { messageType } from "../decode";
+import { decodePresentation, encodePresentation, readPresentation, textBoxAddresses } from "../presentation";
 import { readStructure, type MacroAdd, type SlideAdd, type SlideDuplicate, type StructureConfiguration, type StructureRequest } from "../structure";
 import { planStructure } from "../structure-plan";
 import { exact, footprintContext, keyed, outside, sameOutside } from "../footprint";
@@ -57,9 +58,16 @@ const refusal = (fn: () => unknown) => {
 };
 
 /** `applyFixes`, with `change` done to the message just before it is encoded. */
-const tampered = (edits: Parameters<typeof applyFixes>[1], change: (doc: any) => void) => {
+const tampered = (edits: Parameters<typeof applyFixes>[1], change: (doc: any) => void, file = bytes) => {
   tamper.next = change;
-  return refusal(() => applyFixes(bytes, edits));
+  return refusal(() => applyFixes(file, edits));
+};
+
+/** `bytes`, with `change` made to its message and written again. */
+const variant = (change: (doc: any) => void) => {
+  const doc = decodePresentation(bytes) as any;
+  change(doc);
+  return encodePresentation(doc);
 };
 
 const cueOf = (doc: any, uuid: string) => doc.cues.find((cue: any) => cue.uuid.string.toLowerCase() === uuid.toLowerCase());
@@ -105,6 +113,31 @@ describe("the whole message read back from a .pro file", () => {
   it("refuses a renamed group changed beyond its name, colour and tie", () => {
     const changes = plan([{ kind: "renameGroup", groupIndex: 1, name: "Pont" }]);
     expect(tampered(changes, (doc) => (doc.cue_groups[1].group.hotKey = { control_identifier: "x" }))).toBe("verifyFailed");
+  });
+
+  it("refuses a colour a rename keeps turned to -0, which only an exact comparison tells from 0", () => {
+    const coloured = variant((doc) => (doc.cue_groups[1].group.color = messageType("rv.data.Color").fromObject({ red: 0, green: 0.5, blue: 0.25, alpha: 1 })));
+    const changes = planStructure(decodePresentation(coloured), [{ kind: "renameGroup", groupIndex: 1, name: "Un nom nouveau" }], config);
+    expect(refusal(() => applyFixes(coloured, changes))).toBeUndefined();
+    expect(tampered(changes, (doc) => (doc.cue_groups[1].group.color.red = -0), coloured)).toBe("verifyFailed");
+  });
+
+  it("leaves out the swapped action of the cue the swap writes, not another whose uuid differs only in case", () => {
+    const louange = readStructure(decodePresentation(bytes)).slides.findIndex((s) => s.macros.some((m) => m.name === "Louange"));
+    const cueUuid = readStructure(decodePresentation(bytes)).slides[louange].cueUuid!;
+    const other = readStructure(decodePresentation(bytes)).slides.findIndex((s, i) => i < louange && s.macros.length > 0);
+    // An earlier cue given the swapped cue's uuid in other letters, as `placedOnce()` lets through.
+    const twin = /[a-z]/.test(cueUuid) ? cueUuid.toUpperCase() : cueUuid.toLowerCase();
+    const cased = variant((doc) => {
+      const cue = doc.cues.find((c: any) => c.uuid.string === readStructure(decodePresentation(bytes)).slides[other].cueUuid);
+      for (const entry of doc.cue_groups) for (const id of entry.cue_identifiers ?? []) if (id.string === cue.uuid.string) id.string = twin;
+      cue.uuid.string = twin;
+    });
+    const changes = planStructure(decodePresentation(cased), [{ kind: "swapMacro", slideIndex: louange, from: "Louange", to: "Bienvenue" }], config);
+    const { actionIndex } = changes[0] as Extract<(typeof changes)[number], { kind: "swapMacro" }>;
+    expect(refusal(() => applyFixes(cased, changes))).toBeUndefined();
+    const twinTampered = (doc: any) => (doc.cues.find((c: any) => c.uuid.string === twin).actions[actionIndex].name = "Renamed by a bug");
+    expect(tampered(changes, twinTampered, cased)).toBe("verifyFailed");
   });
 
   it("refuses a swapped macro's action changed beyond the macro it names", () => {
@@ -160,6 +193,16 @@ describe("a message outside footprints", () => {
     expect(order[2]).toBe("#0");
     groups.cue_groups.splice(0, 1);
     expect(keyed(groups).cue_groups["#order"]).toEqual(order.slice(1));
+  });
+
+  it("keeps an empty list, so a list given its first item reads back the same outside it", () => {
+    const before = decodePresentation(bytes) as any;
+    const after = decodePresentation(bytes) as any;
+    before.cues[0].actions = [];
+    after.cues[0].actions = after.cues[0].actions.slice(0, 1);
+    const cue = footprintContext(before).cue(before.cues[0].uuid.string);
+    expect(keyed(before).cues[cue[1]].actions).toEqual([]);
+    expect(sameOutside(keyed(before), keyed(after), [[...cue, "actions", 0]])).toBe(true);
   });
 
   it("tells every number apart, and sorts keys", () => {

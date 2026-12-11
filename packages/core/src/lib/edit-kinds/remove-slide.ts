@@ -1,6 +1,5 @@
 import { FixError } from "../fixes";
 import { cueKey, cueNode, mentions } from "../database-structure";
-import { readPresentation } from "../presentation";
 import { groupHolding, referencedElsewhere, StaleChange, StructureError, type SlideRemoval } from "../structure";
 import type { StructureKind } from "../edit";
 import { cueIn, fits, inGroup, reorder, takeCue } from "./shared";
@@ -9,7 +8,7 @@ import { cueIn, fits, inGroup, reorder, takeCue } from "./shared";
 export const removeSlide: StructureKind<SlideRemoval> = {
   phase: 1,
 
-  resolve(request, { raw, structure, cueOf, once, slideOf, moving }) {
+  resolve(request, { raw, structure, cueOf, once, slideOf, moving, presentation }) {
     moving(request);
     const slide = slideOf(request);
     const at = structure.groups[slide.groupIndex!];
@@ -24,7 +23,7 @@ export const removeSlide: StructureKind<SlideRemoval> = {
       groupIndex: slide.groupIndex!,
       groupUuid: at.uuid,
       groupName: at.name,
-      lines: readPresentation(raw)
+      lines: presentation()
         .textBoxes.filter((box) => box.slideIndex === request.slideIndex)
         .flatMap((box) => box.lines.map((line) => line.text)),
       macros: slide.macros.map((m) => m.name || m.actionName),

@@ -105,7 +105,13 @@ export const renameGroup: StructureKind<GroupRename> = {
 
   slides: (change) => change.slides,
 
-  footprint: (change, at) => ["name", "color", "application_group_identifier", "application_group_name"].map((field) => [...at.groupAt(change.groupIndex), "group", field]),
+  // Its name, and its colour and tie only where they change: one kept stays compared, -0 and all.
+  footprint: (change, at) =>
+    [
+      "name",
+      ...(sameColor(change.before.color, change.after.color) ? [] : ["color"]),
+      ...(canonical(change.before.link) === canonical(change.after.link) ? [] : ["application_group_identifier", "application_group_name"]),
+    ].map((field) => [...at.groupAt(change.groupIndex), "group", field]),
 };
 
 /**
