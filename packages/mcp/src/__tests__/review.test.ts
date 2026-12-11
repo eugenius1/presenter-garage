@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -363,6 +364,23 @@ describe("reading and applying a review", () => {
     const result = await call("apply_slide_edits", { review: copy });
     expect([result.isError, result.text]).toEqual([true, expect.stringMatching(/not a plan this server wrote into this folder/)]);
     expect((await call("apply_slide_edits", { review: "out/review" })).text).toMatch(/Give an absolute folder for the review/);
+  });
+
+  it("refuses a plan made by another version of the server, its hash recorded as this one records it", async () => {
+    const before = fs.readFileSync(song);
+    const { call } = await server();
+    const { review } = await planReview(call);
+    // As the last version wrote one: the same plan, under version 1.
+    const planFile = path.join(review, "plan.json");
+    const older = JSON.stringify({ ...JSON.parse(fs.readFileSync(planFile, "utf8")), version: 1 }, null, 1);
+    fs.writeFileSync(planFile, older);
+    const hash = createHash("sha256").update(older).digest("hex");
+    fs.writeFileSync(path.join(reviewsDir, hash), JSON.stringify({ folder: fs.realpathSync(review) }));
+    const choicesFile = path.join(review, "choices.json");
+    fs.writeFileSync(choicesFile, JSON.stringify({ ...JSON.parse(fs.readFileSync(choicesFile, "utf8")), plan: hash }));
+    const result = await call("apply_slide_edits", { review });
+    expect([result.isError, result.text]).toEqual([true, expect.stringMatching(/made by another version of this server/)]);
+    expect(fs.readFileSync(song)).toEqual(before);
   });
 
   it("writes nothing when the choices change while the confirmation is open", async () => {

@@ -1,6 +1,6 @@
 import type { ConfiguredMacro, Rgba } from "../configuration";
 import { messageType, type RawDoc } from "../decode";
-import { outside, type Footprint, type FootprintContext } from "../footprint";
+import { exact, outside, type Footprint, type FootprintContext } from "../footprint";
 import {
   canonical,
   caseLike,
@@ -144,7 +144,7 @@ export function copyHolds(typeName: string, original: unknown, copy: unknown, uu
   const expected = copyMessage(typeName, original);
   renameUuids(expected, renamedBy(uuids));
   const plain = (message: unknown) => outside(type.toObject(message as never, { longs: String, enums: String, bytes: String }), except);
-  return canonical(plain(expected)) === canonical(plain(copy));
+  return exact(plain(expected)) === exact(plain(copy));
 }
 
 // --- Planning from a request ---

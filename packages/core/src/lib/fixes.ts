@@ -43,7 +43,7 @@ import type { Finding } from "./rules";
 import { AttributeRangeError, rangesAfter, type LineStyling } from "./ranges";
 import { readStructure, sameStructure, type SlideAdd } from "./structure";
 import { split, type Edit } from "./edit";
-import { asRead, readsBackWhole } from "./footprint";
+import { asRead, readsBackWhole } from "./read-back";
 import { addedBoxes, applyStructure, boxSources, expectStructure, reordered, structural } from "./structure-apply";
 import { newSlideWords, writeNewSlides } from "./new-slide";
 
@@ -459,7 +459,7 @@ export class FixError extends Error {
  *   the order of the slides, every arrangement and every macro on every
  *   slide -- whether or not a change was meant to touch it; and the whole
  *   message, every field at any depth, as read outside the parts each edit
- *   says it may change (`readsBackWhole()` in `footprint.ts`).
+ *   says it may change (`readsBackWhole()` in `read-back.ts`).
  *
  * The last is the one that matters most. Everything upstream is tested, but a
  * file nobody has seen is still a file nobody has seen, and a wrong splice is

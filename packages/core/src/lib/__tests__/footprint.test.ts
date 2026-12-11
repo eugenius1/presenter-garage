@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { decodeGroupsDocument, decodeMacrosDocument, readGroups, readMacros } from "../configuration";
 import { applyFixes, FixError, planLineEdits } from "../fixes";
 import { decodePresentation, readPresentation, textBoxAddresses } from "../presentation";
-import type { MacroAdd, SlideDuplicate, StructureConfiguration, StructureRequest } from "../structure";
+import { readStructure, type MacroAdd, type SlideAdd, type SlideDuplicate, type StructureConfiguration, type StructureRequest } from "../structure";
 import { planStructure } from "../structure-plan";
-import { footprintContext, keyed, outside, sameOutside } from "../footprint";
+import { exact, footprintContext, keyed, outside, sameOutside } from "../footprint";
 import { syntheticBridgeSong, syntheticGroupsFile, syntheticMacrosFile } from "./synthetic";
 
 /**
@@ -101,6 +101,39 @@ describe("the whole message read back from a .pro file", () => {
     const { cueUuid, actionIndex } = changes[0] as MacroAdd;
     expect(tampered(changes, (doc) => (cueOf(doc, cueUuid).actions[actionIndex].delay_time = 2))).toBe("verifyFailed");
   });
+
+  it("refuses a renamed group changed beyond its name, colour and tie", () => {
+    const changes = plan([{ kind: "renameGroup", groupIndex: 1, name: "Pont" }]);
+    expect(tampered(changes, (doc) => (doc.cue_groups[1].group.hotKey = { control_identifier: "x" }))).toBe("verifyFailed");
+  });
+
+  it("refuses a swapped macro's action changed beyond the macro it names", () => {
+    const louange = readStructure(decodePresentation(bytes)).slides.findIndex((s) => s.macros.some((m) => m.name === "Louange"));
+    const changes = plan([{ kind: "swapMacro", slideIndex: louange, from: "Louange", to: "Bienvenue" }]);
+    const { cueUuid, actionIndex } = changes[0] as Extract<(typeof changes)[number], { kind: "swapMacro" }>;
+    expect(tampered(changes, (doc) => (cueOf(doc, cueUuid).actions[actionIndex].delay_time = 4))).toBe("verifyFailed");
+  });
+
+  it("refuses a moved slide's own cue changed", () => {
+    const changes = plan([{ kind: "moveSlide", slideIndex: 3, toGroup: 0 }]);
+    const { cueUuid } = changes[0] as Extract<(typeof changes)[number], { kind: "moveSlide" }>;
+    expect(tampered(changes, (doc) => (cueOf(doc, cueUuid).completion_time = 5))).toBe("verifyFailed");
+  });
+
+  it("refuses another group changed beside a group dropped", () => {
+    const changes = plan([
+      { kind: "moveSlide", slideIndex: 7, toGroup: 1 },
+      { kind: "dropGroup", groupIndex: 2 },
+    ]);
+    expect(tampered(changes, (doc) => (doc.cue_groups[0].group.hotKey = { control_identifier: "x" }))).toBe("verifyFailed");
+  });
+
+  it("refuses a new slide that is not its template but for its words", () => {
+    const changes = plan([{ kind: "addSlide", like: 3, lines: ["Fresh words"] }]);
+    const copy = (changes[0] as SlideAdd).uuids[0][1];
+    expect(refusal(() => applyFixes(bytes, changes))).toBeUndefined();
+    expect(tampered(changes, (doc) => (cueOf(doc, copy).completion_time = 9))).toBe("verifyFailed");
+  });
 });
 
 describe("a message outside footprints", () => {
@@ -118,6 +151,22 @@ describe("a message outside footprints", () => {
     const twin = structuredClone(raw);
     twin.cues[1].uuid.string = twin.cues[0].uuid.string;
     expect(keyed(twin).cues["#order"].slice(0, 2)).toEqual(["#0", "#1"]);
+  });
+
+  it("keeps the key of a group without a uuid when one before it goes", () => {
+    const groups = decodePresentation(bytes) as any;
+    groups.cue_groups[2].group.uuid = null;
+    const order = keyed(groups).cue_groups["#order"];
+    expect(order[2]).toBe("#0");
+    groups.cue_groups.splice(0, 1);
+    expect(keyed(groups).cue_groups["#order"]).toEqual(order.slice(1));
+  });
+
+  it("tells every number apart, and sorts keys", () => {
+    expect(exact({ a: NaN })).not.toBe(exact({ a: Infinity }));
+    expect(exact({ a: Infinity })).not.toBe(exact({ a: -Infinity }));
+    expect(exact({ a: -0 })).not.toBe(exact({ a: 0 }));
+    expect(exact({ b: 1, a: [2, { d: 3, c: 4 }] })).toBe(exact({ a: [2, { c: 4, d: 3 }], b: 1 }));
   });
 
   it("takes a key out of its map and out of the map's order", () => {

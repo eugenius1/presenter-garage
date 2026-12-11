@@ -1,7 +1,5 @@
 import { messageType, type RawDoc } from "./decode";
-import { editFootprint, kindOf, type Edit } from "./edit";
 import { textBoxAddresses } from "./presentation";
-import { canonical, type StructureChange } from "./structure";
 
 /**
  * Guard 4's last word on a `.pro` file: the whole message read back, not
@@ -20,7 +18,8 @@ import { canonical, type StructureChange } from "./structure";
  *
  * Paths are into a keyed form of the message, so that one edit's footprint
  * does not move under another's: `cues` and `cue_groups` are maps by uuid
- * (lower case; `#n` by position for one with none, or one sharing it), with
+ * (lower case; `#n`, its place among those, for one with none or one
+ * sharing it), with
  * the order of their keys under `#order`. A key a footprint takes out of a
  * map is taken out of its order too, so a slide removed or copied leaves
  * every other cue's order still compared. `*` in a path is every key or
@@ -35,7 +34,12 @@ type Json = any;
 const ORDER = "#order";
 const WILD = "*";
 
-/** The key each item of a list is known by in the keyed form: its uuid in lower case, or its position. */
+/**
+ * The key each item of a list is known by in the keyed form: its uuid in
+ * lower case, or for one without a uuid of its own, its place among those:
+ * so that a slide or group with a uuid taken out or put in moves no other
+ * item's key.
+ */
 function keysOf(list: readonly Json[], uuidOf: (item: Json) => unknown): string[] {
   const uuids = list.map((item) => {
     const uuid = uuidOf(item);
@@ -43,7 +47,8 @@ function keysOf(list: readonly Json[], uuidOf: (item: Json) => unknown): string[
   });
   const counts = new Map<string, number>();
   for (const uuid of uuids) if (uuid) counts.set(uuid, (counts.get(uuid) ?? 0) + 1);
-  return uuids.map((uuid, i) => (uuid && counts.get(uuid) === 1 ? uuid : `#${i}`));
+  let unkeyed = 0;
+  return uuids.map((uuid) => (uuid && counts.get(uuid) === 1 ? uuid : `#${unkeyed++}`));
 }
 
 const cueUuid = (cue: Json) => cue?.uuid?.string;
@@ -135,35 +140,18 @@ export function outside(tree: Json, footprints: readonly Footprint[]): Json {
   return settle(copy);
 }
 
+/**
+ * A value as one string, its keys sorted, every number told apart as it is:
+ * JSON alone writes NaN and both infinities as `null`, and -0 as `0`.
+ */
+export function exact(value: unknown): string {
+  return JSON.stringify(value, (_key, v) => {
+    if (typeof v === "number" && (!Number.isFinite(v) || Object.is(v, -0))) return `#number:${Object.is(v, -0) ? "-0" : String(v)}`;
+    return v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v;
+  });
+}
+
 /** Whether two keyed messages are the same everywhere outside the footprints. */
 export function sameOutside(before: Json, after: Json, footprints: readonly Footprint[]): boolean {
-  return canonical(outside(before, footprints)) === canonical(outside(after, footprints));
-}
-
-/** A message as read, before any edit changes it: the whole of it, keyed, and every part the edits may change. */
-export interface AsRead {
-  baseline: Json;
-  at: FootprintContext;
-  footprints: Footprint[];
-}
-
-/** `raw` as read, for `readsBackWhole()`; taken before any edit changes it. */
-export function asRead(raw: RawDoc, edits: readonly Edit[]): AsRead {
-  const at = footprintContext(raw);
-  return { baseline: keyed(raw), at, footprints: edits.flatMap((edit) => editFootprint(edit, at)) };
-}
-
-/**
- * Guard 4's whole-message read-back on a `.pro` file: `reread`, the message
- * as written and read again, is the message as read everywhere outside the
- * footprints of its edits; and every change with a check of its own holds
- * it, against the message as read (`read`, decoded only if one is needed).
- * docs/adr/0003-footprint-read-back.md says why.
- */
-export function readsBackWhole({ baseline, at, footprints }: AsRead, reread: RawDoc, changes: readonly StructureChange[], read: () => RawDoc): boolean {
-  if (!sameOutside(baseline, keyed(reread), footprints)) return false;
-  const checked = changes.filter((change) => kindOf(change).check);
-  if (checked.length === 0) return true;
-  const before = read();
-  return checked.every((change) => kindOf(change).check!(before, reread, change as never, at));
+  return exact(outside(before, footprints)) === exact(outside(after, footprints));
 }

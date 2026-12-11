@@ -24,7 +24,8 @@ whole document before it plus exactly the planned operations.
   `packages/core/src/lib/edit.ts`): every part of the message it may change,
   as paths into a keyed form of the message (`keyed()` in
   `packages/core/src/lib/footprint.ts`). In that form `cues` and `cue_groups`
-  are maps by uuid with their order kept under `#order`, so one edit's
+  are maps by uuid with their order kept under `#order` (one without a uuid
+  of its own keyed by its place among those), so one edit's
   footprint does not shift when another edit adds or removes a cue. A key a
   footprint takes out of a map is taken out of its order too.
   - a line: its box's `rtf_data` and the ranges of its custom attributes;
@@ -42,7 +43,9 @@ whole document before it plus exactly the planned operations.
 - `applyFixes()` keeps the whole message as read, before anything changes
   it, and after the existing checks requires the message read back to be
   exactly that everywhere outside the union of the footprints
-  (`sameOutside()`), every field at any depth, known to the views or not.
+  (`readsBackWhole()` in `packages/core/src/lib/read-back.ts`, through
+  `sameOutside()`), every field at any depth, known to the views or not,
+  every number told apart as it is (NaN, the infinities and -0 included).
 - Inside its footprint each kind checks its own promise. The lines, ranges
   and structure checks do that for most; a copy also needs `check()`: a slide
   copied or added must read back as its original as that now reads, every
