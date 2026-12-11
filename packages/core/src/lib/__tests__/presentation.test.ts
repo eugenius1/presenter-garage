@@ -8,7 +8,7 @@ import {
   readProblem,
   type PresentationDoc,
 } from "../presentation";
-import { examine } from "../fixes";
+import { examine } from "../examine";
 import { extractLines } from "../rtf";
 import { hasRealLibrary, libraryFiles, readWorkspaceFile } from "./corpus";
 import { syntheticTextPresentation } from "./synthetic";

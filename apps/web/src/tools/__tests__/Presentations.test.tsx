@@ -13,7 +13,8 @@ import {
   writeTextBoxes,
 } from "@presenter-garage/core/lib/presentation";
 import { MACROS, rtfWithHeader, syntheticMacroSong, syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
-import { applyFixes, examine, fixKey, planFixes } from "@presenter-garage/core/lib/fixes";
+import { examine } from "@presenter-garage/core/lib/examine";
+import { applyFixes, fixKey, planFixes } from "@presenter-garage/core/lib/fixes";
 import { DEFAULT_RULES, parseRules } from "@presenter-garage/core/lib/rules";
 import type { FolderAccess, PickedFolder } from "@presenter-garage/core/lib/folder";
 import {

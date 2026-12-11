@@ -10,7 +10,6 @@ import {
   applyFixes,
   changeSite,
   EditError,
-  examine,
   FixError,
   fixKey,
   planFixes,
@@ -20,6 +19,7 @@ import {
 } from "@presenter-garage/core/lib/fixes";
 import type { PresentationDoc } from "@presenter-garage/core/lib/presentation";
 import { checkPresentationFidelity } from "@presenter-garage/core/lib/presentation";
+import { examine } from "@presenter-garage/core/lib/examine";
 import { AttributeRangeError } from "@presenter-garage/core/lib/ranges";
 import { contextSlides } from "@presenter-garage/core/lib/slide-context";
 import { StructureError, type StructureChange, type StructureConfiguration, type StructureRequest } from "@presenter-garage/core/lib/structure";

@@ -1,4 +1,5 @@
-import { fixKey, planFixes, type Examined, type LineFix } from "@presenter-garage/core/lib/fixes";
+import type { Examined } from "@presenter-garage/core/lib/examine";
+import { fixKey, planFixes, type LineFix } from "@presenter-garage/core/lib/fixes";
 import {
   TRAILING_PUNCTUATION,
   type TextIssue,

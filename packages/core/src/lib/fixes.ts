@@ -3,22 +3,17 @@
 // plan are one contract, kept together so guards 1 and 4 read in one place.
 
 import {
-  checkPresentation,
   checkPresentationFidelity,
   decodePresentation,
   encodePresentation,
-  openPresentation,
   readPresentation,
   RUN_CLASS,
   textBoxRanges,
   SPACE_CLASS,
   TRAILING_PUNCTUATION,
-  unreadableReport,
   writeTextBoxes,
   type AttributeRange,
   type PresentationDoc,
-  type PresentationReport,
-  type ReadProblem,
   type TextIssue,
   type TextBox,
   type TextIssueKind,
@@ -38,9 +33,7 @@ import {
   type TextCut,
 } from "./rtf-edit";
 import { groupBy } from "./collections";
-import { contextSlides, type ContextSlide } from "./slide-context";
 import type { RawDoc } from "./decode";
-import type { Finding } from "./rules";
 import { AttributeRangeError, rangesAfter, type LineStyling } from "./ranges";
 import { readStructure, sameStructure, type SlideAdd } from "./structure";
 import { countEdits, split, type Edit } from "./edit";
@@ -750,67 +743,4 @@ export async function fixFiles(
   }
 
   return outcomes;
-}
-
-export interface Examined {
-  report: PresentationReport;
-  /**
-   * Just the text boxes carrying findings.
-   *
-   * Enough to plan any fix, and a fraction of the memory: a real workspace of
-   * 880 presentations holds ten megabytes of RTF, of which the boxes with
-   * something wrong in them are two. Keeping those means the reader can switch
-   * a check on or off, or press a filter, and see the fixes change instantly
-   * rather than waiting for the folder to be read again.
-   */
-  fixable: PresentationDoc;
-  /**
-   * The slides around every finding, for showing each fix among its
-   * neighbours. Kept here for the same reason as `findings`: `fixable` has
-   * only the boxes with a problem, and the neighbours are mostly others.
-   */
-  context: ContextSlide[];
-  /**
-   * What a team's rules found, when `examine` was given them. Worked out here
-   * rather than later because `fixable` keeps only the boxes with a text
-   * problem, and the rules look at every slide, group and macro.
-   */
-  findings?: Finding[];
-}
-
-/** A file that will not open: reported, with nothing to fix. */
-export function unreadable(filename: string, problem: ReadProblem, detail?: string): Examined {
-  return {
-    report: unreadableReport(filename, problem, detail),
-    fixable: { name: filename, slideCount: 0, slides: [], textBoxes: [] },
-    context: [],
-  };
-}
-
-/** Read a file, report on it, and keep what a fix would need. */
-export function examine(
-  filename: string,
-  bytes: Uint8Array,
-  rules?: (doc: PresentationDoc) => Finding[]
-): Examined {
-  const opened = openPresentation(bytes);
-  if (opened.problem) return unreadable(filename, opened.problem, opened.detail);
-
-  const { doc } = opened;
-  let report: PresentationReport;
-  let findings: Finding[] | undefined;
-  try {
-    report = checkPresentation(filename, doc);
-    findings = rules?.(doc);
-  } catch (e) {
-    // A check tripping over one file's text marks that file, not the scan.
-    return unreadable(filename, "unreadable", (e as Error).message);
-  }
-  const wanted = new Set(report.issues.map((issue) => issue.boxIndex));
-  return {
-    report,
-    fixable: { ...doc, textBoxes: doc.textBoxes.filter((box) => wanted.has(box.boxIndex)) },
-    context: contextSlides(doc, report.issues),
-    ...(findings ? { findings } : {}),
-  };
 }

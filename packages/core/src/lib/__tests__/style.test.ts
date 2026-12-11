@@ -17,7 +17,7 @@ import {
   themeStyles,
   type SlideStyle,
 } from "../style";
-import { examine } from "../fixes";
+import { examine } from "../examine";
 import { hasRealLibrary, libraryFiles, readWorkspaceFile } from "./corpus";
 import { syntheticTextPresentation } from "./synthetic";
 
