@@ -650,7 +650,7 @@ seven:
   import its TypeScript directly (`@presenter-garage/core/lib/presentation`)
   and bundle what they use.
 - **`node`** (`@presenter-garage/node`, private): the library on disk, for
-  whatever runs under Node — `library.ts` to find and read files without
+  whatever runs under Node — `workspace.ts` to find and read files without
   leaving the configured folders, `write.ts` to back them up and replace them,
   `database.ts` to read a ProPresenter 22 workspace as though it were those
   files, `database-revisions.ts` to read a presentation's revisions and
@@ -798,8 +798,8 @@ the form and on the page. `out-tools.ts` offers the command line's commands as t
 goes to the model's provider, and a library's lyrics have no business
 there. Read-only offers none of them (`check_presentations` only without
 `out`), and `compare_libraries` reads its
-second library only once the person approves, as `use_library` asks. It serves one library at a time, held by `Library` in
-`library.ts`: the folder it was started on (or the default), the first of the
+second library only once the person approves, as `use_library` asks. It serves one library at a time, held by `WorkspaceHolder` in
+`workspace-holder.ts`: the folder it was started on (or the default), the first of the
 client's roots that is itself a ProPresenter folder or workspace (never a
 folder above one, which no person chose), read again on
 `roots/list_changed`, or one the person approved through `use_library`
@@ -815,7 +815,7 @@ points at it and there are no runtime dependencies, so `npx` starts it with
 nothing to install. npm packs only what is inside the package, so
 `packages/mcp/LICENSE` is a committed copy of the root licence, which the same
 test holds equal. It touches the disk only through `packages/node`.
-In `library.ts` there, every path a tool is given is resolved with `realpath`
+In `workspace.ts` there, every path a tool is given is resolved with `realpath`
 before it is compared with the configured folders, and nothing opens a file
 for writing; `write.ts` is the only code that does, apart from `rules.ts`
 writing a team's `rules.json` beside its `RULES.md`, `commands/out-folder.ts`
