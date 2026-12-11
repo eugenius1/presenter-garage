@@ -53,3 +53,27 @@ describe("a structural change among the slides, as plain text", () => {
     expect([...used]).toEqual(["changed"]);
   });
 });
+
+describe("a structural change in words", () => {
+  const empty = (groupIndex: number) => ({ n: groupIndex + 1, kind: "dropGroup" as const, groupIndex, name: "Verse", slides: [], arrangements: [] });
+
+  it("tells apart two groups of one name by their place, an empty one having no slides to tell it by", () => {
+    const en = wordsFor("en");
+    expect([en.changeWhere(empty(1)), en.changeWhere(empty(4))]).toEqual(["group 2 “Verse”", "group 5 “Verse”"]);
+    expect(wordsFor("fr").changeWhere(empty(1))).toBe("groupe 2 « Verse »");
+  });
+
+  it("says a group with no colour in the reader's language, and a colour as it is", () => {
+    const rename = {
+      n: 1,
+      kind: "renameGroup" as const,
+      groupIndex: 0,
+      slides: [0],
+      before: { name: "Verse", color: "none" },
+      after: { name: "Couplet", color: "rgb(255, 0, 0)" },
+      recolored: {},
+    };
+    expect(wordsFor("fr").describeChange(rename)).toContain("Couleur : aucune → rgb(255, 0, 0), comme dans le groupe configuré.");
+    expect(wordsFor("en").describeChange(rename)).toContain("Colour: none → rgb(255, 0, 0), as the configured group has it.");
+  });
+});

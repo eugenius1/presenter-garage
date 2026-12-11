@@ -127,7 +127,7 @@ describe("changing a song's structure through the MCP server", () => {
     expect(message).toMatch(/^Make 1 line and 3 other changes in 1 presentation\?/);
     expect(Object.keys(requestedSchema.properties)).toEqual(["line1", "change2", "change3", "change4"]);
     const { change2, change3 } = requestedSchema.properties;
-    expect(change2.title).toBe("2. Macro Song (group “Chorus”, slides 3, 4, 5, 6, 7, 8)");
+    expect(change2.title).toBe("2. Macro Song (group 2 “Chorus”, slides 3, 4, 5, 6, 7, 8)");
     expect(change2.description.split("\n\n")[0]).toBe(
       "Group renamed: “Chorus” → “Refrain”. Colour: none → rgba(255,69,0,0.5), as the configured group has it. " +
         "Arrangements name groups by uuid, which does not change, so each keeps the group where it was."

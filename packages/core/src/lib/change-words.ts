@@ -30,7 +30,10 @@ export function changeWords({ t, f, plural, list }: I18n) {
   const slide = (i: number) => f(c.slide, { n: i + 1 });
   const slides = (indexes: readonly number[]) =>
     indexes.length === 0 ? c.noSlides : indexes.length === 1 ? slide(indexes[0]) : f(c.slides, { list: indexes.map((i) => i + 1).join(", ") });
-  const group = (name: string) => f(c.group, { name: q(name) });
+  // By its place too: two groups can share a name, and an empty one has no slides to tell it by.
+  const group = (index: number, name: string) => f(c.group, { n: index + 1, name: q(name) });
+  /** A group's colour as `plannedGroup()` names it: its value, or "none", which is said in the reader's language. */
+  const colour = (name: string) => (name === "none" ? c.noColour : name);
   /** A slide's lines on one line, quoted, or that it has none. */
   const lines = (text: readonly string[]) => (text.length === 0 ? c.noText : q(text.join(` ${LINE_MARK} `)));
   const ref = ({ name, uuid }: PlannedRef) => (uuid === undefined ? q(name) : f(c.named, { name: q(name), uuid: uuid ?? c.noUuid }));
@@ -64,9 +67,9 @@ export function changeWords({ t, f, plural, list }: I18n) {
     const on = (i: number, name: string | undefined) => [slide(i), name].filter((part) => part !== undefined).join(", ");
     switch (change.kind) {
       case "renameGroup":
-        return `${group(change.before.name)}, ${slides(change.slides)}`;
+        return `${group(change.groupIndex, change.before.name)}, ${slides(change.slides)}`;
       case "dropGroup":
-        return group(change.name);
+        return group(change.groupIndex, change.name);
       case "moveSlide":
         return f(c.moveAt, { n: change.slideIndex + 1, from: change.from.group, to: change.to.group });
       case "removeSlide":
@@ -127,7 +130,7 @@ export function changeWords({ t, f, plural, list }: I18n) {
         const said = [before.name === after.name ? f(c.groupKept, { name: q(after.name) }) : f(c.groupRenamed, { before: q(before.name), after: q(after.name) })];
         if (change.recolored) {
           const source = change.restored ? c.asRevision : c.asConfigured;
-          said.push(f(change.recolored.sameToEye ? c.colourSameToEye : c.colour, { before: before.color, after: after.color, source }));
+          said.push(f(change.recolored.sameToEye ? c.colourSameToEye : c.colour, { before: colour(before.color), after: colour(after.color), source }));
         }
         if (change.untied) said.push(f(change.restored ? c.untiedRestored : c.untied, { was: tie(change.untied) }));
         if (change.retied) said.push(f(change.restored ? c.retiedRestored : c.retied, { will: tie(change.retied.to), was: tie(change.retied.from) }));

@@ -98,7 +98,7 @@ describe("arranging a song's slides through the MCP server", () => {
     expect(said.change3[1]).toMatch(/^Slide copied: a new slide in group “Couplet 1”, right after slide 1, the same as slide 1 /);
     expect(said.change4).toEqual(["4. Macro Song (slide 6, Chorus)", "Slide removed from group “Chorus”: “”."]);
     // Named by the group, not by its index and slides.
-    expect(said.change5[0]).toBe("5. Macro Song (group “Bridge”)");
+    expect(said.change5[0]).toBe("5. Macro Song (group 3 “Bridge”)");
     expect(said.change5[1]).toBe(
       "Group dropped: “Bridge”, once slide 8 is moved or removed by the other changes here. " +
         "Taken out of arrangement “Default” too, where it is 2 times (place 3, 5)."

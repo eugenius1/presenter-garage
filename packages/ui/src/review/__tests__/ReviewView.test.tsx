@@ -269,7 +269,7 @@ describe("the review page", () => {
     served(data({ written: [3], needNewPlan: [1] }));
     expect(box(3)).toBeDisabled();
     expect(box(1)).toBeDisabled();
-    expect(screen.getByText(/3\. group “Verse”, slide 1 · written/)).toBeInTheDocument();
+    expect(screen.getByText(/3\. group 1 “Verse”, slide 1 · written/)).toBeInTheDocument();
     expect(screen.getByText(/plan it again to make it/)).toBeInTheDocument();
     expect(screen.getByText("1 of 1 change chosen")).toBeInTheDocument();
   });

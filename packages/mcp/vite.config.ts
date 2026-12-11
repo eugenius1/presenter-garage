@@ -52,5 +52,10 @@ export default defineConfig({
     },
   },
   ssr: { noExternal: true, target: "node" },
-  test: { name: "mcp" },
+  test: {
+    name: "mcp",
+    // A form whose plan names no language speaks this computer's (`osLanguage()`): pinned, so the suite asserts
+    // the same words on a French machine. The tests of French and of the locale say theirs.
+    env: { LC_ALL: "en_US.UTF-8" },
+  },
 });
