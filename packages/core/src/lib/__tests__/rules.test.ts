@@ -18,7 +18,7 @@ import {
   type Rule,
   type RuleSet,
 } from "../rules";
-import { REAL_LIBRARY, hasRealLibrary, libraryFiles, readLibraryFile } from "./corpus";
+import { REAL_LIBRARY, hasRealLibrary, libraryFiles, readWorkspaceFile } from "./corpus";
 import { MACROS, syntheticGroupsFile, syntheticMacroSong, syntheticMacrosFile } from "./synthetic";
 
 /** A song built from its slides alone: group, macros and lines, with nothing else to get in the way. */
@@ -447,7 +447,7 @@ describe.skipIf(!hasRealLibrary)("a real library", () => {
     );
     let total = 0;
     for (const file of files) {
-      const opened = openPresentation(readLibraryFile(file));
+      const opened = openPresentation(readWorkspaceFile(file));
       if (opened.problem) continue;
       const library = path.relative(REAL_LIBRARY, file).split(path.sep)[0];
       const findings = checkRules(opened.doc, set, { song: path.basename(file, ".pro"), library });

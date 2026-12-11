@@ -22,7 +22,7 @@ import {
   workspacePresentation,
 } from "@presenter-garage/core/lib/__tests__/database-fixtures";
 import { createWorkspace, putDocument, sqlite, storeOf } from "@presenter-garage/node/__tests__/database-db";
-import { openRoots } from "@presenter-garage/node/library";
+import { openRoots } from "@presenter-garage/node/workspace";
 import { applyPlan as applyAcross, planSlideEdits, PlanStore } from "@presenter-garage/node/edits";
 import { createWritableWorkspace, presentationRoot, putPresentation } from "@presenter-garage/node/__tests__/database-writable";
 import { createI18n } from "@presenter-garage/core/i18n/core";

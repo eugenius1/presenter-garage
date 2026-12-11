@@ -5,7 +5,7 @@ import { readStructure } from "@presenter-garage/core/lib/structure";
 import { structureChanges, type StructureDifference } from "@presenter-garage/core/lib/structure-diff";
 import { sideBySide } from "./commands/diff";
 import { songPlaces } from "./commands/song";
-import { LibraryError } from "./paths";
+import { UserError } from "./paths";
 import { open } from "./presentations";
 import { convertRoot, documentAt } from "./database";
 import { historyOf, isEdit, type DocumentChange } from "./database-history";
@@ -127,7 +127,7 @@ export function rootAt(snapshot: Uint8Array, version: Readonly<Record<string, nu
     doc.checkout(doc.vvToFrontiers(vv));
     return (doc.toJSON() as { root?: unknown }).root;
   } catch (e) {
-    throw new LibraryError(`Could not read ${file}: ${(e as Error).message}`);
+    throw new UserError(`Could not read ${file}: ${(e as Error).message}`);
   } finally {
     vv?.free();
     doc.free();
@@ -137,8 +137,8 @@ export function rootAt(snapshot: Uint8Array, version: Readonly<Record<string, nu
 /** A presentation's stored snapshot, refused for anything that is not one in a workspace. */
 export async function presentationSnapshot(file: string): Promise<{ snapshot: Uint8Array; sha256: string }> {
   const found = await documentAt(file);
-  if (!found) throw new LibraryError(`${file}: only a ProPresenter 22 workspace keeps a presentation's history.`);
-  if (found.document.kind !== "Presentation") throw new LibraryError(`${file}: not a presentation.`);
+  if (!found) throw new UserError(`${file}: only a ProPresenter 22 workspace keeps a presentation's history.`);
+  if (found.document.kind !== "Presentation") throw new UserError(`${file}: not a presentation.`);
   return found.database.snapshot(found.document);
 }
 
@@ -164,7 +164,7 @@ export async function revisionHistory(file: string, thisPeer?: string): Promise<
  */
 export function revisionIn(snapshot: Uint8Array, id: string, file: string, thisPeer?: string): Revision {
   const found = groupRevisions(historyOf(snapshot, file, { fields: false }), thisPeer).find((r) => r.id === id);
-  if (!found) throw new LibraryError(`${file}: no revision ${id}. The presentation may have changed since its history was read.`);
+  if (!found) throw new UserError(`${file}: no revision ${id}. The presentation may have changed since its history was read.`);
   return found;
 }
 

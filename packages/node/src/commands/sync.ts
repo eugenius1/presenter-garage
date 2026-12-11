@@ -1,6 +1,6 @@
 import path from "node:path";
 import { openPresentation } from "@presenter-garage/core/lib/presentation";
-import { LibraryError } from "../library";
+import { UserError } from "../workspace";
 import { DatabaseRefused } from "../paths";
 import { planFiles, readWithHash, type RequestedChange, type RequestedEdit } from "../planning";
 import { MAX_REVIEW_LINES, newPlan, type PlannedFile } from "../plans";
@@ -133,10 +133,10 @@ export async function planSync({ compare, decisions }: SyncInput, a: Source, b: 
     try {
       let sha256: string;
       ({ places, sha256 } = await placesNow(file, target));
-      if (hashes.has(file) && hashes.get(file) !== sha256) throw new LibraryError(CHANGED);
+      if (hashes.has(file) && hashes.get(file) !== sha256) throw new UserError(CHANGED);
       hashes.set(file, sha256);
     } catch (e) {
-      if (!(e instanceof LibraryError)) throw e;
+      if (!(e instanceof UserError)) throw e;
       for (const item of taken) refuse(e.message, item);
       continue;
     }
@@ -176,7 +176,7 @@ export async function planSync({ compare, decisions }: SyncInput, a: Source, b: 
     n += file.lines.length + file.changes.length;
   }
   if (n > MAX_REVIEW_LINES) {
-    throw new LibraryError(`These decisions take ${n} changes, more than the ${MAX_REVIEW_LINES} one review holds: decide fewer songs at a time.`);
+    throw new UserError(`These decisions take ${n} changes, more than the ${MAX_REVIEW_LINES} one review holds: decide fewer songs at a time.`);
   }
   return result;
 }
@@ -196,9 +196,9 @@ class Changed extends Error {}
 async function placesNow(file: string, song: Song): Promise<{ places: GroupPlace[]; sha256: string }> {
   const { bytes, sha256 } = await readWithHash(file);
   const opened = openPresentation(bytes);
-  if (opened.problem) throw new LibraryError("it no longer opens: compare the libraries again");
+  if (opened.problem) throw new UserError("it no longer opens: compare the libraries again");
   const { groups, places } = songPlaces(opened.raw, opened.doc);
-  if (JSON.stringify(groups) !== JSON.stringify(song.groups)) throw new LibraryError(CHANGED);
+  if (JSON.stringify(groups) !== JSON.stringify(song.groups)) throw new UserError(CHANGED);
   return { places, sha256 };
 }
 
@@ -331,7 +331,7 @@ async function planSong(
       [file] = await planFiles(roots, some.flatMap((u) => u.edits), some.flatMap((u) => u.changes), MAX_REVIEW_LINES);
     } catch (e) {
       // A workspace that cannot be written at all refuses the whole run, as it would any plan.
-      if (!(e instanceof LibraryError) || e instanceof DatabaseRefused) throw e;
+      if (!(e instanceof UserError) || e instanceof DatabaseRefused) throw e;
       return reasonOf(e.message);
     }
     if (file.sha256 !== sha256) throw new Changed();
@@ -431,7 +431,7 @@ export interface SyncWritten {
 export async function writeSync(
   out: string,
   result: SyncResult,
-  libraries: readonly string[],
+  workspaces: readonly string[],
   made: { root: string; backupDir: string },
   reviewsDir: string
 ): Promise<SyncWritten> {
@@ -439,10 +439,10 @@ export async function writeSync(
   const extra = { "sync.json": `${JSON.stringify(report, null, 2)}\n`, "sync.txt": `${syncText(result)}\n` };
   const files = (dir: string) => ({ json: path.join(dir, "sync.json"), text: path.join(dir, "sync.txt") });
   if (result.files.length > 0) {
-    const review = await createReview(out, libraries, newPlan(result.files), made, reviewsDir, extra);
+    const review = await createReview(out, workspaces, newPlan(result.files), made, reviewsDir, extra);
     return { out: review.folder, review, files: files(review.folder), summary: report.summary };
   }
-  return writeOut(out, "sync", libraries, async (folder) => {
+  return writeOut(out, "sync", workspaces, async (folder) => {
     for (const [name, text] of Object.entries(extra)) await folder.put(name, text);
     return { out: folder.dir, files: files(folder.dir), summary: report.summary };
   });

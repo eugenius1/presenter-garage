@@ -803,7 +803,7 @@ second library only once the person approves, as `use_library` asks. It serves o
 client's roots that is itself a ProPresenter folder or workspace (never a
 folder above one, which no person chose), read again on
 `roots/list_changed`, or one the person approved through `use_library`
-(`library-tools.ts`), asked by elicitation and never on the model's word.
+(`workspace-tools.ts`), asked by elicitation and never on the model's word.
 Each change opens the library afresh -- the notes, and the backup folder
 checked against it -- and every tool waits for a change under way. A plan
 remembers the library it was made in, and `apply_slide_edits` refuses it in

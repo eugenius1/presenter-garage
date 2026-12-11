@@ -13,12 +13,12 @@ import { fold } from "@presenter-garage/core/lib/search";
 import { groupSlides, readStructure } from "@presenter-garage/core/lib/structure";
 import {
   findPresentations,
-  LibraryError,
+  UserError,
   readFoundFile,
-  readLibraryFile,
+  readWorkspaceFile,
   resolveFolder,
   statFoundFile,
-} from "@presenter-garage/node/library";
+} from "@presenter-garage/node/workspace";
 import { open, presentationName } from "@presenter-garage/node/presentations";
 import { isInDatabase } from "@presenter-garage/node/database";
 import { fidelityOf } from "./fidelity";
@@ -66,7 +66,7 @@ export interface ListOptions {
 function parseDate(value: string | undefined, name: string): number | undefined {
   if (value === undefined) return undefined;
   const ms = Date.parse(value);
-  if (Number.isNaN(ms)) throw new LibraryError(`${name} is not a date: ${value}. Use ISO 8601, e.g. 2025-10-24.`);
+  if (Number.isNaN(ms)) throw new UserError(`${name} is not a date: ${value}. Use ISO 8601, e.g. 2025-10-24.`);
   return ms;
 }
 
@@ -163,7 +163,7 @@ export async function listPresentations(
   // would report every song as never shown.
   for (const file of named) {
     if (await isInDatabase(file)) {
-      throw new LibraryError(
+      throw new UserError(
         "A ProPresenter 22 workspace does not record in a presentation when it was last shown, " +
           "so presentations cannot be filtered or sorted by use. List them without `notUsedSince`, `usedSince` or `sort`."
       );
@@ -225,7 +225,7 @@ const macroEntry = ({ name, uuid, enabled }: SlideMacro): SlideMacroEntry => ({
 });
 
 export async function readPresentationFile(root: string, file: string): Promise<PresentationContent> {
-  const { path: real, bytes, modified, converted } = await readLibraryFile([root], file);
+  const { path: real, bytes, modified, converted } = await readWorkspaceFile([root], file);
   const { doc, raw } = open(file, bytes);
 
   // Every slide, not only those with words: a blank or image-only slide is
@@ -294,7 +294,7 @@ export async function searchText(
   { query, folder, limit = 50 }: { query: string; folder?: string; limit?: number }
 ): Promise<SearchResult> {
   const wanted = fold(query.trim());
-  if (!wanted) throw new LibraryError("Search for at least one visible character.");
+  if (!wanted) throw new UserError("Search for at least one visible character.");
 
   const dirs = folder ? [await resolveFolder([root], folder)] : [root];
   const { files, truncated } = await findPresentations(dirs);

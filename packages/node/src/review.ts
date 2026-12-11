@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { absoluteFolder, realPath, writeOut } from "./commands/out-folder";
-import { isInside, LibraryError } from "./library";
+import { isInside, UserError } from "./workspace";
 import { MAX_NOTE, type Choice } from "@presenter-garage/core/lib/review-data";
 import type { AppliedFile } from "./apply";
 import type { Plan } from "./plans";
@@ -131,7 +131,7 @@ export async function createReview(
 async function openReviewsDir(dir: string, roots: readonly string[]): Promise<string> {
   const refuseInside = (real: string) => {
     if (roots.some((root) => root === real || isInside(root, real))) {
-      throw new LibraryError(`The folder reviews are recorded in, ${real}, is inside a library folder.`);
+      throw new UserError(`The folder reviews are recorded in, ${real}, is inside a library folder.`);
     }
   };
   // Before anything is made, where it would be: a folder made inside a library is already a write to it.
@@ -148,8 +148,8 @@ async function reviewFolder(given: string): Promise<string> {
   try {
     return await fs.realpath(absoluteFolder(given, "the review"));
   } catch (e) {
-    if (e instanceof LibraryError) throw e;
-    throw new LibraryError(`There is no review folder at ${given}.`);
+    if (e instanceof UserError) throw e;
+    throw new UserError(`There is no review folder at ${given}.`);
   }
 }
 
@@ -159,13 +159,13 @@ async function readJson(file: string, what: string): Promise<{ bytes: Uint8Array
     bytes = new Uint8Array(await fs.readFile(file));
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
-    if (code === "ENOENT" || code === "ENOTDIR") throw new LibraryError(`${path.dirname(file)} is not a review folder: it has no ${what}.`);
+    if (code === "ENOENT" || code === "ENOTDIR") throw new UserError(`${path.dirname(file)} is not a review folder: it has no ${what}.`);
     throw e;
   }
   try {
     return { bytes, value: JSON.parse(new TextDecoder().decode(bytes), reviver) };
   } catch {
-    throw new LibraryError(`${file} is not JSON, so the review cannot be read. Plan the edits again.`);
+    throw new UserError(`${file} is not JSON, so the review cannot be read. Plan the edits again.`);
   }
 }
 
@@ -188,7 +188,7 @@ async function readNow(folder: string, reviewsDir: string): Promise<Review> {
     () => undefined
   );
   if (record !== folder) {
-    throw new LibraryError(
+    throw new UserError(
       `${path.join(folder, PLAN)} is not a plan this server wrote into this folder: it has changed since, was moved or ` +
         "copied here from another review, or was made on another computer. " +
         "Nothing was read from it. Plan the edits again."
@@ -197,10 +197,10 @@ async function readNow(folder: string, reviewsDir: string): Promise<Review> {
   const body = planned.value as PlanFile;
   const choices = (await readJson(path.join(folder, CHOICES), CHOICES)).value as Choices;
   if (!choices || typeof choices !== "object" || choices.plan !== hash || !choices.changes || typeof choices.changes !== "object") {
-    throw new LibraryError(`${path.join(folder, CHOICES)} is not about the plan beside it, so nothing was read from it.`);
+    throw new UserError(`${path.join(folder, CHOICES)} is not about the plan beside it, so nothing was read from it.`);
   }
   const runs = (await readJson(path.join(folder, RUNS), RUNS)).value;
-  if (!Array.isArray(runs)) throw new LibraryError(`${path.join(folder, RUNS)} is not a list of runs, so the review cannot be read.`);
+  if (!Array.isArray(runs)) throw new UserError(`${path.join(folder, RUNS)} is not a list of runs, so the review cannot be read.`);
   return { folder, hash, root: body.root, backupDir: body.backupDir, plan: body.plan, choices, runs: runs as ReviewRun[] };
 }
 
@@ -239,16 +239,16 @@ export function needNewPlan(review: Review): number[] {
  */
 export function mergeChoices(review: Review, sent: unknown): Choices {
   const changes = (sent as { changes?: unknown } | null)?.changes;
-  if (!changes || typeof changes !== "object" || Array.isArray(changes)) throw new LibraryError("No choices were sent.");
+  if (!changes || typeof changes !== "object" || Array.isArray(changes)) throw new UserError("No choices were sent.");
   const known = new Set(changeNumbers(review.plan).map(String));
   const merged: Record<string, Choice> = { ...review.choices.changes };
   for (const [key, value] of Object.entries(changes)) {
-    if (!known.has(key)) throw new LibraryError(`The plan has no change ${key}.`);
+    if (!known.has(key)) throw new UserError(`The plan has no change ${key}.`);
     // Field by field: a tab that changed only a note must not send back its stale tick, nor one that ticked a stale note.
     const { ticked, note } = (value ?? {}) as { ticked?: unknown; note?: unknown };
-    if (ticked === undefined && note === undefined) throw new LibraryError(`Nothing was sent for change ${key}.`);
-    if (ticked !== undefined && typeof ticked !== "boolean") throw new LibraryError(`Change ${key} is neither ticked nor unticked.`);
-    if (note !== undefined && typeof note !== "string") throw new LibraryError(`Change ${key}'s note is not text.`);
+    if (ticked === undefined && note === undefined) throw new UserError(`Nothing was sent for change ${key}.`);
+    if (ticked !== undefined && typeof ticked !== "boolean") throw new UserError(`Change ${key} is neither ticked nor unticked.`);
+    if (note !== undefined && typeof note !== "string") throw new UserError(`Change ${key}'s note is not text.`);
     const before = merged[key] ?? { ticked: true };
     const line = note === undefined ? before.note : note.replace(/[\r\n\u2028\u2029]+/g, " ").trim().slice(0, MAX_NOTE);
     merged[key] = { ticked: ticked ?? before.ticked, ...(line ? { note: line } : {}) };
@@ -282,7 +282,7 @@ async function replace(folder: string, name: ReplacedFile, content: string): Pro
   await fs.writeFile(temp, content, { flag: "wx" });
   try {
     // The folder itself checked again: a folder swapped for a link would put the file elsewhere.
-    if ((await fs.realpath(folder)) !== folder) throw new LibraryError(`${folder} has moved, so the review was not saved.`);
+    if ((await fs.realpath(folder)) !== folder) throw new UserError(`${folder} has moved, so the review was not saved.`);
     await fs.rename(temp, path.join(folder, name));
   } catch (e) {
     await fs.rm(temp, { force: true });

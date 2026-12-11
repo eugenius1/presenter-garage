@@ -152,7 +152,7 @@ export const fr: Dictionary = {
     effectOff: "effet : {name} (désactivé)",
   },
 
-  library: {
+  mediaBin: {
     heading: "Bibliothèque",
     appOn: "ProPresenter {version} sur {platform}",
     items: "Éléments",

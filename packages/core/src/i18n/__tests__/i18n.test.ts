@@ -5,8 +5,8 @@ import { createI18n, detectLanguage, DICTIONARIES, interpolate, LANGUAGES } from
 import { describeModsInline } from "../describe";
 import { errorMessage } from "../errors";
 import { DecodeError } from "../../lib/decode";
-import { buildLibrary, decodeMediaDocument } from "../../lib/model";
-import { auditLibrary } from "../../lib/audit";
+import { buildMediaBin, decodeMediaDocument } from "../../lib/model";
+import { auditMediaBin } from "../../lib/audit";
 import { SOURCES } from "../../lib/__tests__/fixtures";
 
 /** Every leaf string path in a dictionary, so locales can be compared. */
@@ -38,7 +38,7 @@ describe("dictionaries", () => {
     const allowed = new Set([
       "meta.localeTag", "meta.name", "meta.quoteOpen", "meta.quoteClose", "meta.colon",
       "app.title", "app.copyright", "app.licence", "app.footnoteLink", "tools.mediaBin.appOn",
-      "library.image", "library.audio", "kinds.image", "kinds.audio",
+      "mediaBin.image", "mediaBin.audio", "kinds.image", "kinds.audio",
       "errors.playlistType.audio", "playback.none",
       // Platform names, not words.
       "tools.mediaBin.whereWindows", "tools.mediaBin.whereMac",
@@ -206,7 +206,7 @@ describe.each(SOURCES)("language independence of analysis [$name]", (source) => 
     // The duplicate identity must never depend on the chosen language. An
     // earlier version built it from English display strings, which would have
     // made French readers see a different set of duplicates.
-    const lib = buildLibrary(decodeMediaDocument(bytes));
+    const lib = buildMediaBin(decodeMediaDocument(bytes));
     const modified = lib.items.filter((i) => i.modifications.descriptors.length > 0);
     expect(modified.length).toBeGreaterThan(0);
 
@@ -220,7 +220,7 @@ describe.each(SOURCES)("language independence of analysis [$name]", (source) => 
   });
 
   it("renders the same modifications differently per language while the identity holds", () => {
-    const lib = buildLibrary(decodeMediaDocument(bytes));
+    const lib = buildMediaBin(decodeMediaDocument(bytes));
     const mirrored = lib.items.find((i) => i.modifications.flippedHorizontally);
     expect(mirrored).toBeDefined();
 
@@ -230,18 +230,18 @@ describe.each(SOURCES)("language independence of analysis [$name]", (source) => 
     expect(describeModsInline(EN, descriptors)).not.toEqual(describeModsInline(FR, descriptors));
 
     // Same input, same identity, whichever language rendered it.
-    const again = buildLibrary(decodeMediaDocument(bytes));
+    const again = buildMediaBin(decodeMediaDocument(bytes));
     const same = again.items.find((i) => i.uuid === mirrored!.uuid)!;
     expect(same.modifications.fingerprint).toBe(mirrored!.modifications.fingerprint);
   });
 
   it("groups variants consistently across languages", () => {
-    const audit = auditLibrary(buildLibrary(decodeMediaDocument(bytes)));
+    const audit = auditMediaBin(buildMediaBin(decodeMediaDocument(bytes)));
     expect(audit.variantGroups.length).toBeGreaterThan(0);
   });
 
   it("gives every variant a path so it can be found on disk", () => {
-    const audit = auditLibrary(buildLibrary(decodeMediaDocument(bytes)));
+    const audit = auditMediaBin(buildMediaBin(decodeMediaDocument(bytes)));
     for (const group of audit.variantGroups) {
       expect(group.path).toBeTruthy();
       for (const variant of group.variants) {

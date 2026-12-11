@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it, it as baseIt } from "vitest";
 import { encodeDocument, messageType } from "../decode";
-import { buildLibrary, decodeMediaDocument } from "../model";
-import { diffLibraries } from "../diff";
+import { buildMediaBin, decodeMediaDocument } from "../model";
+import { diffMediaBins } from "../diff";
 import { planPlaylistMerge } from "../merge";
-import { auditLibrary } from "../audit";
+import { auditMediaBin } from "../audit";
 import { SOURCES } from "./fixtures";
 import { syntheticMediaFile } from "./synthetic";
 
@@ -32,9 +32,9 @@ describe.each(SOURCES)("diff against a mutated copy [$name]", (source) => {
   });
 
   it("reports no changes when nothing changed", () => {
-    const a = buildLibrary(decodeMediaDocument(bytes));
-    const b = buildLibrary(clone(bytes));
-    const result = diffLibraries(a, b);
+    const a = buildMediaBin(decodeMediaDocument(bytes));
+    const b = buildMediaBin(clone(bytes));
+    const result = diffMediaBins(a, b);
     expect(result.changes).toEqual([]);
     expect(result.playlistChanges).toEqual([]);
   });
@@ -44,7 +44,7 @@ describe.each(SOURCES)("diff against a mutated copy [$name]", (source) => {
     const pl = playlistsWithItems(mutated)[0];
     const [dropped] = pl.items.items.splice(0, 1);
 
-    const result = diffLibraries(buildLibrary(decodeMediaDocument(bytes)), buildLibrary(mutated));
+    const result = diffMediaBins(buildMediaBin(decodeMediaDocument(bytes)), buildMediaBin(mutated));
     expect(result.counts.removed).toBe(1);
     expect(result.counts.added).toBe(0);
     expect(result.changes[0].item.uuid).toBe(dropped.uuid.string);
@@ -56,7 +56,7 @@ describe.each(SOURCES)("diff against a mutated copy [$name]", (source) => {
     const [item] = from.items.items.splice(0, 1);
     to.items.items.push(item);
 
-    const result = diffLibraries(buildLibrary(decodeMediaDocument(bytes)), buildLibrary(mutated));
+    const result = diffMediaBins(buildMediaBin(decodeMediaDocument(bytes)), buildMediaBin(mutated));
     expect(result.counts.moved).toBe(1);
     expect(result.counts.added).toBe(0);
     expect(result.counts.removed).toBe(0);
@@ -71,7 +71,7 @@ describe.each(SOURCES)("diff against a mutated copy [$name]", (source) => {
     const mutated = clone(bytes);
     playlistsWithItems(mutated)[0].items.items[0].name = "Renamed For Test";
 
-    const result = diffLibraries(buildLibrary(decodeMediaDocument(bytes)), buildLibrary(mutated));
+    const result = diffMediaBins(buildMediaBin(decodeMediaDocument(bytes)), buildMediaBin(mutated));
     expect(result.counts.renamed).toBe(1);
     expect(result.changes[0].detail).toMatchObject({ kind: "rename", to: "Renamed For Test" });
   });
@@ -82,7 +82,7 @@ describe.each(SOURCES)("diff against a mutated copy [$name]", (source) => {
     item.cue.actions.find((a: any) => a.media).media.element.url.local.path =
       "Media/Assets/somewhere-else.mp4";
 
-    const result = diffLibraries(buildLibrary(decodeMediaDocument(bytes)), buildLibrary(mutated));
+    const result = diffMediaBins(buildMediaBin(decodeMediaDocument(bytes)), buildMediaBin(mutated));
     expect(result.counts.relinked).toBe(1);
     expect(result.changes[0].detail).toMatchObject({
       kind: "relink",
@@ -100,7 +100,7 @@ describe.each(SOURCES)("diff against a mutated copy [$name]", (source) => {
     const media = item.cue.actions.find((a: any) => a.media).media;
     media.transition_duration = (media.transition_duration ?? 0) + 2.5;
 
-    const result = diffLibraries(buildLibrary(decodeMediaDocument(bytes)), buildLibrary(mutated));
+    const result = diffMediaBins(buildMediaBin(decodeMediaDocument(bytes)), buildMediaBin(mutated));
     expect(result.counts.retimed).toBe(1);
     expect(result.changes[0].detail).toMatchObject({
       kind: "playback",
@@ -113,7 +113,7 @@ describe.each(SOURCES)("diff against a mutated copy [$name]", (source) => {
     const item = playlistsWithItems(mutated)[0].items.items[0];
     item.uuid.string = "00000000-0000-4000-8000-000000000abc";
 
-    const result = diffLibraries(buildLibrary(decodeMediaDocument(bytes)), buildLibrary(mutated));
+    const result = diffMediaBins(buildMediaBin(decodeMediaDocument(bytes)), buildMediaBin(mutated));
     expect(result.counts.added).toBe(0);
     expect(result.counts.removed).toBe(0);
     expect(result.changes.every((c) => c.fuzzy)).toBe(true);
@@ -131,7 +131,7 @@ describe.each(SOURCES)("diff against a mutated copy [$name]", (source) => {
         }
       }
     }
-    const result = diffLibraries(buildLibrary(decodeMediaDocument(bytes)), buildLibrary(mutated));
+    const result = diffMediaBins(buildMediaBin(decodeMediaDocument(bytes)), buildMediaBin(mutated));
     expect(result.changes).toEqual([]);
   });
 
@@ -142,7 +142,7 @@ describe.each(SOURCES)("diff against a mutated copy [$name]", (source) => {
     expect(itemCount).toBeGreaterThan(1);
     pl.name = `${pl.name} 2026`;
 
-    const result = diffLibraries(buildLibrary(decodeMediaDocument(bytes)), buildLibrary(mutated));
+    const result = diffMediaBins(buildMediaBin(decodeMediaDocument(bytes)), buildMediaBin(mutated));
     // A playlist rename is one structural change, not `itemCount` moves.
     expect(result.counts.moved).toBe(0);
     expect(result.counts.added).toBe(0);
@@ -158,14 +158,14 @@ describe.each(SOURCES)("diff against a mutated copy [$name]", (source) => {
     to.items.items.push(item);
     to.name = `${to.name} renamed`;
 
-    const result = diffLibraries(buildLibrary(decodeMediaDocument(bytes)), buildLibrary(mutated));
+    const result = diffMediaBins(buildMediaBin(decodeMediaDocument(bytes)), buildMediaBin(mutated));
     expect(result.counts.moved).toBe(1);
   });
 
   it("detects a renamed playlist", () => {
     const mutated = clone(bytes);
     playlistsWithItems(mutated)[0].name = "Renamed Playlist";
-    const result = diffLibraries(buildLibrary(decodeMediaDocument(bytes)), buildLibrary(mutated));
+    const result = diffMediaBins(buildMediaBin(decodeMediaDocument(bytes)), buildMediaBin(mutated));
     expect(result.playlistChanges.some((c) => c.type === "renamed")).toBe(true);
   });
 });
@@ -173,7 +173,7 @@ describe.each(SOURCES)("diff against a mutated copy [$name]", (source) => {
 describe.each(SOURCES)("audit [$name]", (source) => {
   const it = source.available ? baseIt : baseIt.skip;
   it("separates within-playlist duplicates from cross-playlist ones", () => {
-    const audit = auditLibrary(buildLibrary(decodeMediaDocument(source.read())));
+    const audit = auditMediaBin(buildMediaBin(decodeMediaDocument(source.read())));
     for (const g of audit.withinPlaylistDuplicates) expect(g.repeatedWithin.length).toBeGreaterThan(0);
     for (const g of audit.crossPlaylistDuplicates) expect(g.repeatedWithin).toEqual([]);
     expect(audit.totals.items).toBeGreaterThan(0);
@@ -191,7 +191,7 @@ describe("playlist changes [synthetic]", () => {
     const before = fresh();
     const after = fresh();
     named(after, "Backgrounds").name = "Fonds";
-    const result = diffLibraries(buildLibrary(before), buildLibrary(after));
+    const result = diffMediaBins(buildMediaBin(before), buildMediaBin(after));
     expect(result.playlistChanges).toEqual([
       expect.objectContaining({ type: "renamed", name: "Fonds", fromName: "Backgrounds" }),
     ]);
@@ -203,7 +203,7 @@ describe("playlist changes [synthetic]", () => {
     const logos = top(after).findIndex((n: any) => n.name === "Logos");
     named(after, "Backgrounds").playlists.playlists.push(top(after).splice(logos, 1)[0]);
 
-    const result = diffLibraries(buildLibrary(before), buildLibrary(after));
+    const result = diffMediaBins(buildMediaBin(before), buildMediaBin(after));
     expect(result.playlistChanges).toEqual([
       expect.objectContaining({ type: "renamed", name: "Logos", reparented: true }),
     ]);
@@ -225,7 +225,7 @@ describe("playlist changes [synthetic]", () => {
     const after = fresh();
     top(after).push(twin(kept, []), twin(remade, []));
 
-    const result = diffLibraries(buildLibrary(before), buildLibrary(after));
+    const result = diffMediaBins(buildMediaBin(before), buildMediaBin(after));
     const recreated = result.playlistChanges.filter((c) => c.type === "recreated");
     expect(recreated).toEqual([
       expect.objectContaining({ uuid: remade, itemsBefore: 1, itemsAfter: 0 }),
@@ -240,7 +240,7 @@ describe("playlist changes [synthetic]", () => {
     media.effects = [
       { uuid: { string: "00000000-0000-4000-8000-00000000ee01" }, enabled: true, name: "Color Swap" },
     ];
-    const result = diffLibraries(buildLibrary(before), buildLibrary(after));
+    const result = diffMediaBins(buildMediaBin(before), buildMediaBin(after));
     expect(result.counts.restyled).toBe(1);
     expect(result.counts.retimed).toBe(0);
   });
@@ -256,7 +256,7 @@ describe("audit details [synthetic]", () => {
     const [entry] = entries(doc);
     entry.name = "Sainte Cène";
     elementOf(entry).url.local.path = "Media/Assets/Sainte Cene.jpg";
-    const audit = auditLibrary(buildLibrary(doc));
+    const audit = auditMediaBin(buildMediaBin(doc));
     expect(audit.nameMismatches.map((m) => m.item.name)).not.toContain("Sainte Cène");
   });
 
@@ -265,7 +265,7 @@ describe("audit details [synthetic]", () => {
     const pathless = entries(doc).slice(0, 2);
     for (const entry of pathless) delete elementOf(entry).url;
     const uuids = new Set(pathless.map((e: any) => e.uuid.string));
-    const audit = auditLibrary(buildLibrary(doc));
+    const audit = auditMediaBin(buildMediaBin(doc));
     const grouped = [...audit.withinPlaylistDuplicates, ...audit.crossPlaylistDuplicates]
       .flatMap((g) => g.items)
       .filter((i) => uuids.has(i.uuid));

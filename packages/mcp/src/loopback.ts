@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { LibraryError } from "@presenter-garage/node/library";
+import { UserError } from "@presenter-garage/node/workspace";
 
 /**
  * What the MCP server's pages share: a server listening on 127.0.0.1 only,
@@ -78,7 +78,7 @@ export async function readJson(request: http.IncomingMessage, send: Send, max: n
 
 /**
  * A loopback server answering each request with `handle`, once its `Host`
- * names it. A `LibraryError` thrown from `handle` is a refusal, sent as 409
+ * names it. A `UserError` thrown from `handle` is a refusal, sent as 409
  * (Conflict) for the person to read; anything else says only `failed`.
  */
 export function loopback(handle: (request: Request) => Promise<void>, failed: string): Loopback {
@@ -116,8 +116,8 @@ export function loopback(handle: (request: Request) => Promise<void>, failed: st
         answer(request, response, port).catch((e) => {
           if (response.headersSent) return response.destroy();
           // A refusal is the person's to read; anything else says only that it failed.
-          response.writeHead(e instanceof LibraryError ? 409 : 500, { ...SECURITY, "Content-Type": "text/plain; charset=utf-8" });
-          response.end(e instanceof LibraryError ? e.message : failed);
+          response.writeHead(e instanceof UserError ? 409 : 500, { ...SECURITY, "Content-Type": "text/plain; charset=utf-8" });
+          response.end(e instanceof UserError ? e.message : failed);
         });
       });
       server.on("error", reject);

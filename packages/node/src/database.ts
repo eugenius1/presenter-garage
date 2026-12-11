@@ -15,7 +15,7 @@ import {
   themeFromDatabase,
   type Converted,
 } from "@presenter-garage/core/lib/database";
-import { isInside, LibraryError, type FoundFile, type FoundTheme } from "./paths";
+import { isInside, UserError, type FoundFile, type FoundTheme } from "./paths";
 import { historyOf, type DocumentChange } from "./database-history";
 
 /**
@@ -149,7 +149,7 @@ export async function openDatabase(file: string): Promise<Sqlite> {
   try {
     sqlite = await import("node:sqlite");
   } catch {
-    throw new LibraryError(
+    throw new UserError(
       `Reading a ProPresenter 22 workspace needs Node 22.13 or later; this is ${process.version}.`
     );
   }
@@ -166,7 +166,7 @@ export async function openDatabase(file: string): Promise<Sqlite> {
       return new sqlite.DatabaseSync(file, { readOnly: true });
     }
   } catch (e) {
-    throw new LibraryError(`Could not open ${file}: ${(e as Error).message}`);
+    throw new UserError(`Could not open ${file}: ${(e as Error).message}`);
   }
 }
 
@@ -175,8 +175,8 @@ async function withDatabase<T>(file: string, fn: (db: Sqlite) => T): Promise<T> 
   try {
     return fn(db);
   } catch (e) {
-    if (e instanceof LibraryError) throw e;
-    throw new LibraryError(`Could not read ${file}: ${(e as Error).message}`);
+    if (e instanceof UserError) throw e;
+    throw new UserError(`Could not read ${file}: ${(e as Error).message}`);
   } finally {
     db.close();
   }
@@ -224,7 +224,7 @@ export class Database {
   private async withStore<T>(fn: (db: Sqlite) => T): Promise<T> {
     const refuse = async () => {
       if (!(await isOwnPath(this.store))) {
-        throw new LibraryError(`Could not read ${this.store}: it is reached through a symlink`);
+        throw new UserError(`Could not read ${this.store}: it is reached through a symlink`);
       }
     };
     await refuse();
@@ -338,7 +338,7 @@ export class Database {
   async read(document: StoredDocument): Promise<FoundFile> {
     const file = document.path;
     if (!document.available) {
-      throw new LibraryError(`${file}: not downloaded to this computer yet. Open the workspace in ProPresenter to sync it.`);
+      throw new UserError(`${file}: not downloaded to this computer yet. Open the workspace in ProPresenter to sync it.`);
     }
     let bytes = document.sha256 ? this.recall(document.sha256) : undefined;
     let digest = document.sha256;
@@ -346,7 +346,7 @@ export class Database {
       const row = await this.withStore((db) =>
         db.prepare("SELECT snapshot, sha256 FROM workspace_streams WHERE document_id = ? AND scope = 0").get(document.id)
       );
-      if (!row?.snapshot) throw new LibraryError(`Could not read ${file}: it is no longer in the workspace`);
+      if (!row?.snapshot) throw new UserError(`Could not read ${file}: it is no longer in the workspace`);
       const sha = hex(row.sha256);
       // ProPresenter may have saved since `document` was looked up: these bytes are this row's.
       digest = sha;
@@ -385,12 +385,12 @@ export class Database {
   async snapshot(document: StoredDocument): Promise<{ snapshot: Uint8Array; sha256: string }> {
     const file = document.path;
     if (!document.available) {
-      throw new LibraryError(`${file}: not downloaded to this computer yet. Open the workspace in ProPresenter to sync it.`);
+      throw new UserError(`${file}: not downloaded to this computer yet. Open the workspace in ProPresenter to sync it.`);
     }
     const row = await this.withStore((db) =>
       db.prepare("SELECT snapshot, sha256 FROM workspace_streams WHERE document_id = ? AND scope = 0").get(document.id)
     );
-    if (!row?.snapshot) throw new LibraryError(`Could not read ${file}: it is no longer in the workspace`);
+    if (!row?.snapshot) throw new UserError(`Could not read ${file}: it is no longer in the workspace`);
     return { snapshot: row.snapshot as Uint8Array, sha256: hex(row.sha256) };
   }
 
@@ -428,8 +428,8 @@ export function convertSnapshot(kind: string, snapshot: Uint8Array, file: string
     doc.import(snapshot);
     return convertRoot(kind, (doc.toJSON() as { root?: unknown }).root, file);
   } catch (e) {
-    if (e instanceof LibraryError) throw e;
-    throw new LibraryError(`Could not read ${file}: ${(e as Error).message}`);
+    if (e instanceof UserError) throw e;
+    throw new UserError(`Could not read ${file}: ${(e as Error).message}`);
   } finally {
     doc.free();
   }
@@ -442,12 +442,12 @@ export function convertSnapshot(kind: string, snapshot: Uint8Array, file: string
  */
 export function convertRoot(kind: string, root: unknown, file: string): Uint8Array {
   const convert = CONVERT[kind];
-  if (!convert) throw new LibraryError(`Could not read ${file}: no reader for a ${kind} document`);
+  if (!convert) throw new UserError(`Could not read ${file}: no reader for a ${kind} document`);
   try {
     const { message } = convert(root);
     return message.$type.encode(message).finish();
   } catch (e) {
-    throw new LibraryError(`Could not read ${file}: ${(e as Error).message}`);
+    throw new UserError(`Could not read ${file}: ${(e as Error).message}`);
   }
 }
 
@@ -633,7 +633,7 @@ export function staleNotes(root: string, registered: readonly RegisteredWorkspac
  * Cloud workspace downloaded again is a second "ProPresenter" beside the
  * first.
  */
-export function libraryLabel(root: string, registered: readonly RegisteredWorkspace[]): string {
+export function workspaceLabel(root: string, registered: readonly RegisteredWorkspace[]): string {
   const workspace = registered.find((w) => registryRoot(w.root) === registryRoot(root));
   if (!workspace) return root;
   return `the ProPresenter 22 workspace "${workspace.name}"${workspace.cloud ? " (Cloud)" : ""} at ${root}`;
@@ -652,7 +652,7 @@ export function libraryLabel(root: string, registered: readonly RegisteredWorksp
  * `documents` comes back even when it does not exist, so the caller's own
  * "folder not found" names the place a person would expect.
  */
-export function defaultLibrary(found: {
+export function defaultWorkspace(found: {
   registered: readonly RegisteredWorkspace[];
   documents: string;
   documentsExists: boolean;
@@ -662,7 +662,7 @@ export function defaultLibrary(found: {
   if (active) return active.root;
   if (found.documentsExists || found.folders.length === 0) return found.documents;
   if (found.folders.length === 1) return found.folders[0];
-  throw new LibraryError(
+  throw new UserError(
     `ProPresenter has ${found.folders.length} workspaces and no folder was named. Pass the one to read: ${found.folders.join(", ")}`
   );
 }

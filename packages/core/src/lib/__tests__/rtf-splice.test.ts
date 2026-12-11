@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { decodeRtf, encodeRtf, extractLines, type RtfLine } from "../rtf";
 import { applyEdits, cutsToEdits, lastLineEdit, lineEdit } from "../rtf-edit";
 import { decodePresentation, readPresentation } from "../presentation";
-import { hasRealLibrary, libraryFiles, readLibraryFile } from "./corpus";
+import { hasRealLibrary, libraryFiles, readWorkspaceFile } from "./corpus";
 import { rtfWithHeader as rtf, syntheticTextPresentation } from "./synthetic";
 
 /**
@@ -275,7 +275,7 @@ describe.skipIf(!hasRealLibrary)("every text box in a real library", () => {
     // collection even for a suite that will be skipped.
     if (!hasRealLibrary) return;
     for (const file of libraryFiles()) {
-      const doc = readPresentation(decodePresentation(readLibraryFile(file)));
+      const doc = readPresentation(decodePresentation(readWorkspaceFile(file)));
       for (const box of doc.textBoxes) {
         payloads.push({ file, rtf: box.rtf, bytes: encodeRtf(box.rtf) });
       }

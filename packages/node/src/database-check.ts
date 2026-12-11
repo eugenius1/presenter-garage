@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { LibraryError, DatabaseRefused } from "./paths";
+import { UserError, DatabaseRefused } from "./paths";
 import { hasCloudImprint, openDatabase, REGISTRY, registryRoot, type Database } from "./database";
 
 /**
@@ -30,7 +30,7 @@ async function registryRows(registry: string): Promise<RegistryRow[]> {
   try {
     return db.prepare("SELECT local_uuid, root_path, cloud_uuid, schema_version FROM workspaces").all() as unknown as RegistryRow[];
   } catch (e) {
-    throw new LibraryError(`Could not read ${registry}: ${(e as Error).message}`);
+    throw new UserError(`Could not read ${registry}: ${(e as Error).message}`);
   } finally {
     db.close();
   }

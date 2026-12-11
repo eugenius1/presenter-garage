@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { DecodeError, enumLabel, type RawDoc } from "@presenter-garage/core/lib/decode";
 import { LOCAL_ROOT, rawChildren, rawItems } from "@presenter-garage/core/lib/model";
 import { decodePlaylistsDocument } from "@presenter-garage/core/lib/playlists";
-import { findPlaylists, LibraryError, readLibraryFile } from "./library";
+import { findPlaylists, UserError, readWorkspaceFile } from "./workspace";
 
 /**
  * ProPresenter's presentation playlists, the services built from songs,
@@ -112,12 +112,12 @@ export function playlistTree(node: any, showFolder: string | undefined, ancestry
 export async function readPresentationPlaylists(root: string, file?: string) {
   const target = file ?? (await findPlaylists([root]));
   if (!target) return undefined;
-  const { path: real, bytes, converted } = await readLibraryFile([root], target);
+  const { path: real, bytes, converted } = await readWorkspaceFile([root], target);
   let decoded: RawDoc;
   try {
     decoded = decodePlaylistsDocument(bytes);
   } catch (e) {
-    if (e instanceof DecodeError) throw new LibraryError(`${target}: not ProPresenter's presentation playlists (${e.code}).`);
+    if (e instanceof DecodeError) throw new UserError(`${target}: not ProPresenter's presentation playlists (${e.code}).`);
     throw e;
   }
   // Found, `target` is `<show folder>/Playlists/Library` as built from a root.

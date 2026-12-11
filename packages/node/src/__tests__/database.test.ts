@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { LoroDoc } from "loro-crdt/base64";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildLibrary, decodeMediaDocument } from "@presenter-garage/core/lib/model";
+import { buildMediaBin, decodeMediaDocument } from "@presenter-garage/core/lib/model";
 import { decodePlaylistsDocument } from "@presenter-garage/core/lib/playlists";
 import { decodePresentation, openPresentation, readPresentation } from "@presenter-garage/core/lib/presentation";
 import {
@@ -37,17 +37,17 @@ import {
   findPresentations,
   findThemes,
   isFile,
-  LibraryError,
+  UserError,
   openRoots,
   readFoundFile,
-  readLibraryFile,
+  readWorkspaceFile,
   resolveFolder,
   resolveInRoots,
   statFoundFile,
-} from "../library";
+} from "../workspace";
 import {
-  defaultLibrary,
-  libraryLabel,
+  defaultWorkspace,
+  workspaceLabel,
   folderWorkspaces,
   folderWorkspacesDir,
   openDatabase,
@@ -203,7 +203,7 @@ describe("a workspace as a library", () => {
     const canonical = inWorkspace("Libraries", "Default", "Céleste.pro");
     expect(await resolveInRoots(roots, "libraries/default/CÉLESTE.pro")).toBe(canonical);
     expect(await resolveInRoots(roots, inWorkspace("Libraries", "Default", "Céleste.pro".normalize("NFD")))).toBe(canonical);
-    expect((await readLibraryFile(roots, "Libraries/Default/Céleste.pro")).path).toBe(canonical);
+    expect((await readWorkspaceFile(roots, "Libraries/Default/Céleste.pro")).path).toBe(canonical);
   });
 
   it("tells a document from a folder of them", async () => {
@@ -213,8 +213,8 @@ describe("a workspace as a library", () => {
   });
 
   it("does not find what is not there", async () => {
-    await expect(resolveInRoots(roots, "Libraries/Default/Missing.pro")).rejects.toThrow(LibraryError);
-    await expect(resolveInRoots(roots, "../outside.pro")).rejects.toThrow(LibraryError);
+    await expect(resolveInRoots(roots, "Libraries/Default/Missing.pro")).rejects.toThrow(UserError);
+    await expect(resolveInRoots(roots, "../outside.pro")).rejects.toThrow(UserError);
   });
 
   it("gives a size and date without the caller reading the document", async () => {
@@ -226,7 +226,7 @@ describe("a workspace as a library", () => {
   it("finds the media bin and the playlists where they used to be", async () => {
     const media = await findMediaBin(roots);
     expect(media).toBe(inWorkspace("Playlists", "Media"));
-    expect(buildLibrary(decodeMediaDocument((await readFoundFile(media!)).bytes)).items).toHaveLength(SYNTHETIC.items);
+    expect(buildMediaBin(decodeMediaDocument((await readFoundFile(media!)).bytes)).items).toHaveLength(SYNTHETIC.items);
 
     const playlists = await findPlaylists(roots);
     expect(playlists).toBe(inWorkspace("Playlists", "Library"));
@@ -271,7 +271,7 @@ describe("a workspace as a library", () => {
     expect((await findPresentations(roots)).files).toHaveLength(3);
     put("Presentation", "Default/New Song", workspacePresentation(syntheticTextPresentation("New Song")));
     expect((await findPresentations(roots)).files).toHaveLength(4);
-    expect(openPresentation((await readLibraryFile(roots, "Libraries/Default/New Song.pro")).bytes).doc?.name).toBe("New Song");
+    expect(openPresentation((await readWorkspaceFile(roots, "Libraries/Default/New Song.pro")).bytes).doc?.name).toBe("New Song");
   });
 
   it("says a Cloud document is not downloaded rather than that it is empty", async () => {
@@ -291,14 +291,14 @@ describe("a workspace as a library", () => {
       "Chants/Gloire"
     );
     db.close();
-    await expect(readFoundFile(inWorkspace("Libraries", "Chants", "Gloire.pro"))).rejects.toThrow(LibraryError);
+    await expect(readFoundFile(inWorkspace("Libraries", "Chants", "Gloire.pro"))).rejects.toThrow(UserError);
     expect((await readFoundFile(inWorkspace("Libraries", "Default", "Céleste.pro"))).bytes.length).toBeGreaterThan(0);
   });
 
   it("reports a database it cannot read as a problem to act on, not a crash", async () => {
     // Appended to, as ProPresenter's write-ahead log is, so the list is read again.
     fs.writeFileSync(store(), "no longer a database");
-    await expect(findPresentations(roots)).rejects.toThrow(LibraryError);
+    await expect(findPresentations(roots)).rejects.toThrow(UserError);
     await expect(findPresentations(roots)).rejects.toThrow(store());
   });
 
@@ -337,7 +337,7 @@ describe("a workspace as a library", () => {
   it("still reads the real files a workspace holds", async () => {
     fs.mkdirSync(inWorkspace("Media", "Assets"), { recursive: true });
     fs.writeFileSync(inWorkspace("Media", "Assets", "loop.mov"), "not a film");
-    expect((await readLibraryFile(roots, "Media/Assets/loop.mov")).bytes.length).toBe(10);
+    expect((await readWorkspaceFile(roots, "Media/Assets/loop.mov")).bytes.length).toBe(10);
   });
 });
 
@@ -440,37 +440,37 @@ describe("the library read when none is named", () => {
 
   it("names a workspace the registry knows, and keeps its path beside the name", () => {
     const local: RegisteredWorkspace = { ...registered(true), root: path.resolve("/ws/a"), name: "Church" };
-    expect(libraryLabel(local.root, [local])).toBe(`the ProPresenter 22 workspace "Church" at ${local.root}`);
+    expect(workspaceLabel(local.root, [local])).toBe(`the ProPresenter 22 workspace "Church" at ${local.root}`);
     const cloud: RegisteredWorkspace = { ...local, root: path.resolve("/ws/b"), cloud: true };
-    expect(libraryLabel(cloud.root, [local, cloud])).toBe(`the ProPresenter 22 workspace "Church" (Cloud) at ${cloud.root}`);
+    expect(workspaceLabel(cloud.root, [local, cloud])).toBe(`the ProPresenter 22 workspace "Church" (Cloud) at ${cloud.root}`);
     // Two workspaces of one name are told apart by their paths.
-    expect(libraryLabel(local.root, [local, cloud])).not.toBe(libraryLabel(cloud.root, [local, cloud]));
+    expect(workspaceLabel(local.root, [local, cloud])).not.toBe(workspaceLabel(cloud.root, [local, cloud]));
     // A trailing separator, as some registry rows have, matches too.
-    expect(libraryLabel(`${local.root}${path.sep}`, [local])).toContain('"Church"');
+    expect(workspaceLabel(`${local.root}${path.sep}`, [local])).toContain('"Church"');
   });
 
   it("names a folder, or a workspace the registry does not know, by its path alone", () => {
-    expect(libraryLabel(DOCUMENTS, [registered(true)])).toBe(DOCUMENTS);
-    expect(libraryLabel("/ws/unknown", [])).toBe("/ws/unknown");
+    expect(workspaceLabel(DOCUMENTS, [registered(true)])).toBe(DOCUMENTS);
+    expect(workspaceLabel("/ws/unknown", [])).toBe("/ws/unknown");
   });
 
   it("is the workspace ProPresenter 22 has open, whatever else exists", () => {
     expect(
-      defaultLibrary({ registered: [registered(true)], documents: DOCUMENTS, documentsExists: true, folders: ["/a"] })
+      defaultWorkspace({ registered: [registered(true)], documents: DOCUMENTS, documentsExists: true, folders: ["/a"] })
     ).toBe("/ws/v22");
   });
 
   it("is Documents when that is there, and when nothing is", () => {
     const none = { registered: [registered(false)], documents: DOCUMENTS };
-    expect(defaultLibrary({ ...none, documentsExists: true, folders: ["/a", "/b"] })).toBe(DOCUMENTS);
+    expect(defaultWorkspace({ ...none, documentsExists: true, folders: ["/a", "/b"] })).toBe(DOCUMENTS);
     // Named anyway, so "folder not found" says where a library was expected.
-    expect(defaultLibrary({ ...none, documentsExists: false, folders: [] })).toBe(DOCUMENTS);
+    expect(defaultWorkspace({ ...none, documentsExists: false, folders: [] })).toBe(DOCUMENTS);
   });
 
   it("is the one workspace made elsewhere, and asks when there are several", () => {
     const none = { registered: [], documents: DOCUMENTS, documentsExists: false };
-    expect(defaultLibrary({ ...none, folders: ["/ws/Main"] })).toBe("/ws/Main");
-    expect(() => defaultLibrary({ ...none, folders: ["/ws/Main", "/ws/Youth"] })).toThrow("/ws/Main, /ws/Youth");
+    expect(defaultWorkspace({ ...none, folders: ["/ws/Main"] })).toBe("/ws/Main");
+    expect(() => defaultWorkspace({ ...none, folders: ["/ws/Main", "/ws/Youth"] })).toThrow("/ws/Main, /ws/Youth");
   });
 });
 

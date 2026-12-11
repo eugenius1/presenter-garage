@@ -9,10 +9,10 @@ import type { DatabaseRefusalCode } from "@presenter-garage/core/lib/desktop";
  */
 
 /** Something a caller can act on: a wrong path, a file that will not read. Never a crash. */
-export class LibraryError extends Error {
+export class UserError extends Error {
   constructor(message: string) {
     super(message);
-    this.name = "LibraryError";
+    this.name = "UserError";
   }
 }
 
@@ -20,7 +20,7 @@ export class LibraryError extends Error {
  * A workspace that cannot be written at all, which refuses a whole run. The
  * message is English for a model; `code` is what an app words for itself.
  */
-export class DatabaseRefused extends LibraryError {
+export class DatabaseRefused extends UserError {
   readonly code: DatabaseRefusalCode;
 
   constructor(message: string, code: DatabaseRefusalCode) {
@@ -31,7 +31,7 @@ export class DatabaseRefused extends LibraryError {
 }
 
 /** A file the fidelity gate will not let be written (guard 1): one file's refusal, not the run's. */
-export class LossyFile extends LibraryError {
+export class LossyFile extends UserError {
   constructor(message: string) {
     super(message);
     this.name = "LossyFile";
@@ -39,7 +39,7 @@ export class LossyFile extends LibraryError {
 }
 
 /** A Cloud document with changes ProPresenter has not sent to Cloud yet (guard 1): one file's refusal, not the run's. */
-export class UnsyncedDocument extends LibraryError {
+export class UnsyncedDocument extends UserError {
   constructor(message: string) {
     super(message);
     this.name = "UnsyncedDocument";

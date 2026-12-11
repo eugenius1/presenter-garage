@@ -1,7 +1,7 @@
 import path from "node:path";
 import { createI18n } from "@presenter-garage/core/i18n/core";
 import { openPresentation, type ReadProblem } from "@presenter-garage/core/lib/presentation";
-import { LibraryError } from "./paths";
+import { UserError } from "./paths";
 
 /**
  * Opening a presentation read from disk, for every surface that reads one:
@@ -28,6 +28,6 @@ export function explain(problem: ReadProblem, detail = ""): string {
 
 export function open(file: string, bytes: Uint8Array) {
   const opened = openPresentation(bytes);
-  if (opened.problem) throw new LibraryError(`${file}: ${explain(opened.problem, opened.detail)}`);
+  if (opened.problem) throw new UserError(`${file}: ${explain(opened.problem, opened.detail)}`);
   return opened;
 }

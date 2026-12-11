@@ -132,7 +132,7 @@ export interface PlaylistNode {
   items: MediaItem[];
 }
 
-export interface MediaLibrary {
+export interface MediaBin {
   root: PlaylistNode;
   /** Every item in the tree, in document order. */
   items: MediaItem[];
@@ -372,7 +372,7 @@ export function decodeMediaDocument(bytes: Uint8Array): RawDoc {
   return decodeDocument(bytes, "media");
 }
 
-export function buildLibrary(doc: RawDoc): MediaLibrary {
+export function buildMediaBin(doc: RawDoc): MediaBin {
   const items: MediaItem[] = [];
   const playlists: PlaylistNode[] = [];
 

@@ -15,11 +15,11 @@ import {
 } from "@presenter-garage/node/edits";
 import { CONTEXT_SLIDES, macroNames, slideHeading, type ContextSlide } from "@presenter-garage/core/lib/slide-context";
 import { changeSlides, type SlidePlace } from "@presenter-garage/core/lib/structure";
-import { LibraryError } from "@presenter-garage/node/library";
+import { UserError } from "@presenter-garage/node/workspace";
 import { thisComputerPeer } from "@presenter-garage/node/database-peer";
 import { planRevert } from "@presenter-garage/node/database-revert";
 import { answer, CONFIRM_TIMEOUT_MS } from "./answer";
-import { refuseUnlessOpen, type Library, type OpenLibrary } from "./library";
+import { refuseUnlessOpen, type WorkspaceHolder, type OpenWorkspace } from "./workspace-holder";
 import { registerReviewTools, type ReviewApplyResult, type ReviewOptions } from "./review-tools";
 import { registerSyncTool } from "./sync-tools";
 import { beforeWriting, changeWhere, count, describeChange, lineSaid, lineWhere } from "./wording";
@@ -218,17 +218,17 @@ const MAX_REMEMBERED_PLANS = 50;
  * server, from the client -- where the model cannot supply it. A plan made
  * with `out` is chosen on a review page instead: `review-tools.ts`.
  */
-export function registerEditTools(server: McpServer, library: Library, options: ReviewOptions = {}): RegisteredTool[] {
+export function registerEditTools(server: McpServer, workspace: WorkspaceHolder, options: ReviewOptions = {}): RegisteredTool[] {
   const plans = new PlanStore();
-  const reviews = registerReviewTools(server, library, applyPlan, options);
+  const reviews = registerReviewTools(server, workspace, applyPlan, options);
   /** The library each plan was made in: applied anywhere else, its paths and backups would be another library's. */
-  const madeIn = new Map<string, OpenLibrary & { backupDir: string }>();
+  const madeIn = new Map<string, OpenWorkspace & { backupDir: string }>();
 
   /** The library open now, if slide text can be edited in it. */
   const editable = async () => {
-    const open = await library.get();
-    if (!open.backupDir) throw new LibraryError(`Slide text cannot be edited in ${open.root}: ${open.notes.join(" ")}`);
-    return open as OpenLibrary & { backupDir: string };
+    const open = await workspace.get();
+    if (!open.backupDir) throw new UserError(`Slide text cannot be edited in ${open.root}: ${open.notes.join(" ")}`);
+    return open as OpenWorkspace & { backupDir: string };
   };
 
   const plan = server.registerTool(
@@ -400,7 +400,7 @@ export function registerEditTools(server: McpServer, library: Library, options: 
         };
         if (revert !== undefined) {
           const given = [edits, renameGroups, swapMacros, addMacros, moveSlides, duplicateSlides, addSlides, removeSlides, dropGroups];
-          if (given.some((list) => list.length > 0)) throw new LibraryError("Give `revert` alone: a revert is planned whole, from the revision, with no other edit beside it.");
+          if (given.some((list) => list.length > 0)) throw new UserError("Give `revert` alone: a revert is planned whole, from the revision, with no other edit beside it.");
           const max = out !== undefined ? MAX_REVIEW_LINES : MAX_PLAN_LINES;
           const { file, revision } = await planRevert([open.root], revert.path, revert.revision, max, await thisComputerPeer());
           const reverting = { id: revision.id, by: revision.by, ...(revision.to && { at: revision.to.toISOString() }) };
@@ -448,18 +448,18 @@ export function registerEditTools(server: McpServer, library: Library, options: 
     },
     ({ planId, review }, { signal }) =>
       answer(async (): Promise<ApplyResult | ReviewApplyResult> => {
-        if ((planId === undefined) === (review === undefined)) throw new LibraryError("Give either planId or review.");
+        if ((planId === undefined) === (review === undefined)) throw new UserError("Give either planId or review.");
         if (review !== undefined) return reviews.apply(review, signal);
         const plan = plans.take(planId!);
         const made = madeIn.get(planId!);
         madeIn.delete(planId!);
-        if (!plan || !made) throw new LibraryError("No such plan, or it was already used or has expired. Plan the edits again.");
+        if (!plan || !made) throw new UserError("No such plan, or it was already used or has expired. Plan the edits again.");
         // Refused before the person is asked anything when another library is open already.
-        refuseUnlessOpen(made, await library.get().catch(() => undefined));
+        refuseUnlessOpen(made, await workspace.get().catch(() => undefined));
 
         // A form, specifically: a client offering only URL elicitation cannot show tick boxes.
         if (!server.server.getClientCapabilities()?.elicitation?.form) {
-          throw new LibraryError(
+          throw new UserError(
             "This MCP client cannot ask its user to confirm a change, so nothing was written. Edit in a client " +
               "that supports elicitation, or with the Presenter Garage web app."
           );
@@ -474,12 +474,12 @@ export function registerEditTools(server: McpServer, library: Library, options: 
             signal,
           });
         } catch (e) {
-          throw new LibraryError(
+          throw new UserError(
             `No answer came back from the confirmation (${(e as Error).message}), so nothing was written. Plan the edits again.`
           );
         }
         if (reply.action !== "accept") return { answer: reply.action, files: [] };
-        if (signal.aborted) throw new LibraryError("The call was cancelled before the answer came back, so nothing was written.");
+        if (signal.aborted) throw new UserError("The call was cancelled before the answer came back, so nothing was written.");
 
         // Only a line the person left ticked counts; one their client did not send back does not.
         const ticked = new Set(
@@ -491,10 +491,10 @@ export function registerEditTools(server: McpServer, library: Library, options: 
         // read the lines, or while this waited behind another apply -- and no switch lands while it writes.
         return {
           answer: "accept",
-          ...(await library.whileOpen(made, () => applyPlan(made.root, plan, ticked, made.backupDir, signal))),
+          ...(await workspace.whileOpen(made, () => applyPlan(made.root, plan, ticked, made.backupDir, signal))),
         };
       })
   );
-  const sync = registerSyncTool(server, reviews, editable, library);
+  const sync = registerSyncTool(server, reviews, editable, workspace);
   return [plan, apply, sync, ...reviews.tools];
 }

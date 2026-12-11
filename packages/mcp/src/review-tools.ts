@@ -2,7 +2,7 @@ import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server
 import { z } from "zod";
 import { MAX_REVIEW_LINES, newPlan, planFiles, planView, type PlannedFile, type RequestedChange, type RequestedEdit } from "@presenter-garage/node/edits";
 import { absoluteFolder } from "@presenter-garage/node/commands/out-folder";
-import { LibraryError } from "@presenter-garage/node/library";
+import { UserError } from "@presenter-garage/node/workspace";
 import {
   changeNumbers,
   chosenNow,
@@ -17,7 +17,7 @@ import {
 } from "@presenter-garage/node/review";
 import { answer, CONFIRM_TIMEOUT_MS, READ_ONLY } from "./answer";
 import type { ApplyResult } from "./edits";
-import { refuseUnlessOpen, type Library, type OpenLibrary } from "./library";
+import { refuseUnlessOpen, type WorkspaceHolder, type OpenWorkspace } from "./workspace-holder";
 import { snapshotHtml } from "./review-page";
 import { openInBrowser } from "./loopback";
 import { reviewHost } from "./review-server";
@@ -103,9 +103,9 @@ export function summaryRequest(review: Review, chosen: ReadonlySet<number>) {
 export interface ReviewTools {
   /** The tools only reviews have, offered and withdrawn with the other editing tools. */
   tools: RegisteredTool[];
-  plan(open: OpenLibrary & { backupDir: string }, edits: RequestedEdit[], structural: RequestedChange[], out: string, signal: AbortSignal): Promise<unknown>;
+  plan(open: OpenWorkspace & { backupDir: string }, edits: RequestedEdit[], structural: RequestedChange[], out: string, signal: AbortSignal): Promise<unknown>;
   /** As `plan`, for files already planned (a revert, planned and checked as one). */
-  planned(open: OpenLibrary & { backupDir: string }, files: PlannedFile[], out: string, signal: AbortSignal): Promise<Record<string, unknown>>;
+  planned(open: OpenWorkspace & { backupDir: string }, files: PlannedFile[], out: string, signal: AbortSignal): Promise<Record<string, unknown>>;
   /** Where plans' hashes are recorded, for a review made elsewhere and then shown with `present`. */
   reviewsDir: string;
   /** Put a review already made in front of the person, as `plan` does its own. */
@@ -115,7 +115,7 @@ export interface ReviewTools {
 
 export function registerReviewTools(
   server: McpServer,
-  library: Library,
+  workspace: WorkspaceHolder,
   applyPlan: (root: string, plan: Review["plan"], ticked: ReadonlySet<number>, backupDir: string, signal?: AbortSignal) => Promise<Omit<ApplyResult, "answer">>,
   options: ReviewOptions = {}
 ): ReviewTools {
@@ -229,10 +229,10 @@ export function registerReviewTools(
       const review = await readReview(folder, reviewsDir);
       const made = { root: review.root, backupDir: review.backupDir };
       // Refused before the person is asked anything when another library is open already.
-      refuseUnlessOpen(made, await library.get().catch(() => undefined));
+      refuseUnlessOpen(made, await workspace.get().catch(() => undefined));
       // Every change starts ticked: a review nobody has opened would otherwise be applied whole, unseen.
       if (!review.choices.shown) {
-        throw new LibraryError(
+        throw new UserError(
           "The person has not opened this review's page yet, so nothing was written. Open it with open_review, " +
             "and apply once they say they are done."
         );
@@ -247,7 +247,7 @@ export function registerReviewTools(
         try {
           reply = await server.server.elicitInput(summaryRequest(review, chosen), { timeout: CONFIRM_TIMEOUT_MS, signal });
         } catch (e) {
-          throw new LibraryError(`No answer came back from the confirmation (${(e as Error).message}), so nothing was written.`);
+          throw new UserError(`No answer came back from the confirmation (${(e as Error).message}), so nothing was written.`);
         }
         if (reply.action !== "accept") return { answer: reply.action, review: review.folder, files: [], notes };
         asked = true;
@@ -255,15 +255,15 @@ export function registerReviewTools(
         // the set saved now must be that one, or what they unticked meanwhile would be written all the same.
         const now = chosenNow(await readReview(folder, reviewsDir));
         if (now.size !== chosen.size || [...now].some((n) => !chosen.has(n))) {
-          throw new LibraryError(
+          throw new UserError(
             "The choices on the review's page changed while the confirmation was open, so nothing was written. " +
               "Apply again to confirm them as they are now."
           );
         }
       }
-      if (signal.aborted) throw new LibraryError("The call was cancelled before anything was written, so nothing was.");
+      if (signal.aborted) throw new UserError("The call was cancelled before anything was written, so nothing was.");
 
-      const run = await library.whileOpen(made, () => applyPlan(review.root, review.plan, chosen, review.backupDir, signal));
+      const run = await workspace.whileOpen(made, () => applyPlan(review.root, review.plan, chosen, review.backupDir, signal));
       // Each change of a file that was written, so a later apply never writes it again.
       const byPath = new Map(review.plan.files.map((file) => [file.path, file]));
       const written = run.files

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { decodeGroupsDocument, decodeMacrosDocument, readGroups, readMacros } from "@presenter-garage/core/lib/configuration";
 import { DEFAULT_RULES, libraryOfSong, parseRules, RulesError, type RuleConfiguration, type RuleSet } from "@presenter-garage/core/lib/rules";
-import { findGroups, findMacros, LibraryError, readLibraryFile } from "./library";
+import { findGroups, findMacros, UserError, readWorkspaceFile } from "./workspace";
 import { isInDatabase } from "./database";
 import { sha256 } from "./write";
 
@@ -49,7 +49,7 @@ async function exists(p: string): Promise<boolean> {
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
     if (code === "ENOENT" || code === "ENOTDIR") return false;
-    throw new LibraryError(`Could not look for rules at ${p}: ${(e as Error).message}`);
+    throw new UserError(`Could not look for rules at ${p}: ${(e as Error).message}`);
   }
 }
 
@@ -72,10 +72,10 @@ export async function findRules(given?: string, dirs: readonly string[] = rulesS
     const stat = await fs.stat(resolved).catch(() => undefined);
     if (stat?.isDirectory()) {
       const found = await inFolder(resolved);
-      if (!found) throw new LibraryError(`No ${RULES_MD} or ${RULES_JSON} in ${given}.`);
+      if (!found) throw new UserError(`No ${RULES_MD} or ${RULES_JSON} in ${given}.`);
       return found;
     }
-    if (!stat?.isFile()) throw new LibraryError(`Rules file not found: ${given}`);
+    if (!stat?.isFile()) throw new UserError(`Rules file not found: ${given}`);
     const sibling = await inFolder(path.dirname(resolved));
     return resolved.toLowerCase().endsWith(".json")
       ? { json: resolved, ...(sibling?.markdown ? { markdown: sibling.markdown } : {}) }
@@ -107,13 +107,13 @@ export async function loadRules(found: FoundRules | undefined): Promise<LoadedRu
   try {
     value = JSON.parse(await fs.readFile(found.json, "utf8"));
   } catch (e) {
-    throw new LibraryError(`${found.json} is not JSON: ${(e as Error).message}`);
+    throw new UserError(`${found.json} is not JSON: ${(e as Error).message}`);
   }
   let set: RuleSet;
   try {
     set = parseRules(value);
   } catch (e) {
-    if (e instanceof RulesError) throw new LibraryError(`${found.json}: ${e.message}`);
+    if (e instanceof RulesError) throw new UserError(`${found.json}: ${e.message}`);
     throw e;
   }
   const stale = found.markdown ? set.source?.sha256 !== (await markdownHash(found.markdown)) : false;
@@ -131,14 +131,14 @@ async function markdownHash(file: string): Promise<string> {
  */
 export async function saveRules(markdown: string, value: unknown, compiledFrom?: string): Promise<{ path: string; set: RuleSet }> {
   if (path.basename(markdown) !== RULES_MD || !(await exists(markdown))) {
-    throw new LibraryError(`Rules are saved beside a ${RULES_MD}, and ${markdown} is not one.`);
+    throw new UserError(`Rules are saved beside a ${RULES_MD}, and ${markdown} is not one.`);
   }
-  if (await isInDatabase(markdown)) throw new LibraryError(`${markdown} is inside a ProPresenter workspace, which rules.json is never written into.`);
+  if (await isInDatabase(markdown)) throw new UserError(`${markdown} is inside a ProPresenter workspace, which rules.json is never written into.`);
   let set: RuleSet;
   try {
     set = parseRules(value);
   } catch (e) {
-    if (e instanceof RulesError) throw new LibraryError(e.message);
+    if (e instanceof RulesError) throw new UserError(e.message);
     throw e;
   }
   // The hash is of the prose the rules were compiled from. When the caller
@@ -146,7 +146,7 @@ export async function saveRules(markdown: string, value: unknown, compiledFrom?:
   // file, and stamping today's hash on them would call them current.
   const sha256 = await markdownHash(markdown);
   if (compiledFrom !== undefined && compiledFrom !== sha256) {
-    throw new LibraryError(`${markdown} has changed since it was read: read it again and compile the rules from what it says now. Nothing was written.`);
+    throw new UserError(`${markdown} has changed since it was read: read it again and compile the rules from what it says now. Nothing was written.`);
   }
   set = { ...set, source: { file: RULES_MD, sha256 } };
   const target = path.join(path.dirname(markdown), RULES_JSON);
@@ -177,7 +177,7 @@ export async function rulesConfiguration(roots: readonly string[]): Promise<Rule
     const file = await find(roots);
     if (!file) return { problem: `No configured ${what} found.` };
     try {
-      return { list: decode((await readLibraryFile(roots, file)).bytes) };
+      return { list: decode((await readWorkspaceFile(roots, file)).bytes) };
     } catch (e) {
       return { problem: `The configured ${what} could not be read: ${(e as Error).message}` };
     }

@@ -10,7 +10,7 @@ import { readStructure, type StructureChange, type StructureRequest } from "@pre
 import { planStructure } from "@presenter-garage/core/lib/structure-plan";
 import { syntheticBridgeSong, syntheticGroupsFile, syntheticMacrosFile } from "@presenter-garage/core/lib/__tests__/synthetic";
 import { workspacePresentation } from "@presenter-garage/core/lib/__tests__/database-fixtures";
-import { openRoots } from "../library";
+import { openRoots } from "../workspace";
 import { databaseAt, type Database } from "../database";
 import { readKinds, typedSpelling } from "../loro-kinds";
 import { readForPlanning, rehearseDatabaseEdit, writeDatabaseEdits, type DatabaseReplacement } from "../database-write";

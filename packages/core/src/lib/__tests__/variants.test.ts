@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it as baseIt } from "vitest";
 import { encodeDocument } from "../decode";
-import { buildLibrary, decodeMediaDocument } from "../model";
-import { auditLibrary } from "../audit";
-import { diffLibraries } from "../diff";
+import { buildMediaBin, decodeMediaDocument } from "../model";
+import { auditMediaBin } from "../audit";
+import { diffMediaBins } from "../diff";
 import { SOURCES } from "./fixtures";
 
 function clone(bytes: Uint8Array) {
@@ -35,7 +35,7 @@ describe.each(SOURCES)("variants versus duplicates [$name]", (source) => {
   });
 
   it("treats the same file with different mirroring as separate entries", () => {
-    const lib = buildLibrary(decodeMediaDocument(bytes));
+    const lib = buildMediaBin(decodeMediaDocument(bytes));
     const mirrored = lib.items.filter((i) => i.modifications.flippedHorizontally);
     expect(mirrored.length).toBeGreaterThan(0);
 
@@ -50,7 +50,7 @@ describe.each(SOURCES)("variants versus duplicates [$name]", (source) => {
   });
 
   it("does not report mirrored or filtered pairs as duplicates", () => {
-    const audit = auditLibrary(buildLibrary(decodeMediaDocument(bytes)));
+    const audit = auditMediaBin(buildMediaBin(decodeMediaDocument(bytes)));
     const duplicates = [...audit.withinPlaylistDuplicates, ...audit.crossPlaylistDuplicates];
     for (const g of duplicates) {
       const fingerprints = new Set(g.items.map((i) => i.modifications.fingerprint));
@@ -59,7 +59,7 @@ describe.each(SOURCES)("variants versus duplicates [$name]", (source) => {
   });
 
   it("surfaces those pairs as variants instead", () => {
-    const audit = auditLibrary(buildLibrary(decodeMediaDocument(bytes)));
+    const audit = auditMediaBin(buildMediaBin(decodeMediaDocument(bytes)));
     expect(audit.variantGroups.length).toBeGreaterThan(0);
     for (const g of audit.variantGroups) {
       expect(g.variants.length).toBeGreaterThan(1);
@@ -77,15 +77,15 @@ describe.each(SOURCES)("variants versus duplicates [$name]", (source) => {
     })!;
     drawingOf(target).scale_behavior = 2;
 
-    const before = buildLibrary(decodeMediaDocument(bytes));
-    const after = buildLibrary(mutated);
+    const before = buildMediaBin(decodeMediaDocument(bytes));
+    const after = buildMediaBin(mutated);
 
     const beforeItem = before.items.find((i) => i.uuid === target.uuid.string)!;
     const afterItem = after.items.find((i) => i.uuid === target.uuid.string)!;
     expect(afterItem.variantKey).toBe(beforeItem.variantKey);
 
     // ...and it must not show up as a change either.
-    expect(diffLibraries(before, after).counts.restyled).toBe(0);
+    expect(diffMediaBins(before, after).counts.restyled).toBe(0);
   });
 
   it("reports a new mirror as restyled, not as added and removed", () => {
@@ -96,9 +96,9 @@ describe.each(SOURCES)("variants versus duplicates [$name]", (source) => {
     })!;
     drawingOf(target).flipped_horizontally = true;
 
-    const result = diffLibraries(
-      buildLibrary(decodeMediaDocument(bytes)),
-      buildLibrary(mutated)
+    const result = diffMediaBins(
+      buildMediaBin(decodeMediaDocument(bytes)),
+      buildMediaBin(mutated)
     );
     expect(result.counts.restyled).toBe(1);
     expect(result.counts.added).toBe(0);
@@ -112,7 +112,7 @@ describe.each(SOURCES)("variants versus duplicates [$name]", (source) => {
 
   it("reports a changed colour filter as restyled", () => {
     const mutated = clone(bytes);
-    const lib = buildLibrary(mutated);
+    const lib = buildMediaBin(mutated);
     const withEffect = lib.items.find((i) => i.modifications.effects.length > 0);
     expect(withEffect).toBeDefined();
 
@@ -121,7 +121,7 @@ describe.each(SOURCES)("variants versus duplicates [$name]", (source) => {
     const effects = drawing.effects?.length ? drawing.effects : target.cue.actions.find((a: any) => a.media).media.effects;
     effects[0].enabled = false;
 
-    const result = diffLibraries(buildLibrary(decodeMediaDocument(bytes)), buildLibrary(mutated));
+    const result = diffMediaBins(buildMediaBin(decodeMediaDocument(bytes)), buildMediaBin(mutated));
     expect(result.counts.restyled).toBe(1);
     const detail = result.changes.find((c) => c.type === "restyled")!.detail;
     expect(detail.kind).toBe("mods");

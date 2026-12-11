@@ -1,11 +1,11 @@
 import { checkFidelity, DecodeError, type Fidelity, type RawDoc } from "./decode";
-import { buildLibrary, decodeMediaDocument, type MediaLibrary } from "./model";
+import { buildMediaBin, decodeMediaDocument, type MediaBin } from "./model";
 import type { I18n } from "../i18n/core";
 
 export interface LoadedFile {
   filename: string;
   bytes: number;
-  library: MediaLibrary;
+  mediaBin: MediaBin;
   /**
    * The decoded protobuf message.
    *
@@ -40,7 +40,7 @@ export function loadMediaBytes(filename: string, buffer: Uint8Array): LoadedFile
     filename,
     bytes: buffer.length,
     raw: buffer,
-    library: buildLibrary(doc),
+    mediaBin: buildMediaBin(doc),
     doc,
     fidelity,
     exportSafe,

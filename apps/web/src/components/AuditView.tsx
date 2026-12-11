@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { FINDING_DOM_ID, type AuditResult, type FindingId } from "@presenter-garage/core/lib/audit";
-import { itemLabel, type MediaLibrary } from "@presenter-garage/core/lib/model";
+import { itemLabel, type MediaBin } from "@presenter-garage/core/lib/model";
 import { useEffect } from "react";
 import { useI18n, type I18n } from "../i18n";
 import { describeModsInline } from "@presenter-garage/core/i18n/describe";
@@ -69,7 +69,7 @@ export function AuditView({
   focus,
 }: {
   audit: AuditResult;
-  lib: MediaLibrary;
+  lib: MediaBin;
   /** A finding to scroll to and highlight, set when arriving from elsewhere. */
   focus?: FindingId | null;
 }) {
@@ -103,22 +103,22 @@ export function AuditView({
   return (
     <>
       <div className="card">
-        <h2>{t.library.heading}</h2>
+        <h2>{t.mediaBin.heading}</h2>
         <p className="sub">
-          {f(t.library.appOn, { version: lib.appVersion, platform: lib.platform })}
+          {f(t.mediaBin.appOn, { version: lib.appVersion, platform: lib.platform })}
         </p>
         <div className="stats">
-          <div className="stat"><div className="n">{num(totals.items)}</div><div className="l">{t.library.items}</div></div>
-          <div className="stat"><div className="n">{num(totals.playlists)}</div><div className="l">{t.library.playlists}</div></div>
-          <div className="stat"><div className="n">{num(totals.video)}</div><div className="l">{t.library.video}</div></div>
-          <div className="stat"><div className="n">{num(totals.image)}</div><div className="l">{t.library.image}</div></div>
+          <div className="stat"><div className="n">{num(totals.items)}</div><div className="l">{t.mediaBin.items}</div></div>
+          <div className="stat"><div className="n">{num(totals.playlists)}</div><div className="l">{t.mediaBin.playlists}</div></div>
+          <div className="stat"><div className="n">{num(totals.video)}</div><div className="l">{t.mediaBin.video}</div></div>
+          <div className="stat"><div className="n">{num(totals.image)}</div><div className="l">{t.mediaBin.image}</div></div>
           {totals.audio > 0 && (
-            <div className="stat"><div className="n">{num(totals.audio)}</div><div className="l">{t.library.audio}</div></div>
+            <div className="stat"><div className="n">{num(totals.audio)}</div><div className="l">{t.mediaBin.audio}</div></div>
           )}
           {totals.other > 0 && (
-            <div className="stat"><div className="n">{num(totals.other)}</div><div className="l">{t.library.other}</div></div>
+            <div className="stat"><div className="n">{num(totals.other)}</div><div className="l">{t.mediaBin.other}</div></div>
           )}
-          <div className="stat"><div className="n">{num(totals.modified)}</div><div className="l">{t.library.modified}</div></div>
+          <div className="stat"><div className="n">{num(totals.modified)}</div><div className="l">{t.mediaBin.modified}</div></div>
         </div>
       </div>
 

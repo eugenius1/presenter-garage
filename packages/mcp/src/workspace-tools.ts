@@ -2,9 +2,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { LibraryError, openRoots } from "@presenter-garage/node/library";
+import { UserError, openRoots } from "@presenter-garage/node/workspace";
 import { answer, CONFIRM_TIMEOUT_MS, READ_ONLY } from "./answer";
-import { isProPresenterLibrary, type Library, type LibraryAnswer } from "./library";
+import { isProPresenterWorkspace, type WorkspaceHolder, type WorkspaceAnswer } from "./workspace-holder";
 
 /**
  * Which library is open, and opening another: `current_library` and
@@ -12,7 +12,7 @@ import { isProPresenterLibrary, type Library, type LibraryAnswer } from "./libra
  * client, never the model's: the library decides what every other tool can
  * read and write.
  */
-export function registerLibraryTools(server: McpServer, library: Library): void {
+export function registerWorkspaceTools(server: McpServer, workspace: WorkspaceHolder): void {
   server.registerTool(
     "current_library",
     {
@@ -25,7 +25,7 @@ export function registerLibraryTools(server: McpServer, library: Library): void 
       inputSchema: {},
       annotations: READ_ONLY,
     },
-    () => answer(() => library.describe())
+    () => answer(() => workspace.describe())
   );
 
   server.registerTool(
@@ -42,17 +42,17 @@ export function registerLibraryTools(server: McpServer, library: Library): void 
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
     ({ path: given }, { signal }) =>
-      answer(async (): Promise<{ answer: "accept" | "decline" | "cancel"; unchanged?: true; library?: LibraryAnswer }> => {
+      answer(async (): Promise<{ answer: "accept" | "decline" | "cancel"; unchanged?: true; workspace?: WorkspaceAnswer }> => {
         const dir = given.startsWith("file:") ? fileURLToPath(given) : given;
-        if (!path.isAbsolute(dir)) throw new LibraryError(`Give the library's absolute path, not ${given}.`);
+        if (!path.isAbsolute(dir)) throw new UserError(`Give the library's absolute path, not ${given}.`);
         const [root] = await openRoots([dir]);
         // Once any change under way is made, so the person is shown the library they are really leaving.
-        const current = await library.get().catch(() => undefined);
-        if (current?.root === root) return { answer: "accept", unchanged: true, library: await library.describe() };
+        const current = await workspace.get().catch(() => undefined);
+        if (current?.root === root) return { answer: "accept", unchanged: true, workspace: await workspace.describe() };
 
         const reply = await approve(server, signal, {
           message:
-            `Open ${await library.label(root)} in place of ${current ? await library.label(current.root) : "no library"}? ` +
+            `Open ${await workspace.label(root)} in place of ${current ? await workspace.label(current.root) : "no library"}? ` +
             `Presenter Garage would then work in that library alone.${await doubtAbout(root)}`,
           cannotAsk:
             "This MCP client cannot ask its user to approve opening another library, so the library was not " +
@@ -60,10 +60,10 @@ export function registerLibraryTools(server: McpServer, library: Library): void 
           unchanged: "the library was not changed",
         });
         // The library left as it was, which may be none at all.
-        if (reply.action !== "accept") return { answer: reply.action, library: await library.describe().catch(() => undefined) };
-        if (signal.aborted) throw new LibraryError("The call was cancelled before the answer came back, so the library was not changed.");
-        await library.switchTo(root);
-        return { answer: "accept", library: await library.describe() };
+        if (reply.action !== "accept") return { answer: reply.action, workspace: await workspace.describe().catch(() => undefined) };
+        if (signal.aborted) throw new UserError("The call was cancelled before the answer came back, so the library was not changed.");
+        await workspace.switchTo(root);
+        return { answer: "accept", workspace: await workspace.describe() };
       })
   );
 }
@@ -78,20 +78,20 @@ export async function approve(
   signal: AbortSignal,
   ask: { message: string; cannotAsk: string; unchanged: string }
 ): Promise<{ action: "accept" | "decline" | "cancel" }> {
-  if (!server.server.getClientCapabilities()?.elicitation?.form) throw new LibraryError(ask.cannotAsk);
+  if (!server.server.getClientCapabilities()?.elicitation?.form) throw new UserError(ask.cannotAsk);
   try {
     return await server.server.elicitInput(
       { message: ask.message, requestedSchema: { type: "object", properties: {} } },
       { timeout: CONFIRM_TIMEOUT_MS, signal }
     );
   } catch (e) {
-    throw new LibraryError(`No answer came back (${(e as Error).message}), so ${ask.unchanged}.`);
+    throw new UserError(`No answer came back (${(e as Error).message}), so ${ask.unchanged}.`);
   }
 }
 
 /** What to tell the person about a folder that does not look like a library, or nothing. */
 export async function doubtAbout(root: string): Promise<string> {
-  return (await isProPresenterLibrary(root))
+  return (await isProPresenterWorkspace(root))
     ? ""
     : " It does not look like a ProPresenter library: it is no ProPresenter 22 workspace and holds no Libraries or Playlists folder.";
 }

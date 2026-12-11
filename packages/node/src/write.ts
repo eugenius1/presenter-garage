@@ -3,7 +3,7 @@ import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { isInside, isUnmoved, LibraryError, readFoundFile } from "./library";
+import { isInside, isUnmoved, UserError, readFoundFile } from "./workspace";
 import { isInDatabase, DATABASE_READ_ONLY } from "./database";
 
 /**
@@ -63,7 +63,7 @@ export function appDataDir(name: "Backups" | "Reviews"): string {
 export async function openBackupDir(dir: string, roots: readonly string[]): Promise<string> {
   const refuseInside = (real: string) => {
     if (roots.some((root) => root === real || isInside(root, real))) {
-      throw new LibraryError(`The backup folder ${real} is inside a library folder. Choose one outside them with --backup-dir.`);
+      throw new UserError(`The backup folder ${real} is inside a library folder. Choose one outside them with --backup-dir.`);
     }
   };
   // Checked before anything is created, so a refused folder is not left
@@ -93,7 +93,7 @@ export async function openBackupDir(dir: string, roots: readonly string[]): Prom
       else await syncDir(path.dirname(child)).catch(() => undefined);
     }
   } catch (e) {
-    throw new LibraryError(`Could not create the backup folder ${dir}: ${(e as NodeJS.ErrnoException).code ?? e}`);
+    throw new UserError(`Could not create the backup folder ${dir}: ${(e as NodeJS.ErrnoException).code ?? e}`);
   }
   const real = await fs.realpath(dir);
   refuseInside(real);
@@ -256,7 +256,7 @@ export async function backUpReplacements(
   { now = new Date() }: { now?: Date } = {}
 ): Promise<BackedUp> {
   for (const r of replacements) {
-    if (await isInDatabase(r.path)) throw new LibraryError(DATABASE_READ_ONLY);
+    if (await isInDatabase(r.path)) throw new UserError(DATABASE_READ_ONLY);
   }
   let backupFolder: string | undefined;
   try {
@@ -314,7 +314,7 @@ export async function replaceWithBackup(
   const { backupFolder, backups, detail } = await backUpReplacements(roots, backupDir, replacements, { now });
   if (!backups) return { backupFolder, outcomes: backupFailed(replacements, detail) };
   if (signal?.aborted) {
-    throw new LibraryError(
+    throw new UserError(
       `The call was cancelled before any file changed, so nothing was written. Its backups are in ${backupFolder}.`
     );
   }

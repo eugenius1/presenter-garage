@@ -1,4 +1,4 @@
-import { basename, type MediaItem, type MediaLibrary, type ModDescriptor } from "./model";
+import { basename, type MediaItem, type MediaBin, type ModDescriptor } from "./model";
 import { groupBy } from "./collections";
 import { fold } from "./search";
 
@@ -103,7 +103,7 @@ function unique(values: string[]): string[] {
   return [...new Set(values.filter(Boolean))];
 }
 
-export function auditLibrary(lib: MediaLibrary): AuditResult {
+export function auditMediaBin(lib: MediaBin): AuditResult {
   const withinPlaylistDuplicates: DuplicateGroup[] = [];
   const crossPlaylistDuplicates: DuplicateGroup[] = [];
 
@@ -162,7 +162,7 @@ export function auditLibrary(lib: MediaLibrary): AuditResult {
   variantGroups.sort((a, b) => b.variants.length - a.variants.length);
 
   const emptyPlaylists: string[] = [];
-  (function walk(n: MediaLibrary["root"]) {
+  (function walk(n: MediaBin["root"]) {
     if (n.kind !== "root" && n.items.length === 0 && n.children.length === 0) {
       emptyPlaylists.push(n.path);
     }

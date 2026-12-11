@@ -10,7 +10,7 @@ import type {
 } from "@presenter-garage/core/lib/desktop";
 import { applyPlan, everyLine, planChosenFixes } from "@presenter-garage/node/edits";
 import { describeFolder, folderReads, NOTHING_OPEN, type OpenFolder } from "@presenter-garage/node/folder-reads";
-import { LibraryError } from "@presenter-garage/node/library";
+import { UserError } from "@presenter-garage/node/workspace";
 import { DatabaseRefused } from "@presenter-garage/node/paths";
 import { registeredWorkspaces, workspacesDir } from "@presenter-garage/node/database";
 
@@ -69,7 +69,7 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
   /** `mine` is taken by the caller before its own first wait, so a forget during that wait overtakes it too. */
   async function openFolder(dir: string, mine = ++generation): Promise<NativeFolder> {
     const { folder, open: opened } = await describeFolder(dir);
-    const overtaken = () => new LibraryError(`${folder.root} was closed or replaced while it was opening.`);
+    const overtaken = () => new UserError(`${folder.root} was closed or replaced while it was opening.`);
     if (mine !== generation) throw overtaken();
     // Remembering is a convenience: a folder that opened is open, whether or not it could be noted.
     await remember(folder.root).catch(() => undefined);
@@ -112,7 +112,7 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
       generation++;
       const dir = await deps.chooseFolder();
       if (dir === undefined) return null;
-      if (mine !== asked) throw new LibraryError(`${dir} was not opened: another folder was opened while the dialog was up.`);
+      if (mine !== asked) throw new UserError(`${dir} was not opened: another folder was opened while the dialog was up.`);
       return openFolder(dir);
     },
 
@@ -146,7 +146,7 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
       const mine = ++generation;
       const listed = await registeredWorkspaces(registryDir);
       if (typeof root !== "string" || !listed.some((w) => w.root === root)) {
-        throw new LibraryError(`ProPresenter does not list a workspace at ${String(root)}.`);
+        throw new UserError(`ProPresenter does not list a workspace at ${String(root)}.`);
       }
       return openFolder(root, mine);
     },
@@ -154,12 +154,12 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
     read: reads.read,
 
     async applyFixes(files: ChosenFile[]): Promise<NativeApplyResult> {
-      if (!isChosenFiles(files)) throw new LibraryError("The lines to fix were not sent in a shape this understands.");
+      if (!isChosenFiles(files)) throw new UserError("The lines to fix were not sent in a shape this understands.");
       // The folder the save was asked of, and what the page was told of it,
       // for planning and applying alike: one opened meanwhile would pair this
       // plan with another folder's roots, or another folder's Cloud warning.
       const { roots: asked, cloud: askedCloud } = open;
-      if (asked.length === 0) throw new LibraryError("No folder is open.");
+      if (asked.length === 0) throw new UserError("No folder is open.");
       try {
         // A Cloud workspace is written as the MCP server writes it: the page
         // shows the Cloud warning beside the button, and the shared write
@@ -200,7 +200,7 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
     readConfiguration: reads.readConfiguration,
 
     async showBackups(folder: string) {
-      if (!backupFolders.has(folder)) throw new LibraryError("Not a backup folder made by this app.");
+      if (!backupFolders.has(folder)) throw new UserError("Not a backup folder made by this app.");
       await deps.showFolder(folder);
     },
 

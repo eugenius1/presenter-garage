@@ -6,7 +6,7 @@ import { revertEdits, type RevertSide } from "@presenter-garage/core/lib/revert"
 import { StructureError } from "@presenter-garage/core/lib/structure";
 import { planStructure } from "@presenter-garage/core/lib/structure-plan";
 import { groupsFromDatabase, macrosFromDatabase } from "@presenter-garage/core/lib/database";
-import { LibraryError } from "../library";
+import { UserError } from "../workspace";
 import { open } from "../presentations";
 import { convertSnapshot, openDatabase } from "../database";
 import { differences, differencesAfter } from "../database-revert";
@@ -88,7 +88,7 @@ describe.skipIf(!REAL_WORKSPACE)("reverts in a real workspace", () => {
             for (const said of left) count(`differs ${said.replace(/“[^”]*”/g, "“…”").replace(/\d+/g, "n")}`);
           }
         } catch (e) {
-          if (!(e instanceof EditError || e instanceof StructureError || e instanceof LibraryError || e instanceof FixError)) throw e;
+          if (!(e instanceof EditError || e instanceof StructureError || e instanceof UserError || e instanceof FixError)) throw e;
           tally.refused++;
           count(`refused ${e instanceof EditError || e instanceof StructureError ? e.reason : e.message.replace(/^survey: /, "")}`);
         }

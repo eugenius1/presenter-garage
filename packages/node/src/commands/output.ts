@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { I18n } from "@presenter-garage/core/i18n/core";
-import { LibraryError } from "../library";
+import { UserError } from "../workspace";
 import { playlistUses, readPresentationPlaylists } from "../playlists";
 import type { LoadedRules } from "../rules";
 import { checkJson, checkText, notes, rulesMeta, rulesText } from "./check";
@@ -52,8 +52,8 @@ export interface DumpWritten {
 }
 
 /** One JSON and one text file per song, laid out as the library is, and an index without lyrics. */
-export async function writeDump(out: string, source: Source, libraries: readonly string[] = []): Promise<DumpWritten> {
-  return writeOut(out, "dump", [...readFrom(source), ...libraries], async (folder) => {
+export async function writeDump(out: string, source: Source, workspaces: readonly string[] = []): Promise<DumpWritten> {
+  return writeOut(out, "dump", [...readFrom(source), ...workspaces], async (folder) => {
     const claim = claimer();
     const entries = [];
     for (const song of source.songs) {
@@ -96,10 +96,10 @@ export async function writeCompare(
   a: Source,
   b: Source,
   options: { prefer: string; rules: LoadedRules; offers?: boolean },
-  libraries: readonly string[] = []
+  workspaces: readonly string[] = []
 ): Promise<CompareWritten> {
   if (labelKey(a.label) === labelKey(b.label)) {
-    throw new LibraryError(`The sources are labelled ${a.label} and ${b.label}, one folder to the file system: give them different labels.`);
+    throw new UserError(`The sources are labelled ${a.label} and ${b.label}, one folder to the file system: give them different labels.`);
   }
   const markers = markersOf(options.rules.set);
   const pairs = compareSongs(a.songs, b.songs, { labels: { a: a.label, b: b.label }, prefer: options.prefer, markers });
@@ -113,7 +113,7 @@ export async function writeCompare(
     if (copies.a || copies.b) pair.copies = { ...(copies.a && { a: copies.a }), ...(copies.b && { b: copies.b }) };
   }
   const summary = { ...summarise(pairs, count(a), count(b), base), duplicates: { a: within.a.counts, b: within.b.counts } };
-  return writeOut(out, "compare", [...readFrom(a, b), ...libraries], async (folder) => {
+  return writeOut(out, "compare", [...readFrom(a, b), ...workspaces], async (folder) => {
     const claim = claimer();
     const textOf = new Map<Pair, { a?: string; b?: string }>();
     for (const pair of pairs) {
@@ -218,9 +218,9 @@ export async function writeCheck(
   source: Source,
   rules: LoadedRules,
   i18n: I18n,
-  libraries: readonly string[] = []
+  workspaces: readonly string[] = []
 ): Promise<CheckWritten> {
-  const { dir, ...files } = await writeOut(out, "check", [...readFrom(source), ...libraries], async (folder) => ({
+  const { dir, ...files } = await writeOut(out, "check", [...readFrom(source), ...workspaces], async (folder) => ({
     dir: folder.dir,
     json: await folder.put("check.json", json(checkJson(source, rules, i18n, true))),
     text: await folder.put("check.txt", `${checkText(source, rules, i18n)}${failuresText(source)}\n`),
@@ -267,7 +267,7 @@ export async function writeDuplicates(
   out: string,
   source: Source,
   options: { rules?: LoadedRules; minSimilarity?: number } = {},
-  libraries: readonly string[] = []
+  workspaces: readonly string[] = []
 ): Promise<DuplicatesWritten> {
   const notes: string[] = [];
   let read: Awaited<ReturnType<typeof readPresentationPlaylists>>;
@@ -276,7 +276,7 @@ export async function writeDuplicates(
   } catch (e) {
     // A file that will not open is the playlists' problem, not the copies': they are still listed.
     const errno = e as NodeJS.ErrnoException;
-    if (!(e instanceof LibraryError) && !(typeof errno.code === "string" && errno.syscall)) throw e;
+    if (!(e instanceof UserError) && !(typeof errno.code === "string" && errno.syscall)) throw e;
     notes.push(`The playlists could not be read, so no copy lists any: ${errno.message}`);
   }
   if (!read && !notes.length) notes.push("No presentation playlists found in this library, so no copy lists any.");
@@ -284,7 +284,7 @@ export async function writeDuplicates(
   const uses = playlistUses(playlists, source.songs.map((s) => s.file));
   const minSimilarity = options.minSimilarity;
   const { sets, summary } = findDuplicates(source.songs, { minSimilarity, markers: markersOf(options.rules?.set), uses });
-  return writeOut(out, "duplicates", [...readFrom(source), ...libraries], async (folder) => {
+  return writeOut(out, "duplicates", [...readFrom(source), ...workspaces], async (folder) => {
     const document = {
       format: "presenter-garage/duplicates",
       version: 1,
@@ -321,15 +321,15 @@ export interface SourcesWritten {
 }
 
 /** Every library found on this computer, whose folders a run that reads none of them is still kept out of. */
-export const knownLibraries = (found: Found) => [
+export const knownWorkspaces = (found: Found) => [
   ...found.workspaces.filter((w) => w.present).map((w) => w.root),
   ...found.folders,
   ...(found.documents ? [found.documents] : []),
 ];
 
 /** The libraries on this computer: `sources.json`, and `sources.txt` as the command line prints it. */
-export async function writeSources(out: string, found: Found, libraries: readonly string[] = []): Promise<SourcesWritten> {
-  return writeOut(out, "sources", [...knownLibraries(found), ...libraries], async (folder) => ({
+export async function writeSources(out: string, found: Found, workspaces: readonly string[] = []): Promise<SourcesWritten> {
+  return writeOut(out, "sources", [...knownWorkspaces(found), ...workspaces], async (folder) => ({
     out: folder.dir,
     files: { json: await folder.put("sources.json", json(found)), text: await folder.put("sources.txt", `${foundText(found)}\n`) },
     workspaces: found.workspaces.length,
@@ -347,8 +347,8 @@ export interface RulesCheckWritten {
 }
 
 /** The rules as loaded: `rules-check.json` with every rule and exception, and `rules-check.txt`. */
-export async function writeRulesCheck(out: string, rules: LoadedRules, libraries: readonly string[] = []): Promise<RulesCheckWritten> {
-  return writeOut(out, "rules-check", libraries, async (folder) => ({
+export async function writeRulesCheck(out: string, rules: LoadedRules, workspaces: readonly string[] = []): Promise<RulesCheckWritten> {
+  return writeOut(out, "rules-check", workspaces, async (folder) => ({
     out: folder.dir,
     files: {
       json: await folder.put("rules-check.json", json({ ...rulesMeta(rules), set: rules.set })),

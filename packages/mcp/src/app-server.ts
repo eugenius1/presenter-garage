@@ -1,9 +1,9 @@
 import type { DesktopBridge, NativeFolder } from "@presenter-garage/core/lib/desktop";
 import { HASH_HEADER, SERVED_CALLS, SERVED_ELEMENT, type ServedCall, type ServedPage } from "@presenter-garage/core/lib/served";
 import { describeFolder, folderReads, type OpenFolder } from "@presenter-garage/node/folder-reads";
-import { LibraryError } from "@presenter-garage/node/library";
+import { UserError } from "@presenter-garage/node/workspace";
 import page, { PAGE_NONCE } from "./app-built";
-import type { Library } from "./library";
+import type { WorkspaceHolder } from "./workspace-holder";
 import { loopback, newToken, readJson, servePage } from "./loopback";
 
 /**
@@ -20,7 +20,7 @@ import { loopback, newToken, readJson, servePage } from "./loopback";
  * docs/design/mcp-served-app.md.
  */
 
-const OTHER_LIBRARY = "The library Claude has open has changed since this page read it. Read it again.";
+const OTHER_WORKSPACE = "The library Claude has open has changed since this page read it. Read it again.";
 
 /** What a call sends: a few strings. */
 const MAX_BODY = 64 * 1024;
@@ -31,7 +31,7 @@ export interface AppHost {
   close(): Promise<void>;
 }
 
-export function appHost(library: Library, options: { rulesDirs?: readonly string[] } = {}): AppHost {
+export function appHost(workspace: WorkspaceHolder, options: { rulesDirs?: readonly string[] } = {}): AppHost {
   const token = newToken();
   const base = `/a/${token}/`;
   /** The library as the page was last told of it, with the root the server had open then. */
@@ -40,13 +40,13 @@ export function appHost(library: Library, options: { rulesDirs?: readonly string
   let generation = 0;
 
   /** Open the library the server has open now, whichever it is: the page never names one. */
-  async function openLibrary(): Promise<NativeFolder> {
+  async function openServed(): Promise<NativeFolder> {
     const mine = ++generation;
-    const { root } = await library.get();
+    const { root } = await workspace.get();
     const { folder, open } = await describeFolder(root);
-    if (mine !== generation) throw new LibraryError(`${root} was read again while it was opening.`);
+    if (mine !== generation) throw new UserError(`${root} was read again while it was opening.`);
     // `use_library` while the walk ran: its listing is of a library no longer open, and every read of it would be refused.
-    if ((await library.get()).root !== root) throw new LibraryError(OTHER_LIBRARY);
+    if ((await workspace.get()).root !== root) throw new UserError(OTHER_WORKSPACE);
     shown = { root, open };
     return folder;
   }
@@ -54,8 +54,8 @@ export function appHost(library: Library, options: { rulesDirs?: readonly string
   const reads = folderReads(
     async () => {
       // A library opened since, through `use_library` or the client's roots, is not the one the page shows.
-      const { root } = await library.get();
-      if (!shown || shown.root !== root) throw new LibraryError(OTHER_LIBRARY);
+      const { root } = await workspace.get();
+      if (!shown || shown.root !== root) throw new UserError(OTHER_WORKSPACE);
       return shown.open;
     },
     { rulesDirs: options.rulesDirs ?? [] }
@@ -63,14 +63,14 @@ export function appHost(library: Library, options: { rulesDirs?: readonly string
 
   const bridge: Pick<DesktopBridge, ServedCall> = {
     ...reads,
-    pickFolder: openLibrary,
-    reopenLast: openLibrary,
+    pickFolder: openServed,
+    reopenLast: openServed,
     // Nothing to forget: the page never names a library, and the next open is of the one open then. What
     // was shown stays, as every tab of the page shares it: one tab closing its folder closes none of another's.
     forgetLast: async () => {},
     // Only the library open, which the page opens itself; another is `use_library`'s, asked of the person.
     workspaces: async () => [],
-    openWorkspace: () => Promise.reject(new LibraryError("Opening another library is Claude's: ask it to, with use_library.")),
+    openWorkspace: () => Promise.reject(new UserError("Opening another library is Claude's: ask it to, with use_library.")),
   };
 
   /** The built app, marked as served so it installs the HTTP bridge, its favicon left out: it would be a second file. */

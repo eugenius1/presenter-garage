@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it as baseIt } from "vitest";
 import { encodeDocument, messageType } from "../decode";
-import { buildLibrary, decodeMediaDocument } from "../model";
-import { diffLibraries, type Change } from "../diff";
+import { buildMediaBin, decodeMediaDocument } from "../model";
+import { diffMediaBins, type Change } from "../diff";
 import { applyOperations } from "../operations";
 import { planMerge, planMerges, planPlaylistMerge, type MergeDirection } from "../merge";
 import { SOURCES } from "./fixtures";
@@ -37,7 +37,7 @@ describe.each(SOURCES)("merge [$name]", (source) => {
   };
 
   function diffOf(baselineDoc: any, compareDoc: any) {
-    return diffLibraries(buildLibrary(baselineDoc), buildLibrary(compareDoc));
+    return diffMediaBins(buildMediaBin(baselineDoc), buildMediaBin(compareDoc));
   }
 
   /** Apply a merge and return the diff that remains. */
@@ -77,8 +77,8 @@ describe.each(SOURCES)("merge [$name]", (source) => {
 
     // Merging the other way keeps the baseline's name, not the compare's.
     const { operations } = planMerges(diff.changes, "intoCompare", baselineDoc, compareDoc);
-    const merged = buildLibrary(applyOperations(compareDoc, operations));
-    const baseline = buildLibrary(baselineDoc);
+    const merged = buildMediaBin(applyOperations(compareDoc, operations));
+    const baseline = buildMediaBin(baselineDoc);
     const target = merged.items.find((i) => i.uuid === baseline.items[0].uuid)!;
     expect(target.name).toBe(baseline.items[0].name);
   });
@@ -99,7 +99,7 @@ describe.each(SOURCES)("merge [$name]", (source) => {
     const { operations } = planMerges(diff.changes, "intoCompare", baselineDoc, compareDoc);
     expect(operations[0].kind).toBe("insertItem");
 
-    const merged = buildLibrary(applyOperations(compareDoc, operations));
+    const merged = buildMediaBin(applyOperations(compareDoc, operations));
     expect(merged.items.some((i) => i.uuid === removedUuid)).toBe(true);
     expect(diffOf(baselineDoc, applyOperations(compareDoc, operations)).changes).toEqual([]);
   });
@@ -145,8 +145,8 @@ describe.each(SOURCES)("merge [$name]", (source) => {
     expect(diffOf(merged, compareDoc).changes).toEqual([]);
 
     // Replacing in place must not reorder the playlist.
-    const before = buildLibrary(baselineDoc).playlists[0];
-    const after = buildLibrary(merged).playlists.find((p) => p.uuid === before.uuid)!;
+    const before = buildMediaBin(baselineDoc).playlists[0];
+    const after = buildMediaBin(merged).playlists.find((p) => p.uuid === before.uuid)!;
     expect(after.items.map((i) => i.uuid)).toEqual(before.items.map((i) => i.uuid));
   });
 
@@ -194,7 +194,7 @@ describe.each(SOURCES)("merge [$name]", (source) => {
 
     const originalUuid = renamed.before!.uuid;
     const { operations } = planMerges([renamed], "intoBaseline", baselineDoc, compareDoc);
-    const merged = buildLibrary(applyOperations(baselineDoc, operations));
+    const merged = buildMediaBin(applyOperations(baselineDoc, operations));
 
     const item = merged.items.find((i) => i.name === "Re-added By Hand")!;
     expect(item.uuid).toBe(originalUuid);
@@ -301,7 +301,7 @@ describe.each(SOURCES)("merge [$name]", (source) => {
       name: "Brand New Playlist",
     });
 
-    const merged = buildLibrary(applyOperations(baselineDoc, plan.operations));
+    const merged = buildMediaBin(applyOperations(baselineDoc, plan.operations));
     const created = merged.playlists.find((p) => p.name === "Brand New Playlist")!;
     expect(created.uuid).toBe("00000000-0000-4000-8000-ffffffffff01");
     expect(created.items).toHaveLength(1);
@@ -354,7 +354,7 @@ describe.each(SOURCES)("merge [$name]", (source) => {
     const creates = operations.filter((o) => o.kind === "createPlaylist");
     expect(creates.map((o: any) => o.name)).toEqual(["New Group", "Nested"]);
 
-    const merged = buildLibrary(applyOperations(baselineDoc, operations));
+    const merged = buildMediaBin(applyOperations(baselineDoc, operations));
     expect(merged.playlists.find((p) => p.name === "Nested")!.path).toBe("New Group / Nested");
   });
 
@@ -398,7 +398,7 @@ describe.each(SOURCES)("merge [$name]", (source) => {
     });
 
     const diff = diffOf(baselineDoc, compareDoc);
-    const originalName = buildLibrary(baselineDoc).playlists[0].name;
+    const originalName = buildMediaBin(baselineDoc).playlists[0].name;
 
     const { operations } = planMerges([], "intoCompare", baselineDoc, compareDoc, diff.playlistChanges);
     expect(operations[0]).toMatchObject({ kind: "renamePlaylist", to: originalName });
@@ -414,9 +414,9 @@ describe.each(SOURCES)("merge [$name]", (source) => {
 
     const diff = diffOf(baselineDoc, compareDoc);
     const { operations } = planMerges([], "intoBaseline", baselineDoc, compareDoc, diff.playlistChanges);
-    const merged = buildLibrary(applyOperations(baselineDoc, operations));
+    const merged = buildMediaBin(applyOperations(baselineDoc, operations));
 
-    expect(merged.items.length).toBe(buildLibrary(baselineDoc).items.length);
+    expect(merged.items.length).toBe(buildMediaBin(baselineDoc).items.length);
     expect(diffOf(applyOperations(baselineDoc, operations), compareDoc).changes).toEqual([]);
   });
 

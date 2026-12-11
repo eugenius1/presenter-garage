@@ -20,7 +20,7 @@ import {
   type DatabaseEdit,
 } from "@presenter-garage/core/lib/database-edit";
 import { checkEdited, COMMIT, editDocument } from "./loro-edit";
-import { LibraryError, LossyFile, UnsyncedDocument, DatabaseRefused } from "./paths";
+import { UserError, LossyFile, UnsyncedDocument, DatabaseRefused } from "./paths";
 import { backupPath, errorDetail, runFolder, same, sha256, writeBackups, type WriteOutcome } from "./write";
 import { hex, isOwnPath, openDatabase, type StoredDocument, type Database } from "./database";
 import { checkWritableDatabase, unverified, VERIFIED_USER_VERSION } from "./database-check";
@@ -142,9 +142,9 @@ export async function readForPlanning(
   document: StoredDocument
 ): Promise<{ bytes: Uint8Array; sha256: string; root: unknown; snapshot: Uint8Array; cloud: boolean }> {
   const { cloud } = await checkWritableDatabase(database);
-  if (document.kind !== "Presentation") throw new LibraryError(`Not a presentation: ${document.path}`);
+  if (document.kind !== "Presentation") throw new UserError(`Not a presentation: ${document.path}`);
   if (!(await isOwnPath(database.store))) {
-    throw new LibraryError(`Could not read ${database.store}: it is reached through a symlink`);
+    throw new UserError(`Could not read ${database.store}: it is reached through a symlink`);
   }
   const db = await openDatabase(database.store);
   let row: Row | undefined;
@@ -158,9 +158,9 @@ export async function readForPlanning(
   // and gives nothing back to check, so a store swapped for a link in between
   // is caught on this side.
   if (!(await isOwnPath(database.store))) {
-    throw new LibraryError(`Could not read ${database.store}: it is reached through a symlink`);
+    throw new UserError(`Could not read ${database.store}: it is reached through a symlink`);
   }
-  if (!row?.snapshot) throw new LibraryError(`Could not read ${document.path}: it is no longer in the workspace`);
+  if (!row?.snapshot) throw new UserError(`Could not read ${document.path}: it is no longer in the workspace`);
   let root, version;
   try {
     ({ root, version } = gate(row));
@@ -227,9 +227,9 @@ async function lockStore(store: string): Promise<Sqlite> {
     // Closed whatever went wrong, so a refused run never keeps the store
     // from ProPresenter; closing also ends the transaction, if one began.
     db?.close();
-    if (e instanceof LibraryError) throw e;
+    if (e instanceof UserError) throw e;
     if (!locked && /locked|busy/i.test((e as Error).message)) throw new DatabaseRefused(PROPRESENTER_OPEN, "propresenterOpen");
-    throw new LibraryError(`Could not open ${store} for writing: ${(e as Error).message}`);
+    throw new UserError(`Could not open ${store} for writing: ${(e as Error).message}`);
   }
 }
 
@@ -368,7 +368,7 @@ export async function stageDatabaseEdits(
 
   const { cloud } = await checkWritableDatabase(database);
   if (!(await isOwnPath(database.store))) {
-    throw new LibraryError(`Could not open ${database.store}: it is reached through a symlink`);
+    throw new UserError(`Could not open ${database.store}: it is reached through a symlink`);
   }
   const db = await lockStore(database.store);
   let held = true;
@@ -398,7 +398,7 @@ export async function stageDatabaseEdits(
     // left is a link swapped in and out again around the open, the same
     // window `Workspace.withStore` leaves the read path.
     if (!(await isOwnPath(database.store))) {
-      throw new LibraryError(`Could not open ${database.store}: it is reached through a symlink`);
+      throw new UserError(`Could not open ${database.store}: it is reached through a symlink`);
     }
     for (const [index, replacement] of replacements.entries()) {
       if (chosen(replacement) === 0) continue;
@@ -488,7 +488,7 @@ export async function writeDatabaseEdits(
   const { backupFolder, outcomes } = staged;
   if (signal?.aborted && staged.pending) {
     staged.abandon();
-    throw new LibraryError(
+    throw new UserError(
       `The call was cancelled before anything in this workspace changed, so nothing in it was written. Its backups are in ${backupFolder}.`
     );
   }

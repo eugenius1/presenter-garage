@@ -1,7 +1,7 @@
 import { groupBy } from "@presenter-garage/core/lib/collections";
 import type { NativeFileOutcome } from "@presenter-garage/core/lib/desktop";
 import { FixError, fixFiles } from "@presenter-garage/core/lib/fixes";
-import { LibraryError, readFoundFile } from "./library";
+import { UserError, readFoundFile } from "./workspace";
 import type { Plan, PlannedFile } from "./plans";
 import { databaseAt } from "./database";
 import { stageDatabaseEdits, type StagedDatabaseWrite } from "./database-write";
@@ -52,7 +52,7 @@ export function applyPlan(
 
 /** The client gave up on the call; nothing may be written behind its back. */
 function stopIfCancelled(signal?: AbortSignal): void {
-  if (signal?.aborted) throw new LibraryError("The call was cancelled before anything was written, so nothing was.");
+  if (signal?.aborted) throw new UserError("The call was cancelled before anything was written, so nothing was.");
 }
 
 /**
@@ -102,7 +102,7 @@ async function applyPlanNow(
         continue;
       }
       const database = await databaseAt(root);
-      if (!database) throw new LibraryError(`${root} is no longer a ProPresenter workspace, so nothing in it was written.`);
+      if (!database) throw new UserError(`${root} is no longer a ProPresenter workspace, so nothing in it was written.`);
       stopIfCancelled(signal);
       const write = await stageDatabaseEdits(
         database,
@@ -172,7 +172,7 @@ async function applyPlanNow(
     // The last moment nothing has changed: every backup is made and flushed,
     // which takes time, and the client can give up during it.
     if (signal?.aborted) {
-      throw new LibraryError(
+      throw new UserError(
         `The call was cancelled before anything changed, so nothing was written.` +
           (folders.length > 0 ? ` Its backups are in ${folders.join(" and ")}.` : "")
       );

@@ -9,7 +9,7 @@ import { createI18n } from "@presenter-garage/core/i18n/core";
 import { syntheticBridgeSong, syntheticGroupsFile, syntheticMacrosFile } from "@presenter-garage/core/lib/__tests__/synthetic";
 import { workspaceDocument, workspacePresentation } from "@presenter-garage/core/lib/__tests__/database-fixtures";
 import { applyPlan } from "../apply";
-import { openRoots } from "../library";
+import { openRoots } from "../workspace";
 import { planSlideEdits, type RequestedChange } from "../planning";
 import { everyLine, MAX_REVIEW_LINES, PlanStore } from "../plans";
 import { openBackupDir } from "../write";
