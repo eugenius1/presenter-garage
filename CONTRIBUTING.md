@@ -596,7 +596,8 @@ that exists, which is why 0.1.0 was published by hand.
   TypeScript projects, the full suite, the MCP bundle and extension, and the
   command line's bundle. The
   tests that matter most only run where `PP_LIBRARY_DIR` points at a real
-  workspace; CI skips them.
+  ProPresenter 7 `Libraries` folder, or `PP_WORKSPACE_DIR` at a ProPresenter
+  22 workspace; CI skips them.
 - **No licence headers in source files**: no `SPDX-License-Identifier` line
   and no `Copyright (C)` line. `LICENSE` and the `license` field in
   `package.json` cover the whole repository.
