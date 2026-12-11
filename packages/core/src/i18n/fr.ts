@@ -449,7 +449,7 @@ export const fr: Dictionary = {
       },
       // Dit avant qu’on choisisse des modifications dans un espace de travail ProPresenter Cloud.
       cloudWrite:
-        "Ceci est un espace de travail ProPresenter Cloud. Si la même zone de texte a été modifiée sur un autre ordinateur et que cette modification n’est pas encore synchronisée ici, une seule des deux modifications survit à la prochaine synchronisation : la zone de texte entière d’un côté remplace celle de l’autre, et l’autre modification est perdue sans que ProPresenter ne dise rien. Celle qui survit n’est pas la plus récente. Si quelqu’un peut modifier ces chants ailleurs, laissez d’abord ProPresenter synchroniser cet espace de travail.",
+        "Ceci est un espace de travail ProPresenter Cloud. Si la même zone de texte a été modifiée sur un autre ordinateur et que cette modification n’est pas encore synchronisée ici, une seule des deux modifications survit à la prochaine synchronisation : la zone de texte entière d’un côté remplace celle de l’autre, et l’autre modification est perdue sans que ProPresenter ne dise rien. La plus récente ne survit pas forcément. Si quelqu’un peut modifier ces chants ailleurs, laissez d’abord ProPresenter synchroniser cet espace de travail.",
       runRefusals: {
         propresenterOpen:
           "ProPresenter a cet espace de travail ouvert : rien n’a été écrit, car une modification faite sous lui serait perdue à son prochain enregistrement. Quittez ProPresenter et enregistrez de nouveau.",

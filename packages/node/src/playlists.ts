@@ -1,9 +1,11 @@
+import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DecodeError, enumLabel, type RawDoc } from "@presenter-garage/core/lib/decode";
 import { LOCAL_ROOT, rawChildren, rawItems } from "@presenter-garage/core/lib/model";
 import { decodePlaylistsDocument } from "@presenter-garage/core/lib/playlists";
-import { findPlaylists, isInside, readWorkspaceFile, statFoundFile, UserError } from "./workspace";
+import { documentAt } from "./database";
+import { findPlaylists, isInside, readWorkspaceFile, UserError } from "./workspace";
 
 /**
  * ProPresenter's presentation playlists, the services built from songs,
@@ -160,9 +162,19 @@ export async function readPresentationPlaylists(root: string, file?: string) {
  */
 async function markMissing(root: string, playlists: Playlist[]): Promise<void> {
   const known = new Map<string, Promise<boolean>>();
+  // Gone only when the folder says there is no such file: a check that
+  // fails for another reason, such as a folder it may not look in, says
+  // nothing either way, and the entry is left as it is.
+  const gone = async (file: string) => {
+    if (await documentAt(file)) return false;
+    return fs.lstat(file).then(
+      () => false,
+      (e: NodeJS.ErrnoException) => e.code === "ENOENT" || e.code === "ENOTDIR"
+    );
+  };
   const exists = (file: string) => {
     let found = known.get(file);
-    if (!found) known.set(file, (found = statFoundFile(file).then((stat) => stat !== undefined)));
+    if (!found) known.set(file, (found = gone(file).then((g) => !g)));
     return found;
   };
   for (const playlist of playlists) {

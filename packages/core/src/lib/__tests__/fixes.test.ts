@@ -179,6 +179,19 @@ describe("applying", () => {
     expect(textLines(applyFixes(once, plan(once, ["paddingLine"])))[0]).toEqual(["Tidy line"]);
   });
 
+  it("leaves a last empty line for the next pass when the fix above it empties its line", () => {
+    // With no paragraph settings between the breaks, the comma's line left
+    // empty would read as no line at all once the break after it went.
+    const bytes = withBodies(synthetic(), { 0: "\\cb3 A\\par ,\\par\\pard " });
+    expect(textLines(bytes)[0]).toEqual(["A", ",", ""]);
+    const fixes = plan(bytes).filter((f) => f.boxIndex === 0);
+    expect(fixes.map((f) => [f.lineIndex, f.after])).toEqual([[1, ""]]);
+    let next = applyFixes(bytes, plan(bytes));
+    expect(textLines(next)[0]).toEqual(["A", "", ""]);
+    for (let pass = 0; pass < 2; pass++) next = applyFixes(next, plan(next));
+    expect(textLines(next)[0]).toEqual(["A"]);
+  });
+
   it("clears every finding when everything is ticked", () => {
     const bytes = applyFixes(synthetic(), plan(synthetic()));
     const doc = readPresentation(decodePresentation(bytes));

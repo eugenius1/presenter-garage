@@ -755,6 +755,18 @@ describe("playlists and themes", () => {
     }
   });
 
+  it.skipIf(!can.lock)("does not call a song missing because its folder cannot be looked in", async () => {
+    const folder = path.dirname(song());
+    fs.chmodSync(folder, 0o600);
+    try {
+      const entry = (await json("read_playlists")).playlists[0].items[1];
+      expect(entry).toMatchObject({ kind: "presentation", name: "Checked Song", file: song() });
+      expect(entry).not.toHaveProperty("missing");
+    } finally {
+      fs.chmodSync(folder, 0o755);
+    }
+  });
+
   it("gives the recorded absolute path for a copy kept outside Playlists", async () => {
     const copy = path.join(show, "Backups", "2026", "Library");
     fs.mkdirSync(path.dirname(copy), { recursive: true });

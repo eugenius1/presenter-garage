@@ -443,7 +443,7 @@ export const en = {
       // Why a desktop run wrote nothing at all.
       // Said before a person chooses changes to a ProPresenter Cloud workspace.
       cloudWrite:
-        "This is a ProPresenter Cloud workspace. If the same text box was changed on another computer and that change has not synced here yet, only one of the two changes survives the next sync: one side's whole text box replaces the other's, and the other change is lost without a word from ProPresenter. Which survives is not the one made later. If anyone may be editing these songs elsewhere, let ProPresenter sync this workspace first.",
+        "This is a ProPresenter Cloud workspace. If the same text box was changed on another computer and that change has not synced here yet, only one of the two changes survives the next sync: one side's whole text box replaces the other's, and the other change is lost without a word from ProPresenter. The one made later does not necessarily survive. If anyone may be editing these songs elsewhere, let ProPresenter sync this workspace first.",
       runRefusals: {
         propresenterOpen:
           "ProPresenter has this workspace open, so nothing was written: a change made under it would be lost the next time it saves. Quit ProPresenter and save again.",

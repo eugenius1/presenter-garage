@@ -245,8 +245,11 @@ export function planFixes(doc: PresentationDoc, issues: readonly TextIssue[]): L
     const fix = planLine(box, line, group, removed.get(box.boxIndex) ?? new Set());
     // A box's last line removed is checked as `planLineEdits()` checks it,
     // since what goes with it is more than the line: one that would not
-    // read back is left reported and untouched.
-    if (!fix || !(fix.lineIndex < box.lines.length - 1 || fix.after !== null || readsBack(box, [fix]))) continue;
+    // read back, alone or with the box's other fixes -- a line above it left
+    // empty no longer reads as a line once the break after it goes -- is left
+    // reported and untouched, for the next pass.
+    const sameBox = fixes.filter((f) => f.boxIndex === box.boxIndex);
+    if (!fix || !(fix.lineIndex < box.lines.length - 1 || fix.after !== null || (readsBack(box, [fix]) && readsBack(box, [...sameBox, fix])))) continue;
     fixes.push(fix);
     if (fix.after === null) removed.set(box.boxIndex, (removed.get(box.boxIndex) ?? new Set()).add(fix.lineIndex));
   }
