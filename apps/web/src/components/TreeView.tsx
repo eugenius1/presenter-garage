@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { itemLabel, itemPath, type MediaLibrary, type PlaylistNode } from "@presenter-garage/core/lib/model";
+import { itemLabel, itemPath, type MediaBin, type PlaylistNode } from "@presenter-garage/core/lib/model";
 import { fold } from "@presenter-garage/core/lib/search";
 import { useI18n, type I18n } from "../i18n";
 
@@ -36,7 +36,7 @@ function Node({ node, depth, i18n }: { node: PlaylistNode; depth: number; i18n: 
   );
 }
 
-export function TreeView({ lib }: { lib: MediaLibrary }) {
+export function TreeView({ lib }: { lib: MediaBin }) {
   const i18n = useI18n();
   const { t, f, plural } = i18n;
   const [query, setQuery] = useState("");

@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { DesktopBridge, NativeFolder } from "@presenter-garage/core/lib/desktop";
 import { readWithHash } from "./planning";
-import { findPresentations, LibraryError, openRoots, resolveInRoots } from "./library";
+import { findPresentations, UserError, openRoots, resolveInRoots } from "./workspace";
 import { findRules, loadRules, rulesConfiguration, rulesSearchDirs } from "./rules";
 import { hasCloudImprint, registeredWorkspaces, databaseAt } from "./database";
 import { thisComputerPeer } from "./database-peer";
@@ -87,10 +87,10 @@ export function folderReads(current: () => OpenFolder | Promise<OpenFolder>, dep
    * replaced by a link to another file is not that file.
    */
   async function listedFile(p: unknown): Promise<string> {
-    if (typeof p !== "string") throw new LibraryError("No file named.");
+    if (typeof p !== "string") throw new UserError("No file named.");
     const { roots, listed } = await current();
     const real = listed.has(p) ? await resolveInRoots(roots, p) : undefined;
-    if (real === undefined || !listed.has(real)) throw new LibraryError(`Not a presentation in the open folder: ${p}`);
+    if (real === undefined || !listed.has(real)) throw new UserError(`Not a presentation in the open folder: ${p}`);
     return real;
   }
 
@@ -138,13 +138,13 @@ export function folderReads(current: () => OpenFolder | Promise<OpenFolder>, dep
     },
 
     async revision(p: string, id: string) {
-      if (typeof id !== "string") throw new LibraryError("No revision named.");
+      if (typeof id !== "string") throw new UserError("No revision named.");
       const { groups } = await revisionSlides(await listedFile(p), id);
       return { groups };
     },
 
     async compareRevisions(p: string, from: string, to: string) {
-      if (typeof from !== "string" || typeof to !== "string") throw new LibraryError("No revisions named.");
+      if (typeof from !== "string" || typeof to !== "string") throw new UserError("No revisions named.");
       return compareRevisions(await listedFile(p), from, to);
     },
   };

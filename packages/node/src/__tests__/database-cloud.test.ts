@@ -7,7 +7,7 @@ import { planLineEdits, type LineFix } from "@presenter-garage/core/lib/fixes";
 import { encodePresentation, openPresentation } from "@presenter-garage/core/lib/presentation";
 import { presentationFromDatabase } from "@presenter-garage/core/lib/database";
 import { coversVersion, decodeVersionVector, encodeVersionVector } from "@presenter-garage/core/lib/database-edit";
-import { openRoots } from "../library";
+import { openRoots } from "../workspace";
 import { REGISTRY, databaseAt, type Database } from "../database";
 import { readForPlanning, writeDatabaseEdits, type DatabaseReplacement } from "../database-write";
 import { openBackupDir } from "../write";

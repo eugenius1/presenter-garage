@@ -9,7 +9,7 @@ import { readStructure, sameStructure, type StructureRequest } from "@presenter-
 import { MACROS, syntheticBridgeSong, syntheticGroupsFile, syntheticMacrosFile } from "@presenter-garage/core/lib/__tests__/synthetic";
 import { workspaceDocument, workspacePresentation } from "@presenter-garage/core/lib/__tests__/database-fixtures";
 import { applyPlan } from "../apply";
-import { openRoots } from "../library";
+import { openRoots } from "../workspace";
 import { planFiles, readWithHash, type RequestedChange, type RequestedEdit } from "../planning";
 import { everyLine, MAX_REVIEW_LINES, newPlan, type Plan } from "../plans";
 import { open } from "../presentations";

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { buildLibrary, decodeMediaDocument, rawItems, walkNodes } from "../model";
+import { buildMediaBin, decodeMediaDocument, rawItems, walkNodes } from "../model";
 import { syntheticMediaFile } from "./synthetic";
 
 describe("media kind", () => {
   it("goes by the media element when the action says otherwise", () => {
     // A real media bin written by ProPresenter 20 carried an empty
     // action-level `audio` on every one of its 338 videos and stills.
-    const expected = buildLibrary(decodeMediaDocument(syntheticMediaFile())).items.map(
+    const expected = buildMediaBin(decodeMediaDocument(syntheticMediaFile())).items.map(
       (i) => i.kind
     );
     const doc = decodeMediaDocument(syntheticMediaFile()) as any;
@@ -17,7 +17,7 @@ describe("media kind", () => {
       media.audio = {};
     }
 
-    expect(buildLibrary(doc).items.map((i) => i.kind)).toEqual(expected);
+    expect(buildMediaBin(doc).items.map((i) => i.kind)).toEqual(expected);
     expect(expected).toContain("video");
     expect(expected).toContain("image");
   });

@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { isInside, LibraryError } from "../library";
+import { isInside, UserError } from "../workspace";
 
 /**
  * Where the read-only commands leave their results, and the one thing they
@@ -40,7 +40,7 @@ export interface OutFolder {
  */
 export function absoluteFolder(given: string, what: string): string {
   const dir = given.startsWith("file:") ? fileURLToPath(given) : given;
-  if (!path.isAbsolute(dir)) throw new LibraryError(`Give an absolute folder for ${what}, not ${given}.`);
+  if (!path.isAbsolute(dir)) throw new UserError(`Give an absolute folder for ${what}, not ${given}.`);
   return dir;
 }
 
@@ -59,21 +59,21 @@ const ATTEMPTS = 100;
 export async function writeOut<T>(
   out: string,
   command: Command,
-  libraries: readonly string[],
+  workspaces: readonly string[],
   write: (folder: OutFolder) => Promise<T>
 ): Promise<T> {
   const parent = path.resolve(out);
   // Before anything is made: a folder created inside a library is already a write to it.
-  await refuseLibraries(parent, libraries, { holding: false });
+  await refuseWorkspaces(parent, workspaces, { holding: false });
   await fs.mkdir(parent, { recursive: true }).catch((e: NodeJS.ErrnoException) => {
-    throw e.code === "EEXIST" || e.code === "ENOTDIR" ? new LibraryError(`${parent} is not a folder: give a folder for the results.`) : e;
+    throw e.code === "EEXIST" || e.code === "ENOTDIR" ? new UserError(`${parent} is not a folder: give a folder for the results.`) : e;
   });
   const dir = await makeRunFolder(parent, command);
   let real: string;
   // Again where it really is: a link in `out`, made in between, could have put it anywhere.
   try {
     real = await fs.realpath(dir);
-    await refuseLibraries(real, libraries, { shown: dir });
+    await refuseWorkspaces(real, workspaces, { shown: dir });
   } catch (e) {
     // Empty, and made a moment ago by this run: taken away so the library is as it was. `rmdir` removes nothing else.
     await fs.rmdir(dir).catch(() => undefined);
@@ -103,13 +103,13 @@ async function makeRunFolder(parent: string, command: Command): Promise<string> 
       if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
     }
   }
-  throw new LibraryError(`${parent} already has ${ATTEMPTS} folders for ${command} from this second: try again in a moment.`);
+  throw new UserError(`${parent} already has ${ATTEMPTS} folders for ${command} from this second: try again in a moment.`);
 }
 
 /** `relative` under the run's folder, refused if its name would take it outside, or to the folder itself. */
 function inside(dir: string, relative: string): string {
   const file = path.resolve(dir, relative);
-  if (!isInside(dir, file) || file === dir) throw new LibraryError(`Refusing to write outside ${dir}: ${relative}`);
+  if (!isInside(dir, file) || file === dir) throw new UserError(`Refusing to write outside ${dir}: ${relative}`);
   return file;
 }
 
@@ -129,7 +129,7 @@ async function folders(dir: string, real: string, folder: string, made: Map<stri
       making = fs.mkdir(target).catch((e: NodeJS.ErrnoException) => {
         // Not kept: a later write under it tries again rather than repeat this failure.
         made.delete(target);
-        if (e.code === "EEXIST") throw new LibraryError(`${target} is already there, and this run did not make it.`);
+        if (e.code === "EEXIST") throw new UserError(`${target} is already there, and this run did not make it.`);
         throw e;
       });
       made.set(target, making);
@@ -142,7 +142,7 @@ async function folders(dir: string, real: string, folder: string, made: Map<stri
 /** Refuse a folder whose real path is not under the run folder's: a link has been put in the way. */
 async function refuseLinked(real: string, folder: string): Promise<void> {
   if (!isInside(real, await fs.realpath(folder))) {
-    throw new LibraryError(`Refusing to write through ${folder}: it has been replaced by a link out of the run's folder.`);
+    throw new UserError(`Refusing to write through ${folder}: it has been replaced by a link out of the run's folder.`);
   }
 }
 
@@ -161,7 +161,7 @@ async function refuseLinked(real: string, folder: string): Promise<void> {
  */
 async function put(real: string, file: string, content: string): Promise<string> {
   const handle = await fs.open(file, "wx").catch((e: NodeJS.ErrnoException) => {
-    if (e.code === "EEXIST") throw new LibraryError(`${file} is already there: a run never writes over a file.`);
+    if (e.code === "EEXIST") throw new UserError(`${file} is already there: a run never writes over a file.`);
     throw e;
   });
   try {
@@ -179,16 +179,16 @@ async function put(real: string, file: string, content: string): Promise<string>
  * either. A folder not made yet is compared through the nearest folder
  * above it that is there.
  */
-async function refuseLibraries(
+async function refuseWorkspaces(
   dir: string,
-  libraries: readonly string[],
+  workspaces: readonly string[],
   { holding = true, shown = dir }: { holding?: boolean; shown?: string } = {}
 ): Promise<void> {
   const real = await realPath(dir);
-  for (const library of libraries) {
-    const root = await realPath(library);
-    if (isInside(root, real)) throw new LibraryError(`${shown} is inside the library ${library}: results are never written into a library. Give a folder outside it.`);
-    if (holding && isInside(real, root)) throw new LibraryError(`${shown} holds the library ${library}: give a folder outside it.`);
+  for (const workspace of workspaces) {
+    const root = await realPath(workspace);
+    if (isInside(root, real)) throw new UserError(`${shown} is inside the library ${workspace}: results are never written into a library. Give a folder outside it.`);
+    if (holding && isInside(real, root)) throw new UserError(`${shown} holds the library ${workspace}: give a folder outside it.`);
   }
 }
 

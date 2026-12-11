@@ -9,11 +9,11 @@ import { absoluteFolder } from "@presenter-garage/node/commands/out-folder";
 import { MIN_SIMILARITY } from "@presenter-garage/node/commands/duplicates";
 import { labelKey, writeCheck, writeCompare, writeDump, writeDuplicates, writeRulesCheck, writeSources } from "@presenter-garage/node/commands/output";
 import { isLabel, readSource, type Source } from "@presenter-garage/node/commands/source";
-import { isFile, LibraryError, openRoots, resolveInRoots } from "@presenter-garage/node/library";
+import { isFile, UserError, openRoots, resolveInRoots } from "@presenter-garage/node/workspace";
 import { findRules, loadRules } from "@presenter-garage/node/rules";
 import { answer } from "./answer";
-import type { Library } from "./library";
-import { approve, doubtAbout } from "./library-tools";
+import type { WorkspaceHolder } from "./workspace-holder";
+import { approve, doubtAbout } from "./workspace-tools";
 import { rulesFor } from "./tools/rules";
 
 /**
@@ -57,7 +57,7 @@ async function writing<T>(run: () => Promise<T>): Promise<T> {
     return await run();
   } catch (e) {
     const errno = e as NodeJS.ErrnoException;
-    if (!(e instanceof LibraryError) && typeof errno.code === "string" && errno.syscall) throw new LibraryError(errno.message);
+    if (!(e instanceof UserError) && typeof errno.code === "string" && errno.syscall) throw new UserError(errno.message);
     throw e;
   }
 }
@@ -78,7 +78,7 @@ export async function checkToOut(
   const dir = outFolder(out);
   const within = target ? await resolveInRoots([root], target) : undefined;
   if (within && (await isFile(within)) && !isPresentationFile(path.basename(within))) {
-    throw new LibraryError(`Not a presentation (.pro) file: ${target}`);
+    throw new UserError(`Not a presentation (.pro) file: ${target}`);
   }
   const loaded = await rulesFor(inline, rulesDirs);
   const source = await readSource({ label: labelOf(root, "library"), path: root }, { rules: loaded.set, within });
@@ -87,13 +87,13 @@ export async function checkToOut(
 
 export function registerOutTools(
   server: McpServer,
-  library: Library,
+  workspace: WorkspaceHolder,
   options: { rulesDirs?: readonly string[]; sources?: SourcesDirs }
 ): void {
   const rulesDirs = options.rulesDirs ?? [];
   /** The library open now, or none: a folder inside it is refused even by a tool that does not read it. */
   const open = async () => {
-    const opened = await library.get().catch(() => undefined);
+    const opened = await workspace.get().catch(() => undefined);
     return opened ? [opened.root] : [];
   };
 
@@ -131,7 +131,7 @@ export function registerOutTools(
     ({ out }) =>
       answer(async () => {
         const dir = outFolder(out);
-        const { root } = await library.get();
+        const { root } = await workspace.get();
         const source = await readSource({ label: labelOf(root, "library"), path: root });
         return writing(() => writeDump(dir, source));
       })
@@ -173,28 +173,28 @@ export function registerOutTools(
     ({ other, out, labels = {}, prefer = "open" }, { signal }) =>
       answer(async () => {
         const dir = outFolder(out);
-        const opened = await library.get();
+        const opened = await workspace.get();
         const given = other.startsWith("file:") ? fileURLToPath(other) : other;
-        if (!path.isAbsolute(given)) throw new LibraryError(`Give the other library's absolute path, not ${other}.`);
+        if (!path.isAbsolute(given)) throw new UserError(`Give the other library's absolute path, not ${other}.`);
         const [root] = await openRoots([given]);
-        if (root === opened.root) throw new LibraryError(`${root} is the library open now: give another to compare it with.`);
+        if (root === opened.root) throw new UserError(`${root} is the library open now: give another to compare it with.`);
         const names = { open: labels.open ?? labelOf(opened.root, "open"), other: labels.other ?? labelOf(root, "other") };
         for (const name of Object.values(names)) {
-          if (!isLabel(name)) throw new LibraryError(`${name} cannot be a label: use a word of letters, digits, '-', '_' or '.'.`);
+          if (!isLabel(name)) throw new UserError(`${name} cannot be a label: use a word of letters, digits, '-', '_' or '.'.`);
         }
         if (labelKey(names.open) === labelKey(names.other)) {
-          throw new LibraryError(`Both libraries would be labelled ${names.open}, one folder to the file system: give each its own in \`labels\`.`);
+          throw new UserError(`Both libraries would be labelled ${names.open}, one folder to the file system: give each its own in \`labels\`.`);
         }
         // The other library is read only once the person has let it be: it is not the one they opened.
         const reply = await approve(server, signal, {
           message:
-            `Read ${await library.label(root)} to compare it with ${await library.label(opened.root)}? Nothing in either ` +
+            `Read ${await workspace.label(root)} to compare it with ${await workspace.label(opened.root)}? Nothing in either ` +
             `is changed; the comparison, lyrics included, is written to ${dir}.${await doubtAbout(root)}`,
           cannotAsk: "This MCP client cannot ask its user to approve reading another library, so nothing was compared.",
           unchanged: "nothing was compared",
         });
         if (reply.action !== "accept") return { answer: reply.action };
-        if (signal.aborted) throw new LibraryError("The call was cancelled before the answer came back, so nothing was compared.");
+        if (signal.aborted) throw new UserError("The call was cancelled before the answer came back, so nothing was compared.");
         const rules = await loadRules(await findRules(undefined, rulesDirs));
         const read = (label: string, dir: string): Promise<Source> => readSource({ label, path: dir }, { rules: rules.set });
         const a = await read(names.open, opened.root);
@@ -232,7 +232,7 @@ export function registerOutTools(
     ({ out, min_similarity }) =>
       answer(async () => {
         const dir = outFolder(out);
-        const { root } = await library.get();
+        const { root } = await workspace.get();
         const rules = await loadRules(await findRules(undefined, rulesDirs));
         const source = await readSource({ label: labelOf(root, "library"), path: root });
         return writing(() => writeDuplicates(dir, source, { rules, minSimilarity: min_similarity }));

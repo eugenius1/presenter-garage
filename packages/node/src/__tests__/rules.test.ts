@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_RULES } from "@presenter-garage/core/lib/rules";
 import { findRules, libraryOf, loadRules, rulesConfiguration, rulesSearchDirs, saveRules } from "../rules";
-import { openRoots } from "../library";
+import { openRoots } from "../workspace";
 import { sha256 } from "../write";
 
 const RULES = { version: 1, rules: [{ id: "ends", check: "last-group", tier: 2, group: "Pause" }], exceptions: [] };

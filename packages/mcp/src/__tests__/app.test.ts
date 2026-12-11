@@ -11,7 +11,7 @@ import { syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/
 import { HASH_HEADER, SERVED_ELEMENT } from "@presenter-garage/core/lib/served";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { appHost } from "../app-server";
-import type { Library } from "../library";
+import type { WorkspaceHolder } from "../workspace-holder";
 import { showPage } from "../show-page";
 import { callTool, connect } from "./connect";
 
@@ -69,7 +69,7 @@ async function server(capabilities: ClientCapabilities = {}, options: { readOnly
 async function openApp(call: Awaited<ReturnType<typeof server>>["call"]) {
   const result = await call("open_app");
   expect(result.isError, result.text).toBe(false);
-  return result.json() as { url: string; library: string; opened: string; next: string };
+  return result.json() as { url: string; workspace: string; opened: string; next: string };
 }
 
 /** A request to the app's server, with any `Host` and headers a test wants; the body as bytes. */
@@ -110,7 +110,7 @@ describe("open_app", () => {
       opened = [];
       const { call } = await server({}, { readOnly });
       const app = await openApp(call);
-      expect(app).toMatchObject({ library, opened: "browser" });
+      expect(app).toMatchObject({ workspace: library, opened: "browser" });
       expect(app.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/a\/[\w-]+\/$/);
       expect(opened).toEqual([app.url]);
       expect(app.next).toContain(readOnly ? "as this server does" : "plan it for review");
@@ -148,7 +148,7 @@ describe("open_app", () => {
     );
     clients.push(client);
     const app = await openApp(call);
-    expect(app).toMatchObject({ library: second, opened: "client" });
+    expect(app).toMatchObject({ workspace: second, opened: "client" });
     expect(JSON.parse((await callBridge(app.url, "pickFolder")).text).root).toBe(second);
   });
 
@@ -171,7 +171,7 @@ describe("open_app", () => {
     );
     clients.push(client);
     const app = await openApp(call);
-    expect(app).toMatchObject({ library: null, opened: "client", warning: "No library is open now: the page reads nothing until one is." });
+    expect(app).toMatchObject({ workspace: null, opened: "client", warning: "No library is open now: the page reads nothing until one is." });
     expect(app.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/a\/[\w-]+\/$/);
   });
 
@@ -307,7 +307,7 @@ describe("the calls", () => {
   it("refuse a library the server stopped having open while the page opened it", async () => {
     // The server's library is the first at the open, the second by the time its walk is done.
     const roots = [library, second];
-    const host = appHost({ get: async () => ({ root: roots.length > 1 ? roots.shift()! : roots[0] }) } as unknown as Library);
+    const host = appHost({ get: async () => ({ root: roots.length > 1 ? roots.shift()! : roots[0] }) } as unknown as WorkspaceHolder);
     try {
       const url = await host.serve();
       const opening = await callBridge(url, "pickFolder");

@@ -3,7 +3,7 @@ import { applyFixes, EditError, FixError, planLineEdits, presentationRanges, ver
 import { decodePresentation, openPresentation, readPresentation, textBoxRanges, type AttributeRange } from "../presentation";
 import type { LineFix } from "../fixes";
 import { AttributeRangeError, rangesAfter, type Range } from "../ranges";
-import { hasRealLibrary, libraryFiles, readLibraryFile } from "./corpus";
+import { hasRealLibrary, libraryFiles, readWorkspaceFile } from "./corpus";
 import { capsByLine, insidePair, syntheticTextPresentation, textLines, withAttributes } from "./synthetic";
 
 /**
@@ -350,7 +350,7 @@ describe.skipIf(!hasRealLibrary)("moving the ranges of a real library", () => {
 
   beforeAll(() => {
     if (!hasRealLibrary) return;
-    for (const file of libraryFiles()) files.push({ file, bytes: readLibraryFile(file) });
+    for (const file of libraryFiles()) files.push({ file, bytes: readWorkspaceFile(file) });
   });
 
   it("keeps every line's capitals, and gives an added line its neighbour's", () => {

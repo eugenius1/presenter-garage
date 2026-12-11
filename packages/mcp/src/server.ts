@@ -6,10 +6,10 @@ import { answer, READ_ONLY } from "./answer";
 import { registerEditTools } from "./edits";
 import type { ReviewOptions } from "./review-tools";
 import { registerAppTool } from "./app-tool";
-import { Library, type LibraryOptions, type OpenLibrary } from "./library";
-import { registerLibraryTools } from "./library-tools";
+import { WorkspaceHolder, type WorkspaceOptions, type OpenWorkspace } from "./workspace-holder";
+import { registerWorkspaceTools } from "./workspace-tools";
 import { checkToOut, OUT, registerOutTools, type SourcesDirs } from "./out-tools";
-import { resolveInRoots } from "@presenter-garage/node/library";
+import { resolveInRoots } from "@presenter-garage/node/workspace";
 import { thisComputerPeer } from "@presenter-garage/node/database-peer";
 import { revisionHistory } from "@presenter-garage/node/database-revisions";
 export { toJson } from "./answer";
@@ -48,7 +48,7 @@ import {
 /** How long the client has to say what its roots are; every tool waits for the answer. */
 const ROOTS_TIMEOUT_MS = 10 * 1000;
 
-export interface ServerOptions extends LibraryOptions, ReviewOptions {
+export interface ServerOptions extends WorkspaceOptions, ReviewOptions {
   /** Where the team's `RULES.md` and `rules.json` are looked for. Defaults to nowhere: a test names its own. */
   rulesDirs?: readonly string[];
   /** The team's rules as found at start-up, for the instructions to point a model at. */
@@ -84,7 +84,7 @@ function rulesInstruction({ rules, readOnly }: ServerOptions): string {
 }
 
 /** Which library the server starts on, and that it can change. */
-function libraryInstruction(start: OpenLibrary | { problem: string }): string {
+function workspaceInstruction(start: OpenWorkspace | { problem: string }): string {
   return (
     "Reads one ProPresenter library at a time: a folder of ProPresenter 7 files or a ProPresenter 22 workspace. " +
     ("root" in start ? `It starts on ${start.root}` : `No library is open yet (${start.problem})`) +
@@ -98,15 +98,15 @@ function libraryInstruction(start: OpenLibrary | { problem: string }): string {
  * The server, starting on `start`: the library opened from the command line
  * or by default, or why none could be. See `Library` for what can change it.
  */
-export function createServer(start: OpenLibrary | { problem: string }, options: ServerOptions = {}): McpServer {
-  const library = new Library(start, options);
+export function createServer(start: OpenWorkspace | { problem: string }, options: ServerOptions = {}): McpServer {
+  const workspace = new WorkspaceHolder(start, options);
   // The editing tools are offered only while the library open can be backed up, so the instructions say so too.
   const editing = !options.readOnly && "root" in start && start.backupDir !== undefined;
   const server = new McpServer(
     { name: "presenter-garage", version },
     {
       instructions:
-        libraryInstruction(start) +
+        workspaceInstruction(start) +
         (options.readOnly
           ? "Nothing is written."
           : "For a whole library, prefer the tools that write to a folder (dump_library, compare_libraries, find_duplicate_songs, " +
@@ -127,12 +127,12 @@ export function createServer(start: OpenLibrary | { problem: string }, options: 
     }
   );
   /** A tool's answer, from the library open once any change under way is made. */
-  const inLibrary = (run: (root: string) => Promise<unknown>) => answer(async () => run((await library.get()).root));
+  const inWorkspace = (run: (root: string) => Promise<unknown>) => answer(async () => run((await workspace.get()).root));
 
   // The client's roots, when it has them, name the library; read again whenever they change.
   const readClientRoots = () => {
     if (!server.server.getClientCapabilities()?.roots) return;
-    library
+    workspace
       .useClientRoots(async () => (await server.server.listRoots(undefined, { timeout: ROOTS_TIMEOUT_MS })).roots)
       .catch((e) => console.error(`The client's roots could not be used: ${e instanceof Error ? e.message : e}`));
   };
@@ -175,7 +175,7 @@ export function createServer(start: OpenLibrary | { problem: string }, options: 
       },
       annotations: READ_ONLY,
     },
-    (args) => inLibrary((root) => listPresentations(root, args))
+    (args) => inWorkspace((root) => listPresentations(root, args))
   );
 
   server.registerTool(
@@ -197,7 +197,7 @@ export function createServer(start: OpenLibrary | { problem: string }, options: 
       inputSchema: { path: z.string().describe("Path of the .pro file.") },
       annotations: READ_ONLY,
     },
-    ({ path: file }) => inLibrary((root) => readPresentationFile(root, file))
+    ({ path: file }) => inWorkspace((root) => readPresentationFile(root, file))
   );
 
   server.registerTool(
@@ -216,7 +216,7 @@ export function createServer(start: OpenLibrary | { problem: string }, options: 
       annotations: READ_ONLY,
     },
     ({ path: file }) =>
-      inLibrary(async (root) => {
+      inWorkspace(async (root) => {
         const { revisions } = await revisionHistory(await resolveInRoots([root], file), await thisComputerPeer());
         return {
           revisions: revisions.map(({ id, from, to, by, message, changes, openedOnly }) => ({
@@ -245,7 +245,7 @@ export function createServer(start: OpenLibrary | { problem: string }, options: 
       inputSchema: {},
       annotations: READ_ONLY,
     },
-    () => inLibrary((root) => readConfiguration(root))
+    () => inWorkspace((root) => readConfiguration(root))
   );
 
   server.registerTool(
@@ -262,7 +262,7 @@ export function createServer(start: OpenLibrary | { problem: string }, options: 
       },
       annotations: READ_ONLY,
     },
-    (args) => inLibrary((root) => searchText(root, args))
+    (args) => inWorkspace((root) => searchText(root, args))
   );
 
   server.registerTool(
@@ -292,7 +292,7 @@ export function createServer(start: OpenLibrary | { problem: string }, options: 
       annotations: options.readOnly ? READ_ONLY : { ...READ_ONLY, readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },
     ({ out, ...args }: { out?: string } & Parameters<typeof checkPresentations>[1]) =>
-      inLibrary((root) => (out === undefined ? checkPresentations(root, args, options.rulesDirs) : checkToOut(root, { ...args, out }, options.rulesDirs)))
+      inWorkspace((root) => (out === undefined ? checkPresentations(root, args, options.rulesDirs) : checkToOut(root, { ...args, out }, options.rulesDirs)))
   );
 
   server.registerTool(
@@ -323,7 +323,7 @@ export function createServer(start: OpenLibrary | { problem: string }, options: 
       inputSchema: MEDIA_BIN_INPUT,
       annotations: READ_ONLY,
     },
-    ({ path: file }) => inLibrary((root) => readMediaBin(root, file))
+    ({ path: file }) => inWorkspace((root) => readMediaBin(root, file))
   );
 
   server.registerTool(
@@ -336,7 +336,7 @@ export function createServer(start: OpenLibrary | { problem: string }, options: 
       inputSchema: MEDIA_BIN_INPUT,
       annotations: READ_ONLY,
     },
-    ({ path: file }) => inLibrary((root) => auditMediaBin(root, file))
+    ({ path: file }) => inWorkspace((root) => auditMediaBin(root, file))
   );
 
   server.registerTool(
@@ -356,7 +356,7 @@ export function createServer(start: OpenLibrary | { problem: string }, options: 
       },
       annotations: READ_ONLY,
     },
-    ({ path: file }) => inLibrary((root) => readPlaylists(root, file))
+    ({ path: file }) => inWorkspace((root) => readPlaylists(root, file))
   );
 
   server.registerTool(
@@ -369,7 +369,7 @@ export function createServer(start: OpenLibrary | { problem: string }, options: 
       inputSchema: {},
       annotations: READ_ONLY,
     },
-    () => inLibrary((root) => listThemes(root))
+    () => inWorkspace((root) => listThemes(root))
   );
 
   server.registerTool(
@@ -409,16 +409,16 @@ export function createServer(start: OpenLibrary | { problem: string }, options: 
       },
       annotations: READ_ONLY,
     },
-    (args) => inLibrary((root) => previewStyle(root, args))
+    (args) => inWorkspace((root) => previewStyle(root, args))
   );
 
-  registerLibraryTools(server, library);
-  registerAppTool(server, library, options);
+  registerWorkspaceTools(server, workspace);
+  registerAppTool(server, workspace, options);
 
   if (!options.readOnly) {
-    registerOutTools(server, library, options);
+    registerOutTools(server, workspace, options);
     const editing = [
-      ...registerEditTools(server, library, options),
+      ...registerEditTools(server, workspace, options),
       server.registerTool(
         "save_rules",
         {
@@ -435,18 +435,18 @@ export function createServer(start: OpenLibrary | { problem: string }, options: 
           },
           annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         },
-        ({ rules, compiledFrom }) => inLibrary((root) => saveRulesFile(options.rulesDirs ?? [], rules, root, compiledFrom))
+        ({ rules, compiledFrom }) => inWorkspace((root) => saveRulesFile(options.rulesDirs ?? [], rules, root, compiledFrom))
       ),
     ];
     // Offered only while the library open can be backed up: no backup, no write.
-    const offer = (open: OpenLibrary | undefined) => {
+    const offer = (open: OpenWorkspace | undefined) => {
       for (const tool of editing) {
         if (open?.backupDir) tool.enable();
         else tool.disable();
       }
     };
-    offer(library.peek());
-    library.onChange(offer);
+    offer(workspace.peek());
+    workspace.onChange(offer);
   }
 
   return server;

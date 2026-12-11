@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, it as baseIt } from "vitest";
 import { encodeDocument, checkFidelity } from "../decode";
-import { buildLibrary, decodeMediaDocument } from "../model";
-import { diffLibraries } from "../diff";
+import { buildMediaBin, decodeMediaDocument } from "../model";
+import { diffMediaBins } from "../diff";
 import {
   applyOperations,
   exportFilename,
@@ -20,7 +20,7 @@ describe.each(SOURCES)("operations [$name]", (source) => {
   });
 
   const load = () => decodeMediaDocument(bytes);
-  const libOf = (doc: ReturnType<typeof load>) => buildLibrary(doc);
+  const libOf = (doc: ReturnType<typeof load>) => buildMediaBin(doc);
 
   it("leaves the input document untouched", () => {
     const doc = load();
@@ -77,7 +77,7 @@ describe.each(SOURCES)("operations [$name]", (source) => {
 
     expect(after.items.length).toBe(before.items.length - 1);
 
-    const diff = diffLibraries(before, after);
+    const diff = diffMediaBins(before, after);
     expect(diff.counts.removed).toBe(1);
     expect(Object.values(diff.counts).reduce((a, b) => a + b, 0)).toBe(1);
   });
@@ -101,7 +101,7 @@ describe.each(SOURCES)("operations [$name]", (source) => {
       ])
     );
 
-    const diff = diffLibraries(before, after);
+    const diff = diffMediaBins(before, after);
     expect(diff.counts.moved).toBe(1);
     expect(diff.counts.added).toBe(0);
     expect(diff.counts.removed).toBe(0);
@@ -183,7 +183,7 @@ describe.each(SOURCES)("operations [$name]", (source) => {
     })(raw);
     expect(cueNames).toEqual(["New Label"]);
 
-    const diff = diffLibraries(before, after);
+    const diff = diffMediaBins(before, after);
     expect(diff.counts.renamed).toBe(1);
   });
 
@@ -203,7 +203,7 @@ describe.each(SOURCES)("operations [$name]", (source) => {
       ])
     );
 
-    const diff = diffLibraries(before, after);
+    const diff = diffMediaBins(before, after);
     expect(diff.counts.moved).toBe(0);
     expect(diff.playlistChanges).toHaveLength(1);
     expect(diff.playlistChanges[0].type).toBe("renamed");

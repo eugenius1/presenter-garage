@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
 import { applyPlan, planSlideEdits, PlanStore } from "../edits";
-import { openRoots } from "../library";
+import { openRoots } from "../workspace";
 import { sqlite, storeOf } from "./database-db";
 import { createWritableWorkspace, presentationRoot, putPresentation, UUID } from "./database-writable";
 

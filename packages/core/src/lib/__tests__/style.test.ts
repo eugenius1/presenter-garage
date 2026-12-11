@@ -18,7 +18,7 @@ import {
   type SlideStyle,
 } from "../style";
 import { examine } from "../fixes";
-import { hasRealLibrary, libraryFiles, readLibraryFile } from "./corpus";
+import { hasRealLibrary, libraryFiles, readWorkspaceFile } from "./corpus";
 import { syntheticTextPresentation } from "./synthetic";
 
 const Slide = messageType("rv.data.Slide");
@@ -456,7 +456,7 @@ describe.skipIf(!hasRealLibrary)("applying a style across a real library", () =>
     const refused: string[] = [];
     let restyled = 0;
     for (const file of files) {
-      const bytes = readLibraryFile(file);
+      const bytes = readWorkspaceFile(file);
       // Not a presentation at all: the checker reports those.
       if (examine(file, bytes).report.error) continue;
       try {

@@ -1,9 +1,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { LibraryError, openRoots } from "@presenter-garage/node/library";
+import { UserError, openRoots } from "@presenter-garage/node/workspace";
 import { findRules, type FoundRules } from "@presenter-garage/node/rules";
-import { libraryLabel, registeredWorkspaces, staleNotes, databaseAt, type RegisteredWorkspace } from "@presenter-garage/node/database";
+import { workspaceLabel, registeredWorkspaces, staleNotes, databaseAt, type RegisteredWorkspace } from "@presenter-garage/node/database";
 import { defaultBackupDir, openBackupDir } from "@presenter-garage/node/write";
 
 /**
@@ -15,24 +15,24 @@ import { defaultBackupDir, openBackupDir } from "@presenter-garage/node/write";
  * wrong one. Which library it is can change, from the command line's folder
  * to the client's roots or to one the person approved through `use_library`,
  * and everything that depends on it is worked out again each time:
- * `openLibrary()` is that work.
+ * `openWorkspaceAt()` is that work.
  */
 
 /** Where the library open now came from. */
-export type LibrarySource =
+export type WorkspaceSource =
   /** The folder the server was started on. */
   | "configured"
-  /** None was configured: ProPresenter's active workspace, or `Documents/ProPresenter`. See `defaultLibrary`. */
+  /** None was configured: ProPresenter's active workspace, or `Documents/ProPresenter`. See `defaultWorkspace`. */
   | "default"
   /** The client's roots. */
   | "client"
   /** `use_library`, with the person's approval. */
   | "approved";
 
-export interface OpenLibrary {
+export interface OpenWorkspace {
   /** The real path, as `openRoots` resolved it. */
   root: string;
-  source: LibrarySource;
+  source: WorkspaceSource;
   /** Whether it is a ProPresenter 22 workspace, which has no files of its own. */
   isDatabase: boolean;
   /** What a model must know before trusting what it reads: that the folder is a copy ProPresenter no longer updates, say. */
@@ -41,7 +41,7 @@ export interface OpenLibrary {
   backupDir?: string;
 }
 
-export interface LibraryOptions {
+export interface WorkspaceOptions {
   /** Write nothing, so no backup folder is needed. */
   readOnly?: boolean;
   /** Where backups go, before it is checked against a library. Defaults to `defaultBackupDir()`. */
@@ -72,7 +72,7 @@ export async function presentWorkspaces(): Promise<RegisteredWorkspace[]> {
  * used turns editing off for this library rather than refusing it: no
  * backup, no write, but nothing stops a model reading.
  */
-export async function openLibrary(dir: string, source: LibrarySource, options: LibraryOptions = {}): Promise<OpenLibrary> {
+export async function openWorkspaceAt(dir: string, source: WorkspaceSource, options: WorkspaceOptions = {}): Promise<OpenWorkspace> {
   const [root] = await openRoots([dir]);
   const notes = staleNotes(root, await (options.registered ?? presentWorkspaces)());
   const isDatabase = (await databaseAt(root)) !== undefined;
@@ -80,7 +80,7 @@ export async function openLibrary(dir: string, source: LibrarySource, options: L
   try {
     return { root, source, isDatabase, notes, backupDir: await openBackupDir(options.backupDir ?? defaultBackupDir(), [root]) };
   } catch (e) {
-    if (!(e instanceof LibraryError)) throw e;
+    if (!(e instanceof UserError)) throw e;
     return { root, source, isDatabase, notes: [...notes, `Editing is off for this library: ${e.message}`] };
   }
 }
@@ -95,7 +95,7 @@ export async function openLibrary(dir: string, source: LibrarySource, options: L
  * ProPresenter's. A parent such as `~/Documents` would make everything in it
  * the library.
  */
-export async function isProPresenterLibrary(dir: string): Promise<boolean> {
+export async function isProPresenterWorkspace(dir: string): Promise<boolean> {
   if (!(await isFolder(dir))) return false;
   const real = await fs.realpath(dir).catch(() => undefined);
   if (!real) return false;
@@ -107,15 +107,15 @@ export async function isProPresenterLibrary(dir: string): Promise<boolean> {
 }
 
 /** The ProPresenter library directly inside a folder, as `Documents` holds `ProPresenter`, if there is one. */
-async function libraryInside(dir: string): Promise<string | undefined> {
+async function workspaceInside(dir: string): Promise<string | undefined> {
   const inside = path.join(dir, "ProPresenter");
-  return (await isProPresenterLibrary(inside)) ? inside : undefined;
+  return (await isProPresenterWorkspace(inside)) ? inside : undefined;
 }
 
 /** What `current_library` and `use_library` say about a library. */
-export interface LibraryAnswer {
+export interface WorkspaceAnswer {
   path: string;
-  source: LibrarySource;
+  source: WorkspaceSource;
   kind: "workspace" | "folder";
   /** Whether slide text can be edited here. */
   editing: boolean;
@@ -132,20 +132,20 @@ export interface LibraryAnswer {
  * waits for the one before, and every tool waits for any under way, so no
  * tool reads one library and writes another.
  */
-export class Library {
-  private current: OpenLibrary | undefined;
+export class WorkspaceHolder {
+  private current: OpenWorkspace | undefined;
   /** Why there is no library, when there is none. */
   private problem: string;
   /** What the client's roots came to, when that is worth saying. */
   private rootsNote: string | undefined;
   private changing: Promise<unknown> = Promise.resolve();
-  private readonly listeners: ((library: OpenLibrary | undefined) => void)[] = [];
+  private readonly listeners: ((workspace: OpenWorkspace | undefined) => void)[] = [];
 
   /** The library to start on, or why there is none; also what the server falls back to when the client's roots name none. */
-  private readonly start: OpenLibrary | { problem: string };
-  private readonly options: LibraryOptions & { rulesDirs?: readonly string[] };
+  private readonly start: OpenWorkspace | { problem: string };
+  private readonly options: WorkspaceOptions & { rulesDirs?: readonly string[] };
 
-  constructor(start: OpenLibrary | { problem: string }, options: LibraryOptions & { rulesDirs?: readonly string[] } = {}) {
+  constructor(start: OpenWorkspace | { problem: string }, options: WorkspaceOptions & { rulesDirs?: readonly string[] } = {}) {
     this.start = start;
     this.options = options;
     this.current = "root" in start ? start : undefined;
@@ -153,9 +153,9 @@ export class Library {
   }
 
   /** The library open now, once any change under way has been made. */
-  async get(): Promise<OpenLibrary> {
+  async get(): Promise<OpenWorkspace> {
     await this.changing;
-    if (!this.current) throw new LibraryError(this.problem);
+    if (!this.current) throw new UserError(this.problem);
     return this.current;
   }
 
@@ -168,7 +168,7 @@ export class Library {
    * the library open as it starts; and nothing can open another library while
    * it writes.
    */
-  whileOpen<T>(expected: Pick<OpenLibrary, "root" | "backupDir">, write: () => Promise<T>): Promise<T> {
+  whileOpen<T>(expected: Pick<OpenWorkspace, "root" | "backupDir">, write: () => Promise<T>): Promise<T> {
     return this.queue(async () => {
       refuseUnlessOpen(expected, this.current);
       return write();
@@ -176,12 +176,12 @@ export class Library {
   }
 
   /** The library open now, without waiting for a change under way. */
-  peek(): OpenLibrary | undefined {
+  peek(): OpenWorkspace | undefined {
     return this.current;
   }
 
   /** Called with the new library whenever it changes. */
-  onChange(listener: (library: OpenLibrary | undefined) => void): void {
+  onChange(listener: (workspace: OpenWorkspace | undefined) => void): void {
     this.listeners.push(listener);
   }
 
@@ -192,17 +192,17 @@ export class Library {
     return run;
   }
 
-  private set(library: OpenLibrary | undefined, problem = ""): void {
-    const changed = library?.root !== this.current?.root || library?.backupDir !== this.current?.backupDir;
-    this.current = library;
+  private set(workspace: OpenWorkspace | undefined, problem = ""): void {
+    const changed = workspace?.root !== this.current?.root || workspace?.backupDir !== this.current?.backupDir;
+    this.current = workspace;
     this.problem = problem;
-    if (changed) for (const listener of this.listeners) listener(library);
+    if (changed) for (const listener of this.listeners) listener(workspace);
   }
 
   /** Open `dir` in place of the library open now: a switch the person has approved. */
-  switchTo(dir: string): Promise<OpenLibrary> {
+  switchTo(dir: string): Promise<OpenWorkspace> {
     return this.queue(async () => {
-      const opened = await openLibrary(dir, "approved", this.options);
+      const opened = await openWorkspaceAt(dir, "approved", this.options);
       this.rootsNote = undefined;
       this.set(opened);
       return opened;
@@ -226,7 +226,7 @@ export class Library {
       const folders = roots.filter((r) => r.uri.startsWith("file:")).map((r) => fileFolder(r.uri)).filter((f) => f !== undefined);
       let chosen: string | undefined;
       for (const folder of folders) {
-        if (await isProPresenterLibrary(folder)) {
+        if (await isProPresenterWorkspace(folder)) {
           chosen = folder;
           break;
         }
@@ -236,7 +236,7 @@ export class Library {
         // A folder holding a library is not opened as one, but the library inside it can be, once the person approves.
         const parents: string[] = [];
         for (const folder of folders) {
-          const inside = await libraryInside(folder);
+          const inside = await workspaceInside(folder);
           if (inside) {
             parents.push(
               `${folder} holds the ProPresenter library ${inside} but is not one itself, so it is not read: ` +
@@ -254,9 +254,9 @@ export class Library {
               ].join(" ");
         return;
       }
-      let opened: OpenLibrary;
+      let opened: OpenWorkspace;
       try {
-        opened = await openLibrary(chosen, "client", this.options);
+        opened = await openWorkspaceAt(chosen, "client", this.options);
       } catch (e) {
         this.rootsNote = `The client's folder ${chosen} could not be opened (${(e as Error).message}), so it is not read.`;
         return;
@@ -274,14 +274,14 @@ export class Library {
    * the one open, so a person's approved switch is not undone by roots that
    * name no library.
    */
-  private async reopenStart(): Promise<OpenLibrary | undefined> {
+  private async reopenStart(): Promise<OpenWorkspace | undefined> {
     if (this.current && this.current.source !== "client") return this.current;
     if (!("root" in this.start)) {
       this.set(undefined, this.start.problem);
       return undefined;
     }
     try {
-      const opened = await openLibrary(this.start.root, this.start.source, this.options);
+      const opened = await openWorkspaceAt(this.start.root, this.start.source, this.options);
       this.set(opened);
       return opened;
     } catch (e) {
@@ -292,18 +292,18 @@ export class Library {
 
   /**
    * A library as the person is asked about it: a ProPresenter 22 workspace by
-   * its name as well as its path, which ends in a UUID. See `libraryLabel`.
+   * its name as well as its path, which ends in a UUID. See `workspaceLabel`.
    */
   async label(root: string): Promise<string> {
     const registered = await (this.options.registered ?? presentWorkspaces)();
     // Real paths, as `openRoots` gives every root: the registry keeps the path ProPresenter was given.
     const real = await Promise.all(registered.map(async (w) => ({ ...w, root: await fs.realpath(w.root).catch(() => w.root) })));
-    return libraryLabel(root, real);
+    return workspaceLabel(root, real);
   }
 
   /** What to say about the library open now. */
-  async describe(): Promise<LibraryAnswer> {
-    const library = await this.get();
+  async describe(): Promise<WorkspaceAnswer> {
+    const workspace = await this.get();
     // Taken with the library, before anything else is awaited: a change in between would pair one library with another's note.
     const rootsNote = this.rootsNote;
     let rules: FoundRules | undefined;
@@ -312,26 +312,26 @@ export class Library {
     } catch {
       rules = undefined;
     }
-    return describeLibrary(library, [...library.notes, ...(rootsNote ? [rootsNote] : [])], rules);
+    return describeWorkspace(workspace, [...workspace.notes, ...(rootsNote ? [rootsNote] : [])], rules);
   }
 }
 
 /** A plan made in `expected` is refused in any other library: its paths, and where its backups go, are that library's. */
-export function refuseUnlessOpen(expected: Pick<OpenLibrary, "root" | "backupDir">, open: OpenLibrary | undefined): void {
+export function refuseUnlessOpen(expected: Pick<OpenWorkspace, "root" | "backupDir">, open: OpenWorkspace | undefined): void {
   if (open?.root === expected.root && open.backupDir === expected.backupDir) return;
-  throw new LibraryError(
+  throw new UserError(
     `This plan was made in ${expected.root}, and the library open now is ${open?.root ?? "none"}, so nothing was written. ` +
       "Plan the edits again in the library open now."
   );
 }
 
-export function describeLibrary(library: OpenLibrary, notes: string[], rules?: FoundRules): LibraryAnswer {
+export function describeWorkspace(workspace: OpenWorkspace, notes: string[], rules?: FoundRules): WorkspaceAnswer {
   return {
-    path: library.root,
-    source: library.source,
-    kind: library.isDatabase ? "workspace" : "folder",
-    editing: library.backupDir !== undefined,
-    ...(library.backupDir ? { backupDir: library.backupDir } : {}),
+    path: workspace.root,
+    source: workspace.source,
+    kind: workspace.isDatabase ? "workspace" : "folder",
+    editing: workspace.backupDir !== undefined,
+    ...(workspace.backupDir ? { backupDir: workspace.backupDir } : {}),
     notes,
     ...(rules ? { rules } : {}),
   };

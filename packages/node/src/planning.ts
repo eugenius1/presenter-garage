@@ -34,7 +34,7 @@ import {
 } from "@presenter-garage/core/lib/structure";
 import { planStructure } from "@presenter-garage/core/lib/structure-plan";
 import type { AppliedFile } from "./apply";
-import { LibraryError, readFoundFile, resolveInRoots } from "./library";
+import { UserError, readFoundFile, resolveInRoots } from "./workspace";
 import { LossyFile, UnsyncedDocument, DatabaseRefused } from "./paths";
 import { MAX_PLAN_LINES, newPlan, type Plan, type PlannedFile, type PlanStore } from "./plans";
 import { open, presentationName } from "./presentations";
@@ -211,7 +211,7 @@ const rangeRefusals = t.tools.presentations.rangeRefusals;
  */
 async function resolvePresentation(roots: readonly string[], p: string): Promise<string> {
   const real = await resolveInRoots(roots, p);
-  if (!isPresentationFile(path.basename(real))) throw new LibraryError(`Not a presentation (.pro) file: ${p}`);
+  if (!isPresentationFile(path.basename(real))) throw new UserError(`Not a presentation (.pro) file: ${p}`);
   return real;
 }
 
@@ -253,9 +253,9 @@ export async function planFiles(
   requested: readonly RequestedChange[] = [],
   max = MAX_PLAN_LINES
 ): Promise<PlannedFile[]> {
-  if (edits.length === 0 && requested.length === 0) throw new LibraryError("No edits given.");
+  if (edits.length === 0 && requested.length === 0) throw new UserError("No edits given.");
   if (edits.length + requested.length > max) {
-    throw new LibraryError(`At most ${max} changes in one plan; split the work into smaller plans.`);
+    throw new UserError(`At most ${max} changes in one plan; split the work into smaller plans.`);
   }
 
   // By the file each edit resolves to, so two spellings of one path are one
@@ -294,13 +294,13 @@ export async function planFiles(
       if (wanted.structure.length > 0) changes = planStructure(raw, wanted.structure, config);
     } catch (e) {
       if (e instanceof StructureError) {
-        throw new LibraryError(`${real}, ${requestSite(e.request)}: ${t.tools.presentations.structureRefusals[e.reason]}. Nothing was planned.`);
+        throw new UserError(`${real}, ${requestSite(e.request)}: ${t.tools.presentations.structureRefusals[e.reason]}. Nothing was planned.`);
       }
       if (!(e instanceof EditError)) throw e;
       const { boxIndex, insert } = e.change;
       // "box 0 line 1" as before for a changed line; an added one reads as a clause.
       const where = `${insert ? ", " : " "}${changeSite(e.change)}`;
-      throw new LibraryError(`${real}, box ${boxIndex}${where}: ${t.tools.presentations.editRefusals[e.reason]}. Nothing was planned.`);
+      throw new UserError(`${real}, box ${boxIndex}${where}: ${t.tools.presentations.editRefusals[e.reason]}. Nothing was planned.`);
     }
     // What each line does to the styling on it, which the person is shown;
     // and what stops it, known now: refused before a person has read and
@@ -308,9 +308,9 @@ export async function planFiles(
     const { styling, refusal } = planStyling(read.root !== undefined ? { root: read.root } : { raw, doc }, fixes, changes);
     if (refusal instanceof AttributeRangeError) {
       const where = refusal.lineIndex === undefined ? `box ${refusal.boxIndex}` : `box ${refusal.boxIndex} line ${refusal.lineIndex}`;
-      throw new LibraryError(`${real}, ${where}: ${refusals.attributeRanges}: ${rangeRefusals[refusal.reason]}. Nothing was planned.`);
+      throw new UserError(`${real}, ${where}: ${refusals.attributeRanges}: ${rangeRefusals[refusal.reason]}. Nothing was planned.`);
     }
-    if (refusal) throw new LibraryError(`${real}: ${refusals[refusal.reason]}. Nothing was planned.`);
+    if (refusal) throw new UserError(`${real}: ${refusals[refusal.reason]}. Nothing was planned.`);
     // Structural changes made in memory now, as applying will make them --
     // on the decoded file, or on the Loro document itself -- so one that would
     // not read back is refused before anybody is asked rather than after.
@@ -323,7 +323,7 @@ export async function planFiles(
         if (changes.length > 1) for (const change of changes) if (!(change.kind === "dropGroup" && change.leftBy.length > 0)) rehearse([change]);
       } catch (e) {
         if (!(e instanceof FixError)) throw e;
-        throw new LibraryError(`${real}: ${refusals[e.reason]}. Nothing was planned.`);
+        throw new UserError(`${real}: ${refusals[e.reason]}. Nothing was planned.`);
       }
     }
     const sites = [...fixes, ...changes.flatMap(changeSlides).map((slideIndex) => ({ slideIndex }))];
@@ -377,14 +377,14 @@ async function readForPlan(real: string): Promise<ReadForPlan> {
     const database = { root: found.database.root, documentId: found.document.id, ...(cloud ? { cloud: true as const } : {}) };
     return { bytes, sha256: digest, root, snapshot, database };
   }
-  if (await isInDatabase(real)) throw new LibraryError(`Not a presentation in the workspace: ${real}`);
+  if (await isInDatabase(real)) throw new UserError(`Not a presentation in the workspace: ${real}`);
   const { bytes } = await readFoundFile(real);
   let fidelity;
   try {
     fidelity = checkPresentationFidelity(bytes);
   } catch (e) {
     // Bytes that will not decode at all are this file's problem, not the run's.
-    throw new LibraryError(`${real}: ${(e as Error).message}`);
+    throw new UserError(`${real}: ${(e as Error).message}`);
   }
   // Refused now rather than after a person has read and approved every line.
   if (!fidelity.exportSafe) {
@@ -462,7 +462,7 @@ export async function planChosenFixes(
       read = await readForPlan(real);
     } catch (e) {
       // A workspace that cannot be written refuses the run; anything else is this file's.
-      if (e instanceof DatabaseRefused || !(e instanceof LibraryError)) throw e;
+      if (e instanceof DatabaseRefused || !(e instanceof UserError)) throw e;
       refuse(e instanceof LossyFile ? "lossy" : e instanceof UnsyncedDocument ? "unsynced" : "unreadable", { detail: e.message });
       continue;
     }

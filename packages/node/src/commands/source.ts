@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { openPresentation } from "@presenter-garage/core/lib/presentation";
-import { findPresentations, isFile, LibraryError, openRoots, readFoundFile } from "../library";
+import { findPresentations, isFile, UserError, openRoots, readFoundFile } from "../workspace";
 import { explain } from "../presentations";
 import { documentAt, isEdit, registeredWorkspaces, databaseAt } from "../database";
 import { unknownMacros, type RuleSet } from "@presenter-garage/core/lib/rules";
@@ -29,7 +29,7 @@ export function parseSource(arg: string): SourceSpec {
   if (at > 0 && LABEL.test(arg.slice(0, at))) return { label: arg.slice(0, at), path: arg.slice(at + 1) };
   const label = arg === "active" ? "active" : path.basename(path.resolve(arg));
   if (!LABEL.test(label)) {
-    throw new LibraryError(`Give ${arg} a label, as label=${arg}: a word of letters, digits, '-', '_' or '.'.`);
+    throw new UserError(`Give ${arg} a label, as label=${arg}: a word of letters, digits, '-', '_' or '.'.`);
   }
   return { label, path: arg };
 }
@@ -66,12 +66,12 @@ export interface Source {
 }
 
 /** Rules naming a macro ProPresenter's list lacks: the whole read's problem, not one song's. */
-class MacrosUnknown extends LibraryError {}
+class MacrosUnknown extends UserError {}
 
 /** The root of the workspace ProPresenter 22 has open, or an error saying there is none. */
 export async function activeWorkspace(registry?: string): Promise<string> {
   const active = (await registeredWorkspaces(registry)).find((w) => w.active);
-  if (!active) throw new LibraryError("ProPresenter 22 has no active workspace on this computer.");
+  if (!active) throw new UserError("ProPresenter 22 has no active workspace on this computer.");
   return active.root;
 }
 
@@ -160,7 +160,7 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
       if (edited.source === "none") undated.push(song);
     } catch (e) {
       // Rules that name a macro the list lacks are wrong for every song, not one: the whole read stops.
-      if (!(e instanceof LibraryError) || e instanceof MacrosUnknown) throw e;
+      if (!(e instanceof UserError) || e instanceof MacrosUnknown) throw e;
       failures.push({ file: relative, reason: e.message });
     }
   }

@@ -10,7 +10,7 @@ import {
 import { checkTypeFidelity, messageType } from "../decode";
 import { decodePresentation, readPresentation, slidesInOrder } from "../presentation";
 import { groupsFromDatabase, macrosFromDatabase } from "../database";
-import { REAL_LIBRARY, hasRealLibrary, libraryFiles, readLibraryFile } from "./corpus";
+import { REAL_LIBRARY, hasRealLibrary, libraryFiles, readWorkspaceFile } from "./corpus";
 import {
   CONFIGURED_GROUPS,
   MACROS,
@@ -303,7 +303,7 @@ describe.skipIf(!hasRealConfiguration)("a real Configuration folder", () => {
     for (const file of libraryFiles()) {
       let slides;
       try {
-        slides = readPresentation(decodePresentation(readLibraryFile(file))).slides;
+        slides = readPresentation(decodePresentation(readWorkspaceFile(file))).slides;
       } catch {
         continue;
       }

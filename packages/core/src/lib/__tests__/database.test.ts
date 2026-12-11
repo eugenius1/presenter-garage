@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { encodeDocument } from "../decode";
-import { buildLibrary, decodeMediaDocument, rawChildren, rawItems } from "../model";
+import { buildMediaBin, decodeMediaDocument, rawChildren, rawItems } from "../model";
 import { decodePlaylistsDocument } from "../playlists";
 import { encodePresentation, readPresentation, slidesInOrder } from "../presentation";
 import { playlistDocumentFromDatabase, presentationFromDatabase, themeFromDatabase } from "../database";
@@ -343,7 +343,7 @@ describe("a playlist document from a workspace", () => {
     });
     // New in version 22, and reported rather than passed over in silence.
     expect(unmapped).toEqual(["rv.data.Media.asset_id", "rv.data.Media.identity_schema_version"]);
-    const library = buildLibrary(decodeMediaDocument(encodeDocument(message)));
+    const library = buildMediaBin(decodeMediaDocument(encodeDocument(message)));
     expect(library.items.map((i) => [i.name, i.relativePath, i.kind])).toEqual([
       ["Loop", "Media/Assets/loop.mov", "video"],
       ["Still", "Media/Assets/still.jpg", "image"],
@@ -353,8 +353,8 @@ describe("a playlist document from a workspace", () => {
   it("gives the same media bin as the file it replaced", () => {
     const bytes = syntheticMediaFile();
     const { message } = playlistDocumentFromDatabase(workspacePlaylists(bytes));
-    const before = buildLibrary(decodeMediaDocument(bytes));
-    const after = buildLibrary(decodeMediaDocument(encodeDocument(message)));
+    const before = buildMediaBin(decodeMediaDocument(bytes));
+    const after = buildMediaBin(decodeMediaDocument(encodeDocument(message)));
     expect(after.items).toHaveLength(SYNTHETIC.items);
     expect(after.playlists.map((p) => [p.path, p.items.map((i) => i.name)])).toEqual(
       before.playlists.map((p) => [p.path, p.items.map((i) => i.name)])

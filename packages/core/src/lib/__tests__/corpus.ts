@@ -33,6 +33,6 @@ export function libraryFiles(root = REAL_LIBRARY): string[] {
     .sort();
 }
 
-export function readLibraryFile(file: string): Uint8Array {
+export function readWorkspaceFile(file: string): Uint8Array {
   return new Uint8Array(fs.readFileSync(file));
 }

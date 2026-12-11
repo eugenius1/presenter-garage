@@ -1,5 +1,5 @@
 import { LoroDoc, type ContainerID, type JsonOp } from "loro-crdt/base64";
-import { LibraryError } from "./paths";
+import { UserError } from "./paths";
 
 /**
  * A ProPresenter 22 document's change history, and which of its changes a
@@ -115,7 +115,7 @@ export function historyOf(snapshot: Uint8Array, file: string, { fields = true } 
       .map(({ ops, ...change }) => ({ ...change, fields: [...new Set(ops.map(fieldOf))].sort() }))
       .sort((a, b) => (a.at?.getTime() ?? 0) - (b.at?.getTime() ?? 0));
   } catch (e) {
-    throw new LibraryError(`Could not read ${file}: ${(e as Error).message}`);
+    throw new UserError(`Could not read ${file}: ${(e as Error).message}`);
   } finally {
     doc.free();
   }

@@ -28,7 +28,7 @@ import { applyOperations } from "@presenter-garage/core/lib/operations";
 import { decodePlaylistsDocument, headerEntry, mediaEntry, presentationEntry } from "@presenter-garage/core/lib/playlists";
 import { decodePresentation, encodePresentation, slidesInOrder, textBoxRanges } from "@presenter-garage/core/lib/presentation";
 import { syntheticPresentationFile } from "@presenter-garage/core/lib/__tests__/synthetic";
-import { findPresentations, openRoots, readFoundFile, readLibraryFile, resolveInRoots } from "@presenter-garage/node/library";
+import { findPresentations, openRoots, readFoundFile, readWorkspaceFile, resolveInRoots } from "@presenter-garage/node/workspace";
 import { parseArgs } from "../args";
 import { connect } from "./connect";
 import { applyPlan, planSlideEdits, PlanStore } from "../edits";
@@ -492,7 +492,7 @@ describe.skipIf(!can.symlink)("a folder swapped for a symlink mid-read", () => {
       return open(...args);
     });
 
-    await expect(readLibraryFile([root], "Inner/Song.pro")).rejects.toThrow(/reached through a symlink/);
+    await expect(readWorkspaceFile([root], "Inner/Song.pro")).rejects.toThrow(/reached through a symlink/);
   });
 
   it("refuses a file whose folder was a symlink only while it was opened", async () => {
@@ -504,11 +504,11 @@ describe.skipIf(!can.symlink)("a folder swapped for a symlink mid-read", () => {
       return handle;
     });
 
-    await expect(readLibraryFile([root], "Inner/Song.pro")).rejects.toThrow(/changed while being opened/);
+    await expect(readWorkspaceFile([root], "Inner/Song.pro")).rejects.toThrow(/changed while being opened/);
   });
 
   it("reads the same file when nothing moves", async () => {
-    const { bytes } = await readLibraryFile([root], "Inner/Song.pro");
+    const { bytes } = await readWorkspaceFile([root], "Inner/Song.pro");
     expect(new TextDecoder().decode(bytes)).toBe("inside");
   });
 });

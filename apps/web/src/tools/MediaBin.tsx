@@ -5,8 +5,8 @@ import { DiffView } from "../components/DiffView";
 import { AuditView } from "../components/AuditView";
 import { TreeView } from "../components/TreeView";
 import { ReorganiseView } from "../components/ReorganiseView";
-import { auditLibrary, type FindingId } from "@presenter-garage/core/lib/audit";
-import { diffLibraries } from "@presenter-garage/core/lib/diff";
+import { auditMediaBin, type FindingId } from "@presenter-garage/core/lib/audit";
+import { diffMediaBins } from "@presenter-garage/core/lib/diff";
 import { loadMediaBytes, type LoadedFile } from "@presenter-garage/core/lib/loadFile";
 import { forget, keep, KEYS, remember, type RememberedFile } from "../lib/persistence";
 import { useI18n } from "../i18n";
@@ -31,14 +31,14 @@ export function MediaBin() {
   const [auditFocus, setAuditFocus] = useState<FindingId | null>(null);
 
   const diff = useMemo(
-    () => (left && right ? diffLibraries(left.library, right.library) : null),
+    () => (left && right ? diffMediaBins(left.mediaBin, right.mediaBin) : null),
     [left, right]
   );
 
   // Either side will do when only one is loaded: an empty baseline slot is no
   // reason to show nothing at all.
   const inspected = auditSide === "right" ? (right ?? left) : (left ?? right);
-  const audit = useMemo(() => (inspected ? auditLibrary(inspected.library) : null), [inspected]);
+  const audit = useMemo(() => (inspected ? auditMediaBin(inspected.mediaBin) : null), [inspected]);
 
   /**
    * Restore whatever was loaded last time.
@@ -221,11 +221,11 @@ export function MediaBin() {
                   </button>
                 </div>
               )}
-              <AuditView audit={audit} lib={inspected.library} focus={auditFocus} />
+              <AuditView audit={audit} lib={inspected.mediaBin} focus={auditFocus} />
             </>
           )}
 
-          {tab === "browse" && inspected && <TreeView lib={inspected.library} />}
+          {tab === "browse" && inspected && <TreeView lib={inspected.mediaBin} />}
 
           {tab === "reorganise" && inspected && (
             <ReorganiseView

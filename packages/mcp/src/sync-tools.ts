@@ -6,10 +6,10 @@ import { z } from "zod";
 import { absoluteFolder } from "@presenter-garage/node/commands/out-folder";
 import { readSource } from "@presenter-garage/node/commands/source";
 import { planSync, readSyncInput, writeSync } from "@presenter-garage/node/commands/sync";
-import { LibraryError, openRoots } from "@presenter-garage/node/library";
+import { UserError, openRoots } from "@presenter-garage/node/workspace";
 import { answer } from "./answer";
-import type { Library, OpenLibrary } from "./library";
-import { approve, doubtAbout } from "./library-tools";
+import type { WorkspaceHolder, OpenWorkspace } from "./workspace-holder";
+import { approve, doubtAbout } from "./workspace-tools";
 import type { ReviewTools } from "./review-tools";
 
 /**
@@ -24,15 +24,15 @@ import type { ReviewTools } from "./review-tools";
 /** An absolute path a model gave, `file:` URL or not. */
 function absolute(given: string, what: string): string {
   const p = given.startsWith("file:") ? fileURLToPath(given) : given;
-  if (!path.isAbsolute(p)) throw new LibraryError(`Give ${what} as an absolute path, not ${given}.`);
+  if (!path.isAbsolute(p)) throw new UserError(`Give ${what} as an absolute path, not ${given}.`);
   return p;
 }
 
 export function registerSyncTool(
   server: McpServer,
   reviews: ReviewTools,
-  editable: () => Promise<OpenLibrary & { backupDir: string }>,
-  library: Pick<Library, "label">
+  editable: () => Promise<OpenWorkspace & { backupDir: string }>,
+  workspace: Pick<WorkspaceHolder, "label">
 ): RegisteredTool {
   return server.registerTool(
     "plan_sync_edits",
@@ -69,7 +69,7 @@ export function registerSyncTool(
         const other = base === "a" ? "b" : "a";
         const [baseRoot] = await openRoots([input.compare[base].root]);
         if (baseRoot !== open.root) {
-          throw new LibraryError(
+          throw new UserError(
             `This comparison writes into ${input.compare[base].root}, its base, and the library open now is ${open.root}. ` +
               "Open the base with use_library first, so the plan is made where it would be written."
           );
@@ -78,21 +78,21 @@ export function registerSyncTool(
         // The other library is read only once the person has let it be, as compare_libraries asks.
         const reply = await approve(server, signal, {
           message:
-            `Read ${await library.label(otherRoot)} again, to plan the changes your decisions take from it into ` +
-            `${await library.label(open.root)}? Nothing is written: the plan goes to a review page in ${dir}, ` +
+            `Read ${await workspace.label(otherRoot)} again, to plan the changes your decisions take from it into ` +
+            `${await workspace.label(open.root)}? Nothing is written: the plan goes to a review page in ${dir}, ` +
             `where you tick each change.${await doubtAbout(otherRoot)}`,
           cannotAsk: "This MCP client cannot ask its user to approve reading another library, so nothing was planned.",
           unchanged: "nothing was planned",
         });
         if (reply.action !== "accept") return { answer: reply.action };
-        if (signal.aborted) throw new LibraryError("The call was cancelled before the answer came back, so nothing was planned.");
+        if (signal.aborted) throw new UserError("The call was cancelled before the answer came back, so nothing was planned.");
         const roots = { [base]: open.root, [other]: otherRoot } as Record<"a" | "b", string>;
         // The words alone: no edit dates, so no older library read for them.
         const a = await readSource({ label: input.compare.a.label, path: roots.a }, { undated: true });
         const b = await readSource({ label: input.compare.b.label, path: roots.b }, { undated: true });
         const result = await planSync(input, a, b);
-        const libraries = [a.root, b.root, ...[a.legacy, b.legacy].filter((l) => l !== undefined)];
-        const written = await writeSync(dir, result, libraries, { root: open.root, backupDir: open.backupDir }, reviews.reviewsDir);
+        const workspaces = [a.root, b.root, ...[a.legacy, b.legacy].filter((l) => l !== undefined)];
+        const written = await writeSync(dir, result, workspaces, { root: open.root, backupDir: open.backupDir }, reviews.reviewsDir);
         const shown = written.review ? await reviews.present(written.review, signal) : { out: written.out };
         return { answer: "accept", ...shown, sync: written.summary, report: written.files };
       })

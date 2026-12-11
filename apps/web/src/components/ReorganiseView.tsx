@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import { auditLibrary, type FindingId } from "@presenter-garage/core/lib/audit";
-import { diffLibraries } from "@presenter-garage/core/lib/diff";
+import { auditMediaBin, type FindingId } from "@presenter-garage/core/lib/audit";
+import { diffMediaBins } from "@presenter-garage/core/lib/diff";
 import { download } from "@presenter-garage/core/lib/download";
-import { buildLibrary, itemLabel, itemPath, type MediaItem, type MediaLibrary, type PlaylistNode } from "@presenter-garage/core/lib/model";
+import { buildMediaBin, itemLabel, itemPath, type MediaItem, type MediaBin, type PlaylistNode } from "@presenter-garage/core/lib/model";
 import {
   applyOperations,
   exportFilename,
@@ -75,19 +75,19 @@ export function ReorganiseView({
     }
   }, [file.doc, operations]);
 
-  const editedLib = useMemo<MediaLibrary | null>(
-    () => (editedDoc ? buildLibrary(editedDoc) : null),
+  const editedLib = useMemo<MediaBin | null>(
+    () => (editedDoc ? buildMediaBin(editedDoc) : null),
     [editedDoc]
   );
 
   const pendingDiff = useMemo(
-    () => (editedLib ? diffLibraries(file.library, editedLib) : null),
-    [file.library, editedLib]
+    () => (editedLib ? diffMediaBins(file.mediaBin, editedLib) : null),
+    [file.mediaBin, editedLib]
   );
 
   // Quick fixes come from auditing the *edited* library, so an applied fix
   // stops being offered.
-  const audit = useMemo(() => (editedLib ? auditLibrary(editedLib) : null), [editedLib]);
+  const audit = useMemo(() => (editedLib ? auditMediaBin(editedLib) : null), [editedLib]);
 
   const duplicateFix = useMemo<QuickFix | null>(() => {
     if (!audit || audit.withinPlaylistDuplicates.length === 0) return null;
@@ -287,7 +287,7 @@ export function ReorganiseView({
               <EditableNode
                 key={node.uuid || node.path}
                 node={node}
-                library={editedLib}
+                mediaBin={editedLib}
                 depth={0}
                 queue={queue}
               />
@@ -301,12 +301,12 @@ export function ReorganiseView({
 
 function EditableNode({
   node,
-  library,
+  mediaBin,
   depth,
   queue,
 }: {
   node: PlaylistNode;
-  library: MediaLibrary;
+  mediaBin: MediaBin;
   depth: number;
   queue: (...ops: Operation[]) => void;
 }) {
@@ -355,7 +355,7 @@ function EditableNode({
               item={item}
               index={index}
               playlist={node}
-              library={library}
+              mediaBin={mediaBin}
               queue={queue}
             />
           ))}
@@ -363,7 +363,7 @@ function EditableNode({
             <EditableNode
               key={child.uuid || child.path}
               node={child}
-              library={library}
+              mediaBin={mediaBin}
               depth={depth + 1}
               queue={queue}
             />
@@ -378,13 +378,13 @@ function EditableItem({
   item,
   index,
   playlist,
-  library,
+  mediaBin,
   queue,
 }: {
-  item: MediaLibrary["items"][number];
+  item: MediaBin["items"][number];
   index: number;
   playlist: PlaylistNode;
-  library: MediaLibrary;
+  mediaBin: MediaBin;
   queue: (...ops: Operation[]) => void;
 }) {
   const { t } = useI18n();
@@ -452,7 +452,7 @@ function EditableItem({
           }}
         >
           <option value="">{r.moveTo}</option>
-          {library.playlists
+          {mediaBin.playlists
             .filter((p) => p.uuid !== playlist.uuid)
             .map((p) => (
               <option key={p.uuid} value={p.uuid}>

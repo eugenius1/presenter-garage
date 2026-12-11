@@ -63,7 +63,7 @@ describe("FileSlot", () => {
     await waitFor(() => expect(onLoad).toHaveBeenCalledTimes(1));
     const loaded = onLoad.mock.calls[0][0];
     expect(loaded.filename).toBe("Media");
-    expect(loaded.library.items.length).toBeGreaterThan(0);
+    expect(loaded.mediaBin.items.length).toBeGreaterThan(0);
     expect(loaded.exportSafe).toBe(true);
   });
 

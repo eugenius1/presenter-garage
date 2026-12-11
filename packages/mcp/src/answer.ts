@@ -1,4 +1,4 @@
-import { LibraryError } from "@presenter-garage/node/library";
+import { UserError } from "@presenter-garage/node/workspace";
 
 /**
  * What every tool's answer goes through on its way to the wire, and the
@@ -35,7 +35,7 @@ export function toJson(value: unknown): string {
 /**
  * Wrap a tool's answer for the wire.
  *
- * A `LibraryError` is something the model can act on -- a wrong path, a file
+ * A `UserError` is something the model can act on -- a wrong path, a file
  * that is a chord chart -- so it goes back as a tool error rather than a
  * protocol failure, which a client may show to nobody.
  */
@@ -43,7 +43,7 @@ export async function answer(run: () => Promise<unknown>) {
   try {
     return { content: [{ type: "text" as const, text: toJson(await run()) }] };
   } catch (e) {
-    if (!(e instanceof LibraryError)) throw e;
+    if (!(e instanceof UserError)) throw e;
     return { isError: true, content: [{ type: "text" as const, text: e.message }] };
   }
 }

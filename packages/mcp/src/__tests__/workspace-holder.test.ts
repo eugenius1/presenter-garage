@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ElicitRequestSchema, ListRootsRequestSchema, type ElicitRequest, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import { syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
-import { isProPresenterLibrary, Library, openLibrary } from "../library";
+import { isProPresenterWorkspace, WorkspaceHolder, openWorkspaceAt } from "../workspace-holder";
 import { connect } from "./connect";
 
 /**
@@ -122,15 +122,15 @@ describe("the library open", () => {
   });
 
   it("counts as a client's library only a workspace or a ProPresenter folder itself", async () => {
-    expect(await isProPresenterLibrary(first)).toBe(true);
-    expect(await isProPresenterLibrary(tmp)).toBe(false);
-    expect(await isProPresenterLibrary(path.join(first, "Libraries", "Default"))).toBe(false);
-    expect(await isProPresenterLibrary(project)).toBe(false);
-    expect(await isProPresenterLibrary(path.join(tmp, "missing"))).toBe(false);
+    expect(await isProPresenterWorkspace(first)).toBe(true);
+    expect(await isProPresenterWorkspace(tmp)).toBe(false);
+    expect(await isProPresenterWorkspace(path.join(first, "Libraries", "Default"))).toBe(false);
+    expect(await isProPresenterWorkspace(project)).toBe(false);
+    expect(await isProPresenterWorkspace(path.join(tmp, "missing"))).toBe(false);
     const above = path.join(tmp, "Above");
     fs.mkdirSync(path.join(above, "ProPresenter", "Playlists"), { recursive: true });
-    expect(await isProPresenterLibrary(above)).toBe(false);
-    expect(await isProPresenterLibrary(path.join(above, "ProPresenter"))).toBe(true);
+    expect(await isProPresenterWorkspace(above)).toBe(false);
+    expect(await isProPresenterWorkspace(path.join(above, "ProPresenter"))).toBe(true);
   });
 
   it("is still the folder above a ProPresenter folder when the server is started on it", async () => {
@@ -177,7 +177,7 @@ describe("use_library", () => {
   it("opens the library the person approves, having shown them both paths", async () => {
     const { client, call } = await asking();
     const switched = (await call("use_library", { path: second })).json();
-    expect(switched).toMatchObject({ answer: "accept", library: { path: second, source: "approved", editing: true } });
+    expect(switched).toMatchObject({ answer: "accept", workspace: { path: second, source: "approved", editing: true } });
     expect(asked).toHaveLength(1);
     const message = (asked[0].params as { message: string }).message;
     expect(message).toContain(first);
@@ -205,7 +205,7 @@ describe("use_library", () => {
 
   it("takes a file: URI as well as a path", async () => {
     const { client, call } = await asking();
-    expect((await call("use_library", { path: uri(second) })).json().library.path).toBe(second);
+    expect((await call("use_library", { path: uri(second) })).json().workspace.path).toBe(second);
     await client.close();
   });
 
@@ -213,7 +213,7 @@ describe("use_library", () => {
     const { client, call } = await asking();
     reply = () => ({ action: "decline" });
     const declined = (await call("use_library", { path: second })).json();
-    expect(declined).toMatchObject({ answer: "decline", library: { path: first } });
+    expect(declined).toMatchObject({ answer: "decline", workspace: { path: first } });
     expect((await call("current_library")).json().path).toBe(first);
     await client.close();
   });
@@ -230,7 +230,7 @@ describe("use_library", () => {
 
   it("asks nothing to reopen the library already open, and refuses a relative path or a folder that is not there", async () => {
     const { client, call } = await asking();
-    expect((await call("use_library", { path: first })).json()).toMatchObject({ unchanged: true, library: { path: first } });
+    expect((await call("use_library", { path: first })).json()).toMatchObject({ unchanged: true, workspace: { path: first } });
     expect((await call("use_library", { path: "Second" })).text).toMatch(/absolute path/);
     expect((await call("use_library", { path: path.join(tmp, "missing") })).text).toMatch(/not found/);
     expect(asked).toHaveLength(0);
@@ -340,7 +340,7 @@ describe("use_library", () => {
   it("is offered by a read-only server too, which reads the library it opens and still writes nothing", async () => {
     const { client, call } = await connect(first, { readOnly: true }, { elicitation: { form: {} } });
     client.setRequestHandler(ElicitRequestSchema, acceptAll);
-    expect((await call("use_library", { path: second })).json().library).toMatchObject({ path: second, editing: false });
+    expect((await call("use_library", { path: second })).json().workspace).toMatchObject({ path: second, editing: false });
     expect((await client.listTools()).tools.map((t) => t.name)).not.toContain("plan_slide_edits");
     await client.close();
   });
@@ -355,8 +355,8 @@ describe("a write held to its library", () => {
 
   it("holds off a switch until it has written, and refuses a write queued behind a switch", async () => {
     const options = { backupDir: backups, registered: async () => [] };
-    const start = await openLibrary(first, "configured", options);
-    const library = new Library(start, options);
+    const start = await openWorkspaceAt(first, "configured", options);
+    const library = new WorkspaceHolder(start, options);
 
     // An apply under way: the switch asked meanwhile waits for it.
     const writing = gate();

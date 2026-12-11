@@ -6,7 +6,7 @@ import {
   type ConfiguredGroup,
   type ConfiguredMacro,
 } from "@presenter-garage/core/lib/configuration";
-import { findGroups, findMacros, LibraryError, readLibraryFile } from "@presenter-garage/node/library";
+import { findGroups, findMacros, UserError, readWorkspaceFile } from "@presenter-garage/node/workspace";
 
 /** ProPresenter's configured groups and macros: `read_groups_and_macros`. */
 
@@ -32,10 +32,10 @@ async function readConfigured<T>(
   if (!file) return { items: [], problem: missing };
   try {
     // Through the library folder, as every other read: `Configuration` can be a symlink leading out of it.
-    const { path: real, bytes } = await readLibraryFile([root], file);
+    const { path: real, bytes } = await readWorkspaceFile([root], file);
     return { path: real, items: read(bytes) };
   } catch (e) {
-    // protobuf.js says why it could not decode; a LibraryError says why it could not read.
+    // protobuf.js says why it could not decode; a UserError says why it could not read.
     return { path: file, items: [], problem: (e as Error).message };
   }
 }
@@ -58,7 +58,7 @@ export async function readConfiguration(root: string): Promise<Configuration> {
     ),
   ]);
   if (!groups.path && !macros.path) {
-    throw new LibraryError(
+    throw new UserError(
       "Found neither ProPresenter's configured groups nor its macros. Point the server at the ProPresenter " +
         "folder (the one holding `Libraries` and `Configuration`) or at a ProPresenter 22 workspace."
     );

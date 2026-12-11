@@ -17,10 +17,10 @@ import {
 import {
   findPresentations,
   isFile,
-  LibraryError,
+  UserError,
   readFoundFile,
   resolveInRoots,
-} from "@presenter-garage/node/library";
+} from "@presenter-garage/node/workspace";
 import { explain, presentationName } from "@presenter-garage/node/presentations";
 import { sha256 } from "@presenter-garage/node/write";
 import {
@@ -79,7 +79,7 @@ export async function rulesFor(inline: unknown, rulesDirs: readonly string[]): P
   try {
     return { set: parseRules(inline), stale: false, defaulted: false, inline: true };
   } catch (e) {
-    if (e instanceof RulesError) throw new LibraryError(e.message);
+    if (e instanceof RulesError) throw new UserError(e.message);
     throw e;
   }
 }
@@ -113,7 +113,7 @@ export async function checkPresentations(
   const resolved = target ? await resolveInRoots([root], target) : undefined;
   const single = resolved !== undefined && (await isFile(resolved));
   if (single && !isPresentationFile(path.basename(resolved))) {
-    throw new LibraryError(`Not a presentation (.pro) file: ${target}`);
+    throw new UserError(`Not a presentation (.pro) file: ${target}`);
   }
   const loaded = await rulesFor(inline, rulesDirs);
   const { problems, ...config } = await rulesConfiguration([root]);
@@ -129,7 +129,7 @@ export async function checkPresentations(
     if (asked.has(library)) continue;
     asked.add(library);
     const unknown = unknownMacros(loaded.set, config, { library });
-    if (unknown.length) throw new LibraryError(`The rules name macros ProPresenter's list in ${root} does not have: ${unknown.join(", ")}`);
+    if (unknown.length) throw new UserError(`The rules name macros ProPresenter's list in ${root} does not have: ${unknown.join(", ")}`);
   }
 
   // Truncated either way: a walk that hit its cap left files unchecked, and a
@@ -222,7 +222,7 @@ export async function readRules(rulesDirs: readonly string[]): Promise<RulesAnsw
   try {
     loaded = await loadRules(found);
   } catch (e) {
-    if (!(e instanceof LibraryError)) throw e;
+    if (!(e instanceof UserError)) throw e;
     problems = [e.message];
   }
   const markdown = loaded?.markdown ?? found?.markdown;
@@ -252,12 +252,12 @@ async function prose(file: string) {
  */
 export async function saveRulesFile(rulesDirs: readonly string[], rules: unknown, root: string, compiledFrom: string) {
   const found = await findRules(undefined, rulesDirs);
-  if (!found?.markdown) throw new LibraryError(`No ${RULES_MD} found in ${rulesDirs.join(" or ")}: rules are compiled from one.`);
+  if (!found?.markdown) throw new UserError(`No ${RULES_MD} found in ${rulesDirs.join(" or ")}: rules are compiled from one.`);
   let set: RuleSet;
   try {
     set = parseRules(rules);
   } catch (e) {
-    if (e instanceof RulesError) throw new LibraryError(e.message);
+    if (e instanceof RulesError) throw new UserError(e.message);
     throw e;
   }
   // Refused before writing: a name the library's list does not have would
@@ -268,7 +268,7 @@ export async function saveRulesFile(rulesDirs: readonly string[], rules: unknown
   // is checked.
   const { macros } = await rulesConfiguration([root]);
   const unknown = unknownMacros(set, { macros: macros ?? [] }, { library: undefined });
-  if (unknown.length) throw new LibraryError(`These macros are not in ProPresenter's list: ${unknown.join(", ")}. Nothing was written.`);
+  if (unknown.length) throw new UserError(`These macros are not in ProPresenter's list: ${unknown.join(", ")}. Nothing was written.`);
   const saved = await saveRules(found.markdown, set, compiledFrom);
   return { path: saved.path, rules: saved.set.rules.length, exceptions: saved.set.exceptions.length };
 }

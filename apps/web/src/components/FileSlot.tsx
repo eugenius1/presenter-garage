@@ -85,7 +85,7 @@ export function FileSlot({ role, hint, wrongKindHint, file, onLoad, onClear }: P
     );
   }
 
-  const { library: lib } = file;
+  const { mediaBin: lib } = file;
   return (
     <div className="slot">
       <div className="slot-role">{role}</div>

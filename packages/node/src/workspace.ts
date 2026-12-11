@@ -2,10 +2,10 @@ import { constants as fsConstants } from "node:fs";
 import fs, { type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { isPresentationFile } from "@presenter-garage/core/lib/folder";
-import { isInside, LibraryError, type FoundFile, type FoundTheme } from "./paths";
+import { isInside, UserError, type FoundFile, type FoundTheme } from "./paths";
 import { documentAt, databaseAt, databaseOf, workspacesIn } from "./database";
 
-export { isInside, LibraryError, type FoundFile, type FoundTheme };
+export { isInside, UserError, type FoundFile, type FoundTheme };
 
 /**
  * The folders the server may read, and nothing outside them.
@@ -36,17 +36,17 @@ export const MAX_WALK_DIRS = 50_000;
 
 /** Resolve the configured roots, refusing any that is not a readable folder. */
 export async function openRoots(dirs: readonly string[]): Promise<string[]> {
-  if (dirs.length === 0) throw new LibraryError("No library folder configured.");
+  if (dirs.length === 0) throw new UserError("No library folder configured.");
   const roots: string[] = [];
   for (const dir of dirs) {
     let real: string;
     try {
       real = await fs.realpath(dir);
     } catch {
-      throw new LibraryError(`Library folder not found: ${dir}`);
+      throw new UserError(`Library folder not found: ${dir}`);
     }
     if (!(await fs.stat(real)).isDirectory()) {
-      throw new LibraryError(`Not a folder: ${dir}`);
+      throw new UserError(`Not a folder: ${dir}`);
     }
     roots.push(real);
     // Recognised now, so a path handed out later is known to be a document's.
@@ -55,7 +55,7 @@ export async function openRoots(dirs: readonly string[]): Promise<string[]> {
     // with nothing to say the folder inside it was meant.
     const inside = await workspacesIn(real);
     if (inside.length > 0) {
-      throw new LibraryError(
+      throw new UserError(
         `${dir} holds ProPresenter's workspaces and is not one itself. Give the workspace to read: ${inside.join(", ")}`
       );
     }
@@ -87,7 +87,7 @@ export async function resolveInRoots(roots: readonly string[], p: string): Promi
     // Another root may still hold the same relative path legitimately.
     outside = true;
   }
-  throw new LibraryError(
+  throw new UserError(
     outside ? `Outside the configured library folders: ${p}` : `Not found in the configured library folders: ${p}`
   );
 }
@@ -127,7 +127,7 @@ async function isSameFile(file: string, handle: FileHandle): Promise<boolean> {
  * Read a file inside the roots, refusing anything absurdly large.
  *
  * The path must be one this module produced: from the walk below, or resolved
- * by `readLibraryFile`. Opened with `O_NOFOLLOW` so a file swapped for a
+ * by `readWorkspaceFile`. Opened with `O_NOFOLLOW` so a file swapped for a
  * symlink is refused rather than followed, and sized from the open handle so
  * the cap is checked before anything is read.
  *
@@ -139,7 +139,7 @@ async function isSameFile(file: string, handle: FileHandle): Promise<boolean> {
  * which catches a link swapped in for the open and back out before the check.
  * What is left is a swap timed separately around each of those calls.
  *
- * Every failure comes back as a `LibraryError`, because to a caller scanning
+ * Every failure comes back as a `UserError`, because to a caller scanning
  * a library one unreadable file is a finding about that file, not a crash.
  */
 export async function readFoundFile(file: string): Promise<FoundFile> {
@@ -149,14 +149,14 @@ export async function readFoundFile(file: string): Promise<FoundFile> {
   try {
     handle = await fs.open(file, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
     const stat = await handle.stat();
-    if (!(await isUnmoved(file))) throw new LibraryError(`Could not read ${file}: it is reached through a symlink`);
-    if (!(await isSameFile(file, handle))) throw new LibraryError(`Could not read ${file}: it changed while being opened`);
-    if (!stat.isFile()) throw new LibraryError(`Not a file: ${file}`);
-    if (stat.size > MAX_FILE_BYTES) throw new LibraryError(`Too large to be a ProPresenter file: ${file}`);
+    if (!(await isUnmoved(file))) throw new UserError(`Could not read ${file}: it is reached through a symlink`);
+    if (!(await isSameFile(file, handle))) throw new UserError(`Could not read ${file}: it changed while being opened`);
+    if (!stat.isFile()) throw new UserError(`Not a file: ${file}`);
+    if (stat.size > MAX_FILE_BYTES) throw new UserError(`Too large to be a ProPresenter file: ${file}`);
     return { bytes: await handle.readFile(), size: stat.size, modified: stat.mtime };
   } catch (e) {
-    if (e instanceof LibraryError) throw e;
-    throw new LibraryError(`Could not read ${file}: ${(e as NodeJS.ErrnoException).code ?? (e as Error).message}`);
+    if (e instanceof UserError) throw e;
+    throw new UserError(`Could not read ${file}: ${(e as NodeJS.ErrnoException).code ?? (e as Error).message}`);
   } finally {
     await handle?.close();
   }
@@ -186,7 +186,7 @@ export async function isFile(real: string): Promise<boolean> {
 }
 
 /** Read one file from inside the roots, refusing anything absurdly large. */
-export async function readLibraryFile(roots: readonly string[], p: string): Promise<FoundFile & { path: string }> {
+export async function readWorkspaceFile(roots: readonly string[], p: string): Promise<FoundFile & { path: string }> {
   const real = await resolveInRoots(roots, p);
   return { path: real, ...(await readFoundFile(real)) };
 }
@@ -196,7 +196,7 @@ export async function resolveFolder(roots: readonly string[], p: string): Promis
   const real = await resolveInRoots(roots, p);
   if (await (await databaseOf(real))?.hasFolder(real)) return real;
   const stat = await fs.stat(real).catch(() => undefined);
-  if (!stat?.isDirectory()) throw new LibraryError(`Not a folder: ${p}`);
+  if (!stat?.isDirectory()) throw new UserError(`Not a folder: ${p}`);
   return real;
 }
 

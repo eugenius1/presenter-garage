@@ -7,7 +7,7 @@ import {
   type TextIssueKind,
 } from "../presentation";
 import { extractLines } from "../rtf";
-import { hasRealLibrary, libraryFiles, readLibraryFile } from "./corpus";
+import { hasRealLibrary, libraryFiles, readWorkspaceFile } from "./corpus";
 import { syntheticTextPresentation, textLines } from "./synthetic";
 
 const ALL: TextIssueKind[] = [
@@ -237,7 +237,7 @@ describe.skipIf(!hasRealLibrary)("a whole real library", () => {
     let filesTouched = 0;
 
     for (const file of files) {
-      const bytes = readLibraryFile(file);
+      const bytes = readWorkspaceFile(file);
       const fixes = plan(bytes);
       if (fixes.length === 0) continue;
 
@@ -260,7 +260,7 @@ describe.skipIf(!hasRealLibrary)("a whole real library", () => {
 
   it("changes only the lines it said it would", () => {
     for (const file of files) {
-      const bytes = readLibraryFile(file);
+      const bytes = readWorkspaceFile(file);
       const fixes = plan(bytes);
       if (fixes.length === 0) continue;
 

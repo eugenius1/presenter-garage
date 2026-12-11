@@ -7,7 +7,7 @@ import { ReorganiseView } from "../ReorganiseView";
 import { I18nProvider } from "../../i18n";
 import { loadMediaFile, type LoadedFile } from "@presenter-garage/core/lib/loadFile";
 import { checkFidelity } from "@presenter-garage/core/lib/decode";
-import { buildLibrary, decodeMediaDocument } from "@presenter-garage/core/lib/model";
+import { buildMediaBin, decodeMediaDocument } from "@presenter-garage/core/lib/model";
 import { syntheticMediaFile } from "@presenter-garage/core/lib/__tests__/synthetic";
 
 async function loadSynthetic(): Promise<LoadedFile> {
@@ -122,8 +122,8 @@ describe("ReorganiseView", () => {
       const bytes = new Uint8Array(await captured.blob!.arrayBuffer());
       expect(checkFidelity(bytes).fidelity).toBe("identical");
 
-      const exported = buildLibrary(decodeMediaDocument(bytes));
-      expect(exported.items.length).toBe(file.library.items.length - 1);
+      const exported = buildMediaBin(decodeMediaDocument(bytes));
+      expect(exported.items.length).toBe(file.mediaBin.items.length - 1);
     } finally {
       restore();
     }

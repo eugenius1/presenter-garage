@@ -144,7 +144,7 @@ export const en = {
     effectOff: "effect: {name} (off)",
   },
 
-  library: {
+  mediaBin: {
     heading: "Library",
     appOn: "ProPresenter {version} on {platform}",
     items: "Items",

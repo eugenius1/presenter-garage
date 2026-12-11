@@ -13,7 +13,7 @@ import {
   type InsertSide,
   type SourceEdit,
 } from "../rtf-edit";
-import { hasRealLibrary, libraryFiles, readLibraryFile } from "./corpus";
+import { hasRealLibrary, libraryFiles, readWorkspaceFile } from "./corpus";
 import { insidePair, rtfWithHeader as rtf, syntheticTextPresentation, textLines } from "./synthetic";
 
 /**
@@ -716,7 +716,7 @@ describe.skipIf(!hasRealLibrary)("writing into every line of a real library", ()
   beforeAll(() => {
     if (!hasRealLibrary) return;
     for (const file of libraryFiles()) {
-      for (const box of readPresentation(decodePresentation(readLibraryFile(file))).textBoxes) {
+      for (const box of readPresentation(decodePresentation(readWorkspaceFile(file))).textBoxes) {
         sources.push({ file, rtf: box.rtf });
       }
     }
@@ -822,7 +822,7 @@ describe.skipIf(!hasRealLibrary)("adding a line beside every line of a real libr
   beforeAll(() => {
     if (!hasRealLibrary) return;
     for (const file of libraryFiles()) {
-      for (const box of readPresentation(decodePresentation(readLibraryFile(file))).textBoxes) {
+      for (const box of readPresentation(decodePresentation(readWorkspaceFile(file))).textBoxes) {
         sources.push({ file, rtf: box.rtf });
       }
     }

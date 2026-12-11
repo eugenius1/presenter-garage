@@ -1,9 +1,9 @@
 import path from "node:path";
-import { auditLibrary } from "@presenter-garage/core/lib/audit";
+import { auditMediaBin as findMediaBinProblems } from "@presenter-garage/core/lib/audit";
 import { checkFidelity, DecodeError } from "@presenter-garage/core/lib/decode";
 import { loadMediaBytes } from "@presenter-garage/core/lib/loadFile";
 import { applicationInfo, itemLabel, itemPath, type MediaItem } from "@presenter-garage/core/lib/model";
-import { findMediaBin, LibraryError, readLibraryFile } from "@presenter-garage/node/library";
+import { findMediaBin, UserError, readWorkspaceFile } from "@presenter-garage/node/workspace";
 import { readPresentationPlaylists } from "@presenter-garage/node/playlists";
 import { fidelityOf } from "./fidelity";
 
@@ -18,12 +18,12 @@ import { fidelityOf } from "./fidelity";
  */
 async function loadMediaBin(root: string, file: string | undefined) {
   const target = file ?? (await findMediaBin([root]));
-  if (!target) throw new LibraryError("No media bin found. Pass the path of the `Media` file inside ProPresenter's `Playlists` folder.");
-  const { path: real, bytes, converted } = await readLibraryFile([root], target);
+  if (!target) throw new UserError("No media bin found. Pass the path of the `Media` file inside ProPresenter's `Playlists` folder.");
+  const { path: real, bytes, converted } = await readWorkspaceFile([root], target);
   try {
     return { path: real, converted, loaded: loadMediaBytes(path.basename(real), bytes) };
   } catch (e) {
-    if (e instanceof DecodeError) throw new LibraryError(`${target}: not a ProPresenter media bin (${e.code}).`);
+    if (e instanceof DecodeError) throw new UserError(`${target}: not a ProPresenter media bin (${e.code}).`);
     throw e;
   }
 }
@@ -40,14 +40,14 @@ function compactItem(item: MediaItem) {
 
 export async function readMediaBin(root: string, file?: string) {
   const { path: real, converted, loaded } = await loadMediaBin(root, file);
-  const { library } = loaded;
+  const { mediaBin } = loaded;
   return {
     path: real,
-    appVersion: library.appVersion,
-    platform: library.platform,
+    appVersion: mediaBin.appVersion,
+    platform: mediaBin.platform,
     fidelity: fidelityOf(converted, loaded.fidelity),
-    itemCount: library.items.length,
-    playlists: library.playlists.map((playlist) => ({
+    itemCount: mediaBin.items.length,
+    playlists: mediaBin.playlists.map((playlist) => ({
       path: playlist.path,
       items: playlist.items.map(compactItem),
     })),
@@ -62,7 +62,7 @@ export async function readMediaBin(root: string, file?: string) {
  */
 export async function auditMediaBin(root: string, file?: string) {
   const { path: real, loaded } = await loadMediaBin(root, file);
-  const audit = auditLibrary(loaded.library);
+  const audit = findMediaBinProblems(loaded.mediaBin);
   const located = (item: MediaItem) => ({ ...compactItem(item), playlist: item.playlistPath });
 
   return {
@@ -98,7 +98,7 @@ export async function auditMediaBin(root: string, file?: string) {
 export async function readPlaylists(root: string, file?: string) {
   const read = await readPresentationPlaylists(root, file);
   if (!read) {
-    throw new LibraryError("No presentation playlists found. Pass the path of the `Library` file inside ProPresenter's `Playlists` folder.");
+    throw new UserError("No presentation playlists found. Pass the path of the `Library` file inside ProPresenter's `Playlists` folder.");
   }
   return {
     path: read.path,

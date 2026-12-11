@@ -2,7 +2,7 @@
 //   npm run report -- /path/to/ProPresenter/Media [--lang=fr]
 import fs from "node:fs";
 import { loadMediaBytes } from "./lib/loadFile";
-import { auditLibrary } from "./lib/audit";
+import { auditMediaBin } from "./lib/audit";
 import { createI18n, detectLanguage, LANGUAGES, type Lang } from "./i18n/core";
 import { describeModsInline } from "./i18n/describe";
 
@@ -22,23 +22,23 @@ const lang: Lang = LANGUAGES.includes(langArg as Lang)
 const i18n = createI18n(lang);
 const { t, f, num, quote, plural } = i18n;
 
-const { library: lib, fidelity } = loadMediaBytes(path, new Uint8Array(fs.readFileSync(path)));
-const audit = auditLibrary(lib);
+const { mediaBin: lib, fidelity } = loadMediaBytes(path, new Uint8Array(fs.readFileSync(path)));
+const audit = auditMediaBin(lib);
 
 const mods = (descriptors: Parameters<typeof describeModsInline>[1]) =>
   describeModsInline(i18n, descriptors);
 
 console.log(path);
 console.log(
-  `${f(t.library.appOn, { version: lib.appVersion, platform: lib.platform })} · ${fidelity}`
+  `${f(t.mediaBin.appOn, { version: lib.appVersion, platform: lib.platform })} · ${fidelity}`
 );
 console.log(
   [
     plural(t.tools.mediaBin.items, audit.totals.items),
     plural(t.tools.mediaBin.playlists, audit.totals.playlists),
-    `${num(audit.totals.video)} ${t.library.video}`,
-    `${num(audit.totals.image)} ${t.library.image}`,
-    `${num(audit.totals.modified)} ${t.library.modified}`,
+    `${num(audit.totals.video)} ${t.mediaBin.video}`,
+    `${num(audit.totals.image)} ${t.mediaBin.image}`,
+    `${num(audit.totals.modified)} ${t.mediaBin.modified}`,
   ].join(" · ")
 );
 

@@ -1,5 +1,5 @@
 import { groupBy } from "./collections";
-import { itemPath, type MediaItem, type MediaLibrary, type ModDescriptor, type PlaybackSettings } from "./model";
+import { itemPath, type MediaItem, type MediaBin, type ModDescriptor, type PlaybackSettings } from "./model";
 
 /**
  * Diff two media-bin snapshots.
@@ -90,8 +90,8 @@ export interface DiffResult {
   changes: Change[];
   playlistChanges: PlaylistChange[];
   counts: Record<ChangeType, number>;
-  left: MediaLibrary;
-  right: MediaLibrary;
+  left: MediaBin;
+  right: MediaBin;
 }
 
 const PLAYBACK_KEYS: PlaybackKey[] = [
@@ -154,7 +154,7 @@ function movedPlaylist(before: MediaItem, after: MediaItem): boolean {
   return before.playlistPath !== after.playlistPath;
 }
 
-export function diffLibraries(left: MediaLibrary, right: MediaLibrary): DiffResult {
+export function diffMediaBins(left: MediaBin, right: MediaBin): DiffResult {
   const changes: Change[] = [];
   const matchedLeft = new Set<MediaItem>();
   const matchedRight = new Set<MediaItem>();
@@ -277,8 +277,8 @@ export function diffLibraries(left: MediaLibrary, right: MediaLibrary): DiffResu
   };
 }
 
-function diffPlaylists(left: MediaLibrary, right: MediaLibrary): PlaylistChange[] {
-  const flatten = (lib: MediaLibrary) => {
+function diffPlaylists(left: MediaBin, right: MediaBin): PlaylistChange[] {
+  const flatten = (lib: MediaBin) => {
     const byUuid = new Map<
       string,
       { path: string; name: string; parent: string; items: number }

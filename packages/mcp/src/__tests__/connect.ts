@@ -1,7 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { ClientCapabilities } from "@modelcontextprotocol/sdk/types.js";
-import { openLibrary } from "../library";
+import { openWorkspaceAt } from "../workspace-holder";
 import { createServer, type ServerOptions } from "../server";
 
 /** Call a tool and unwrap its one text answer. */
@@ -25,7 +25,7 @@ export async function connect(
   setUp?: (client: Client) => void
 ) {
   const opts: ServerOptions = { registered: async () => [], ...options };
-  const server = createServer(typeof folder === "string" ? await openLibrary(folder, "configured", opts) : folder, opts);
+  const server = createServer(typeof folder === "string" ? await openWorkspaceAt(folder, "configured", opts) : folder, opts);
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test", version: "0" }, { capabilities });
   setUp?.(client);

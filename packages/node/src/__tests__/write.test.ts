@@ -3,7 +3,7 @@ import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { openRoots } from "../library";
+import { openRoots } from "../workspace";
 import { openBackupDir, replaceWithBackup, type Replacement } from "../write";
 
 /**

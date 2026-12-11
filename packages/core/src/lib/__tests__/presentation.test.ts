@@ -10,7 +10,7 @@ import {
 } from "../presentation";
 import { examine } from "../fixes";
 import { extractLines } from "../rtf";
-import { hasRealLibrary, libraryFiles, readLibraryFile } from "./corpus";
+import { hasRealLibrary, libraryFiles, readWorkspaceFile } from "./corpus";
 import { syntheticTextPresentation } from "./synthetic";
 
 const checkPresentationFile = (filename: string, bytes: Uint8Array) =>
@@ -266,7 +266,7 @@ describe.skipIf(!hasRealLibrary)("against real presentations", () => {
     let slides = 0;
 
     for (const name of files) {
-      const result = checkPresentationFile(name, readLibraryFile(name));
+      const result = checkPresentationFile(name, readWorkspaceFile(name));
       expect(result.error, name).toBeUndefined();
       slides += result.slideCount;
     }
@@ -285,7 +285,7 @@ describe.skipIf(!hasRealLibrary)("against real presentations", () => {
     const latest = Date.now() + 24 * 3600 * 1000;
     let dated = 0;
     for (const name of files) {
-      const details = readDetails(decodePresentation(readLibraryFile(name)));
+      const details = readDetails(decodePresentation(readWorkspaceFile(name)));
       for (const iso of [details.lastModified, details.lastUsed]) {
         if (!iso) continue;
         dated++;
@@ -298,7 +298,7 @@ describe.skipIf(!hasRealLibrary)("against real presentations", () => {
 
   it("re-encodes every file byte for byte", () => {
     for (const name of files) {
-      const bytes = readLibraryFile(name);
+      const bytes = readWorkspaceFile(name);
       const again = encodePresentation(decodePresentation(bytes));
       expect(Buffer.compare(Buffer.from(bytes), Buffer.from(again)), name).toBe(0);
     }
@@ -310,7 +310,7 @@ describe.skipIf(!hasRealLibrary)("against real presentations", () => {
     let lines = 0;
     let leading = 0;
     for (const name of files) {
-      const doc = readPresentation(decodePresentation(readLibraryFile(name)));
+      const doc = readPresentation(decodePresentation(readWorkspaceFile(name)));
       for (const box of doc.textBoxes) {
         for (const line of box.lines) {
           if (line.text.trim() === "") continue;

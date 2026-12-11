@@ -3,7 +3,7 @@ import { createI18n } from "@presenter-garage/core/i18n/core";
 import { revertEdits, type RevertGap, type RevertSide, type RevertSlide } from "@presenter-garage/core/lib/revert";
 import { readStructure, sameStructure, type StructureChange } from "@presenter-garage/core/lib/structure";
 import { structureChanges, type StructureDifference } from "@presenter-garage/core/lib/structure-diff";
-import { LibraryError, resolveInRoots } from "./library";
+import { UserError, resolveInRoots } from "./workspace";
 import { planFiles, type RequestedChange, type RequestedEdit } from "./planning";
 import type { PlannedFile } from "./plans";
 import { open } from "./presentations";
@@ -142,7 +142,7 @@ export function differenceSentence(d: StructureDifference, names: GroupNames = (
 
 /**
  * The edits that put `file` back as it read at revision `id`, planned and
- * checked, or a `LibraryError` saying why not. `roots` are the library's,
+ * checked, or a `UserError` saying why not. `roots` are the library's,
  * as for any plan; `max` is the most changes the plan may hold; `thisPeer`,
  * this computer's ProPresenter peer, says who made the revision as
  * `revisionHistory()` says it.
@@ -164,7 +164,7 @@ export async function planRevert(roots: readonly string[], file: string, id: str
 
   const { lines, structure, gaps } = revertEdits(now, then);
   if (gaps.length > 0) {
-    throw new LibraryError(
+    throw new UserError(
       `${real} cannot be put back as it read at revision ${id} with the edits that can be made: ${gaps.map(gapSentence).join("; ")}. Nothing was planned.`
     );
   }
@@ -173,12 +173,12 @@ export async function planRevert(roots: readonly string[], file: string, id: str
     // A group's colour or tie is not among it: a revert puts those back with the group's name.
     const left = differences(now, then, names);
     if (left.length > 0) {
-      throw new LibraryError(
+      throw new UserError(
         `${real} cannot be put back as it read at revision ${id}: it differs only in what no edit can change, having ` +
           `${left.join("; ")}. Nothing was planned.`
       );
     }
-    throw new LibraryError(`${real} already reads as it did at revision ${id}: nothing to change. Nothing was planned.`);
+    throw new UserError(`${real} already reads as it did at revision ${id}: nothing to change. Nothing was planned.`);
   }
 
   const edits: RequestedEdit[] = lines.map((line) => ({ path: real, ...line }));
@@ -186,7 +186,7 @@ export async function planRevert(roots: readonly string[], file: string, id: str
   const [planned] = await planFiles(roots, edits, changes, max);
   // Planned from another read than the one the edits were worked out on: the presentation changed in between.
   if (planned.sha256 !== sha256) {
-    throw new LibraryError(`${real} changed while the revert was being planned. Plan it again. Nothing was planned.`);
+    throw new UserError(`${real} changed while the revert was being planned. Plan it again. Nothing was planned.`);
   }
 
   // The whole plan made in memory on the document, as applying would make it, and read as the revision.
@@ -198,7 +198,7 @@ export async function planRevert(roots: readonly string[], file: string, id: str
   );
   const left = compared(made, then, names);
   if (left.said.length > 0) {
-    throw new LibraryError(
+    throw new UserError(
       `${real}: the edits that can be made would not make it read as it did at revision ${id}. Made, they would leave ` +
         `it with ${left.said.join("; ")}.${advice(left)} Nothing was planned.`
     );
@@ -230,7 +230,7 @@ function rehearsed(snapshot: Uint8Array, fixes: readonly LineFix[], changes: rea
     root = rehearseDatabaseEdit(snapshot, fixes, changes);
   } catch (e) {
     if (!(e instanceof FixError)) throw e;
-    throw new LibraryError(`${file}: ${refusals[e.reason]}. Nothing was planned.`);
+    throw new UserError(`${file}: ${refusals[e.reason]}. Nothing was planned.`);
   }
   return open(file, convertRoot("Presentation", root, file));
 }

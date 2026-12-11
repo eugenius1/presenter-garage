@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeGroupsDocument, decodeMacrosDocument } from "@presenter-garage/core/lib/configuration";
 import { syntheticBridgeSong, syntheticGroupsFile, syntheticMacrosFile } from "@presenter-garage/core/lib/__tests__/synthetic";
 import { workspaceDocument, workspacePresentation } from "@presenter-garage/core/lib/__tests__/database-fixtures";
-import { openRoots } from "../library";
+import { openRoots } from "../workspace";
 import { applyPlan } from "../apply";
 import { planSlideEdits } from "../planning";
 import { everyLine, MAX_REVIEW_LINES, PlanStore } from "../plans";

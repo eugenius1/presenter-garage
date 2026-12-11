@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DiffView } from "../DiffView";
 import { I18nProvider } from "../../i18n";
 import { encodeDocument } from "@presenter-garage/core/lib/decode";
-import { diffLibraries } from "@presenter-garage/core/lib/diff";
+import { diffMediaBins } from "@presenter-garage/core/lib/diff";
 import { loadMediaBytes, type LoadedFile } from "@presenter-garage/core/lib/loadFile";
 import { decodeMediaDocument } from "@presenter-garage/core/lib/model";
 import { syntheticMediaFile } from "@presenter-garage/core/lib/__tests__/synthetic";
@@ -30,7 +30,7 @@ function pair(): { baseline: LoadedFile; compare: LoadedFile } {
 
 function renderPair() {
   const { baseline, compare } = pair();
-  const diff = diffLibraries(baseline.library, compare.library);
+  const diff = diffMediaBins(baseline.mediaBin, compare.mediaBin);
   render(
     <I18nProvider>
       <DiffView diff={diff} baseline={baseline} compare={compare} />
