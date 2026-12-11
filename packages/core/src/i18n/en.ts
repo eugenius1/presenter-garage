@@ -440,7 +440,7 @@ export const en = {
       // Why a desktop run wrote nothing at all.
       // Said before a person chooses changes to a ProPresenter Cloud workspace.
       cloudWrite:
-        "This is a ProPresenter Cloud workspace. A change made to the same text box on another computer, and not yet synced here, can replace this one, the whole text box at once, at the next sync.",
+        "This is a ProPresenter Cloud workspace. If the same text box was changed on another computer and that change has not synced here yet, only one of the two changes survives the next sync: one side's whole text box replaces the other's, and the other change is lost without a word from ProPresenter. Which survives is not the one made later. If anyone may be editing these songs elsewhere, let ProPresenter sync this workspace first.",
       runRefusals: {
         propresenterOpen:
           "ProPresenter has this workspace open, so nothing was written: a change made under it would be lost the next time it saves. Quit ProPresenter and save again.",
@@ -467,7 +467,7 @@ export const en = {
         documentShape:
           "this ProPresenter 22 document does not hold what the change edits where or as it was read, so it was left alone",
         unsynced:
-          "this Cloud presentation has changes ProPresenter has not sent to Cloud yet. Open ProPresenter, let it sync, quit it, and try again",
+          "this Cloud presentation has changes ProPresenter has not sent to Cloud yet. Open ProPresenter, resume Cloud sync if it is paused, let it sync, quit it, and try again",
         needsChange:
           "a change chosen needs another that was not chosen: a group is dropped only once every slide it holds is moved or removed, so nothing was written",
       },

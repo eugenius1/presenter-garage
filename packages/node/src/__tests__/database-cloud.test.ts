@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { LoroDoc } from "loro-crdt/base64";
+import { LoroDoc, LoroMap } from "loro-crdt/base64";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { planLineEdits, type LineFix } from "@presenter-garage/core/lib/fixes";
 import { encodePresentation, openPresentation } from "@presenter-garage/core/lib/presentation";
@@ -9,7 +9,7 @@ import { presentationFromDatabase } from "@presenter-garage/core/lib/database";
 import { coversVersion, decodeVersionVector, encodeVersionVector } from "@presenter-garage/core/lib/database-edit";
 import { openRoots } from "../workspace";
 import { REGISTRY, databaseAt, type Database } from "../database";
-import { readForPlanning, writeDatabaseEdits, type DatabaseReplacement } from "../database-write";
+import { readForPlanning, unsentChanges, writeDatabaseEdits, type DatabaseReplacement } from "../database-write";
 import { openBackupDir } from "../write";
 import { sqlite, storeOf } from "./database-db";
 import { createWritableWorkspace, presentationRoot, putPresentation, UUID } from "./database-writable";
@@ -109,7 +109,7 @@ suite("writing to a ProPresenter Cloud workspace", () => {
   it("refuses a document whose shared vector lags its version vector, at plan time and inside the lock", async () => {
     await cloudWorkspace({ lastShared: BEHIND });
     expect(await message(readForPlanning(ws, await documentNamed()))).toMatch(
-      /: this Cloud presentation has changes ProPresenter has not sent to Cloud yet\. Open ProPresenter, let it sync, quit it, and try again\. Nothing was planned\.$/
+      /: this Cloud presentation has changes ProPresenter has not sent to Cloud yet\. Open ProPresenter, resume Cloud sync if it is paused, let it sync, quit it, and try again\. Nothing was planned\.$/
     );
 
     // Planned while it was confirmed, then ProPresenter saved a change it has not sent yet.
@@ -173,6 +173,51 @@ suite("writing to a ProPresenter Cloud workspace", () => {
     registry.prepare("INSERT INTO workspaces VALUES (?, ?, 'Copy', NULL, '22.9.0', 'local')").run(UUID, path.join(tmp, "other"));
     registry.close();
     expect(await message(readForPlanning(ws, await documentNamed()))).toMatch(/lists it 2 times/);
+  });
+});
+
+describe("what a Cloud document has not sent, said beside the refusal", () => {
+  /** A song Cloud confirmed up to its import, then `step` saved by another peer, with a time, and not sent. */
+  function unsentAfter(step?: (root: LoroMap) => void, { shared = true } = {}) {
+    const doc = new LoroDoc();
+    doc.setPeerId(1);
+    const root = doc.getMap("root");
+    root.set("name", "Gloire");
+    root.setContainer("selected_arrangement", new LoroMap()).set("string", "A");
+    doc.commit();
+    const confirmed = encodeVersionVector(doc.version().toJSON());
+    if (step) {
+      doc.setPeerId(42);
+      step(root);
+      doc.commit({ timestamp: Date.parse("2026-12-10T19:30:00Z") / 1000 });
+    }
+    const snapshot = doc.export({ mode: "snapshot" });
+    doc.free();
+    return unsentChanges(
+      {
+        snapshot,
+        sha256: new Uint8Array(),
+        version_vector: new Uint8Array(),
+        last_shared_version_vector: shared ? confirmed : null,
+        last_shared_version_vector_absence_reason: shared ? null : 2,
+      },
+      "Gloire.pro"
+    );
+  }
+
+  it("says an edit is one, and when the last was made", () => {
+    expect(unsentAfter((root) => root.set("name", "Gloire à Dieu"))).toBe("The change not sent yet is an edit, the last made 2026-12-10T19:30:00.000Z.");
+  });
+
+  it("says when the change only records the arrangement the song was opened on", () => {
+    expect(unsentAfter((root) => root.setContainer("selected_arrangement", new LoroMap()).set("string", "B"))).toMatch(
+      /^The change not sent yet only records the arrangement the song was opened on/
+    );
+  });
+
+  it("says nothing where nothing can be told", () => {
+    expect(unsentAfter()).toBe("");
+    expect(unsentAfter((root) => root.set("name", "x"), { shared: false })).toBe("");
   });
 });
 
