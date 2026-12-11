@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { MAX_NOTE, type Choice, type ReviewData, type ViewChange, type ViewFile } from "@presenter-garage/core/lib/review-data";
+import { wordsFor, type ChangeWords } from "@presenter-garage/core/lib/change-words";
+import { shownGroupName } from "@presenter-garage/core/lib/slide-context";
 import { useI18n } from "../i18n";
 import { Becomes, ContextLine, LineText, SlideBlock } from "../slides";
 import { createSaver, type SaveStatus } from "./saving";
@@ -7,7 +9,9 @@ import { createSaver, type SaveStatus } from "./saving";
 /**
  * The review page: every change a plan holds, each among the slides around
  * it as the web app draws a finding, with a tick box and a one-line note,
- * for the person to choose which are made. See
+ * for the person to choose which are made, every change said in the
+ * page's language by core's `change-words.ts`, as the confirmation form
+ * says it. See
  * docs/design/guard3-review-file.md; the data is `ReviewData`, built by the
  * MCP server's `review-view.ts`.
  *
@@ -29,12 +33,23 @@ type Status = SaveStatus | { kind: "copySaved"; file: string } | { kind: "copyFa
 
 export type ReviewViewProps = { data: ReviewData } & ({ connection: ReviewConnection } | { snapshotAt: string });
 
+/** The words a change is said in, in the page's language. */
+function useChangeWords(): ChangeWords {
+  const { lang } = useI18n();
+  return useMemo(() => wordsFor(lang), [lang]);
+}
+
 export function ReviewView(props: ReviewViewProps) {
   const { data } = props;
   const readOnly = !("connection" in props);
   const connection = "connection" in props ? props.connection : undefined;
   const { t, f, plural, lang } = useI18n();
   const r = t.review;
+  const words = useChangeWords();
+  const title = data.files.length === 1 ? f(r.pageTitle, { name: data.files[0].name }) : plural(r.pageTitleMany, data.files.length, { n: data.files.length });
+  const before = words.beforeWriting(data.writing);
+  const warning = [before.cloud, before.closed].filter(Boolean).join(" ");
+  const refusals = t.tools.presentations.refusals;
 
   const [choices, setChoices] = useState<Record<string, Choice>>(data.choices);
   const [status, setStatus] = useState<Status | undefined>(connection ? { kind: "saved" } : undefined);
@@ -47,8 +62,8 @@ export function ReviewView(props: ReviewViewProps) {
   const closed = new Set([...data.written, ...data.needNewPlan]);
 
   useEffect(() => {
-    document.title = data.title;
-  }, [data.title]);
+    document.title = title;
+  }, [title]);
 
   useEffect(() => {
     const save = saver;
@@ -116,7 +131,7 @@ export function ReviewView(props: ReviewViewProps) {
       <header className="review-head">
         <h1>{readOnly ? r.titleSnapshot : r.title}</h1>
         <p className="sub">{readOnly ? r.introSnapshot : r.intro}</p>
-        {data.warning && <p className="review-warning">{data.warning}</p>}
+        <p className="review-warning">{warning}</p>
         {!readOnly && (
           <div className="review-actions">
             <button type="button" className="btn" disabled={stopped} onClick={() => setTicked(all, true)}>
@@ -149,7 +164,9 @@ export function ReviewView(props: ReviewViewProps) {
           {run.files
             .filter((file) => !file.written || file.reason)
             .map((file, j) => (
-              <p key={j}>{f(file.written ? r.writtenBut : r.notWritten, { name: file.name, why: file.detail || file.reason || "" })}</p>
+              <p key={j}>
+                {f(file.written ? r.writtenBut : r.notWritten, { name: file.name, why: [file.reason && refusals[file.reason], file.detail].filter(Boolean).join(": ") })}
+              </p>
             ))}
         </div>
       ))}
@@ -192,6 +209,7 @@ function FileView({
 }) {
   const { t } = useI18n();
   const r = t.review;
+  const words = useChangeWords();
   const byN = new Map(file.changes.map((change) => [change.n, change]));
   const ns = file.changes.map(({ n }) => n);
   const row = (n: number) => (
@@ -226,8 +244,8 @@ function FileView({
             <SlideBlock
               key={slide.slideIndex}
               slideIndex={slide.slideIndex}
-              group={slide.group}
-              macros={slide.macros}
+              group={shownGroupName(slide.group ?? "")}
+              macros={words.macroNames(slide.macros)}
               holds={slide.holds}
               empty={slide.entries.length === 0}
             >
@@ -263,6 +281,8 @@ function ChangeRow({
 }) {
   const { t, f } = useI18n();
   const r = t.review;
+  const words = useChangeWords();
+  const where = change.kind === "line" ? words.lineWhere(change) : words.changeWhere(change);
   const closed = written || needNewPlan;
   const after = written ? ` · ${r.written}` : needNewPlan ? ` · ${r.needNewPlan}` : "";
   return (
@@ -270,27 +290,27 @@ function ChangeRow({
       <div className="fix-head">
         <input
           type="checkbox"
-          aria-label={f(r.change, { n: change.n, where: change.where })}
+          aria-label={f(r.change, { n: change.n, where })}
           checked={choice.ticked}
           disabled={readOnly || disabled || closed}
           onChange={(e) => onTick([change.n], e.target.checked)}
         />
         <span className="node-count">
-          {change.n}. {change.where}
+          {change.n}. {where}
           {after}
         </span>
       </div>
-      {change.kind === "structure" ? (
-        <div>{change.said}</div>
+      {change.kind !== "line" ? (
+        <div>{words.describeChange(change)}</div>
       ) : (
         <>
           {change.insert ? (
-            <LineText label={change.insert === "before" ? r.addedBefore : r.addedAfter} text={change.beside ?? ""} />
+            <LineText label={change.insert === "before" ? r.addedBefore : r.addedAfter} text={change.before} />
           ) : (
-            <LineText text={change.before ?? ""} />
+            <LineText text={change.before} />
           )}
           <Becomes text={change.after} />
-          {change.styling && <div className="why">{f(r.styling, { list: change.styling.join("; ") })}</div>}
+          {change.styling && change.styling.length > 0 && <div className="why">{f(r.styling, { list: words.stylingList(change.styling) })}</div>}
         </>
       )}
       {readOnly ? (

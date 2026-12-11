@@ -71,8 +71,8 @@ describe("arranging a song's slides through the MCP server", () => {
     const before = fs.readFileSync(file);
     const planned = (await call("plan_slide_edits", PLAN)).json();
     expect(planned.files[0].changes).toEqual([
-      { n: 1, kind: "addMacro", slideIndex: 7, group: "Bridge", macro: "Louange" },
-      { n: 2, kind: "moveSlide", slideIndex: 7, from: { groupIndex: 2, group: "Bridge" }, to: { groupIndex: 1, group: "Chorus" } },
+      { n: 1, kind: "addMacro", slideIndex: 7, group: "Bridge", macro: "Louange", like: 1 },
+      { n: 2, kind: "moveSlide", slideIndex: 7, from: { groupIndex: 2, group: "Bridge" }, to: { groupIndex: 1, group: "Chorus", lastSlide: 6 } },
       { n: 3, kind: "duplicateSlide", slideIndex: 0, group: "Couplet 1", to: { groupIndex: 0, group: "Couplet 1", afterSlide: 0 } },
       { n: 4, kind: "removeSlide", slideIndex: 5, group: "Chorus", lines: [""], macros: [] },
       { n: 5, kind: "dropGroup", groupIndex: 2, name: "Bridge", slides: [7], arrangements: [{ name: "Default", positions: [2, 4] }] },
@@ -97,9 +97,11 @@ describe("arranging a song's slides through the MCP server", () => {
     ]);
     expect(said.change3[1]).toMatch(/^Slide copied: a new slide in group “Couplet 1”, right after slide 1, the same as slide 1 /);
     expect(said.change4).toEqual(["4. Macro Song (slide 6, Chorus)", "Slide removed from group “Chorus”: “”."]);
+    // Named by the group, not by its index and slides.
+    expect(said.change5[0]).toBe("5. Macro Song (group “Bridge”)");
     expect(said.change5[1]).toBe(
-      "Group dropped: “Bridge”, once slide 8 is moved or removed by the other changes here. Untick one of those and nothing in " +
-        "this presentation is written. Taken out of arrangement “Default” too, where it is 2 times (place 3, 5)."
+      "Group dropped: “Bridge”, once slide 8 is moved or removed by the other changes here. " +
+        "Taken out of arrangement “Default” too, where it is 2 times (place 3, 5)."
     );
     const context = Object.values(requestedSchema.properties).map((p) => p.description).join("\n");
     expect(context).toContain("> 8 [Bridge] (⟦1: + Louange⟧) ⟦2: moves to “Chorus”⟧ ⟦5: its group dropped⟧");
@@ -154,7 +156,7 @@ describe("adding a slide with its own words through the MCP server", () => {
     const { planId } = planned;
     const result = (await call("apply_slide_edits", { planId })).json();
     const said = Object.values(form(asked[0]).requestedSchema.properties);
-    expect(said[0].title).toBe("1. Macro Song (new slide in Chorus)");
+    expect(said[0].title).toBe("1. Macro Song (new slide in “Chorus”)");
     expect(said[0].description).toMatch(/^Slide added: a new slide in group “Chorus”, before slide 6, reading “Brand new ⏎ Second line”\. It is made from slide 4/);
     expect(said.map((p) => p.description).join("\n")).toContain("a new slide: Brand new ⏎ Second line");
     expect(result).toMatchObject({ answer: "accept", files: [{ written: true }] });

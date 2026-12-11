@@ -3,6 +3,8 @@ import { isLine, isStructural, type Edit } from "@presenter-garage/core/lib/edit
 import type { LineFix } from "@presenter-garage/core/lib/fixes";
 import type { StructureChange } from "@presenter-garage/core/lib/structure";
 import type { ContextSlide } from "@presenter-garage/core/lib/slide-context";
+import type { StylingNote } from "@presenter-garage/core/lib/change-view";
+import type { Lang } from "@presenter-garage/core/i18n/core";
 
 /**
  * A plan of slide-text edits, between being made and being applied: what
@@ -35,7 +37,7 @@ export interface PlannedFile {
    * Every edit, one tick box to each: lines of text, then structural
    * changes -- a group renamed, a macro swapped -- each with its number in
    * the whole plan, which is how the confirmation names it, and for a line,
-   * what it does to the styling on it, in words.
+   * what it does to the styling on it.
    */
   edits: PlannedEdit[];
   /**
@@ -50,25 +52,36 @@ export interface PlannedFile {
 export interface PlannedEdit {
   n: number;
   edit: Edit;
-  /** What a line's change does to the styling on it, in words; unset for one that touches none, and for a structural change. */
-  styling?: string[];
+  /** What a line's change does to the styling on it, where it changes any; unset otherwise, and for a structural change. */
+  styling?: StylingNote[];
+}
+
+/**
+ * How a plan is shown to the person choosing: the language its confirmation
+ * form speaks, and how many slides either side of a change are shown. How
+ * each change reads, never which changes are offered or chosen.
+ */
+export interface PlanShown {
+  lang?: Lang;
+  contextSlides?: number;
 }
 
 export interface Plan {
   id: string;
   created: number;
   files: PlannedFile[];
+  shown?: PlanShown;
 }
 
 /** Plans by id, for this server's lifetime only. */
 export class PlanStore {
   private readonly plans = new Map<string, Plan>();
 
-  add(files: PlannedFile[], now = Date.now()): Plan {
+  add(files: PlannedFile[], shown?: PlanShown, now = Date.now()): Plan {
     for (const [id, plan] of this.plans) if (now - plan.created > PLAN_TTL_MS) this.plans.delete(id);
     // Oldest first, as a Map iterates.
     while (this.plans.size >= MAX_PLANS) this.plans.delete(this.plans.keys().next().value!);
-    const plan = newPlan(files, now);
+    const plan = newPlan(files, shown, now);
     this.plans.set(plan.id, plan);
     return plan;
   }
@@ -82,7 +95,12 @@ export class PlanStore {
 }
 
 
-export const newPlan = (files: PlannedFile[], now = Date.now()): Plan => ({ id: randomUUID(), created: now, files });
+export const newPlan = (files: PlannedFile[], shown?: PlanShown, now = Date.now()): Plan => ({
+  id: randomUUID(),
+  created: now,
+  files,
+  ...(shown && Object.keys(shown).length > 0 && { shown }),
+});
 
 /** Every change of a plan, for a surface where the person ticked them before it was made. */
 export const everyLine = (plan: Plan) => new Set(plan.files.flatMap((file) => file.edits.map(({ n }) => n)));

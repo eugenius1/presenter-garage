@@ -348,7 +348,7 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
     const planned = (await edit("plan_slide_edits", { edits: [{ path: styled, boxIndex: 6, lineIndex: 0, text: "Que ton nom" }] })).json();
     const styling = [
       "All Caps on “ton nom,” → on “ton nom”",
-      "All Caps on the whole line, as before",
+      // A range on the whole line before and after is not said: nothing about it changes.
       "formatting that ran past the end of the text box is cut back to its end, which changes nothing visible",
     ];
     expect(planned.files[0].lines[0].styling).toEqual(styling);

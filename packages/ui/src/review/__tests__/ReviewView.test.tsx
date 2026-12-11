@@ -12,26 +12,52 @@ import { SAVE_DELAY_MS } from "../saving";
 /** Two presentations, three changes, as `reviewData()` would build them. */
 function data(overrides: Partial<ReviewData> = {}): ReviewData {
   return {
-    title: "Review: 2 presentations",
-    warning: "ProPresenter must be closed while this is written: close it first.",
+    writing: { cloud: false, database: false },
     files: [
       {
         name: "Song",
         changes: [
-          { n: 1, kind: "line", where: "slide 1 · Verse · line 1", before: "A tidy line", after: "A tidier line" },
-          { n: 2, kind: "line", where: "slide 1 · Verse · line 2", before: null, after: "<img src=x onerror=alert(1)>", insert: "after", beside: "And another" },
+          { n: 1, kind: "line", slideIndex: 0, group: "Verse", boxIndex: 0, lineIndex: 0, before: "A tidy line", after: "A tidier line" },
+          {
+            n: 2,
+            kind: "line",
+            slideIndex: 0,
+            group: "Verse",
+            boxIndex: 0,
+            lineIndex: 1,
+            insert: "after",
+            before: "And another",
+            after: "<img src=x onerror=alert(1)>",
+            styling: [{ kind: "likeBeside", attribute: "All Caps" }],
+          },
         ],
         runs: [
           [
-            { slideIndex: 0, group: "Verse", macros: ["Lights (off)"], holds: true, entries: [{ n: 1 }, { text: "And another" }, { n: 2 }] },
-            { slideIndex: 1, group: "Chorus", macros: [], holds: false, entries: [{ text: "<b>Sing</b>" }] },
+            {
+              slideIndex: 0,
+              group: "Verse",
+              macros: [{ name: "Lights", enabled: false }],
+              holds: true,
+              entries: [{ n: 1 }, { text: "And another", boxIndex: 0 }, { n: 2 }],
+              marks: [],
+            },
+            { slideIndex: 1, group: "Chorus", macros: [], holds: false, entries: [{ text: "<b>Sing</b>", boxIndex: 0 }], marks: [] },
           ],
         ],
         stray: [],
       },
       {
         name: "Other",
-        changes: [{ n: 3, kind: "structure", where: "group Verse", said: "Rename the group Verse to Verse 1" }],
+        changes: [
+          {
+            n: 3,
+            kind: "renameGroup",
+            groupIndex: 0,
+            slides: [0],
+            before: { name: "Verse", color: "none" },
+            after: { name: "Verse 1", color: "none" },
+          },
+        ],
         runs: [],
         stray: [3],
       },
@@ -81,8 +107,10 @@ describe("the review page", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Choose the slide edits to make");
     expect(screen.getByText(/close it first/)).toBeInTheDocument();
     expect(screen.getByText("A tidy line")).toBeInTheDocument();
-    expect(screen.getByText("Rename the group Verse to Verse 1")).toBeInTheDocument();
+    expect(screen.getByText(/^Group renamed: “Verse” → “Verse 1”\./)).toBeInTheDocument();
     expect(screen.getByText("slide 1 · Verse · Lights (off)")).toBeInTheDocument();
+    expect(screen.getByText("1. slide 1, Verse, text box 1, line 1")).toBeInTheDocument();
+    expect(screen.getByText("Styling: All Caps on the whole line, as on the line beside it")).toBeInTheDocument();
     // Lyrics and notes are text, never markup.
     expect(screen.getByText("<img src=x onerror=alert(1)>")).toBeInTheDocument();
     expect(screen.getByText("<b>Sing</b>")).toBeInTheDocument();
@@ -231,8 +259,8 @@ describe("the review page", () => {
       })
     );
     expect(screen.getByText(/2 of 3 presentations written/)).toBeInTheDocument();
-    expect(screen.getByText("Other: written, but readBackFailed")).toBeInTheDocument();
-    expect(screen.getByText("Third: not written (It changed since.)")).toBeInTheDocument();
+    expect(screen.getByText("Other: written, but the file on disk does not hold what was written; restore it from the backup")).toBeInTheDocument();
+    expect(screen.getByText("Third: not written (this file changed since it was scanned, so the fix no longer fits it: It changed since.)")).toBeInTheDocument();
     // Written as promised: counted, not listed.
     expect(screen.queryByText(/^Song:/)).not.toBeInTheDocument();
   });
@@ -241,7 +269,7 @@ describe("the review page", () => {
     served(data({ written: [3], needNewPlan: [1] }));
     expect(box(3)).toBeDisabled();
     expect(box(1)).toBeDisabled();
-    expect(screen.getByText(/3\. group Verse · written/)).toBeInTheDocument();
+    expect(screen.getByText(/3\. group “Verse”, slide 1 · written/)).toBeInTheDocument();
     expect(screen.getByText(/plan it again to make it/)).toBeInTheDocument();
     expect(screen.getByText("1 of 1 change chosen")).toBeInTheDocument();
   });
@@ -266,9 +294,25 @@ describe("the read-only snapshot", () => {
     expect(box(1)).toBeDisabled();
     expect(box(1).checked).toBe(false);
     expect(screen.getByText("Not </script> this")).toBeInTheDocument();
-    expect(screen.getByText(/Other: not written \(It changed since\.\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Other: not written \(.*: It changed since\.\)/)).toBeInTheDocument();
     expect(screen.getByText(/0 of 1 presentation written/)).toBeInTheDocument();
     expect(screen.getByText(/^Choices as of .*To change them, ask Claude to open this review\.$/)).toBeInTheDocument();
+  });
+});
+
+describe("in French", () => {
+  it("says every change, its place and what is said before a write in the page's language", () => {
+    render(
+      <I18nProvider lang="fr">
+        <ReviewView data={data({ writing: { cloud: false, database: true } })} connection={connection} />
+      </I18nProvider>
+    );
+    // The narrow spaces French sets before a colon and inside « » are whitespace to the matcher, which makes them plain spaces.
+    expect(screen.getByText(/^Groupe renommé : « Verse » → « Verse 1 »\./)).toBeInTheDocument();
+    expect(screen.getByText("1. diapositive 1, Verse, zone de texte 1, ligne 1")).toBeInTheDocument();
+    expect(screen.getByText("diapositive 1 · Verse · Lights (désactivée)")).toBeInTheDocument();
+    expect(screen.getByText(/^Quittez d'abord ProPresenter/)).toBeInTheDocument();
+    expect(document.title).toBe("Revue\u202f: 2 présentations");
   });
 });
 

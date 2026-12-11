@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { showChanges, type ChangeOnSlides } from "../change-view";
+import { changesAsText, marksExplained, type Mark } from "../change-text";
+import { wordsFor } from "../change-words";
+import type { ContextSlide } from "../slide-context";
+
+const slide = (slideIndex: number, lines: string[], groupName = "Verse", macros: ContextSlide["macros"] = []): ContextSlide => ({
+  slideIndex,
+  groupName,
+  macros,
+  lines: lines.map((text, lineIndex) => ({ boxIndex: 0, lineIndex, text })),
+});
+
+const context = [slide(0, ["a"]), slide(1, ["b"], "Verse", [{ name: "Louange", enabled: true }]), slide(2, ["c"], "Chorus"), slide(3, ["d"], "Chorus")];
+
+/** The text of a plan's one file, and the marks it used. */
+function text(changes: ChangeOnSlides[], radius = 1) {
+  const used = new Set<Mark>();
+  const out = changesAsText(wordsFor("en"), { name: "Song", changes: changes.map((c) => c.change), shown: showChanges(changes, context, radius) }, used);
+  return { out, used };
+}
+
+describe("a structural change among the slides, as plain text", () => {
+  it("marks a slide moved where it is and where it goes, and a macro swapped and added in the heading", () => {
+    const { out, used } = text([
+      { change: { n: 1, kind: "moveSlide", slideIndex: 0, from: { groupIndex: 0, group: "Verse", beforeSlide: 1 }, to: { groupIndex: 1, group: "Chorus", beforeSlide: 3 } }, slides: [0, 3] },
+      { change: { n: 2, kind: "swapMacro", slideIndex: 1, macroIndex: 0, group: "Verse", before: "Louange", after: "Bienvenue" }, slides: [1] },
+      { change: { n: 3, kind: "addMacro", slideIndex: 1, group: "Verse", macro: "Lumières", like: 1 }, slides: [1] },
+    ]);
+    expect(out.get(1)!.description.split("\n\n").slice(1)).toEqual([
+      [
+        "Slides 1–4:",
+        "> 1 [Verse] ⟦1: moves to “Chorus”⟧: a",
+        "> 2 [Verse] (⟦2: Louange⟧, ⟦3: + Lumières⟧): b",
+        "  3 [Chorus]: c",
+        "> 4 [Chorus] ⟦1: slide 1 goes before this⟧: d",
+      ].join("\n"),
+    ]);
+    expect(out.get(2)!.description.endsWith("Slides 1–4: shown under change 1.")).toBe(true);
+    expect([...used].sort()).toEqual(["head", "holds", "macroAdded", "note"]);
+  });
+
+  it("explains only the marks used, in the reader's language", () => {
+    expect(marksExplained(wordsFor("en"), new Set<Mark>(["changed"]))).toBe("Marks: ⟦n: …⟧ the line change n changes.");
+    expect(marksExplained(wordsFor("fr"), new Set<Mark>(["changed"]))).toBe("Repères : ⟦n: …⟧ la ligne que change la modification n.");
+    expect(marksExplained(wordsFor("en"), new Set())).toBe("");
+  });
+
+  it("says a line marked blank, and a box's lines joined, only when they are", () => {
+    const { used } = text([
+      { change: { n: 1, kind: "line", slideIndex: 2, group: "Chorus", boxIndex: 0, lineIndex: 0, before: "c", after: "C" }, slides: [2] },
+    ], 0);
+    expect([...used]).toEqual(["changed"]);
+  });
+});

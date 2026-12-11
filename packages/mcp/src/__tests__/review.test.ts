@@ -7,7 +7,6 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { ElicitRequestSchema, type ElicitRequest, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import type { ClientCapabilities } from "@modelcontextprotocol/sdk/types.js";
 import { syntheticTextPresentation, textLines } from "@presenter-garage/core/lib/__tests__/synthetic";
-import { createI18n } from "@presenter-garage/core/i18n/core";
 import { sqlite } from "@presenter-garage/node/__tests__/database-db";
 import { createWritableWorkspace, presentationRoot, putPresentation } from "@presenter-garage/node/__tests__/database-writable";
 import { openInBrowser } from "../loopback";
@@ -170,12 +169,14 @@ describe("the page", () => {
     expect(page.headers["content-security-policy"]).toMatch(/script-src 'nonce-/);
     const data = JSON.parse((await request(`${url}review.json`)).body);
     expect(data.files.map((f: { name: string }) => f.name)).toEqual(["Song", "Other"]);
-    expect(data.warning).toMatch(/close it first/);
+    // What the person is told before a write, said by the page in its own language.
+    expect(data.writing).toEqual({ cloud: false, database: false });
     expect(data.files[0].changes[0]).toMatchObject({ n: 1, kind: "line", before: "A tidy line", after: "A tidier line" });
     // Each change in its line's place among the slides around it, as they read.
     const first = data.files[0].runs[0];
-    expect(first[0]).toMatchObject({ slideIndex: 0, group: "Verse", holds: true, entries: [{ n: 1 }, { text: "And another" }] });
-    expect(first.map((slide: { slideIndex: number }) => slide.slideIndex)).toEqual([0, 1, 2]);
+    expect(first[0]).toMatchObject({ slideIndex: 0, group: "Verse", holds: true, entries: [{ n: 1 }, { text: "And another", boxIndex: 0 }] });
+    // One slide either side, by default.
+    expect(first.map((slide: { slideIndex: number }) => slide.slideIndex)).toEqual([0, 1]);
     expect(data.files[0].stray).toEqual([]);
     expect(data.choices).toEqual({ 1: { ticked: true }, 2: { ticked: true }, 3: { ticked: true } });
 
@@ -492,8 +493,7 @@ describe.skipIf(!sqlite)("a review of a ProPresenter 22 Cloud workspace", () => 
     const edits = [{ path: "Libraries/Default/Song.pro", boxIndex: 6, lineIndex: 0, text: "Que ton nom" }];
     const { review, url } = await planReview(call, { edits });
     const data = JSON.parse((await request(`${url}review.json`)).body);
-    expect(data.warning.startsWith(createI18n("en").t.tools.presentations.cloudWrite)).toBe(true);
-    expect(data.warning).toMatch(/Quit ProPresenter first/);
+    expect(data.writing).toEqual({ cloud: true, database: true });
     const result = (await call("apply_slide_edits", { review })).json();
     expect(result).toMatchObject({ answer: "notAsked", files: [{ written: true, lines: 1 }] });
     const read = (await call("read_presentation", { path: "Libraries/Default/Song.pro" })).json();

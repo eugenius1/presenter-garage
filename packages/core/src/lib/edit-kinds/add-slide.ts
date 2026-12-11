@@ -60,6 +60,8 @@ export const addSlide: StructureKind<SlideAdd> = {
     lines: change.lines,
     // What the template's box reads, which the new slide's does not: the lines its edits replace or take out.
     was: [...new Set(change.fixes.filter((fix) => !fix.insert).map((fix) => fix.before))],
+    // None of them, but lines put beside them: the box keeps its own and gains these.
+    ...(change.fixes.length > 0 && change.fixes.every((fix) => fix.insert) && { adds: change.fixes.flatMap((fix) => (fix.after === null ? [] : [fix.after])) }),
     to: plannedPlace(change.to),
   }),
 

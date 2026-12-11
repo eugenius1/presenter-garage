@@ -1,6 +1,6 @@
 import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { MAX_REVIEW_LINES, newPlan, planFiles, planView, type PlannedFile, type RequestedChange, type RequestedEdit } from "@presenter-garage/node/edits";
+import { MAX_REVIEW_LINES, newPlan, planFiles, planView, type PlannedFile, type PlanShown, type RequestedChange, type RequestedEdit } from "@presenter-garage/node/edits";
 import { absoluteFolder } from "@presenter-garage/node/commands/out-folder";
 import { UserError } from "@presenter-garage/node/workspace";
 import {
@@ -23,7 +23,7 @@ import { snapshotHtml } from "./review-page";
 import { openInBrowser } from "./loopback";
 import { reviewHost } from "./review-server";
 import { showPage, type Shown } from "./show-page";
-import { beforeWriting, count } from "./wording";
+import { beforeWriting, count, sayRefusals } from "./wording";
 
 /**
  * Choosing slide edits on a review page rather than in a form: a plan made
@@ -104,9 +104,18 @@ export function summaryRequest(review: Review, chosen: ReadonlySet<number>) {
 export interface ReviewTools {
   /** The tools only reviews have, offered and withdrawn with the other editing tools. */
   tools: RegisteredTool[];
-  plan(open: OpenWorkspace & { backupDir: string }, edits: RequestedEdit[], structural: RequestedChange[], out: string, signal: AbortSignal): Promise<unknown>;
+  /** `shown` is kept with the plan; `radius` slides are kept either side of each change, for the page to show. */
+  plan(
+    open: OpenWorkspace & { backupDir: string },
+    edits: RequestedEdit[],
+    structural: RequestedChange[],
+    out: string,
+    signal: AbortSignal,
+    shown?: PlanShown,
+    radius?: number
+  ): Promise<unknown>;
   /** As `plan`, for files already planned (a revert, planned and checked as one). */
-  planned(open: OpenWorkspace & { backupDir: string }, files: PlannedFile[], out: string, signal: AbortSignal): Promise<Record<string, unknown>>;
+  planned(open: OpenWorkspace & { backupDir: string }, files: PlannedFile[], out: string, signal: AbortSignal, shown?: PlanShown): Promise<Record<string, unknown>>;
   /** Where plans' hashes are recorded, for a review made elsewhere and then shown with `present`. */
   reviewsDir: string;
   /** Put a review already made in front of the person, as `plan` does its own. */
@@ -208,12 +217,12 @@ export function registerReviewTools(
 
   return {
     tools,
-    async plan(open, edits, structural, out, signal) {
-      return this.planned(open, await planFiles([open.root], edits, structural, MAX_REVIEW_LINES), out, signal);
+    async plan(open, edits, structural, out, signal, shown, radius) {
+      return this.planned(open, await planFiles([open.root], edits, structural, MAX_REVIEW_LINES, radius), out, signal, shown);
     },
 
-    async planned(open, files, out, signal) {
-      const review = await createReview(absoluteFolder(out, "the review"), [open.root], newPlan(files), { root: open.root, backupDir: open.backupDir }, reviewsDir);
+    async planned(open, files, out, signal, shown) {
+      const review = await createReview(absoluteFolder(out, "the review"), [open.root], newPlan(files, shown), { root: open.root, backupDir: open.backupDir }, reviewsDir);
       return this.present(review, signal);
     },
 
@@ -279,7 +288,7 @@ export function registerReviewTools(
         unrecorded = `The outcome could not be saved in the review (${(e as Error).message}): its page will not show it.`;
       }
       await snapshot(review.folder);
-      return { answer: asked ? "accept" : "notAsked", review: review.folder, ...run, notes, ...(unrecorded && { unrecorded }) };
+      return { answer: asked ? "accept" : "notAsked", review: review.folder, ...sayRefusals(run), notes, ...(unrecorded && { unrecorded }) };
     },
   };
 }

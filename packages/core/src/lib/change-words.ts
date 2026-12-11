@@ -1,0 +1,180 @@
+import { createI18n, type I18n, type Lang } from "../i18n/core";
+import type { LineChange, StylingNote } from "./change-view";
+import type { PlannedChange, PlannedPlace, PlannedRef, PlannedTie } from "./planned-change";
+import type { SlideMacro } from "./presentation";
+
+/**
+ * How a planned change is said to whoever reads it, in their language:
+ * where it is, for its tick box's title, and what it does, as it is and as
+ * it would be. One place, so a change never reads one way in the form and
+ * another on the page. Every part of a change that is written is said.
+ */
+
+export type ChangeWords = ReturnType<typeof changeWords>;
+
+const cache = new Map<Lang, ChangeWords>();
+
+/** The words for `lang`, made once. */
+export const wordsFor = (lang: Lang): ChangeWords => {
+  let words = cache.get(lang);
+  if (!words) cache.set(lang, (words = changeWords(createI18n(lang))));
+  return words;
+};
+
+/** The line mark: between a slide's lines wherever they are joined on one line of text. */
+export const LINE_MARK = "⏎";
+
+export function changeWords({ t, f, plural, list }: I18n) {
+  const c = t.change;
+  const q = (text: string) => `${c.quoteOpen}${text}${c.quoteClose}`;
+  const slide = (i: number) => f(c.slide, { n: i + 1 });
+  const slides = (indexes: readonly number[]) =>
+    indexes.length === 0 ? c.noSlides : indexes.length === 1 ? slide(indexes[0]) : f(c.slides, { list: indexes.map((i) => i + 1).join(", ") });
+  const group = (name: string) => f(c.group, { name: q(name) });
+  /** A slide's lines on one line, quoted, or that it has none. */
+  const lines = (text: readonly string[]) => (text.length === 0 ? c.noText : q(text.join(` ${LINE_MARK} `)));
+  const ref = ({ name, uuid }: PlannedRef) => (uuid === undefined ? q(name) : f(c.named, { name: q(name), uuid: uuid ?? c.noUuid }));
+  const tie = ({ name, uuid }: PlannedTie) => (name ? (uuid ? f(c.named, { name: q(name), uuid }) : q(name)) : uuid ? f(c.uuid, { uuid }) : c.none);
+
+  const place = (to: PlannedPlace) => {
+    const g = q(to.group);
+    if (to.beforeSlide !== undefined) return f(c.beforeSlide, { group: g, n: to.beforeSlide + 1 });
+    if (to.afterSlide !== undefined) return f(c.rightAfter, { group: g, n: to.afterSlide + 1 });
+    return f(to.lastSlide !== undefined ? c.atEnd : c.atEndEmpty, { group: g });
+  };
+
+  const styling = (note: StylingNote) => {
+    const part = (text: string) => (text === "" ? c.noneOfIt : q(text));
+    switch (note.kind) {
+      case "moves":
+        return f(c.stylingMoves, { attribute: note.attribute, before: part(note.before), after: part(note.after) });
+      case "goes":
+        return f(c.stylingGoes, { attribute: note.attribute, before: part(note.before) });
+      case "added":
+        return f(c.stylingAdded, { attribute: note.attribute, after: part(note.after) });
+      case "likeBeside":
+        return f(c.stylingBeside, { attribute: note.attribute });
+      case "cutBack":
+        return c.cutBack;
+    }
+  };
+
+  /** Where a structural change is, for its tick box's title. */
+  const changeWhere = (change: PlannedChange): string => {
+    const on = (i: number, name: string | undefined) => [slide(i), name].filter((part) => part !== undefined).join(", ");
+    switch (change.kind) {
+      case "renameGroup":
+        return `${group(change.before.name)}, ${slides(change.slides)}`;
+      case "dropGroup":
+        return group(change.name);
+      case "moveSlide":
+        return f(c.moveAt, { n: change.slideIndex + 1, from: change.from.group, to: change.to.group });
+      case "removeSlide":
+        return on(change.slideIndex, change.group);
+      case "addSlide":
+        return f(c.newSlideAt, { group: q(change.to.group) });
+      case "addMacro":
+      case "swapMacro":
+      case "duplicateSlide":
+        return on(change.slideIndex, change.group);
+    }
+  };
+
+  /** A structural change as it is and as it would be, every part of it that changes said. */
+  const describeChange = (change: PlannedChange): string => {
+    switch (change.kind) {
+      case "addMacro":
+        return [
+          f(c.macroAdded, { name: q(change.macro) }),
+          ...(change.collection ? [f(c.macroCollection, { name: q(change.collection) })] : []),
+          f(c.macroStored, { n: change.like + 1 }),
+        ].join(" ");
+      case "moveSlide": {
+        const from = change.from.beforeSlide === undefined ? f(c.lastSlideOf, { group: q(change.from.group) }) : f(c.beforeSlide, { group: q(change.from.group), n: change.from.beforeSlide + 1 });
+        return f(c.slideMoved, { from, to: place(change.to) });
+      }
+      case "duplicateSlide":
+        return f(c.slideCopied, { to: place(change.to), n: change.slideIndex + 1 });
+      case "addSlide": {
+        const box = change.was.length > 0 ? f(c.boxReplaces, { lines: lines(change.was) }) : change.adds ? f(c.boxAdds, { lines: lines(change.adds) }) : c.boxSame;
+        return f(c.slideAdded, { to: place(change.to), lines: lines(change.lines), n: change.like + 1, box });
+      }
+      case "removeSlide":
+        return [
+          f(c.slideRemoved, { group: q(change.group), lines: lines(change.lines) }),
+          ...(change.macros.length > 0 ? [f(c.slideTriggers, { macros: change.macros.map(q).join(", ") })] : []),
+        ].join(" ");
+      case "dropGroup":
+        return [
+          change.slides.length === 0
+            ? f(c.groupDroppedEmpty, { name: q(change.name) })
+            : plural(c.groupDropped, change.slides.length, { name: q(change.name), slides: slides(change.slides) }),
+          ...change.arrangements.map(({ name, positions }) =>
+            plural(c.arrangement, positions.length, { name: q(name), places: positions.map((p) => p + 1).join(", ") })
+          ),
+        ].join(" ");
+      case "swapMacro": {
+        const macro = (name: string, uuid: string | null | undefined) => (change.uuids ? ref({ name, uuid }) : q(name));
+        const said = [f(c.macroSwapped, { before: macro(change.before, change.uuids?.before), after: macro(change.after, change.uuids?.after) })];
+        if (change.recorded) {
+          said.push(f(c.collectionChanged, { after: ref(change.recorded.after), before: change.recorded.before ? ref(change.recorded.before) : c.none }));
+        }
+        if (change.actionName) said.push(f(c.actionRenamed, { before: q(change.actionName.before), after: q(change.actionName.after) }));
+        return said.join(" ");
+      }
+      case "renameGroup": {
+        const { before, after } = change;
+        const said = [before.name === after.name ? f(c.groupKept, { name: q(after.name) }) : f(c.groupRenamed, { before: q(before.name), after: q(after.name) })];
+        if (change.recolored) {
+          const source = change.restored ? c.asRevision : c.asConfigured;
+          said.push(f(change.recolored.sameToEye ? c.colourSameToEye : c.colour, { before: before.color, after: after.color, source }));
+        }
+        if (change.untied) said.push(f(change.restored ? c.untiedRestored : c.untied, { was: tie(change.untied) }));
+        if (change.retied) said.push(f(change.restored ? c.retiedRestored : c.retied, { will: tie(change.retied.to), was: tie(change.retied.from) }));
+        said.push(c.arrangementsKeep);
+        return said.join(" ");
+      }
+    }
+  };
+
+  /**
+   * Where a line is, for its tick box's title. Box and line too: a slide can
+   * hold the same line twice, and a person choosing one of them has to be
+   * able to tell which.
+   */
+  const lineWhere = (line: Pick<LineChange, "slideIndex" | "group" | "boxIndex" | "lineIndex" | "insert">) =>
+    [
+      slide(line.slideIndex),
+      line.group,
+      f(line.insert === "before" ? c.addedBeforeAt : line.insert === "after" ? c.addedAfterAt : c.lineAt, { box: line.boxIndex + 1, line: line.lineIndex + 1 }),
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+  /**
+   * A line as it is and as it would read, and what it does to the styling on
+   * it. An added line as it would read, and the line it goes beside as it
+   * reads now, so it can be placed without the slide in front of them.
+   */
+  const lineSaid = (line: Pick<LineChange, "insert" | "before" | "after" | "styling">) => {
+    const after = line.after === null ? c.lineRemoved : q(line.after);
+    const said = line.insert
+      ? f(line.insert === "before" ? c.addedBefore : c.addedAfter, { beside: line.before ? q(line.before) : c.emptyLine, after })
+      : f(c.lineChanged, { before: q(line.before), after });
+    return line.styling?.length ? `${said}. ${f(c.styling, { list: stylingList(line.styling) })}` : said;
+  };
+
+  /** What a line's change does to its styling, every range that changes, as one list. */
+  const stylingList = (notes: readonly StylingNote[]) => notes.map(styling).join("; ");
+
+  /** A slide's macros by name, one switched off said so. */
+  const macroNames = (macros: readonly SlideMacro[]) => macros.map((m) => (m.enabled ? m.name : f(c.macroOff, { name: m.name })));
+
+  /** Said before anything is written: to quit ProPresenter, or close what it has open, and a Cloud workspace's warning. */
+  const beforeWriting = ({ cloud, database }: { cloud: boolean; database: boolean }) => ({
+    cloud: cloud ? t.tools.presentations.cloudWrite : "",
+    closed: database ? c.quitFirst : c.closeFirst,
+  });
+
+  return { t, f, plural, list, q, slide, lines, changeWhere, describeChange, lineWhere, lineSaid, stylingList, macroNames, beforeWriting };
+}

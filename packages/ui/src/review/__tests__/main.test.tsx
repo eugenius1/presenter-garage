@@ -16,9 +16,17 @@ describe("the page's entry", () => {
     const snapshot: ReviewSnapshot = {
       at: "2026-12-09T22:30:00Z",
       review: {
-        title: "Review: 1 presentation",
-        warning: "",
-        files: [{ name: "Song", changes: [{ n: 1, kind: "structure", where: "group Verse", said: "Rename the group </script> Verse" }], runs: [], stray: [1] }],
+        writing: { cloud: false, database: false },
+        files: [
+          {
+            name: "Song",
+            changes: [
+              { n: 1, kind: "renameGroup", groupIndex: 0, slides: [], before: { name: "</script> Verse", color: "none" }, after: { name: "Verse", color: "none" } },
+            ],
+            runs: [],
+            stray: [1],
+          },
+        ],
         choices: { 1: { ticked: true } },
         written: [],
         needNewPlan: [],
@@ -28,7 +36,7 @@ describe("the page's entry", () => {
     // As `reviewPage()` writes it: every `<` escaped.
     document.body.innerHTML = `<script type="application/json" id="data">${JSON.stringify(snapshot).replace(/</g, "\\u003c")}</script><div id="root"></div>`;
     await import("../main");
-    expect(await screen.findByText("Rename the group </script> Verse")).toBeInTheDocument();
+    expect(await screen.findByText(/^Group renamed: “<\/script> Verse” → “Verse”\./)).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Slide edits reviewed");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
     expect(fetched).not.toHaveBeenCalled();
