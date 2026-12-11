@@ -210,6 +210,22 @@ describe("a message outside footprints", () => {
     expect(keyed(groups).cue_groups["#order"]).toEqual(order.slice(1));
   });
 
+  it("writes a slide's first macro onto a cue with no actions, from another cue's template", () => {
+    const slides = readStructure(decodePresentation(bytes)).slides;
+    const bare = slides.findIndex((slide) => slide.macros.length === 0);
+    expect(slides.some((slide) => slide.macros.length > 0)).toBe(true);
+    const file = variant((doc) => {
+      cueOf(doc, slides[bare].cueUuid!).actions = [];
+    });
+    const [change] = planStructure(decodePresentation(file), [{ kind: "addMacro", slideIndex: bare, macro: "Bienvenue" }], config) as MacroAdd[];
+    expect(change.actionIndex).toBe(0);
+    expect(change.template.cueUuid).not.toBe(slides[bare].cueUuid);
+    expect(refusal(() => applyFixes(file, [change]))).toBeUndefined();
+    const written = decodePresentation(applyFixes(file, [change])) as any;
+    expect(cueOf(written, slides[bare].cueUuid!).actions).toHaveLength(1);
+    expect(readStructure(written).slides[bare].macros.map((m) => m.name)).toEqual(["Bienvenue"]);
+  });
+
   it("keeps an empty list, so a list given its first item reads back the same outside it", () => {
     const before = decodePresentation(bytes) as any;
     const after = decodePresentation(bytes) as any;
