@@ -389,7 +389,7 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
       const result = (await cloudCall("apply_slide_edits", { planId: planned.planId })).json();
       const { message } = asks[0].params as { message: string };
       expect(message.startsWith(createI18n("en").t.tools.presentations.cloudWrite)).toBe(true);
-      expect(message).toMatch(/not yet synced here, can replace this one/);
+      expect(message).toMatch(/only one of the two changes survives the next sync/);
       expect(result.files).toEqual([expect.objectContaining({ written: true, lines: 1 })]);
       const read = (await cloudCall("read_presentation", { path: song })).json();
       expect(read.slides[6].textBoxes[0].lines[0]).toBe("Que ton nom");

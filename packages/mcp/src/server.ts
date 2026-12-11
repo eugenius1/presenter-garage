@@ -272,7 +272,7 @@ export function createServer(start: OpenWorkspace | { problem: string }, options
       description:
         "Run the team's rules (their rules.json, compiled from RULES.md) on one .pro file or a folder; with neither, " +
         "on the whole workspace. With no rules.json, runs the default text checks: leading/trailing/repeated spaces, blank " +
-        "lines inside a slide, and lines ending in a comma, semicolon or full stop. Each finding gives its rule, tier, " +
+        "lines inside a slide or around its text, and lines ending in a comma, semicolon or full stop. Each finding gives its rule, tier, " +
         "slide, group and line, and a message. Lists only files with findings; `notes` says what to know before trusting them." +
         (options.readOnly
           ? ""

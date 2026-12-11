@@ -34,11 +34,15 @@ describe("a song", () => {
       // The blank lines around the words are padding, not part of them.
       { name: "Refrain", slides: [{ lines: ["Gloire à toi, "], macros: ["Louange"] }] },
     ]);
+    // Shown or not, the padding is still found: a team that pads on purpose
+    // says so with the rule's ignorePadding.
     expect(s.findings.map((f) => [f.rule, f.group, f.lineIndex])).toEqual([
+      ["blank-line", 1, 0],
       ["leading-trailing-space", 1, 1],
       ["trailing-comma", 1, 1],
+      ["blank-line", 1, 2],
     ]);
-    expect(s.breaks).toEqual([2, 0, 0]);
+    expect(s.breaks).toEqual([4, 0, 0]);
   });
 
   it("reads as [Group] headers, then each slide's lines", () => {
