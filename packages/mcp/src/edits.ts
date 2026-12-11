@@ -54,10 +54,13 @@ export function confirmationRequest(plan: Plan, backupDir: string) {
   const c = words.t.change;
   const radius = plan.shown?.contextSlides ?? FORM_CONTEXT_SLIDES;
   const used = new Set<Mark>();
+  let shownAny = false;
   const properties: Record<string, { type: "boolean"; title: string; description: string; default: boolean }> = {};
   for (const file of plan.files) {
     const changes = shownChanges(file);
-    const text = changesAsText(words, { name: file.name, changes: changes.map(({ change }) => change), shown: showChanges(changes, file.context ?? [], radius) }, used);
+    const shown = showChanges(changes, file.context ?? [], radius);
+    shownAny ||= shown.runs.length > 0;
+    const text = changesAsText(words, { name: file.name, changes: changes.map(({ change }) => change), shown }, used);
     // Lines first, then structural changes, as the person has always been asked them.
     for (const { n, edit } of [...file.edits.filter(({ edit }) => isLine(edit)), ...file.edits.filter(({ edit }) => !isLine(edit))]) {
       const { title, description } = text.get(n)!;
@@ -72,9 +75,11 @@ export function confirmationRequest(plan: Plan, backupDir: string) {
   return {
     message: [
       cloud + words.f(c.ask, { what, presentations: words.plural(c.presentations, plan.files.length, { n: plan.files.length }) }),
-      words.f(c.untick, { dir: backupDir }),
+      c.untick,
+      words.f(c.backedUp, { dir: backupDir }),
       closed,
-      around,
+      // Only where some change has slides under it to read it by.
+      shownAny && around,
       marksExplained(words, used),
     ]
       .filter(Boolean)

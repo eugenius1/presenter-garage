@@ -79,8 +79,8 @@ const EDITS = [
 ];
 
 /** Plan into a review, and have the page show it to the person, as their browser would, unless `shown` is false. */
-async function planReview(call: Awaited<ReturnType<typeof server>>["call"], { edits = EDITS, shown = true } = {}) {
-  const result = await call("plan_slide_edits", { edits, out });
+async function planReview(call: Awaited<ReturnType<typeof server>>["call"], { edits = EDITS, shown = true, lang = undefined as string | undefined } = {}) {
+  const result = await call("plan_slide_edits", { edits, out, ...(lang && { lang }) });
   expect(result.isError, result.text).toBe(false);
   const planned = result.json() as { review: string; url: string; opened: string; chosen: number; presentations: number };
   if (shown) expect((await request(`${planned.url}review.json`)).status).toBe(200);
@@ -422,6 +422,20 @@ describe("reading and applying a review", () => {
     });
     expect(lines(song)[0][0]).toBe("A tidier line");
     expect(lines(other)[0][0]).toBe("A tidy line");
+    // Read back later, each refusal is said to the model as the apply said it, though the page says its own.
+    const refused = result.files.find((f: { path: string }) => f.path === other);
+    const read = (await call("read_review", { review })).json();
+    expect(read.runs[0].files).toContainEqual(expect.objectContaining({ name: "Other", reason: "unchanged", detail: refused.detail }));
+    expect(refused.detail).toMatch(/^nothing was selected in this file/);
+  });
+
+  it("asks to confirm the chosen set in the plan's language", async () => {
+    const { call, asked } = await server({ elicitation: { form: {} } }, () => ({ action: "decline" }));
+    const { review } = await planReview(call, { lang: "fr" });
+    await call("apply_slide_edits", { review });
+    const { message } = asked[0].params as { message: string };
+    expect(message).toContain("Écrire 3 sur 3 modifications proposées, dans 2 présentations (Song\u202f: 2 sur 2\u202f; Other\u202f: 1 sur 1)\u202f?");
+    expect(message).toContain("Chaque présentation est sauvegardée dans");
   });
 
   it("skips a presentation changed since the plan, and writes the rest", async () => {

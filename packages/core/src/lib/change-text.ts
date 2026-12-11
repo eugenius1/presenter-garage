@@ -144,6 +144,11 @@ function slideText(words: ChangeWords, slide: ShownSlide, byN: ReadonlyMap<numbe
         notes.push(mark(m.n, said, "note"));
         break;
       }
+      default: {
+        // A new kind of mark is a type error here, never a slide shown as if nothing touched it.
+        const unsaid: never = m;
+        throw new Error(`No text for mark ${JSON.stringify(unsaid)}`);
+      }
     }
   }
   const head = `${marked ? (slide.holds ? "> " : "  ") : ""}${slide.slideIndex + 1} [${group}]${macros.length ? ` (${macros.join(", ")})` : ""}`;

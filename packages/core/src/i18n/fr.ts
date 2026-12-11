@@ -765,7 +765,18 @@ export const fr: Dictionary = {
     otherChanges: ["{n} autre modification", "{n} autres modifications"],
     presentations: ["{n} présentation", "{n} présentations"],
     ask: "Faire {what} dans {presentations} ?",
-    untick: "Décochez une modification pour laisser cela tel quel. Chaque présentation est sauvegardée dans {dir} avant d'être modifiée.",
+    untick: "Décochez une modification pour laisser cela tel quel.",
+    backedUp: "Chaque présentation est sauvegardée dans {dir} avant d'être modifiée.",
+    writeChosen: [
+      "Écrire {chosen} sur {open} modification proposée, dans {presentations} ({each}) ?",
+      "Écrire {chosen} sur {open} modifications proposées, dans {presentations} ({each}) ?",
+    ],
+    chosenIn: "{name} : {chosen} sur {all}",
+    chosenSeparator: " ; ",
+    writtenBefore: [
+      "{n} modification de cette revue a été écrite par une exécution précédente, et n'est pas réécrite.",
+      "{n} modifications de cette revue ont été écrites par une exécution précédente, et ne sont pas réécrites.",
+    ],
     around: [
       "Sous chaque modification figurent les diapositives qui l'entourent telles qu'elles se lisent maintenant, {n} de chaque côté, pour la lire.",
       "Sous chaque modification figurent les diapositives qui l'entourent telles qu'elles se lisent maintenant, {n} de chaque côté, pour la lire.",
@@ -783,7 +794,7 @@ export const fr: Dictionary = {
     markHolds: "> une diapositive qui porte une modification",
     span: "Diapositive {n}",
     spans: "Diapositives {from} à {to}",
-    shownUnder: "{span} : montrée sous la modification {n}.",
+    shownUnder: "{span} : voir la modification {n}.",
     added: "ajoutée",
     moves: "va dans {group}",
     copied: "copiée",

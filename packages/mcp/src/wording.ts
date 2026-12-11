@@ -46,15 +46,16 @@ export function beforeWriting(files: readonly PlannedFile[], lang: Lang = "en"):
 
 /**
  * The language of the person at this computer, for a form whose plan names
- * none: the locale the server was started in (`LC_ALL`, `LC_MESSAGES`,
- * `LANG`, then what `Intl` says), and English where none is French.
+ * none: the locale the server was started in (the first of `LC_ALL`,
+ * `LC_MESSAGES` and `LANG` set, else what `Intl` says), and English where
+ * that is not French.
  */
 export function osLanguage(env: NodeJS.ProcessEnv = process.env): Lang {
-  const tags = [env.LC_ALL, env.LC_MESSAGES, env.LANG, Intl.DateTimeFormat().resolvedOptions().locale]
-    .filter((tag): tag is string => Boolean(tag) && tag !== "C" && tag !== "POSIX")
-    // fr_FR.UTF-8 as fr-FR.
-    .map((tag) => tag.replace(/\..*$/, "").replace(/_/g, "-"));
-  return detectLanguage(tags);
+  // The first of these that is set decides, as it does for every program: LANG=fr_FR under LC_ALL=de_DE is German, so English here.
+  const set = [env.LC_ALL, env.LC_MESSAGES, env.LANG].find(Boolean) ?? Intl.DateTimeFormat().resolvedOptions().locale;
+  // fr_FR.UTF-8@euro as fr-FR; C and POSIX name no language.
+  const tag = set.replace(/[.@].*$/, "").replace(/_/g, "-");
+  return tag === "C" || tag === "POSIX" ? "en" : detectLanguage([tag]);
 }
 
 /** An outcome for the model: each refusal said in the app's own English sentence, the system's words after it. */
@@ -62,6 +63,3 @@ export function sayRefusals<R extends { files: Pick<AppliedFile, "reason" | "det
   const refusals = createI18n("en").t.tools.presentations.refusals;
   return { ...run, files: run.files.map((file) => (file.reason ? { ...file, detail: [refusals[file.reason], file.detail].filter(Boolean).join(": ") } : file)) };
 }
-
-/** `3 lines`, `1 line`: for the model, in English. */
-export const count = (k: number, one: string) => `${k} ${one}${k === 1 ? "" : "s"}`;

@@ -6,6 +6,7 @@ import { wordsFor } from "@presenter-garage/core/lib/change-words";
 import type { ViewChange } from "@presenter-garage/core/lib/review-data";
 import { reviewData } from "../review-view";
 import { osLanguage } from "../wording";
+import { confirmationRequest } from "../edits";
 import { detectLanguage } from "@presenter-garage/core/i18n/core";
 
 /** A change as the page says it, in English. */
@@ -160,6 +161,23 @@ describe("the language a form speaks where the plan names none", () => {
   it("is this computer's, from its locale, and English where that is neither", () => {
     expect(osLanguage({ LANG: "fr_FR.UTF-8" })).toBe("fr");
     expect(osLanguage({ LC_ALL: "fr_CH", LANG: "en_GB.UTF-8" })).toBe("fr");
-    expect(osLanguage({ LANG: "C" })).toBe(detectLanguage([Intl.DateTimeFormat().resolvedOptions().locale]));
+    expect(osLanguage({ LANG: "fr_FR.UTF-8@euro" })).toBe("fr");
+    // The first set decides, as for any program: a German locale over a French LANG is not French.
+    expect(osLanguage({ LC_ALL: "de_DE.UTF-8", LANG: "fr_FR.UTF-8" })).toBe("en");
+    expect(osLanguage({ LC_ALL: "C", LANG: "fr_FR.UTF-8" })).toBe("en");
+    expect(osLanguage({})).toBe(detectLanguage([Intl.DateTimeFormat().resolvedOptions().locale]));
+  });
+});
+
+describe("the confirmation form", () => {
+  it("promises no slides under the changes when none of them has any to show", () => {
+    const file = { path: "/w/Song.pro", name: "Song", sha256: "", edits: [{ n: 1, edit: fix(3, 0, 0, "a", "b") }], context: [] } as PlannedFile;
+    const { message, requestedSchema } = confirmationRequest({ id: "p", created: 0, files: [file], shown: { lang: "en" } }, "/backups");
+    expect(requestedSchema.properties.line1.description).toBe("“a” → “b”");
+    expect(message).not.toMatch(/Under each change/);
+    expect(message).toBe(
+      "Make 1 line in 1 presentation? Untick any change to leave that as it is. Each presentation is backed up to /backups before it is changed. " +
+        "If ProPresenter has one of these open, close it first: ProPresenter may save its own copy over the change."
+    );
   });
 });

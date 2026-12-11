@@ -1105,6 +1105,33 @@ describe("editing slide text", () => {
       expect(Object.keys(fr.requestedSchema.properties)).toEqual(Object.keys(en.requestedSchema.properties));
     });
 
+    it("offers every change, as it is and as it would be, one tick box each, whatever the language and the slides around it", async () => {
+      // Guard 3: the language and the number of slides change only how each change reads, never which are offered.
+      reply = () => ({ action: "decline" });
+      const edits = [
+        { boxIndex: 0, lineIndex: 0, text: "First" },
+        { boxIndex: 7, lineIndex: 3, text: "Gloire!", insert: "after" },
+      ];
+      const forms = [];
+      for (const lang of ["en", "fr"]) {
+        for (const contextSlides of [0, 1, 5]) {
+          const { planId } = await plan(edits, { moveSlides: [{ path: "Libraries/Default/Song.pro", slideIndex: 4, toGroup: 0 }], lang, contextSlides });
+          await edit("apply_slide_edits", { planId });
+          forms.push({ lang, ...form(asked.at(-1)!) });
+        }
+      }
+      for (const { lang, requestedSchema } of forms) {
+        const fields = requestedSchema.properties as Record<string, { type: string; default: boolean; description: string }>;
+        expect(Object.keys(fields)).toEqual(["line1", "line2", "change3"]);
+        for (const field of Object.values(fields)) expect([field.type, field.default]).toEqual(["boolean", true]);
+        const [open, close] = lang === "fr" ? ["«\u202f", "\u202f»"] : ["“", "”"];
+        expect(change(fields.line1)).toBe(`${open}A tidy line${close} → ${open}First${close}`);
+        expect(change(fields.line2)).toContain(`${open}Gloire!${close}`);
+        expect(change(fields.change3)).toMatch(lang === "fr" ? /^Diapositive déplacée\u202f: .+ → .+\./ : /^Slide moved: .+ → .+\./);
+      }
+      expect(fs.readFileSync(file)).toEqual(syntheticTextPresentation("Song"));
+    });
+
     it("fewer at the start and at the end", async () => {
       const start = await formFor([{ boxIndex: 0, lineIndex: 1, text: "And one more" }]);
       expect(around(start.requestedSchema.properties.line1).split("\n")).toEqual([

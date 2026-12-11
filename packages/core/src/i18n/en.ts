@@ -753,7 +753,19 @@ export const en = {
     otherChanges: ["{n} other change", "{n} other changes"],
     presentations: ["{n} presentation", "{n} presentations"],
     ask: "Make {what} in {presentations}?",
-    untick: "Untick any change to leave that as it is. Each presentation is backed up to {dir} before it is changed.",
+    untick: "Untick any change to leave that as it is.",
+    backedUp: "Each presentation is backed up to {dir} before it is changed.",
+    // Asked once more before a review is applied, where the client can ask.
+    writeChosen: [
+      "Write {chosen} of the {open} change you chose from, in {presentations} ({each})?",
+      "Write {chosen} of the {open} changes you chose from, in {presentations} ({each})?",
+    ],
+    chosenIn: "{name}: {chosen} of {all}",
+    chosenSeparator: "; ",
+    writtenBefore: [
+      "{n} change of this review was written by an earlier run, and is not written again.",
+      "{n} changes of this review were written by an earlier run, and are not written again.",
+    ],
     around: [
       "Under each change are the slides around it as they read now, {n} either side, to read it by.",
       "Under each change are the slides around it as they read now, {n} either side, to read it by.",
