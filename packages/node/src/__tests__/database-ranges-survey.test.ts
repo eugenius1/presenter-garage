@@ -22,7 +22,7 @@ import { storeOf } from "./database-db";
  * store is opened through `openDatabase()`, and every edit is made to the
  * document's JSON in memory.
  *
- * PP_WORKSPACE_DIR=/path/to/Workspaces/<uuid> npm test -- workspace-ranges-survey
+ * PP_WORKSPACE_DIR=/path/to/Workspaces/<uuid> npm test -- database-ranges-survey
  */
 
 const REAL_WORKSPACE = process.env.PP_WORKSPACE_DIR;
