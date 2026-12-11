@@ -80,9 +80,17 @@ constraints:
 ## Consequences
 
 A new kind is one file, its variant in `StructureChange` and in
-`StructureRequest` (`packages/core/src/lib/structure.ts`), and one line in
-the registry, whose keys come from `StructureChange`; the compiler names
-every method it still lacks. The four guards are untouched: every kind goes
+`StructureRequest` (`packages/core/src/lib/structure.ts`) and in
+`PlannedChange` (`planned-change.ts`, what its `view()` gives), and one line
+in the registry, whose keys come from `StructureChange`; the compiler names
+every method it still lacks, and every switch over the kinds that has no
+case for it (`changeWhere()` and the sentences in
+`packages/mcp/src/wording.ts`, the slide text in
+`packages/mcp/src/edits.ts`, `requestSite()` in
+`packages/node/src/planning.ts`). For the model to ask for it,
+`plan_slide_edits` also needs a field for it in its input schema, mapped to
+its request (`packages/mcp/src/edits.ts`): nothing makes that one fail to
+compile. The four guards are untouched: every kind goes
 through the same `applyFixes()`, `stageDatabaseEdits()` and `applyPlan()`.
 
 The seam is internal. The MCP tools and the review page still speak of

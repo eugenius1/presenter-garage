@@ -3,7 +3,7 @@ import { decodeGroupsDocument, decodeMacrosDocument, readGroups, readMacros } fr
 import { applyFixes, FixError, planLineEdits } from "../fixes";
 import { messageType } from "../decode";
 import { decodePresentation, encodePresentation, readPresentation, textBoxAddresses } from "../presentation";
-import { readStructure, type MacroAdd, type SlideAdd, type SlideDuplicate, type StructureConfiguration, type StructureRequest } from "../structure";
+import { readStructure, type GroupRename, type MacroAdd, type SlideAdd, type SlideDuplicate, type StructureConfiguration, type StructureRequest } from "../structure";
 import { planStructure } from "../structure-plan";
 import { exact, footprintContext, keyed, outside, sameOutside } from "../footprint";
 import { syntheticBridgeSong, syntheticGroupsFile, syntheticMacrosFile } from "./synthetic";
@@ -120,6 +120,21 @@ describe("the whole message read back from a .pro file", () => {
     const changes = planStructure(decodePresentation(coloured), [{ kind: "renameGroup", groupIndex: 1, name: "Un nom nouveau" }], config);
     expect(refusal(() => applyFixes(coloured, changes))).toBeUndefined();
     expect(tampered(changes, (doc) => (doc.cue_groups[1].group.color.red = -0), coloured)).toBe("verifyFailed");
+  });
+
+  it("writes a rename that keeps a tie with an empty identifier, and refuses that tie changed", () => {
+    const UUID = messageType("rv.data.UUID");
+    const tied = variant((doc) => {
+      doc.cue_groups[1].group.application_group_identifier = UUID.fromObject({ string: "" });
+      doc.cue_groups[1].group.application_group_name = "Pont";
+    });
+    const [planned] = planStructure(decodePresentation(tied), [{ kind: "renameGroup", groupIndex: 1, name: "Un nom nouveau" }], config) as GroupRename[];
+    // As a revert plans one: the name restored, the tie as it was.
+    const changes = [{ ...planned, after: { ...planned.after, link: planned.before.link } }];
+    expect(refusal(() => applyFixes(tied, changes))).toBeUndefined();
+    const written = decodePresentation(applyFixes(tied, changes)) as any;
+    expect(written.cue_groups[1].group.application_group_identifier).toEqual(UUID.fromObject({ string: "" }));
+    expect(tampered(changes, (doc) => (doc.cue_groups[1].group.application_group_identifier = null), tied)).toBe("verifyFailed");
   });
 
   it("leaves out the swapped action of the cue the swap writes, not another whose uuid differs only in case", () => {
