@@ -10,8 +10,8 @@ import { Library, type LibraryOptions, type OpenLibrary } from "./library";
 import { registerLibraryTools } from "./library-tools";
 import { checkToOut, OUT, registerOutTools, type SourcesDirs } from "./out-tools";
 import { resolveInRoots } from "@presenter-garage/node/library";
-import { thisComputerPeer } from "@presenter-garage/node/workspace-peer";
-import { revisionHistory } from "@presenter-garage/node/workspace-revisions";
+import { thisComputerPeer } from "@presenter-garage/node/database-peer";
+import { revisionHistory } from "@presenter-garage/node/database-revisions";
 export { toJson } from "./answer";
 
 import {

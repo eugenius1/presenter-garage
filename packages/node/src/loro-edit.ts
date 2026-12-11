@@ -1,14 +1,14 @@
 import { isContainer, LoroDoc, LoroList, LoroMap, LoroMovableList, LoroTree, type Container, type LoroTreeNode, type TreeID } from "loro-crdt/base64";
 import { FixError, type LineFix } from "@presenter-garage/core/lib/fixes";
-import { isObject } from "@presenter-garage/core/lib/workspace";
-import { checkWorkspaceEdit, type CopySet, type LoroKey, type StructureOp, type ValueEdit, type WorkspaceEdit } from "@presenter-garage/core/lib/workspace-edit";
-import { namesUuid, renamed } from "@presenter-garage/core/lib/workspace-structure";
+import { isObject } from "@presenter-garage/core/lib/database";
+import { checkDatabaseEdit, type CopySet, type LoroKey, type StructureOp, type ValueEdit, type DatabaseEdit } from "@presenter-garage/core/lib/database-edit";
+import { namesUuid, renamed } from "@presenter-garage/core/lib/database-structure";
 import { jsonText, readKinds, scoped, track, typedSpelling, unmarked, type TypedNode } from "./loro-kinds";
 
 /**
  * An edit made on a ProPresenter 22 presentation's Loro document itself,
- * as `workspace-edit.ts` in core says it: the one place this package
- * changes a document. `workspace-write.ts` calls it inside the store's lock,
+ * as `database-edit.ts` in core says it: the one place this package
+ * changes a document. `database-write.ts` calls it inside the store's lock,
  * and at plan time on a copy in memory, and checks what it made both times
  * (`checkEdited`).
  */
@@ -61,7 +61,7 @@ const isCopy = (op: StructureOp) => op.op === "copyMap" || op.op === "copyNode";
  * set, a box's new RTF and each byte string a copy holds, are set after it
  * by the same peer.
  */
-export function editDocument(doc: LoroDoc, edit: WorkspaceEdit, commit: CommitOptions = {}): void {
+export function editDocument(doc: LoroDoc, edit: DatabaseEdit, commit: CommitOptions = {}): void {
   doc.setRecordTimestamp(commit.timestamp ?? false);
   scoped(() => (edit.ops.some(isCopy) ? copyThroughJson(doc, edit, commit) : makeEdit(doc, edit)));
   doc.commit({ message: commit.message });
@@ -80,7 +80,7 @@ interface Copying {
 }
 
 /** The edit, made in order; with `copying`, a box's bytes left for later and copies made. */
-function makeEdit(doc: LoroDoc, { boxes, values, ops }: WorkspaceEdit, copying?: Copying): void {
+function makeEdit(doc: LoroDoc, { boxes, values, ops }: DatabaseEdit, copying?: Copying): void {
   for (const { path, key, value } of values) setValue(containerAt(doc, path), key, value);
   for (const box of boxes) {
     const text = containerAt(doc, box.path);
@@ -105,7 +105,7 @@ function makeEdit(doc: LoroDoc, { boxes, values, ops }: WorkspaceEdit, copying?:
  * from, and imported into the document; then the bytes. Throws
  * `FixError("newContainer")` for a copy that cannot be made so.
  */
-function copyThroughJson(doc: LoroDoc, edit: WorkspaceEdit, commit: CommitOptions): void {
+function copyThroughJson(doc: LoroDoc, edit: DatabaseEdit, commit: CommitOptions): void {
   // What the copies copy: the document as the values and boxes leave it,
   // since a slide copied keeps a line edited on it in the same plan.
   const source = doc.fork();
@@ -240,7 +240,7 @@ function setValue(map: Container | undefined, key: string, value: unknown): void
  * Guard 4's half that the JSON cannot see: every value an edit set is a
  * plain value in the document read back, not a container, which `toJSON()`
  * would give the same. Throws `FixError("verifyFailed")` otherwise. Where
- * the value is, and what it holds, is `checkWorkspaceEdit()`'s to compare.
+ * the value is, and what it holds, is `checkDatabaseEdit()`'s to compare.
  */
 export function checkValues(doc: LoroDoc, values: readonly ValueEdit[]): void {
   for (const { path, key } of values) {
@@ -282,13 +282,13 @@ export function checkCopies(doc: LoroDoc, ops: readonly StructureOp[]): void {
 }
 
 /**
- * Guard 4 on an edited document, decoded afresh: `checkWorkspaceEdit()` on
+ * Guard 4 on an edited document, decoded afresh: `checkDatabaseEdit()` on
  * its JSON, given the document's `root` as it was (`before`); every value
  * set a plain value (`checkValues`); every copy made as its original, every
  * number of the same kind (`checkCopies`). Throws `FixError("verifyFailed")`.
  */
-export function checkEdited(doc: LoroDoc, before: unknown, edit: WorkspaceEdit, fixes: readonly LineFix[]): void {
-  checkWorkspaceEdit(before, (doc.toJSON() as { root?: unknown }).root, edit, fixes);
+export function checkEdited(doc: LoroDoc, before: unknown, edit: DatabaseEdit, fixes: readonly LineFix[]): void {
+  checkDatabaseEdit(before, (doc.toJSON() as { root?: unknown }).root, edit, fixes);
   scoped(() => {
     checkValues(doc, edit.values);
     checkCopies(doc, edit.ops);

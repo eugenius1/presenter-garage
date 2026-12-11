@@ -7,8 +7,8 @@ import { ElicitRequestSchema, type ElicitRequest, type ElicitResult } from "@mod
 import type { ClientCapabilities } from "@modelcontextprotocol/sdk/types.js";
 import { syntheticTextPresentation, textLines } from "@presenter-garage/core/lib/__tests__/synthetic";
 import { createI18n } from "@presenter-garage/core/i18n/core";
-import { sqlite } from "@presenter-garage/node/__tests__/workspace-db";
-import { createWritableWorkspace, presentationRoot, putPresentation } from "@presenter-garage/node/__tests__/workspace-writable";
+import { sqlite } from "@presenter-garage/node/__tests__/database-db";
+import { createWritableWorkspace, presentationRoot, putPresentation } from "@presenter-garage/node/__tests__/database-writable";
 import { openInBrowser } from "../loopback";
 import { connect } from "./connect";
 

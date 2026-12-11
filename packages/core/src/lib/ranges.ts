@@ -8,8 +8,8 @@ import { lineSplice } from "./rtf-edit";
 /**
  * Where a text box's attribute ranges go when its lines change: the one rule
  * every writer moves them by, a `.pro` file (`applyFixes` in `fixes.ts`)
- * and a ProPresenter 22 workspace (`planWorkspaceEdit` in
- * `workspace-edit.ts`) alike.
+ * and a ProPresenter 22 workspace (`planDatabaseEdit` in
+ * `database-edit.ts`) alike.
  *
  * A text element's `attributes.custom_attributes` are ranges of character
  * offsets into the box's plain text: All Caps, nearly always, one to a line.

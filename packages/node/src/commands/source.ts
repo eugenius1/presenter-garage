@@ -3,7 +3,7 @@ import path from "node:path";
 import { openPresentation } from "@presenter-garage/core/lib/presentation";
 import { findPresentations, isFile, LibraryError, openRoots, readFoundFile } from "../library";
 import { explain } from "../presentations";
-import { documentAt, isEdit, registeredWorkspaces, workspaceAt } from "../workspace";
+import { documentAt, isEdit, registeredWorkspaces, databaseAt } from "../database";
 import { unknownMacros, type RuleSet } from "@presenter-garage/core/lib/rules";
 import { libraryOf, rulesConfiguration } from "../rules";
 import { fileEdited, nameKey, songOf, type Edited, type Song, type SongRules } from "./song";
@@ -99,7 +99,7 @@ export interface ReadOptions {
 export async function readSource(spec: SourceSpec, options: ReadOptions = {}): Promise<Source> {
   const given = spec.path === "active" ? await activeWorkspace() : spec.path;
   const [root] = await openRoots([given]);
-  const workspace = await workspaceAt(root);
+  const database = await databaseAt(root);
   const { files, truncated } = options.within
     ? (await isFile(options.within))
       ? { files: [options.within], truncated: false }
@@ -133,15 +133,15 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
     const relative = strip ? paths[i].slice("Libraries/".length) : paths[i];
     try {
       // In a workspace the song and its history come from one read of its snapshot.
-      const stored = workspace ? await documentAt(file) : undefined;
-      const found = stored ? await stored.workspace.readWithHistory(stored.document) : { ...(await readFoundFile(file)), history: [] };
+      const stored = database ? await documentAt(file) : undefined;
+      const found = stored ? await stored.database.readWithHistory(stored.document) : { ...(await readFoundFile(file)), history: [] };
       const opened = openPresentation(found.bytes);
       if (opened.problem) {
         failures.push({ file: relative, reason: explain(opened.problem, opened.detail) });
         continue;
       }
       let edited: Edited;
-      if (workspace) {
+      if (database) {
         const { history } = found;
         for (const change of history) {
           const at = change.at?.toISOString();
@@ -166,7 +166,7 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
   }
   options.progress?.(files.length, files.length);
 
-  const legacy = workspace ? (options.legacy ?? (await madeFrom(root))) : undefined;
+  const legacy = database ? (options.legacy ?? (await madeFrom(root))) : undefined;
   if (legacy && undated.length && !options.undated) await dateFromLegacy(undated, legacy, upgradedAt);
   // Dated from its old file or not, nobody has edited it since the upgrade: that is what ranks it.
   if (upgradedAt) for (const song of undated) song.edited.notAfter = upgradedAt;
@@ -174,7 +174,7 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
   return {
     label: spec.label,
     root,
-    kind: workspace ? "workspace" : "folder",
+    kind: database ? "workspace" : "folder",
     libraries: strip,
     songs,
     failures,

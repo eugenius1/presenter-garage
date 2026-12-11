@@ -3,8 +3,8 @@ import type { NativeFileOutcome } from "@presenter-garage/core/lib/desktop";
 import { FixError, fixFiles } from "@presenter-garage/core/lib/fixes";
 import { LibraryError, readFoundFile } from "./library";
 import type { Plan, PlannedFile } from "./plans";
-import { workspaceAt } from "./workspace";
-import { stageWorkspaceEdits, type StagedWorkspaceWrite } from "./workspace-write";
+import { databaseAt } from "./database";
+import { stageDatabaseEdits, type StagedDatabaseWrite } from "./database-write";
 import { backUpReplacements, backupFailed, openBackupDir, replaceBackedUp, sha256, type Replacement } from "./write";
 
 /**
@@ -84,42 +84,42 @@ async function applyPlanNow(
   let opened: string | undefined;
   const openBackups = async () => (opened ??= await openBackupDir(backupDir, roots));
 
-  const inWorkspaces: AppliedFile[] = [];
-  const staged: { write: StagedWorkspaceWrite; files: AppliedFile[] }[] = [];
+  const inDatabases: AppliedFile[] = [];
+  const staged: { write: StagedDatabaseWrite; files: AppliedFile[] }[] = [];
   try {
-    const byWorkspace = groupBy(
-      plan.files.filter((file) => file.workspace),
-      (file) => file.workspace!.root
+    const byDatabase = groupBy(
+      plan.files.filter((file) => file.database),
+      (file) => file.database!.root
     );
-    for (const [root, group] of byWorkspace) {
+    for (const [root, group] of byDatabase) {
       const chosen = group.map((file) => ({ fixes: choose(file), changes: chooseChanges(file) }));
       const count = ({ fixes, changes }: (typeof chosen)[number]) => fixes.length + changes.length;
       const files: AppliedFile[] = group.map((file, i) => ({ path: file.path, name: file.name, lines: count(chosen[i]), written: false }));
-      inWorkspaces.push(...files);
+      inDatabases.push(...files);
       // Nothing ticked here: nothing to back up, so no backup folder is needed to say so.
       if (chosen.every((c) => count(c) === 0)) {
         for (const file of files) file.reason = "unchanged";
         continue;
       }
-      const workspace = await workspaceAt(root);
-      if (!workspace) throw new LibraryError(`${root} is no longer a ProPresenter workspace, so nothing in it was written.`);
+      const database = await databaseAt(root);
+      if (!database) throw new LibraryError(`${root} is no longer a ProPresenter workspace, so nothing in it was written.`);
       stopIfCancelled(signal);
-      const write = await stageWorkspaceEdits(
-        workspace,
+      const write = await stageDatabaseEdits(
+        database,
         roots,
         await openBackups(),
         group.map((file, i) => ({
           path: file.path,
-          documentId: file.workspace!.documentId,
+          documentId: file.database!.documentId,
           sha256: file.sha256,
-          cloud: file.workspace!.cloud === true,
+          cloud: file.database!.cloud === true,
           ...chosen[i],
         }))
       );
       staged.push({ write, files });
     }
 
-    const onDisk = plan.files.filter((file) => !file.workspace);
+    const onDisk = plan.files.filter((file) => !file.database);
     const planned = new Map(onDisk.map((file) => [file.path, file]));
     const originals = new Map<string, Uint8Array>();
     const fixed = await fixFiles(
@@ -154,7 +154,7 @@ async function applyPlanNow(
 
     const folders = [...staged.map(({ write }) => write.backupFolder), backedUp?.backupFolder].filter((f): f is string => !!f);
     const backupFolder = folders[0];
-    const everyFile = () => [...inWorkspaces, ...onDiskFiles];
+    const everyFile = () => [...inDatabases, ...onDiskFiles];
     for (const { write, files } of staged) record(files, write.outcomes);
 
     // Why a backup could not be made, wherever one could not.
@@ -185,7 +185,7 @@ async function applyPlanNow(
      * files' outcome instead and the rest go ahead, their backups made.
      */
     const refuseOrRecord = (e: unknown, files: AppliedFile[]) => {
-      if (!inWorkspaces.some((file) => file.written)) throw e;
+      if (!inDatabases.some((file) => file.written)) throw e;
       for (const file of files) Object.assign(file, { written: false, reason: "writeFailed", detail: (e as Error).message });
     };
     for (const { write, files } of staged) {

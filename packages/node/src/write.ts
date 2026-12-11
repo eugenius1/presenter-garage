@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { isInside, isUnmoved, LibraryError, readFoundFile } from "./library";
-import { isInWorkspace, WORKSPACE_READ_ONLY } from "./workspace";
+import { isInDatabase, DATABASE_READ_ONLY } from "./database";
 
 /**
  * Writing presentations back over the files ProPresenter owns.
@@ -256,7 +256,7 @@ export async function backUpReplacements(
   { now = new Date() }: { now?: Date } = {}
 ): Promise<BackedUp> {
   for (const r of replacements) {
-    if (await isInWorkspace(r.path)) throw new LibraryError(WORKSPACE_READ_ONLY);
+    if (await isInDatabase(r.path)) throw new LibraryError(DATABASE_READ_ONLY);
   }
   let backupFolder: string | undefined;
   try {

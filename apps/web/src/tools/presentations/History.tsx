@@ -9,7 +9,7 @@ import { ComparisonView, SlidesView } from "./HistoryViews";
  * what it said at any of them, and what changed between two.
  *
  * Read only from end to end. The shell reads the snapshot as every read
- * does and checks a copy out in memory (`workspace-revisions.ts`); there is
+ * does and checks a copy out in memory (`database-revisions.ts`); there is
  * nothing here to save, and no call it makes writes.
  *
  * Keyed by the folder open where it is drawn, so another folder opened

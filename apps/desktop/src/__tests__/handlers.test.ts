@@ -7,8 +7,8 @@ import type { ChosenFile, DesktopBridge } from "@presenter-garage/core/lib/deskt
 import { examine, planFixes } from "@presenter-garage/core/lib/fixes";
 import type { TextIssueKind } from "@presenter-garage/core/lib/presentation";
 import { syntheticMacrosFile, syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
-import { sqlite, storeOf } from "@presenter-garage/node/__tests__/workspace-db";
-import { createWritableWorkspace, presentationRoot, putPresentation } from "@presenter-garage/node/__tests__/workspace-writable";
+import { sqlite, storeOf } from "@presenter-garage/node/__tests__/database-db";
+import { createWritableWorkspace, presentationRoot, putPresentation } from "@presenter-garage/node/__tests__/database-writable";
 import { CHANNELS } from "../channels";
 import { createHandlers } from "../handlers";
 
@@ -128,7 +128,7 @@ describe("a folder of .pro files", () => {
     shown.push(library);
     const folder = (await bridge.pickFolder())!;
     expect(folder.root).toBe(fs.realpathSync(library));
-    expect(folder.workspace).toBeUndefined();
+    expect(folder.database).toBeUndefined();
     expect(folder.files).toEqual([{ path: file, relative: "Libraries/Default/Checked Song.pro", name: "Checked Song.pro" }]);
   });
 
@@ -493,7 +493,7 @@ describe.skipIf(!sqlite)("a ProPresenter 22 workspace", () => {
     await expect(bridge.openWorkspace(library)).rejects.toThrow();
 
     const folder = await bridge.openWorkspace(root);
-    expect(folder.workspace).toEqual({ name: "Church", cloud: false });
+    expect(folder.database).toEqual({ name: "Church", cloud: false });
     expect(folder.files.map((f) => f.relative)).toEqual(["Libraries/Default/Checked Song.pro"]);
   });
 
@@ -629,7 +629,7 @@ describe.skipIf(!sqlite)("a ProPresenter 22 workspace", () => {
 
   it("treats a workspace carrying Cloud's marker as Cloud, whatever the registry says", async () => {
     fs.writeFileSync(path.join(root, "imprint.cloud"), "");
-    expect((await bridge.openWorkspace(root)).workspace?.cloud).toBe(true);
+    expect((await bridge.openWorkspace(root)).database?.cloud).toBe(true);
   });
 
   it("writes to a Cloud workspace a document Cloud has caught up with", async () => {
@@ -637,7 +637,7 @@ describe.skipIf(!sqlite)("a ProPresenter 22 workspace", () => {
     root = createWritableWorkspace(tmp, { cloud: true });
     putPresentation(root, "Song", presentationRoot(), { lastShared: "synced" });
     const folder = await bridge.openWorkspace(root);
-    expect(folder.workspace?.cloud).toBe(true);
+    expect(folder.database?.cloud).toBe(true);
     const file = folder.files[0].path;
 
     const run = await bridge.applyFixes([await chosen(file)]);
@@ -651,7 +651,7 @@ describe.skipIf(!sqlite)("a ProPresenter 22 workspace", () => {
   it("refuses as stale a workspace that has turned Cloud since the page showed it without the warning", async () => {
     putPresentation(root, "Song", presentationRoot(), { lastShared: "synced" });
     const folder = await bridge.openWorkspace(root);
-    expect(folder.workspace?.cloud).toBe(false);
+    expect(folder.database?.cloud).toBe(false);
     const choice = await chosen(folder.files.find((f) => f.name === "Song.pro")!.path);
     fs.writeFileSync(path.join(root, "imprint.cloud"), "");
     const before = store();
@@ -684,7 +684,7 @@ describe.skipIf(!sqlite)("a ProPresenter 22 workspace", () => {
       workspacesDir: path.join(tmp, "Workspaces"),
     });
     const shownFolder = await bridge.openWorkspace(root);
-    expect(shownFolder.workspace?.cloud).toBe(false);
+    expect(shownFolder.database?.cloud).toBe(false);
     const choice = await chosen(shownFolder.files.find((f) => f.name === "Song.pro")!.path);
 
     hold = true;
@@ -696,7 +696,7 @@ describe.skipIf(!sqlite)("a ProPresenter 22 workspace", () => {
 
     release();
     const cloudFolder = (await opening)!;
-    expect(cloudFolder.workspace?.cloud).toBe(true);
+    expect(cloudFolder.database?.cloud).toBe(true);
     // And once it has opened, the Cloud workspace is the open one.
     await expect(bridge.read(choice.path)).rejects.toThrow(/Not a presentation in the open folder/);
   });

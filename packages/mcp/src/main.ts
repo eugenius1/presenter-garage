@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { LibraryError } from "@presenter-garage/node/library";
-import { defaultLibrary, folderWorkspaces } from "@presenter-garage/node/workspace";
+import { defaultLibrary, folderWorkspaces } from "@presenter-garage/node/database";
 import { findRules, rulesSearchDirs } from "@presenter-garage/node/rules";
 import { parseArgs } from "./args";
 import { openLibrary, presentWorkspaces, type LibraryOptions, type OpenLibrary } from "./library";

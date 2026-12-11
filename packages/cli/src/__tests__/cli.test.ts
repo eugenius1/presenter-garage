@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { putDocument } from "@presenter-garage/node/__tests__/workspace-db";
+import { putDocument } from "@presenter-garage/node/__tests__/database-db";
 import { run, type Io } from "../cli";
 import { discover, foundText } from "@presenter-garage/node/commands/discover";
 import { writeSources } from "@presenter-garage/node/commands/output";

@@ -11,8 +11,8 @@ import type {
 import { applyPlan, everyLine, planChosenFixes } from "@presenter-garage/node/edits";
 import { describeFolder, folderReads, NOTHING_OPEN, type OpenFolder } from "@presenter-garage/node/folder-reads";
 import { LibraryError } from "@presenter-garage/node/library";
-import { WorkspaceRefused } from "@presenter-garage/node/paths";
-import { registeredWorkspaces, workspacesDir } from "@presenter-garage/node/workspace";
+import { DatabaseRefused } from "@presenter-garage/node/paths";
+import { registeredWorkspaces, workspacesDir } from "@presenter-garage/node/database";
 
 /**
  * What the main process does for each call the page makes, apart from
@@ -168,7 +168,7 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
         // folder opened: a workspace that has turned Cloud since, or stopped
         // being, would be written to by nobody's choice, so it is stale.
         const planned = await planChosenFixes(asked, files);
-        const changed = planned.plan.files.filter((file) => file.workspace && (file.workspace.cloud === true) !== askedCloud);
+        const changed = planned.plan.files.filter((file) => file.database && (file.database.cloud === true) !== askedCloud);
         const plan = { ...planned.plan, files: planned.plan.files.filter((file) => !changed.includes(file)) };
         const refused: typeof planned.refused = [
           ...planned.refused,
@@ -191,7 +191,7 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
       } catch (e) {
         // A refusal of the whole run comes before anything is written: say
         // which, so the page can word it, rather than fail the call.
-        const code = e instanceof WorkspaceRefused ? e.code : "failed";
+        const code = e instanceof DatabaseRefused ? e.code : "failed";
         return { files: [], refused: { code, detail: (e as Error).message } };
       }
     },

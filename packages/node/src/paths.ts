@@ -1,9 +1,9 @@
 import path from "node:path";
-import type { WorkspaceRefusalCode } from "@presenter-garage/core/lib/desktop";
+import type { DatabaseRefusalCode } from "@presenter-garage/core/lib/desktop";
 
 /**
  * What both halves of reading a library need: the folder of files in
- * `library.ts`, and the ProPresenter 22 workspace in `workspace.ts`, which
+ * `library.ts`, and the ProPresenter 22 workspace in `database.ts`, which
  * `library.ts` asks before it asks the disk. Kept apart from both so neither
  * has to import the other to get at it.
  */
@@ -20,12 +20,12 @@ export class LibraryError extends Error {
  * A workspace that cannot be written at all, which refuses a whole run. The
  * message is English for a model; `code` is what an app words for itself.
  */
-export class WorkspaceRefused extends LibraryError {
-  readonly code: WorkspaceRefusalCode;
+export class DatabaseRefused extends LibraryError {
+  readonly code: DatabaseRefusalCode;
 
-  constructor(message: string, code: WorkspaceRefusalCode) {
+  constructor(message: string, code: DatabaseRefusalCode) {
     super(message);
-    this.name = "WorkspaceRefused";
+    this.name = "DatabaseRefused";
     this.code = code;
   }
 }

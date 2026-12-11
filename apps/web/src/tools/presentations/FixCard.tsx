@@ -11,7 +11,7 @@ export function FixCard({
   bridge,
   canWrite,
   cloud,
-  workspace,
+  isDatabase,
   chosenFiles,
   chosenLines,
   anyExcluded,
@@ -24,7 +24,7 @@ export function FixCard({
   /** A ProPresenter Cloud workspace, whose every write comes with the warning that another computer's change can replace it. */
   cloud: boolean;
   /** Whether the folder is a ProPresenter 22 workspace. */
-  workspace: boolean;
+  isDatabase: boolean;
   chosenFiles: number;
   chosenLines: number;
   anyExcluded: boolean;
@@ -39,7 +39,7 @@ export function FixCard({
   function fixWhy(): string {
     if (bridge?.readOnly) return p.served.fixWhy;
     if (bridge) {
-      return workspace ? `${nativeText.backupWhy} ${nativeText.closeProPresenter}` : nativeText.backupWhy;
+      return isDatabase ? `${nativeText.backupWhy} ${nativeText.closeProPresenter}` : nativeText.backupWhy;
     }
     if (!canWrite) return p.downloadFixedWhy;
     if (!backup) return `${plural(p.backupCount, chosenFiles)}. ${p.backupWhy}`;

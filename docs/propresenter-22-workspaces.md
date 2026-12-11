@@ -209,7 +209,7 @@ And these in particular documents:
   upper-case, where a `.pro` file and the old `Configuration` files have
   them lower-case: compare uuids without regard to case.
 
-`packages/core/src/lib/workspace.ts` undoes these, so a document becomes the
+`packages/core/src/lib/database.ts` undoes these, so a document becomes the
 message its old file decoded to.
 
 ## A presentation's history
@@ -220,8 +220,8 @@ said at any of them, and what changed between two
 ([#94](https://github.com/eugenius1/presenter-garage/issues/94)). Read only,
 as every read is: the snapshot is imported into a document in memory and
 that copy is checked out at the revision (`checkout()`), then converted as
-the current state is. `packages/node/src/workspace-revisions.ts` does it,
-and `workspace-history.ts` reads the changes. Putting a presentation back as
+the current state is. `packages/node/src/database-revisions.ts` does it,
+and `database-history.ts` reads the changes. Putting a presentation back as
 it read at a revision is a write, made as ordinary edits: see
 [propresenter-22-writing.md](propresenter-22-writing.md#a-presentation-put-back-as-it-read-at-a-revision).
 
@@ -268,7 +268,7 @@ and three of a Cloud test one:
   (`com.renewedvision.propresenter`), and `peer_id` in
   `media-manager.toml` beside the workspaces where that carries one, as
   [propresenter-22-writing.md](propresenter-22-writing.md) found; on this
-  Mac its `[generator]` table was empty (`workspace-peer.ts`). So a
+  Mac its `[generator]` table was empty (`database-peer.ts`). So a
   revision is the upgrade (peer `1`, no time), ProPresenter itself (a
   message), Presenter Garage (our message), this computer, or another
   computer, shown by the end of its peer id. Peer `1` was seen only importing

@@ -1,7 +1,7 @@
 import path from "node:path";
 import { openPresentation } from "@presenter-garage/core/lib/presentation";
 import { LibraryError } from "../library";
-import { WorkspaceRefused } from "../paths";
+import { DatabaseRefused } from "../paths";
 import { planFiles, readWithHash, type RequestedChange, type RequestedEdit } from "../planning";
 import { MAX_REVIEW_LINES, newPlan, type PlannedFile } from "../plans";
 import { createReview, type Review } from "../review";
@@ -331,7 +331,7 @@ async function planSong(
       [file] = await planFiles(roots, some.flatMap((u) => u.edits), some.flatMap((u) => u.changes), MAX_REVIEW_LINES);
     } catch (e) {
       // A workspace that cannot be written at all refuses the whole run, as it would any plan.
-      if (!(e instanceof LibraryError) || e instanceof WorkspaceRefused) throw e;
+      if (!(e instanceof LibraryError) || e instanceof DatabaseRefused) throw e;
       return reasonOf(e.message);
     }
     if (file.sha256 !== sha256) throw new Changed();

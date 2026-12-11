@@ -7,7 +7,7 @@ import {
   registeredWorkspaces,
   workspacesDir,
   type RegisteredWorkspace,
-} from "../workspace";
+} from "../database";
 
 /**
  * The ProPresenter libraries on this computer, found where ProPresenter keeps

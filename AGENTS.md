@@ -3,7 +3,7 @@
 Deliberately short: this file is loaded into context on every session, so it
 carries only attribution, and the rules whose cost is unrecoverable if missed.
 Anything a test already enforces is left to [CONTRIBUTING.md](CONTRIBUTING.md)
-— a failing suite catches those, nothing catches a destroyed library. Read
+— a failing suite catches those, nothing catches a destroyed workspace. Read
 CONTRIBUTING.md before changing code: conventions, architecture, and the traps
 that have cost real debugging time are all there.
 
@@ -37,7 +37,17 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
 Use the model that actually did the work. Commit messages themselves are prose
 explaining the reasoning and what went wrong — not a changelog line.
 
-## Never commit somebody's ProPresenter library
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on this repository, through `gh`. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the root. See `docs/agents/domain.md`.
+
+## Never commit somebody's ProPresenter workspace
 
 Real `.pro` files, media-bin playlists and media folders are personal data and
 stay out of the repository. Where development copies go instead, and how
@@ -46,7 +56,7 @@ files* in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Never write over an original ProPresenter file unguarded
 
-Writing back over the file ProPresenter owns is how a library gets destroyed.
+Writing back over the file ProPresenter owns is how a workspace gets destroyed.
 The Media Bin tool never does it at all: its exports are a differently named
 copy the user moves into place themselves — see `exportFilename()` in
 `packages/core/src/lib/operations.ts`.
@@ -56,8 +66,8 @@ group renamed or dropped, a macro swapped or added, a slide moved, copied,
 added with its own words or removed: `packages/core/src/lib/structure.ts`) -- and
 only through `applyFixes()` in
 `packages/core/src/lib/fixes.ts` -- or, in a ProPresenter 22 workspace, which
-has no files, only through `stageWorkspaceEdits()` and its `commit()` in
-`packages/node/src/workspace-write.ts`, which edits the Loro document itself
+has no files, only through `stageDatabaseEdits()` and its `commit()` in
+`packages/node/src/database-write.ts`, which edits the Loro document itself
 and never writes from the converted message. Under Node both are reached only
 through `applyPlan()` in `packages/node/src/apply.ts`, which the MCP server
 and the desktop app share. Every surface that writes must
@@ -88,18 +98,18 @@ quietly drop one from a path that has them:
    the macros on every slide -- whether or not a change was meant to touch
    it. A file that comes back saying anything else is not written.
 
-| Guard | Web app (`apps/web/src/tools/presentations/useFixRun.ts`) | MCP server (`packages/node/src/edits.ts`) | MCP server, ProPresenter 22 workspace (`packages/node/src/workspace-write.ts`) | Desktop app (`apps/desktop/src/handlers.ts`) | MCP server, review page (`packages/mcp/src/review-tools.ts`, `packages/node/src/review.ts`) |
+| Guard | Web app (`apps/web/src/tools/presentations/useFixRun.ts`) | MCP server (`packages/node/src/edits.ts`) | MCP server, ProPresenter 22 database (`packages/node/src/database-write.ts`) | Desktop app (`apps/desktop/src/handlers.ts`) | MCP server, review page (`packages/mcp/src/review-tools.ts`, `packages/node/src/review.ts`) |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `applyFixes()` | `applyFixes()`, run again on the file as read at apply time, structural changes included, each still describing the file as the changes before it leave it (`expectStructure()`), a group dropped refused when a change it waits on was left out (`needsChange`); a plan with structural changes is also made in memory at plan time, whole and each change alone | `gate()` on the row as read inside the exclusive lock (snapshot hash, Loro round trip, version vector encoding), the workspace's registry `schema_version` and the store's `user_version` among those verified, a Cloud workspace's document only when its `last_shared_version_vector` covers its version vector (`syncedWithCloud()`), and every edited box found in the document with exactly the RTF planned, and every one of its ranges mapped through the edit without a guess (`moveRanges()`); every structural change a value set in a map the document already holds, holding exactly what was planned, none over a container (`valueEdits()`), or a tree node moved or deleted, an entry deleted, or a group's uuid taken out of an arrangement, each node and map found where the conversion read it (`structureOps()` in `packages/core/src/lib/workspace-structure.ts`); or, for a slide copied or a macro added, a cue, its node or a macro action copied, each found where the conversion read it, put under a key that holds nothing or at the end of the slide's actions, every uuid it owns told by the conversion and given a new one (`lossy` for a uuid in a field the conversion drops), every value set in it over a plain value or nothing (`copyOps()` in `packages/core/src/lib/workspace-copy.ts`), and every number in it of a kind that can be told, integer or double (`readKinds()` in `packages/node/src/loro-kinds.ts`; `newContainer` otherwise), the only containers a write creates | `planChosenFixes()` and `applyPlan()`, as the MCP server's two columns | As the MCP server's two columns, through the same `applyPlan()`: `applyFixes()` on each file as read at apply time, or `gate()` inside the workspace's lock |
-| 2 | The write button stays disabled until the user downloads a backup zip covering the selection (`backedUp`) | `backUpReplacements()` in `packages/node/src/write.ts` copies every file out of the library and reads each copy back; `applyPlan()` makes every root's backups before it writes into any, and writes nothing in any root, a workspace included, if one fails | The rows about to change (snapshot, other columns, converted `.pro`) written out inside the lock and read back before the first `UPDATE` (`stageWorkspaceEdits()`), the lock held until every other root of the call is backed up too; none written in any root if one fails | As the MCP server's two columns, into the same backup folder; no IPC call writes bytes, so there is no other way to disk | As the MCP server's two columns: `applyPlan()` makes every root's backups before it writes into any |
+| 1 | `applyFixes()` | `applyFixes()`, run again on the file as read at apply time, structural changes included, each still describing the file as the changes before it leave it (`expectStructure()`), a group dropped refused when a change it waits on was left out (`needsChange`); a plan with structural changes is also made in memory at plan time, whole and each change alone | `gate()` on the row as read inside the exclusive lock (snapshot hash, Loro round trip, version vector encoding), the workspace's registry `schema_version` and the store's `user_version` among those verified, a Cloud workspace's document only when its `last_shared_version_vector` covers its version vector (`syncedWithCloud()`), and every edited box found in the document with exactly the RTF planned, and every one of its ranges mapped through the edit without a guess (`moveRanges()`); every structural change a value set in a map the document already holds, holding exactly what was planned, none over a container (`valueEdits()`), or a tree node moved or deleted, an entry deleted, or a group's uuid taken out of an arrangement, each node and map found where the conversion read it (`structureOps()` in `packages/core/src/lib/database-structure.ts`); or, for a slide copied or a macro added, a cue, its node or a macro action copied, each found where the conversion read it, put under a key that holds nothing or at the end of the slide's actions, every uuid it owns told by the conversion and given a new one (`lossy` for a uuid in a field the conversion drops), every value set in it over a plain value or nothing (`copyOps()` in `packages/core/src/lib/database-copy.ts`), and every number in it of a kind that can be told, integer or double (`readKinds()` in `packages/node/src/loro-kinds.ts`; `newContainer` otherwise), the only containers a write creates | `planChosenFixes()` and `applyPlan()`, as the MCP server's two columns | As the MCP server's two columns, through the same `applyPlan()`: `applyFixes()` on each file as read at apply time, or `gate()` inside the database's lock |
+| 2 | The write button stays disabled until the user downloads a backup zip covering the selection (`backedUp`) | `backUpReplacements()` in `packages/node/src/write.ts` copies every file out of the workspace and reads each copy back; `applyPlan()` makes every root's backups before it writes into any, and writes nothing in any root, a database included, if one fails | The rows about to change (snapshot, other columns, converted `.pro`) written out inside the lock and read back before the first `UPDATE` (`stageDatabaseEdits()`), the lock held until every other root of the call is backed up too; none written in any root if one fails | As the MCP server's two columns, into the same backup folder; no IPC call writes bytes, so there is no other way to disk | As the MCP server's two columns: `applyPlan()` makes every root's backups before it writes into any |
 | 3 | Every line shown with a tick box (`FindingsCard.tsx`), and a run writes only the lines left ticked; no structural change is offered | `apply_slide_edits` takes only a plan id, and the server asks the person through MCP elicitation, one tick box per line and per structural change, each as it is and as it would be (`describeChange()` in `packages/mcp/src/edits.ts`), among the slides around it; a client that cannot ask gets nothing written | The same | Every line shown with a tick box in the web app's interface, and for a Cloud workspace the Cloud warning beside the button that writes (`FixCard.tsx`); the page sends the ticked lines as shown, and `planChosenFixes()` writes a line only if the file as read now gives exactly that change; no structural change is offered | Every change shown, as it is and as it would be, with a tick box (all ticked to start, select and deselect all, globally and per presentation) and a one-line note (`packages/ui/src/review/ReviewView.tsx`), on a page served on `127.0.0.1` behind a token and a `Host` check (`review-server.ts`), with the Cloud warning and to close ProPresenter, from a review folder `writeOut()` makes inside `out`; the choices saved to its `choices.json` as made. `apply_slide_edits` takes only the folder, refuses a review whose page never loaded it (`markShown()`), a `plan.json` whose hash the server did not record when it wrote it into that folder (`readReview()`), and a `choices.json` naming another plan, and writes only ticked changes in presentations no earlier run wrote (`chosenNow()`). Where the client can ask, the server asks the person to confirm the chosen set (`summaryRequest()`); where it cannot, the saved choices are taken as theirs, and the model is told never to change them |
-| 4 | `applyFixes()`: every line, every attribute range where it was planned (`verifyRanges()`), and the whole structure as promised (`readStructure()` against `expectStructure()`) | `applyFixes()`, as for guard 1 | `checkWorkspaceEdit()`: the new snapshot, decoded afresh, is the old document plus exactly the planned `rtf_data`, ranges, structural values and operations (the fractional indexes Loro picks checked for order), its version vector the old one plus one new peer, every line of every box reads as promised (`verifyLines()`, as `applyFixes()` uses), the whole structure reads as promised through the conversion (`sameStructure()`), every structural value set reads back as a plain value, not a container (`checkValues()`), every copy holds its original's values as planned, in containers of the same kinds, every number of the same kind, integer or double, which the JSON cannot show (`checkCopies()` in `packages/node/src/loro-edit.ts`), and every range of every edited box runs forwards within its text; again on the row read back before `COMMIT`, a mismatch rolling the run back, and once more from a fresh connection after | As the MCP server's two columns | As the MCP server's two columns: `applyFixes()` and `checkWorkspaceEdit()` through `applyPlan()` |
+| 4 | `applyFixes()`: every line, every attribute range where it was planned (`verifyRanges()`), and the whole structure as promised (`readStructure()` against `expectStructure()`) | `applyFixes()`, as for guard 1 | `checkDatabaseEdit()`: the new snapshot, decoded afresh, is the old document plus exactly the planned `rtf_data`, ranges, structural values and operations (the fractional indexes Loro picks checked for order), its version vector the old one plus one new peer, every line of every box reads as promised (`verifyLines()`, as `applyFixes()` uses), the whole structure reads as promised through the conversion (`sameStructure()`), every structural value set reads back as a plain value, not a container (`checkValues()`), every copy holds its original's values as planned, in containers of the same kinds, every number of the same kind, integer or double, which the JSON cannot show (`checkCopies()` in `packages/node/src/loro-edit.ts`), and every range of every edited box runs forwards within its text; again on the row read back before `COMMIT`, a mismatch rolling the run back, and once more from a fresh connection after | As the MCP server's two columns | As the MCP server's two columns: `applyFixes()` and `checkDatabaseEdit()` through `applyPlan()` |
 
 Structural changes are planned by the MCP server's `plan_slide_edits`
 (`renameGroups`, `swapMacros`, `addMacros`, `moveSlides`, `duplicateSlides`,
 `addSlides`, `removeSlides`, `dropGroups`) and go through the same `applyPlan()`,
-`applyFixes()` and `stageWorkspaceEdits()` as text, never a path beside them.
-In a workspace, a copy is written through Loro's JSON form, the one way
+`applyFixes()` and `stageDatabaseEdits()` as text, never a path beside them.
+In a database, a copy is written through Loro's JSON form, the one way
 `loro-crdt` writes a whole double (`editDocument()` in
 `packages/node/src/loro-edit.ts`): never write a copied number through the
 JavaScript API, which turns every whole double into an integer.
@@ -110,14 +120,15 @@ from a comparison's `decisions.json` (`plan_sync_edits`, the command line's
 `packages/node/src/commands/sync.ts`) is such a review and nothing more:
 the decisions file is a proposal, never guard 3. A revert of a ProPresenter 22
 presentation to an earlier revision (`plan_slide_edits` with `revert`,
-`planRevert()` in `packages/node/src/workspace-revert.ts`) is likewise only
+`planRevert()` in `packages/node/src/database-revert.ts`) is likewise only
 these same edits, worked out from the revision, planned through
 `planFiles()` and written through `applyPlan()`; never write one with
 Loro's `revertTo()`.
 
-A workspace is written only while ProPresenter is closed: the store is taken
-with an exclusive lock, refused while ProPresenter has it open, because a
-change made under a running ProPresenter is silently lost at its next save.
+A ProPresenter 22 database is written only while ProPresenter is closed:
+the store is taken with an exclusive lock, refused while ProPresenter has it
+open, because a change made under a running ProPresenter is silently lost at
+its next save.
 Do not weaken that to a process check or a warning.
 
 A command line, when there is one, uses `packages/node` for 2 and must get 3

@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { LibraryError, openRoots } from "@presenter-garage/node/library";
 import { findRules, type FoundRules } from "@presenter-garage/node/rules";
-import { libraryLabel, registeredWorkspaces, staleNotes, workspaceAt, type RegisteredWorkspace } from "@presenter-garage/node/workspace";
+import { libraryLabel, registeredWorkspaces, staleNotes, databaseAt, type RegisteredWorkspace } from "@presenter-garage/node/database";
 import { defaultBackupDir, openBackupDir } from "@presenter-garage/node/write";
 
 /**
@@ -34,7 +34,7 @@ export interface OpenLibrary {
   root: string;
   source: LibrarySource;
   /** Whether it is a ProPresenter 22 workspace, which has no files of its own. */
-  workspace: boolean;
+  isDatabase: boolean;
   /** What a model must know before trusting what it reads: that the folder is a copy ProPresenter no longer updates, say. */
   notes: string[];
   /** The backup folder, as resolved against this library. Absent when nothing may be written here. */
@@ -75,13 +75,13 @@ export async function presentWorkspaces(): Promise<RegisteredWorkspace[]> {
 export async function openLibrary(dir: string, source: LibrarySource, options: LibraryOptions = {}): Promise<OpenLibrary> {
   const [root] = await openRoots([dir]);
   const notes = staleNotes(root, await (options.registered ?? presentWorkspaces)());
-  const workspace = (await workspaceAt(root)) !== undefined;
-  if (options.readOnly) return { root, source, workspace, notes };
+  const isDatabase = (await databaseAt(root)) !== undefined;
+  if (options.readOnly) return { root, source, isDatabase, notes };
   try {
-    return { root, source, workspace, notes, backupDir: await openBackupDir(options.backupDir ?? defaultBackupDir(), [root]) };
+    return { root, source, isDatabase, notes, backupDir: await openBackupDir(options.backupDir ?? defaultBackupDir(), [root]) };
   } catch (e) {
     if (!(e instanceof LibraryError)) throw e;
-    return { root, source, workspace, notes: [...notes, `Editing is off for this library: ${e.message}`] };
+    return { root, source, isDatabase, notes: [...notes, `Editing is off for this library: ${e.message}`] };
   }
 }
 
@@ -99,7 +99,7 @@ export async function isProPresenterLibrary(dir: string): Promise<boolean> {
   if (!(await isFolder(dir))) return false;
   const real = await fs.realpath(dir).catch(() => undefined);
   if (!real) return false;
-  if (await workspaceAt(real)) return true;
+  if (await databaseAt(real)) return true;
   for (const name of ["Libraries", "Playlists"]) {
     if (await isFolder(path.join(dir, name))) return true;
   }
@@ -329,7 +329,7 @@ export function describeLibrary(library: OpenLibrary, notes: string[], rules?: F
   return {
     path: library.root,
     source: library.source,
-    kind: library.workspace ? "workspace" : "folder",
+    kind: library.isDatabase ? "workspace" : "folder",
     editing: library.backupDir !== undefined,
     ...(library.backupDir ? { backupDir: library.backupDir } : {}),
     notes,

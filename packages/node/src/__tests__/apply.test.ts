@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
 import { applyPlan, planSlideEdits, PlanStore } from "../edits";
 import { openRoots } from "../library";
-import { sqlite, storeOf } from "./workspace-db";
-import { createWritableWorkspace, presentationRoot, putPresentation, UUID } from "./workspace-writable";
+import { sqlite, storeOf } from "./database-db";
+import { createWritableWorkspace, presentationRoot, putPresentation, UUID } from "./database-writable";
 
 /**
  * A plan that spans several roots: AGENTS.md's second guard is for the whole

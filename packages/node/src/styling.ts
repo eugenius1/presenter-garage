@@ -3,7 +3,7 @@ import { FixError, presentationRanges, type LineFix } from "@presenter-garage/co
 import type { PresentationDoc } from "@presenter-garage/core/lib/presentation";
 import { AttributeRangeError, type LineStyling } from "@presenter-garage/core/lib/ranges";
 import type { StructureChange } from "@presenter-garage/core/lib/structure";
-import { planWorkspaceEdit } from "@presenter-garage/core/lib/workspace-edit";
+import { planDatabaseEdit } from "@presenter-garage/core/lib/database-edit";
 
 /**
  * What an edit does to the styling on its lines, in words a person reads
@@ -70,7 +70,7 @@ export function planStyling(
 ): { styling?: string[][]; refusal?: AttributeRangeError | FixError } {
   try {
     if ("root" in source) {
-      const edit = planWorkspaceEdit(source.root, fixes, changes);
+      const edit = planDatabaseEdit(source.root, fixes, changes);
       return { styling: stylingOf(fixes, edit.styling, new Set(edit.boxes.filter((b) => b.cutBack.length > 0).map((b) => b.boxIndex))) };
     }
     const planned = presentationRanges(source.raw, source.doc, fixes);

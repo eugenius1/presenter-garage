@@ -185,7 +185,7 @@ form that is already long.
 
 So guards 1, 2 and 4 run exactly as they do today:
 
-- `applyFixes()` again on each file as read now, or `stageWorkspaceEdits()`
+- `applyFixes()` again on each file as read now, or `stageDatabaseEdits()`
   for a workspace, with its lock and `syncedWithCloud()`
 - every backup made before anything is written
 - every file read back
@@ -312,4 +312,4 @@ is built (`packages/mcp/src/review.ts`, say):
 | 1 | As the MCP server's column: `applyFixes()` run again on each file as read at apply time, or `gate()` inside the workspace's lock, through `applyPlan()` |
 | 2 | As the MCP server's column: `applyPlan()` makes every root's backups before it writes into any |
 | 3 | Every change shown on a page served on `127.0.0.1` from a review folder inside `out`, with a tick box (all ticked to start, select and deselect all) and a note, saved to `choices.json` as made. `apply_slide_edits` takes only the folder, refuses a review whose page never loaded it, a `plan.json` whose hash differs from plan time or was recorded for another folder, and a `choices.json` naming another plan, and writes only ticked changes in presentations no run has written. Where the client can ask, the server asks the person to confirm the chosen set. Where it cannot, the saved choices are taken as theirs, and the model is told never to edit them |
-| 4 | As the MCP server's column: `applyFixes()` and `checkWorkspaceEdit()` through `applyPlan()` |
+| 4 | As the MCP server's column: `applyFixes()` and `checkDatabaseEdit()` through `applyPlan()` |

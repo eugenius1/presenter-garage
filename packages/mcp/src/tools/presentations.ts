@@ -20,7 +20,7 @@ import {
   statFoundFile,
 } from "@presenter-garage/node/library";
 import { open, presentationName } from "@presenter-garage/node/presentations";
-import { isInWorkspace } from "@presenter-garage/node/workspace";
+import { isInDatabase } from "@presenter-garage/node/database";
 import { fidelityOf } from "./fidelity";
 
 /**
@@ -162,7 +162,7 @@ export async function listPresentations(
   // nowhere else they might be has been found. Answering from their absence
   // would report every song as never shown.
   for (const file of named) {
-    if (await isInWorkspace(file)) {
+    if (await isInDatabase(file)) {
       throw new LibraryError(
         "A ProPresenter 22 workspace does not record in a presentation when it was last shown, " +
           "so presentations cannot be filtered or sorted by use. List them without `notUsedSince`, `usedSince` or `sort`."

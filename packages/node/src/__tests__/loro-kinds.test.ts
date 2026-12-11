@@ -1,7 +1,7 @@
 import { LoroDoc, LoroMap, LoroMovableList } from "loro-crdt/base64";
 import { describe, expect, it } from "vitest";
 import { FixError } from "@presenter-garage/core/lib/fixes";
-import type { StructureOp } from "@presenter-garage/core/lib/workspace-edit";
+import type { StructureOp } from "@presenter-garage/core/lib/database-edit";
 import { checkCopies } from "../loro-edit";
 import { DOUBLE, jsonText, readKinds, typedSpelling, unmarked } from "../loro-kinds";
 

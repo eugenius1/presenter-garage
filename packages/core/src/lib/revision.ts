@@ -1,6 +1,6 @@
 /**
  * Who made a revision of a ProPresenter 22 presentation, as a person would
- * put it: what `packages/node/src/workspace-revisions.ts` works out from a
+ * put it: what `packages/node/src/database-revisions.ts` works out from a
  * Loro change, and what the desktop app's page words (`history.by` in the
  * dictionaries).
  */

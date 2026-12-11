@@ -149,9 +149,9 @@ One sentence: with the store locked, change the document as a single Loro
 change by a new peer, and replace its row in a transaction that is rolled
 back unless the row reads back as promised.
 
-The pure half is `packages/core/src/lib/workspace-edit.ts`, which needs
+The pure half is `packages/core/src/lib/database-edit.ts`, which needs
 neither SQLite nor Loro; the half that does is
-`packages/node/src/workspace-write.ts`. `planning.ts` and `apply.ts` beside
+`packages/node/src/database-write.ts`. `planning.ts` and `apply.ts` beside
 it are its only callers, used by the MCP server's `plan_slide_edits` and
 `apply_slide_edits` and by the desktop app.
 
@@ -168,7 +168,7 @@ cannot be moved without a guess.
 
 ### Applying
 
-`stageWorkspaceEdits()` takes steps 1 to 5 and `commit()` the rest, for
+`stageDatabaseEdits()` takes steps 1 to 5 and `commit()` the rest, for
 every presentation of the run:
 
 1. **Lock.** The store is opened for writing with `busy_timeout = 0` and
@@ -179,7 +179,7 @@ every presentation of the run:
 2. **Compare and swap.** The row's `sha256` must still be the plan's. One
    that is not is left alone as `stale`, and the rest go ahead.
 3. **Gate** (guard 1, below), on the row as read now.
-4. **Plan in the document's terms** (`planWorkspaceEdit()`): the edited
+4. **Plan in the document's terms** (`planDatabaseEdit()`): the edited
    boxes' new RTF, from the same `spliceBoxes()` the `.pro` path uses; the
    map in the Loro document that holds each box, found by the same walk that
    numbers the boxes (`textBoxAddresses()`) and proved by holding exactly the
@@ -271,7 +271,7 @@ or end -- is moved the same way: such an end is in text no splice touches,
 or is a case of 2 or 4.
 
 Against a copy of the Mac workspace, read-only
-(`packages/node/src/__tests__/workspace-ranges-survey.test.ts`, which skips
+(`packages/node/src/__tests__/database-ranges-survey.test.ts`, which skips
 without `PP_WORKSPACE_DIR`): of its 6,713 boxes with ranges, 12,335 ranges in
 all, the old rule refused 55. Trying five edits on every line of every one
 of them -- lengthened, shortened, text put in front, rewritten, removed --
@@ -365,7 +365,7 @@ arrangements and the macros on each slide -- is changed the same way as its
 text: as values set in maps the document already has, by a new peer, in one
 commit, under the same lock, backup and checks. `structure.ts` in core plans
 each change from the converted message, as a text fix is planned, and
-`valueEdits()` in `workspace-edit.ts` says it again in the document's own
+`valueEdits()` in `database-edit.ts` says it again in the document's own
 terms, refusing (`documentShape`) where the document does not hold exactly what the
 plan read.
 
@@ -399,12 +399,12 @@ plan read.
 That the groups are a `LoroTree`, and each message a map of its own but a
 colour and a range, is inferred from the JSON a snapshot gives and was
 checked against a real workspace's documents, and the test workspace
-(`packages/node/src/__tests__/workspace-writable.ts`) is built the same
+(`packages/node/src/__tests__/database-writable.ts`) is built the same
 way. The JSON shows a map and a plain value alike: a test workspace that
 made the colour a map hid that every rename to a new colour was refused in
 ProPresenter 22's own documents. So a plan with structural changes is
 rehearsed on the stored snapshot itself at plan time
-(`rehearseWorkspaceEdit()`): made in memory as applying will make it and
+(`rehearseDatabaseEdit()`): made in memory as applying will make it and
 checked as applying will check it, so a document shaped otherwise is
 refused (`documentShape`) before anybody is asked. Renaming needs
 ProPresenter's configured groups to be readable, or whether the new name brings a colour or a tie
@@ -461,7 +461,7 @@ A slide moved, copied, added or removed, a macro added and a group dropped chang
 the tree of groups and slides or the slide's actions, so they are more than
 values. Each is planned as the others are,
 from the converted message (`structure-plan.ts`), and said in the
-document's own terms by `structureOps()` in `workspace-structure.ts`, which
+document's own terms by `structureOps()` in `database-structure.ts`, which
 finds every node and map it reaches where the conversion read it, or
 refuses (`documentShape`).
 
@@ -504,14 +504,14 @@ refuses (`documentShape`).
   slide it is made from, the first of its text boxes holding words then
   given the new ones: the
   RTF and every attribute range that box would have if those words were
-  edited into the original (`boxEdit()` in `workspace-edit.ts`, the same
+  edited into the original (`boxEdit()` in `database-edit.ts`, the same
   splice and range move as any text edit), each set in the copy as one
   value, the template's own box left as it is. Guard 4 reads the new box
   against those words, and every other box of the slide against its
   template's. A `.pro` file's new slide is made the same way, its words
   written into the copy once it is made (`applyFixes()`).
 
-These are planned by `copyOps()` in `workspace-copy.ts`, which finds the
+These are planned by `copyOps()` in `database-copy.ts`, which finds the
 cue, node or action where the conversion read it and holding what the plan
 read, and refuses (`documentShape`) a copy that would go anywhere but under
 a key that holds nothing or at the end of the slide's actions.
@@ -616,7 +616,7 @@ the revision, and planned, chosen, written and read back as any plan is.
 There is no write path of its own.
 
 - **Which revision.** As the history view groups them
-  (`groupRevisions()` in `packages/node/src/workspace-revisions.ts`): a run
+  (`groupRevisions()` in `packages/node/src/database-revisions.ts`): a run
   of one peer's changes, named by its last op, `peer@counter`, the same for
   as long as nothing is added to it. `list_revisions` gives them to a model;
   `plan_slide_edits` takes one as `revert: { path, revision }`. The state
@@ -645,7 +645,7 @@ There is no write path of its own.
   | One macro more then, after the slide's others | `addMacro`, by uuid |
 
   Refused, every one said (`gapSentence()` in
-  `packages/node/src/workspace-revert.ts`): a slide or a group deleted since,
+  `packages/node/src/database-revert.ts`): a slide or a group deleted since,
   which would be a new one with another uuid (`addSlide` makes one, never
   the slide that was deleted); the groups in another order, which no edit
   changes; a slide's text boxes
@@ -661,7 +661,7 @@ There is no write path of its own.
   it needs, containers created and deleted included, which no check here
   holds to anything.
 - **Checked before anybody is asked.** The whole plan is made in memory on
-  the document, as applying makes it (`rehearseWorkspaceEdit()`), converted,
+  the document, as applying makes it (`rehearseDatabaseEdit()`), converted,
   and compared with the revision: a revert worked out again from it must
   have nothing left to do, and the whole structure must be the revision's
   (`sameStructure()`), names, colours and ties of groups and the recorded
@@ -670,7 +670,7 @@ There is no write path of its own.
   would leave, naming the configured group rather than its uuid, and telling
   the person to set the colour and tie back by hand in ProPresenter first
   (`compared()`, called by `planRevert()` in
-  `packages/node/src/workspace-revert.ts`; the survey below makes the same
+  `packages/node/src/database-revert.ts`; the survey below makes the same
   comparison through `differencesAfter()`).
   Since a revert's rename carries the revision's look, no history in the
   survey below reaches it.
@@ -683,7 +683,7 @@ There is no write path of its own.
   structure. Formatting, a box moved, a cue's media and anything else that
   changed since are neither compared nor put back.
 
-`packages/node/src/__tests__/workspace-revert-survey.test.ts` works out,
+`packages/node/src/__tests__/database-revert-survey.test.ts` works out,
 plans, makes in memory and checks a revert to every revision but the last
 of every presentation of a workspace, read only. On copies of the three
 workspaces of this Mac: the local one (474 presentations, 497 earlier
@@ -705,10 +705,10 @@ otherwise than its revision.
 
 | Guard | How it is kept |
 | --- | --- |
-| 1. The fidelity gate passes on that document | `gate()`, at plan time and again inside the lock at apply time: the `sha256` beside the snapshot is its hash; the snapshot imports, exports and imports again to identical JSON, version vector and frontiers; and `encodeVersionVector()` of its version vector is byte for byte the stored `version_vector`, which shows the bookkeeping is understood for this row. `checkWritableWorkspace()`: the workspace's one row in the registry beside it has the `schema_version` checked against (`22.9.0`); for a Cloud workspace (a `cloud_uuid` in that row, or an `imprint.cloud` in its folder), `syncedWithCloud()` at plan time and again inside the lock: the row's `last_shared_version_vector` decodes and covers its version vector, and `last_shared_version_vector_absence_reason` is `NULL`; the store's `user_version` is `9`. And every box the person was shown is found in the Loro document holding exactly the RTF the plan read, with every one of its ranges mapped through the edit without a guess; and every structural change a value in a map the document already holds, holding exactly what the plan read (`valueEdits()`), none set over a container; or a node of the tree moved or deleted, an entry deleted, or a group's uuid taken out of an arrangement, every node and map found where the conversion read it and holding what the plan read (`structureOps()`); or a cue, its node or a macro action copied, found where the conversion read it, put under a key that holds nothing or at the end of the slide's actions, every uuid it owns told by the conversion and given a new one, every value set in it set over a plain value or nothing (`copyOps()` in `workspace-copy.ts`), and every number in it of a kind that can be told (`readKinds()` in `packages/node/src/loro-kinds.ts`). Anything else refuses that document |
+| 1. The fidelity gate passes on that document | `gate()`, at plan time and again inside the lock at apply time: the `sha256` beside the snapshot is its hash; the snapshot imports, exports and imports again to identical JSON, version vector and frontiers; and `encodeVersionVector()` of its version vector is byte for byte the stored `version_vector`, which shows the bookkeeping is understood for this row. `checkWritableDatabase()`: the workspace's one row in the registry beside it has the `schema_version` checked against (`22.9.0`); for a Cloud workspace (a `cloud_uuid` in that row, or an `imprint.cloud` in its folder), `syncedWithCloud()` at plan time and again inside the lock: the row's `last_shared_version_vector` decodes and covers its version vector, and `last_shared_version_vector_absence_reason` is `NULL`; the store's `user_version` is `9`. And every box the person was shown is found in the Loro document holding exactly the RTF the plan read, with every one of its ranges mapped through the edit without a guess; and every structural change a value in a map the document already holds, holding exactly what the plan read (`valueEdits()`), none set over a container; or a node of the tree moved or deleted, an entry deleted, or a group's uuid taken out of an arrangement, every node and map found where the conversion read it and holding what the plan read (`structureOps()`); or a cue, its node or a macro action copied, found where the conversion read it, put under a key that holds nothing or at the end of the slide's actions, every uuid it owns told by the conversion and given a new one, every value set in it set over a plain value or nothing (`copyOps()` in `database-copy.ts`), and every number in it of a kind that can be told (`readKinds()` in `packages/node/src/loro-kinds.ts`). Anything else refuses that document |
 | 2. A backup exists before anything changes | Inside the lock, before the first `UPDATE`, each row about to change is written to the backup folder as three files at the path its `.pro` file had: `<name>.pro.loro`, the snapshot as stored; `<name>.pro.row.json`, the other columns, bytes as hex; and `<name>.pro`, the conversion, for a person to read. Each is read back and compared and its folders flushed (`writeBackups()`, shared with the `.pro` path). If one cannot be made, here or in any other root of the call, the run is rolled back and nothing is written in any of them |
 | 3. A person saw every change and chose it | `apply_slide_edits` takes a plan id, and the server asks through MCP elicitation, one tick box per line and per structural change, each structural change as it is and as it would be: a group's name, colour and tie, a macro and its collection, where a slide is and where it goes, what a removed slide says, the arrangements a dropped group leaves. Each line also says what it does to the styling on it, every range whose text on that line changes, as the text it covers before and after, and for an added line the styling it takes (`describeStyling()` in `packages/node/src/styling.ts`), and whether a range past the end of the box is cut back. The confirmation says to quit ProPresenter first |
-| 4. The result is read back and compared | Three times. The new snapshot, before it is written: decoded afresh, it must be the old document with exactly the planned `rtf_data`, ranges, structural values and copies and nothing else (`checkWorkspaceEdit()`), every copy holding its original's values in containers of the same kinds with every number of the same kind, integer or double, which that JSON cannot show (`checkCopies()`), its version vector the old one plus our one peer (`onlyPeerAdded()`), every line of every box, read through the conversion, what was promised (`verifyLines()`, which `applyFixes()` uses too), the whole structure -- every group, the order of the slides, every arrangement, the macros on every slide -- what was promised (`sameStructure()`, which `applyFixes()` uses too), and every range of every edited box the right way round and within its text, which a plan holding a wrong range would otherwise pass. The row, read back on the same connection before `COMMIT`, checked the same way. And the store reopened read-only after it. A mismatch before `COMMIT` rolls the run back |
+| 4. The result is read back and compared | Three times. The new snapshot, before it is written: decoded afresh, it must be the old document with exactly the planned `rtf_data`, ranges, structural values and copies and nothing else (`checkDatabaseEdit()`), every copy holding its original's values in containers of the same kinds with every number of the same kind, integer or double, which that JSON cannot show (`checkCopies()`), its version vector the old one plus our one peer (`onlyPeerAdded()`), every line of every box, read through the conversion, what was promised (`verifyLines()`, which `applyFixes()` uses too), the whole structure -- every group, the order of the slides, every arrangement, the macros on every slide -- what was promised (`sameStructure()`, which `applyFixes()` uses too), and every range of every edited box the right way round and within its text, which a plan holding a wrong range would otherwise pass. The row, read back on the same connection before `COMMIT`, checked the same way. And the store reopened read-only after it. A mismatch before `COMMIT` rolls the run back |
 
 One place this differs from the design the experiments led to: that design
 had a mismatch found after `COMMIT` put the backed-up rows back. It is
@@ -803,8 +803,8 @@ Windows.
   while it runs and granted once it has quit; and that unmoved ranges drift.
   The steps were the ones the code takes, run from experiment scripts.
 - **Against built and copied databases:** the tests in
-  `packages/node/src/__tests__/workspace-write.test.ts` and
-  `packages/core/src/lib/__tests__/workspace-edit.test.ts`, on databases
+  `packages/node/src/__tests__/database-write.test.ts` and
+  `packages/core/src/lib/__tests__/database-edit.test.ts`, on databases
   built in the test, and the same write against a copy of the real
   workspace's database. The gate passes on all 474 of its presentations.
 - **Against ProPresenter 22.0.1 on macOS, by this code:** three marked
@@ -834,7 +834,7 @@ Windows.
   same tests, on built databases whose numbers are integers and doubles as
   ProPresenter's are. On a copy of the real workspace, every one of its 7,929
   slides was copied, a song at a time, and checked as a write checks it
-  (`workspace-copy-survey.test.ts`); a macro was added on a test workspace,
+  (`database-copy-survey.test.ts`); a macro was added on a test workspace,
   where a song with no macro action to copy is refused (`noTemplate`), as in
   a `.pro` file. ProPresenter has not been shown a copied cue or action yet.
 

@@ -9,7 +9,7 @@ import {
 } from "../configuration";
 import { checkTypeFidelity, messageType } from "../decode";
 import { decodePresentation, readPresentation, slidesInOrder } from "../presentation";
-import { groupsFromWorkspace, macrosFromWorkspace } from "../workspace";
+import { groupsFromDatabase, macrosFromDatabase } from "../database";
 import { REAL_LIBRARY, hasRealLibrary, libraryFiles, readLibraryFile } from "./corpus";
 import {
   CONFIGURED_GROUPS,
@@ -18,7 +18,7 @@ import {
   syntheticMacroSong,
   syntheticMacrosFile,
 } from "./synthetic";
-import { workspaceDocument } from "./workspace-fixtures";
+import { workspaceDocument } from "./database-fixtures";
 
 describe("a slide's group and macros", () => {
   const song = () => readPresentation(decodePresentation(syntheticMacroSong()));
@@ -106,7 +106,7 @@ describe("the configured groups", () => {
 
   it("reads a workspace's Groups document the same", () => {
     const message = decodeGroupsDocument(syntheticGroupsFile());
-    const { message: converted, unmapped } = groupsFromWorkspace(
+    const { message: converted, unmapped } = groupsFromDatabase(
       workspaceDocument("rv.data.ProGroupsDocument", message)
     );
     expect(unmapped).toEqual([]);
@@ -181,7 +181,7 @@ describe("the configured macros", () => {
         },
       ],
     };
-    const { message, unmapped } = macrosFromWorkspace(root);
+    const { message, unmapped } = macrosFromDatabase(root);
     expect(unmapped).toEqual([]);
     expect(readMacros(message)).toMatchObject([
       { name: "Louange", uuid: MACROS.louange.uuid.toUpperCase(), collections: ["Default Collection"] },

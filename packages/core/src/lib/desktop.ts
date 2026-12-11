@@ -1,7 +1,7 @@
 import type { FixRefusal } from "./fixes";
 import type { RuleConfiguration, RuleSet } from "./rules";
 import type { TextIssueKind } from "./presentation";
-import type { RangeRefusal } from "./workspace-edit";
+import type { RangeRefusal } from "./database-edit";
 import type { Group, Row } from "./song-view";
 import type { StructureDifference } from "./structure-diff";
 import type { RevisionAuthor } from "./revision";
@@ -34,7 +34,7 @@ export interface NativeFolder {
   root: string;
   name: string;
   /** Set when the folder is a ProPresenter 22 workspace: one database, no files. */
-  workspace?: {
+  database?: {
     /** As ProPresenter names it, when its registry lists it. */
     name?: string;
     /** Synced through ProPresenter Cloud: every write to it comes with the Cloud warning. */
@@ -107,16 +107,16 @@ export interface NativeFileOutcome {
 /**
  * Why a ProPresenter 22 workspace cannot be written at all, which refuses a
  * whole run before anything is written. `packages/node` throws these as
- * `WorkspaceRefused`, so a refusal added there has a sentence here or does
+ * `DatabaseRefused`, so a refusal added there has a sentence here or does
  * not compile.
  */
-export type WorkspaceRefusalCode = "propresenterOpen" | "unverifiedWorkspace";
+export type DatabaseRefusalCode = "propresenterOpen" | "unverifiedWorkspace";
 
 /**
  * Why nothing at all was written. Each has a sentence under
  * `runRefusals` in the dictionaries; `failed` shows `detail`.
  */
-export type RunRefusal = WorkspaceRefusalCode | "failed";
+export type RunRefusal = DatabaseRefusalCode | "failed";
 
 export interface NativeApplyResult {
   /** The folder this run's backups went into. */

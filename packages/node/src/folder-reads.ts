@@ -3,9 +3,9 @@ import type { DesktopBridge, NativeFolder } from "@presenter-garage/core/lib/des
 import { readWithHash } from "./planning";
 import { findPresentations, LibraryError, openRoots, resolveInRoots } from "./library";
 import { findRules, loadRules, rulesConfiguration, rulesSearchDirs } from "./rules";
-import { hasCloudImprint, registeredWorkspaces, workspaceAt } from "./workspace";
-import { thisComputerPeer } from "./workspace-peer";
-import { compareRevisions, revisionHistory, revisionSlides } from "./workspace-revisions";
+import { hasCloudImprint, registeredWorkspaces, databaseAt } from "./database";
+import { thisComputerPeer } from "./database-peer";
+import { compareRevisions, revisionHistory, revisionSlides } from "./database-revisions";
 
 /**
  * The calls of `DesktopBridge` that only read, answered from a folder that
@@ -40,18 +40,18 @@ export const NOTHING_OPEN: OpenFolder = { roots: [], listed: new Set(), cloud: f
 export async function describeFolder(dir: string): Promise<{ folder: NativeFolder; open: OpenFolder }> {
   const opened = await openRoots([dir]);
   const root = opened[0];
-  const workspace = await workspaceAt(root);
+  const database = await databaseAt(root);
   // The registry is the one ProPresenter keeps in the folder above a workspace.
-  const registered = workspace ? (await registeredWorkspaces(path.dirname(root))).find((w) => w.root === root) : undefined;
-  // Either says Cloud, as the write path's own check (`checkWritableWorkspace`) takes either.
+  const registered = database ? (await registeredWorkspaces(path.dirname(root))).find((w) => w.root === root) : undefined;
+  // Either says Cloud, as the write path's own check (`checkWritableDatabase`) takes either.
   const cloud = registered?.cloud === true || (await hasCloudImprint(root));
   const { files, truncated } = await findPresentations(opened);
   return {
-    open: { roots: opened, listed: new Set(files), cloud: Boolean(workspace) && cloud },
+    open: { roots: opened, listed: new Set(files), cloud: Boolean(database) && cloud },
     folder: {
       root,
       name: registered?.name ?? path.basename(root),
-      ...(workspace && { workspace: { name: registered?.name, cloud } }),
+      ...(database && { database: { name: registered?.name, cloud } }),
       files: files.map((file) => ({
         path: file,
         relative: path.relative(root, file).split(path.sep).join("/"),
@@ -112,7 +112,7 @@ export function folderReads(current: () => OpenFolder | Promise<OpenFolder>, dep
     },
 
     // The history calls read the snapshot as `read` does and work on a copy
-    // in memory (`workspace-revisions.ts`); none of them writes anything.
+    // in memory (`database-revisions.ts`); none of them writes anything.
     async history(p: string) {
       const file = await listedFile(p);
       // Shared while it is asked and kept once found; not found is asked again next time.

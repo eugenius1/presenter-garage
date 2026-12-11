@@ -2,7 +2,7 @@
 
 Everything a contributor needs. The [README](README.md) is for people using the
 app; this is for people changing it; [AGENTS.md](AGENTS.md) holds the handful
-of rules that bind coding agents specifically. [CONTEXT.md](CONTEXT.md) is the
+of rules that bind coding agents specifically. [GLOSSARY.md](GLOSSARY.md) is the
 glossary: what a rule, a finding, a tier or a difference means here. Add to it
 when a term is settled.
 
@@ -87,15 +87,15 @@ holding a recursive `Playlist` tree.
 of Loro CRDT snapshots, described in
 [docs/propresenter-22-workspaces.md](docs/propresenter-22-workspaces.md). A
 snapshot holds the same message under the same field names, reshaped in a few
-regular ways, so `packages/core/src/lib/workspace.ts` turns one back into the
+regular ways, so `packages/core/src/lib/database.ts` turns one back into the
 protobuf message and nothing downstream knows the difference.
-`packages/node/src/workspace.ts` reads the database and gives each document
+`packages/node/src/database.ts` reads the database and gives each document
 the path its file used to have. The MCP server and the desktop app read a
 workspace; the browser cannot.
 Slide text is written back into the Loro document itself, never from the
-converted message: `packages/core/src/lib/workspace-edit.ts` says what an
+converted message: `packages/core/src/lib/database-edit.ts` says what an
 edit is in the document's own terms and checks the result, and
-`packages/node/src/workspace-write.ts` takes the lock, backs up the rows and
+`packages/node/src/database-write.ts` takes the lock, backs up the rows and
 replaces them. How, and why each step is there, is in
 [docs/propresenter-22-writing.md](docs/propresenter-22-writing.md).
 
@@ -183,11 +183,11 @@ The Media Bin's exports emit a differently named file rather than overwriting.
 Presentation text is written in place — by the web app's fixer, the MCP
 server's edit tools and the desktop app, all through `applyFixes()`, and into
 a ProPresenter 22 workspace by the MCP server and the desktop app through
-`stageWorkspaceEdits()` — and so is a presentation's structure, a group
+`stageDatabaseEdits()` — and so is a presentation's structure, a group
 renamed or dropped, a macro swapped or added, a slide moved, copied, added
 with its own words or removed (`packages/core/src/lib/structure.ts`, planned in
 `structure-plan.ts`, made and checked in `structure-apply.ts`, and in a
-workspace `workspace-structure.ts`), by the MCP server through the same
+workspace `database-structure.ts`), by the MCP server through the same
 two, under four
 guards listed in [AGENTS.md](AGENTS.md), with where each surface keeps each
 one. Read those before adding anything that writes.
@@ -196,7 +196,7 @@ A workspace document has its own gate, since there are no file bytes to
 re-encode: the snapshot must import, export and import again to the same
 JSON, version vector and frontiers, and our encoding of its version vector
 must be byte for byte the one stored beside it. `gate()` in
-`packages/node/src/workspace-write.ts` is that check.
+`packages/node/src/database-write.ts` is that check.
 
 ## Testing against real files
 
@@ -236,20 +236,20 @@ Copy the database with its `-wal` and `-shm` files while ProPresenter is
 closed, or the copy can miss what was saved last.
 
 `PP_WORKSPACE_DIR` alone also runs the write path against that workspace, in
-`packages/node/src/__tests__/workspace-write.test.ts`: it copies the database
+`packages/node/src/__tests__/database-write.test.ts`: it copies the database
 into a temporary folder with SQLite's own backup, makes a registry for the
 copy, and edits a line in each of the first presentations there. Only the
 copy is written. Even so, point it at a copy rather than the workspace
 ProPresenter uses, so that the one thing that cannot go wrong is the library.
-It also runs `packages/node/src/__tests__/workspace-ranges-survey.test.ts`,
+It also runs `packages/node/src/__tests__/database-ranges-survey.test.ts`,
 which only reads: it tries five edits on every line of every box with
 styling ranges, and prints on stderr how many boxes the ranges can be moved
 for and why the rest are refused; and
-`packages/node/src/__tests__/workspace-copy-survey.test.ts`, which copies
+`packages/node/src/__tests__/database-copy-survey.test.ts`, which copies
 every slide and adds a macro to each presentation's last slide, in memory as
-the write path would (`rehearseWorkspaceEdit()`), and prints how many are
+the write path would (`rehearseDatabaseEdit()`), and prints how many are
 refused and why; and
-`packages/node/src/__tests__/workspace-revert-survey.test.ts`, which puts
+`packages/node/src/__tests__/database-revert-survey.test.ts`, which puts
 every presentation back as it read at each of its revisions, in memory, and
 prints how many plan and read as their revision, and why the rest cannot.
 
@@ -435,7 +435,7 @@ writes every whole one as an integer, and `toJSON()`, `toContainerTreeJson()`
 and Loro's exported JSON updates all give them alike. A test workspace built
 with the JavaScript API alone has no doubles at all and hides the
 difference. `packages/node/src/loro-kinds.ts` tells them apart, and writes
-a double through Loro's JSON form; `workspace-writable.ts` builds its
+a double through Loro's JSON form; `database-writable.ts` builds its
 fixtures the same way, a double field from the schema as a double.
 
 **`instanceof Uint8Array` fails across realms.** The array protobuf.js hands
@@ -611,7 +611,7 @@ that exists, which is why 0.1.0 was published by hand.
   themselves, via `exportFilename()` in `packages/core/src/lib/operations.ts`. Presentation
   text and structure are written in place only through `applyFixes()`, by
   the web app's fixer, the MCP server's edit tools and the desktop app, and
-  into a ProPresenter 22 workspace only through `stageWorkspaceEdits()`,
+  into a ProPresenter 22 workspace only through `stageDatabaseEdits()`,
   under the four guards set out in [AGENTS.md](AGENTS.md).
 - **Never commit a real ProPresenter library.** Real `.pro` files, media-bin
   playlists and media folders are somebody's personal data. `private/` at
@@ -652,11 +652,11 @@ seven:
 - **`node`** (`@presenter-garage/node`, private): the library on disk, for
   whatever runs under Node — `library.ts` to find and read files without
   leaving the configured folders, `write.ts` to back them up and replace them,
-  `workspace.ts` to read a ProPresenter 22 workspace as though it were those
-  files, `workspace-revisions.ts` to read a presentation's revisions and
-  check a copy of it out at any of them (read only, with `workspace-history.ts`
-  reading the changes and `workspace-peer.ts` finding this computer's
-  ProPresenter peer), `playlists.ts` to read the presentation playlists, `rules.ts` to find, load and save a team's rules, `workspace-write.ts` to write slide text into one, and `planning.ts`
+  `database.ts` to read a ProPresenter 22 workspace as though it were those
+  files, `database-revisions.ts` to read a presentation's revisions and
+  check a copy of it out at any of them (read only, with `database-history.ts`
+  reading the changes and `database-peer.ts` finding this computer's
+  ProPresenter peer), `playlists.ts` to read the presentation playlists, `rules.ts` to find, load and save a team's rules, `database-write.ts` to write slide text into one, and `planning.ts`
   and `apply.ts` (with `plans.ts` and `styling.ts`, all re-exported as
   `edits.ts`) to plan and apply an edit through them, `folder-reads.ts`,
   the calls of the desktop bridge that only read, which the desktop app and
@@ -694,7 +694,7 @@ seven:
   the rules, tier by tier, then the edit dates from a workspace's history
   since the upgrade (`laterOf()`; a `.pro` file's date, which moves when a
   song is shown, never decides, and neither does opening a song, which
-  `isEdit()` in `workspace-history.ts` leaves out), then the base library (a
+  `isEdit()` in `database-history.ts` leaves out), then the base library (a
   group only one side has is kept and left to a person, never dropped), lays
   them side by side with every differing word
   marked (`diff.ts`), says what decided each difference (`decidedBy`) and
@@ -821,7 +821,7 @@ for writing; `write.ts` is the only code that does, apart from `rules.ts`
 writing a team's `rules.json` beside its `RULES.md`, `commands/out-folder.ts`
 writing a command's results into its `out` folder, `review.ts` keeping a
 review folder's choices and runs up to date (made by `out-folder.ts`, and
-the only files under `out` ever replaced, each renamed over the last), `workspace-write.ts` the
+the only files under `out` ever replaced, each renamed over the last), `database-write.ts` the
 only code that opens a workspace's database for writing, and `apply.ts`
 beside them the only caller of either, called in turn by the server and the
 desktop app. Node has no
