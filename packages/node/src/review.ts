@@ -31,8 +31,11 @@ import { appDataDir, sha256 } from "./write";
  */
 
 /** What `plan.json` holds: the plan, and the workspace it was made in, which `refuseUnlessOpen()` compares. */
+/** Version 2: each file's edits in one list (`PlannedFile.edits`), a line among them by `kind`. */
+const PLAN_VERSION = 2;
+
 interface PlanFile {
-  version: 1;
+  version: typeof PLAN_VERSION;
   root: string;
   backupDir: string;
   plan: Plan;
@@ -91,7 +94,7 @@ const reviver = (_key: string, value: unknown) => {
 };
 
 /** Every change a plan names, by number. */
-export const changeNumbers = (plan: Plan) => plan.files.flatMap((file) => [...file.lines, ...file.changes].map(({ n }) => n));
+export const changeNumbers = (plan: Plan) => plan.files.flatMap((file) => file.edits.map(({ n }) => n));
 
 /**
  * Make a review folder for `plan` inside `out`, every change ticked, and
@@ -108,7 +111,7 @@ export async function createReview(
   extra: Readonly<Record<string, string>> = {}
 ): Promise<Review> {
   const recorded = await openReviewsDir(reviewsDir, roots);
-  const body: PlanFile = { version: 1, root: made.root, backupDir: made.backupDir, plan };
+  const body: PlanFile = { version: PLAN_VERSION, root: made.root, backupDir: made.backupDir, plan };
   const bytes = JSON.stringify(body, replacer, 1);
   const hash = sha256(new TextEncoder().encode(bytes));
   const choices: Choices = { plan: hash, changes: Object.fromEntries(changeNumbers(plan).map((n) => [n, { ticked: true }])) };
@@ -195,6 +198,9 @@ async function readNow(folder: string, reviewsDir: string): Promise<Review> {
     );
   }
   const body = planned.value as PlanFile;
+  if (body?.version !== PLAN_VERSION) {
+    throw new UserError(`${path.join(folder, PLAN)} was made by another version of this server, so nothing was read from it. Plan the edits again.`);
+  }
   const choices = (await readJson(path.join(folder, CHOICES), CHOICES)).value as Choices;
   if (!choices || typeof choices !== "object" || choices.plan !== hash || !choices.changes || typeof choices.changes !== "object") {
     throw new UserError(`${path.join(folder, CHOICES)} is not about the plan beside it, so nothing was read from it.`);
@@ -216,7 +222,7 @@ export const closedIn = (review: Pick<Review, "runs">) =>
   new Set(review.runs.flatMap((run) => run.files.filter((file) => file.written).map((file) => file.path)));
 
 /** Each change's number, with the presentation it is in. */
-const changesByFile = (plan: Plan) => plan.files.flatMap((file) => [...file.lines, ...file.changes].map(({ n }) => ({ n, path: file.path })));
+const changesByFile = (plan: Plan) => plan.files.flatMap((file) => file.edits.map(({ n }) => ({ n, path: file.path })));
 
 /** The changes an apply would write now: left ticked, in a presentation no earlier run wrote. */
 export function chosenNow(review: Review): Set<number> {

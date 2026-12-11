@@ -41,8 +41,10 @@ import { contextSlides, type ContextSlide } from "./slide-context";
 import type { RawDoc } from "./decode";
 import type { Finding } from "./rules";
 import { AttributeRangeError, rangesAfter, type LineStyling } from "./ranges";
-import { readStructure, sameStructure, StaleChange, type SlideAdd, type StructureChange } from "./structure";
-import { addedBoxes, applyStructure, boxSources, expectStructure, reordered } from "./structure-apply";
+import { readStructure, sameStructure, type SlideAdd } from "./structure";
+import { split, type Edit } from "./edit";
+import { asRead, readsBackWhole } from "./read-back";
+import { addedBoxes, applyStructure, boxSources, expectStructure, reordered, structural } from "./structure-apply";
 import { newSlideWords, writeNewSlides } from "./new-slide";
 
 /**
@@ -80,6 +82,8 @@ const ENDING = Object.fromEntries(
 ) as Record<TrailingPunctuation, RegExp>;
 
 export interface LineFix {
+  /** What makes it an edit among the others of a plan (`Edit` in `edit.ts`). */
+  kind: "line";
   /** Which text box, as {@link TextBox.boxIndex} numbers them. */
   boxIndex: number;
   /** Which line within that box; for an added line, the line it is added beside. */
@@ -190,6 +194,7 @@ function planLine(
   const first = issues[0];
   const kinds = issues.map((i) => i.kind);
   const site = {
+    kind: "line" as const,
     boxIndex: first.boxIndex,
     lineIndex: first.lineIndex,
     slideIndex: first.slideIndex,
@@ -356,6 +361,7 @@ export function planLineEdits(doc: PresentationDoc, changes: readonly LineChange
     if (edits === null) throw new EditError("unsupported", change);
 
     fixes.push({
+      kind: "line",
       boxIndex: box.boxIndex,
       lineIndex: line.index,
       ...(change.insert && { insert: change.insert }),
@@ -451,18 +457,21 @@ export class FixError extends Error {
  * - re-reading the result gives exactly the lines that were promised, every
  *   other line included, and exactly the structure promised -- every group,
  *   the order of the slides, every arrangement and every macro on every
- *   slide -- whether or not a change was meant to touch it.
+ *   slide -- whether or not a change was meant to touch it; and the whole
+ *   message, every field at any depth, as read outside the parts each edit
+ *   says it may change (`readsBackWhole()` in `read-back.ts`).
  *
  * The last is the one that matters most. Everything upstream is tested, but a
  * file nobody has seen is still a file nobody has seen, and a wrong splice is
  * only cheap to discover here.
  *
- * `changes` are the structural ones (`structure.ts`): a group renamed, a
- * macro swapped. Each must still describe the file as it reads now, as a
- * text fix must, or the file is refused as `stale`.
+ * `edits` are one list (`edit.ts`): lines of text, and structural changes
+ * (`structure.ts`), a group renamed, a macro swapped. Each must still
+ * describe the file as it reads now, or the file is refused as `stale`.
  */
-export function applyFixes(bytes: Uint8Array, fixes: readonly LineFix[], changes: readonly StructureChange[] = []): Uint8Array {
-  if (fixes.length === 0 && changes.length === 0) throw new FixError("unchanged");
+export function applyFixes(bytes: Uint8Array, edits: readonly Edit[]): Uint8Array {
+  if (edits.length === 0) throw new FixError("unchanged");
+  const { lines: fixes, changes } = split(edits);
 
   let doc;
   let before;
@@ -485,6 +494,7 @@ export function applyFixes(bytes: Uint8Array, fixes: readonly LineFix[], changes
     throw e;
   }
   const structure = readStructure(doc);
+  const whole = asRead(doc, edits);
   const expectedStructure = structural(() => expectStructure(structure, changes));
   const words = newSlideWords(doc, before, changes);
 
@@ -502,6 +512,7 @@ export function applyFixes(bytes: Uint8Array, fixes: readonly LineFix[], changes
   const addedRanges = new Map([...added].map(([boxIndex, add]) => [boxIndex, words.get(add)!.ranges]));
   verifyRanges(textBoxRanges(reread), planned, boxSources(before, slides), addedRanges);
   if (!sameStructure(readStructure(reread), expectedStructure)) throw new FixError("verifyFailed");
+  if (!readsBackWhole(whole, reread, changes, () => decodePresentation(bytes))) throw new FixError("verifyFailed");
   return written;
 }
 
@@ -612,16 +623,6 @@ function expected(box: { lines: RtfLine[] }, fixes: readonly LineFix[]): string[
   });
 }
 
-/** Run a step of a structural change, saying a change that no longer fits as the refusal it is. */
-export function structural<T>(step: () => T): T {
-  try {
-    return step();
-  } catch (e) {
-    if (e instanceof StaleChange) throw new FixError(e.reason);
-    throw e;
-  }
-}
-
 /**
  * Throws `verifyFailed` unless every line of every box of `after` reads as
  * `before` with the fixes in: the edited lines as promised, and every other
@@ -643,12 +644,10 @@ export function verifyLines(after: PresentationDoc, before: PresentationDoc, fix
   }
 }
 
-/** The fixes chosen for one file, by its path within the folder. */
+/** The edits chosen for one file, by its path within the folder. */
 export interface FileFixPlan {
   path: string;
-  fixes: LineFix[];
-  /** Structural changes chosen for it too, if any. */
-  changes?: StructureChange[];
+  edits: Edit[];
 }
 
 export interface FixOutcome {
@@ -697,13 +696,13 @@ export async function fixFiles(
   const outcomes: FixOutcome[] = [];
 
   for (const [index, plan] of plans.entries()) {
-    const lines = plan.fixes.length + (plan.changes?.length ?? 0);
+    const lines = plan.edits.length;
     let bytes: Uint8Array;
 
     await onFile?.(plan.path, index, plans.length);
 
     try {
-      bytes = applyFixes(await read(plan.path), plan.fixes, plan.changes);
+      bytes = applyFixes(await read(plan.path), plan.edits);
     } catch (e) {
       outcomes.push({
         path: plan.path,

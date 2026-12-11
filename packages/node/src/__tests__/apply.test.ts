@@ -90,7 +90,7 @@ async function changeEverySong(roots: string[], signal?: AbortSignal) {
     roots.map((root) => ({ path: songIn(root), boxIndex: 6, lineIndex: 0, text: "Que ton nom" }))
   );
   const plan = store.take(planned.planId)!;
-  return applyPlan(roots, plan, new Set(plan.files.flatMap((file) => file.lines.map(({ n }) => n))), failing.backups, signal);
+  return applyPlan(roots, plan, new Set(plan.files.flatMap((file) => file.edits.map(({ n }) => n))), failing.backups, signal);
 }
 
 describe.skipIf(!sqlite)("a plan that spans several roots", () => {

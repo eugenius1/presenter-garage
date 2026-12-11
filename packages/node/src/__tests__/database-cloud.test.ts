@@ -51,7 +51,7 @@ async function plan(text: string): Promise<DatabaseReplacement & { cloud: boolea
   const { doc } = openPresentation(planned.bytes);
   const box = doc!.textBoxes.find((b) => b.lines[0]?.text === "Que ton nom,")!.boxIndex;
   const fixes: LineFix[] = planLineEdits(doc!, [{ boxIndex: box, lineIndex: 0, text }]);
-  return { path: document.path, documentId: document.id, sha256: planned.sha256, fixes, cloud: planned.cloud, box };
+  return { path: document.path, documentId: document.id, sha256: planned.sha256, edits: fixes, cloud: planned.cloud, box };
 }
 
 /** A box's lines as the row now holds them, read straight from its snapshot. */

@@ -56,7 +56,7 @@ describe.skipIf(!REAL_WORKSPACE)("copies in a real workspace", () => {
       tally.slides += requests.length;
       const tryOne = (request: StructureRequest): boolean => {
         try {
-          rehearseDatabaseEdit(snapshot, [], planStructure(message, [request], { macros }));
+          rehearseDatabaseEdit(snapshot, planStructure(message, [request], { macros }));
           return true;
         } catch (e) {
           refuse(request.kind, e);
@@ -64,7 +64,7 @@ describe.skipIf(!REAL_WORKSPACE)("copies in a real workspace", () => {
         }
       };
       try {
-        if (requests.length > 0) rehearseDatabaseEdit(snapshot, [], planStructure(message, requests, { macros }));
+        if (requests.length > 0) rehearseDatabaseEdit(snapshot, planStructure(message, requests, { macros }));
         tally.copied += requests.length;
       } catch (e) {
         // Refused together for a reason one of them has: each alone says which. Never a read-back that failed.

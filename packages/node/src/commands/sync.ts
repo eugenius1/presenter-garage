@@ -173,7 +173,7 @@ export async function planSync({ compare, decisions }: SyncInput, a: Source, b: 
     for (const unit of list) if (!refused.has(unit)) result.planned.push({ pair: unit.pair, song: unit.song, item: unit.item, label: unit.label });
     if (!file) continue;
     result.files.push(renumbered(file, n));
-    n += file.lines.length + file.changes.length;
+    n += file.edits.length;
   }
   if (n > MAX_REVIEW_LINES) {
     throw new UserError(`These decisions take ${n} changes, more than the ${MAX_REVIEW_LINES} one review holds: decide fewer songs at a time.`);
@@ -375,14 +375,13 @@ function reasonOf(message: string): string {
 function renumbered(file: PlannedFile, offset: number): PlannedFile {
   return {
     ...file,
-    lines: file.lines.map((line) => ({ ...line, n: line.n + offset })),
-    changes: file.changes.map((change) => ({ ...change, n: change.n + offset })),
+    edits: file.edits.map((edit) => ({ ...edit, n: edit.n + offset })),
   };
 }
 
 /** What a sync plan says without lyrics: counts, and each entry by song, item and reason. */
 export function syncReport(result: SyncResult) {
-  const changes = result.files.reduce((sum, f) => sum + f.lines.length + f.changes.length, 0);
+  const changes = result.files.reduce((sum, f) => sum + f.edits.length, 0);
   return {
     format: "presenter-garage/sync-plan",
     version: 1,

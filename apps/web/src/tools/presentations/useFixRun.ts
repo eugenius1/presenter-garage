@@ -2,7 +2,7 @@ import { useState, type RefObject } from "react";
 import type { FolderFile } from "@presenter-garage/core/lib/folder";
 import { requestHandlePermission } from "../../lib/persistence";
 import { download, stamp } from "@presenter-garage/core/lib/download";
-import { fixFiles, type FileFixPlan } from "@presenter-garage/core/lib/fixes";
+import { fixFiles, type LineFix } from "@presenter-garage/core/lib/fixes";
 import type { TextIssueKind } from "@presenter-garage/core/lib/presentation";
 import type { DesktopBridge, NativeFileOutcome, RunRefusal } from "@presenter-garage/core/lib/desktop";
 import { zip } from "@presenter-garage/core/lib/zip";
@@ -77,8 +77,8 @@ interface FixRunInputs {
   /** The files of the folder on screen, and the same by path. */
   files: FolderFile[];
   fileByPath: ReadonlyMap<string, FolderFile>;
-  /** The fixes still ticked, by file. */
-  chosen: FileFixPlan[];
+  /** The fixes still ticked, by file: lines alone, since the web app offers no structural change. */
+  chosen: { path: string; fixes: LineFix[] }[];
   /** The kinds on screen, which decided what every fix shown does. */
   shown: ReadonlySet<TextIssueKind>;
   /** The open whose folder is on screen: a run that finds it moved on leaves the screen alone. */
@@ -223,7 +223,7 @@ export function useFixRun({ bridge, handle, files, fileByPath, chosen, shown, di
     if (mine !== displayed.current) return;
 
     await run("applying", async (onFile) => {
-      const result = await fixFiles(chosen, {
+      const result = await fixFiles(asEdits(chosen), {
         read: readFile,
         write: async (path, bytes) => {
           const file = fileByPath.get(path);
@@ -244,7 +244,7 @@ export function useFixRun({ bridge, handle, files, fileByPath, chosen, shown, di
   /** The fallback where nothing can be written: hand over corrected copies. */
   const downloadFixed = () =>
     run("fixing", async (onFile) => {
-      const result = await fixFiles(chosen, { read: readFile, onFile });
+      const result = await fixFiles(asEdits(chosen), { read: readFile, onFile });
       const entries = result
         .filter((outcome) => outcome.bytes)
         .map((outcome) => ({ path: outcome.path, bytes: outcome.bytes! }));
@@ -274,3 +274,6 @@ export function useFixRun({ bridge, handle, files, fileByPath, chosen, shown, di
 }
 
 export type FixRun = ReturnType<typeof useFixRun>;
+
+/** The ticked lines of each file as the edits `fixFiles` takes: each line one edit. */
+const asEdits = (chosen: readonly { path: string; fixes: LineFix[] }[]) => chosen.map(({ path, fixes }) => ({ path, edits: fixes }));

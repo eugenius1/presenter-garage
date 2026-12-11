@@ -81,7 +81,7 @@ describe.skipIf(!REAL_WORKSPACE)("reverts in a real workspace", () => {
         try {
           const fixes = lines.length > 0 ? planLineEdits(now.doc, lines) : [];
           const changes = structure.length > 0 ? planStructure(now.raw, structure, { macros, groups }) : [];
-          const left = differencesAfter(snapshot, fixes, changes, then, "survey");
+          const left = differencesAfter(snapshot, [...fixes, ...changes], then, "survey");
           if (left.length === 0) tally.planned++;
           else {
             tally.differs++;

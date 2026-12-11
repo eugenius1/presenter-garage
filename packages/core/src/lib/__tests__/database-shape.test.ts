@@ -6,7 +6,7 @@ import { type StructureChange, type StructureConfiguration, type StructureReques
 import { planStructure } from "../structure-plan";
 import { presentationFromDatabase } from "../database";
 import { planDatabaseEdit } from "../database-edit";
-import { structureOps, valueEdits } from "../database-structure";
+import { kindOf } from "../edit";
 import { syntheticBridgeSong, syntheticGroupsFile, syntheticMacrosFile, syntheticTextPresentation } from "./synthetic";
 import { workspacePresentation } from "./database-fixtures";
 
@@ -24,6 +24,12 @@ const config: StructureConfiguration = {
   groups: readGroups(decodeGroupsDocument(syntheticGroupsFile())),
   macros: readMacros(decodeMacrosDocument(syntheticMacrosFile())),
 };
+
+/** What a structural change's kind writes into the document, none of these kinds reading a box. */
+const loro = (root: Json, change: StructureChange) =>
+  kindOf(change).toLoro(change as never, { root, message: {} as never, boxWords: () => { throw new Error("no box read"); } });
+const structureOps = (root: Json, change: StructureChange) => loro(root, change).ops;
+const valueEdits = (root: Json, change: StructureChange) => loro(root, change).values;
 
 const refusal = (fn: () => unknown) => {
   try {

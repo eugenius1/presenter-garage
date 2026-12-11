@@ -6,7 +6,7 @@ import { FixError } from "@presenter-garage/core/lib/fixes";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { decodeGroupsDocument, decodeMacrosDocument, readGroups, readMacros } from "@presenter-garage/core/lib/configuration";
 import { decodePresentation, encodePresentation, openPresentation } from "@presenter-garage/core/lib/presentation";
-import { readStructure, type StructureRequest } from "@presenter-garage/core/lib/structure";
+import { readStructure, type StructureChange, type StructureRequest } from "@presenter-garage/core/lib/structure";
 import { planStructure } from "@presenter-garage/core/lib/structure-plan";
 import { syntheticGroupsFile, syntheticMacroSong, syntheticMacrosFile, textLines } from "@presenter-garage/core/lib/__tests__/synthetic";
 import { workspacePresentation } from "@presenter-garage/core/lib/__tests__/database-fixtures";
@@ -56,12 +56,16 @@ function chorus(doc: LoroDoc): LoroMap {
   return (tree.getNodeByID(id)!.data.get("Kind") as LoroMap).get("group") as LoroMap;
 }
 
+/** A replacement whose edits are all structural, kept apart as `changes` for the assertions. */
+type Planned = DatabaseReplacement & { changes: StructureChange[] };
+const withChanges = (changes: StructureChange[]) => ({ edits: changes, changes });
+
 /** Plan as `plan_slide_edits` does, from the row read now. */
-async function plan(name: string, requests: StructureRequest[]): Promise<DatabaseReplacement> {
+async function plan(name: string, requests: StructureRequest[]): Promise<Planned> {
   const document = (await ws.find(path.join(root, "Libraries", "Default", `${name}.pro`)))!;
   const planned = await readForPlanning(ws, document);
   const { raw } = openPresentation(planned.bytes) as { raw: Json };
-  return { path: document.path, documentId: document.id, sha256: planned.sha256, cloud: planned.cloud, fixes: [], changes: planStructure(raw, requests, config) };
+  return { path: document.path, documentId: document.id, sha256: planned.sha256, cloud: planned.cloud, ...withChanges(planStructure(raw, requests, config)) };
 }
 
 async function read(name: string) {
@@ -134,19 +138,19 @@ describe.skipIf(!sqlite)("structural changes in a database", () => {
       new FixError("verifyFailed")
     );
     doc.free();
-    expect(() => rehearseDatabaseEdit(bytes, [], edit.changes!)).toThrow(new FixError("documentShape"));
+    expect(() => rehearseDatabaseEdit(bytes, edit.changes!)).toThrow(new FixError("documentShape"));
   });
 
   it("rehearses a change on the stored snapshot at plan time, refusing a document not shaped as its JSON reads", async () => {
     const edit = await plan("Song", [{ kind: "renameGroup", groupIndex: 1, name: "Refrain" }]);
-    expect(() => rehearseDatabaseEdit(snapshotOf("Song"), [], edit.changes!)).not.toThrow();
+    expect(() => rehearseDatabaseEdit(snapshotOf("Song"), edit.changes!)).not.toThrow();
     // The same JSON with every message a plain value rather than a map of its own: nothing to set a value in.
     const flat = new LoroDoc();
     for (const [key, value] of Object.entries(songRoot())) flat.getMap("root").set(key, value as never);
     flat.commit();
     const bytes = flat.export({ mode: "snapshot" });
     flat.free();
-    expect(() => rehearseDatabaseEdit(bytes, [], edit.changes!)).toThrow(new FixError("documentShape"));
+    expect(() => rehearseDatabaseEdit(bytes, edit.changes!)).toThrow(new FixError("documentShape"));
   });
 
   it("refuses at the lock a change the document no longer holds, and writes nothing", async () => {

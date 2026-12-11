@@ -260,6 +260,8 @@ export interface TextBoxAddress {
   boxIndex: number;
   /** The cue's uuid, as the message carries it. */
   cueUuid: string | undefined;
+  /** The cue's position in the message's `cues`, which is not the slide's: slides are in their groups' order. */
+  cueIndex: number;
   /** In the cue's `actions`. */
   actionIndex: number;
   /** In that action's `slide.presentation.base_slide.elements`. */
@@ -276,10 +278,12 @@ export interface TextBoxAddress {
  */
 export function textBoxAddresses(doc: RawDoc): TextBoxAddress[] {
   const out: TextBoxAddress[] = [];
+  const cues: unknown[] = (doc as { cues?: unknown[] }).cues ?? [];
   eachTextBox(doc, (site) =>
     out.push({
       boxIndex: site.boxIndex,
       cueUuid: site.cue.uuid?.string,
+      cueIndex: cues.indexOf(site.cue),
       actionIndex: site.actionIndex,
       elementIndex: site.elementIndex,
       elementUuid: site.elementUuid,

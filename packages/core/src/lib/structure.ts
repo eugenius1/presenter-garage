@@ -426,42 +426,6 @@ export function caseLike(model: string | undefined, value: string): string {
 }
 
 /**
- * The order changes are made in, whatever order they were asked in: first
- * those that name a group or slide by its place (renames, macros), while
- * every place is still the one planned against; then the slides moved,
- * copied and removed, in the order asked, each naming slides and groups by
- * uuid; then the groups dropped, once they are empty.
- */
-const PHASE: Record<StructureChange["kind"], number> = {
-  renameGroup: 0,
-  swapMacro: 0,
-  addMacro: 0,
-  moveSlide: 1,
-  duplicateSlide: 1,
-  addSlide: 1,
-  removeSlide: 1,
-  dropGroup: 2,
-};
-
-export const inOrder = <T extends StructureChange>(changes: readonly T[]): T[] => [...changes].sort((a, b) => PHASE[a.kind] - PHASE[b.kind]);
-
-/** The slides a change is about, by their place when planned, for showing it among them. */
-export function changeSlides(change: StructureChange): number[] {
-  switch (change.kind) {
-    case "renameGroup":
-    case "dropGroup":
-      return change.slides;
-    case "moveSlide":
-    case "duplicateSlide":
-      return [change.slideIndex, ...[change.to.beforeSlide ?? change.to.afterSlide].filter((i): i is number => i !== undefined)];
-    case "addSlide":
-      return [change.template.slideIndex, ...[change.to.beforeSlide ?? change.to.afterSlide].filter((i): i is number => i !== undefined && i !== change.template.slideIndex)];
-    default:
-      return [change.slideIndex];
-  }
-}
-
-/**
  * The messages whose `uuid` is their own identity, within a slide: copied,
  * each gets a new one. Every other `uuid` in a slide names something else
  * -- a media item, a layer, an effect, a message, a data link's zone -- and

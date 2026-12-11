@@ -46,11 +46,15 @@ const snapshotOf = (name: string) => {
   return row.snapshot;
 };
 
-async function plan(name: string, requests: StructureRequest[], pick = (c: StructureChange[]) => c): Promise<DatabaseReplacement> {
+/** A replacement whose edits are all structural, kept apart as `changes` for the assertions. */
+type Planned = DatabaseReplacement & { changes: StructureChange[] };
+const withChanges = (changes: StructureChange[]) => ({ edits: changes, changes });
+
+async function plan(name: string, requests: StructureRequest[], pick = (c: StructureChange[]) => c): Promise<Planned> {
   const document = (await ws.find(path.join(root, "Libraries", "Default", `${name}.pro`)))!;
   const planned = await readForPlanning(ws, document);
   const { raw } = openPresentation(planned.bytes) as { raw: Json };
-  return { path: document.path, documentId: document.id, sha256: planned.sha256, cloud: planned.cloud, fixes: [], changes: pick(planStructure(raw, requests, config)) };
+  return { path: document.path, documentId: document.id, sha256: planned.sha256, cloud: planned.cloud, ...withChanges(pick(planStructure(raw, requests, config))) };
 }
 
 async function read(name: string) {
@@ -130,7 +134,7 @@ describe.skipIf(!sqlite)("slides moved, copied and removed in a database", () =>
       { kind: "dropGroup", groupIndex: 0 },
       { kind: "dropGroup", groupIndex: 2 },
     ]);
-    expect(() => rehearseDatabaseEdit(snapshotOf("Song"), [], edit.changes!)).not.toThrow();
+    expect(() => rehearseDatabaseEdit(snapshotOf("Song"), edit.changes!)).not.toThrow();
     const run = await write([edit]);
     expect(run.outcomes.map((o) => [o.written, o.reason])).toEqual([[true, undefined]]);
     const structure = readStructure(await read("Song"));
@@ -146,7 +150,7 @@ describe.skipIf(!sqlite)("slides moved, copied and removed in a database", () =>
       { kind: "duplicateSlide", slideIndex: 0, toGroup: 1, beforeSlide: 4 },
       { kind: "addMacro", slideIndex: 5, macro: "Bienvenue" },
     ]);
-    expect(() => rehearseDatabaseEdit(snapshotOf("Song"), [], edit.changes!)).not.toThrow();
+    expect(() => rehearseDatabaseEdit(snapshotOf("Song"), edit.changes!)).not.toThrow();
     const run = await write([edit]);
     expect(run.outcomes.map((o) => [o.written, o.reason, o.detail])).toEqual([[true, undefined, undefined]]);
 
@@ -201,7 +205,7 @@ describe.skipIf(!sqlite)("slides moved, copied and removed in a database", () =>
     const doc = readPresentation(decodePresentation((await readForPlanning(ws, document)).bytes));
     const box = doc.textBoxes.find((b) => b.slideIndex === 3)!;
     const fixes = planLineEdits(doc, [{ boxIndex: box.boxIndex, lineIndex: 0, text: "Edited before copying" }]);
-    const run = await write([{ ...edit, fixes }]);
+    const run = await write([{ ...edit, edits: [...fixes, ...edit.changes] }]);
     expect(run.outcomes.map((o) => [o.written, o.reason, o.detail])).toEqual([[true, undefined, undefined]]);
     const after = slides(await read("Song"));
     expect(after[3][1]).toEqual(after[4][1]);
@@ -214,7 +218,7 @@ describe.skipIf(!sqlite)("slides moved, copied and removed in a database", () =>
       { kind: "addSlide", like: 3, lines: ["Brand new", "Words here", "And more"] },
       { kind: "addSlide", like: 0, lines: ["Fewer"], beforeSlide: 7 },
     ]);
-    expect(() => rehearseDatabaseEdit(snapshotOf("Song"), [], edit.changes!)).not.toThrow();
+    expect(() => rehearseDatabaseEdit(snapshotOf("Song"), edit.changes!)).not.toThrow();
     const run = await write([edit]);
     expect(run.outcomes.map((o) => [o.written, o.reason, o.detail])).toEqual([[true, undefined, undefined]]);
     const was = slides(before);
@@ -237,19 +241,19 @@ describe.skipIf(!sqlite)("slides moved, copied and removed in a database", () =>
   it("refuses a copy placed before a slide another change removes, and each alone plans", async () => {
     await expect(plan("Song", [{ kind: "duplicateSlide", slideIndex: 0, beforeSlide: 2 }, { kind: "removeSlide", slideIndex: 2 }])).rejects.toThrow(/conflict/);
     const edit = await plan("Song", [{ kind: "duplicateSlide", slideIndex: 1 }, { kind: "addMacro", slideIndex: 6, macro: "Bienvenue" }]);
-    for (const change of edit.changes!) expect(() => rehearseDatabaseEdit(snapshotOf("Song"), [], [change]), change.kind).not.toThrow();
+    for (const change of edit.changes!) expect(() => rehearseDatabaseEdit(snapshotOf("Song"), [change]), change.kind).not.toThrow();
   });
 
   it("rehearses at plan time, every change on its own as well as together", async () => {
     const edit = await plan("Song", REQUESTS);
     const snapshot = snapshotOf("Song");
-    expect(() => rehearseDatabaseEdit(snapshot, [], edit.changes!)).not.toThrow();
+    expect(() => rehearseDatabaseEdit(snapshot, edit.changes!)).not.toThrow();
     for (const change of edit.changes!) {
       if (change.kind === "dropGroup") continue;
-      expect(() => rehearseDatabaseEdit(snapshot, [], [change]), change.kind).not.toThrow();
+      expect(() => rehearseDatabaseEdit(snapshot, [change]), change.kind).not.toThrow();
     }
     // The drop alone waits on the move that empties its group.
-    expect(() => rehearseDatabaseEdit(snapshot, [], [edit.changes!.at(-1)!])).toThrow(new FixError("needsChange"));
+    expect(() => rehearseDatabaseEdit(snapshot, [edit.changes!.at(-1)!])).toThrow(new FixError("needsChange"));
   });
 
   it("writes nothing when a group is dropped without the move that empties it", async () => {

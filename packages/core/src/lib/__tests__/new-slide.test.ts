@@ -48,7 +48,7 @@ describe("a new slide with its own words", () => {
     const bytes = song();
     const [change] = plan(bytes, [{ kind: "addSlide", like: 3, lines: ["New words", "On two lines", "And a third"] }]) as SlideAdd[];
     expect(change).toMatchObject({ kind: "addSlide", template: { slideIndex: 3 }, to: { groupName: "Chorus", afterSlide: 3 } });
-    const after = applyFixes(bytes, [], [change]);
+    const after = applyFixes(bytes, [change]);
     const was = texts(bytes);
     expect(texts(after)).toEqual([...was.slice(0, 4), ["New words", "On two lines", "And a third"], ...was.slice(4)]);
     const structure = readStructure(decodePresentation(after));
@@ -59,9 +59,9 @@ describe("a new slide with its own words", () => {
   it("keeps its template's capitals on every line it has, fewer lines or more", () => {
     const bytes = song();
     expect(shown(bytes, 0)).toEqual(["A TIDY LINE", "AND ANOTHER"]);
-    const fewer = applyFixes(bytes, [], plan(bytes, [{ kind: "addSlide", like: 0, lines: ["Just one"] }]));
+    const fewer = applyFixes(bytes, plan(bytes, [{ kind: "addSlide", like: 0, lines: ["Just one"] }]));
     expect(shown(fewer, 1)).toEqual(["JUST ONE"]);
-    const more = applyFixes(bytes, [], plan(bytes, [{ kind: "addSlide", like: 0, lines: ["One", "Two", "Three"] }]));
+    const more = applyFixes(bytes, plan(bytes, [{ kind: "addSlide", like: 0, lines: ["One", "Two", "Three"] }]));
     expect(shown(more, 1)).toEqual(["ONE", "TWO", "THREE"]);
     expect(shown(more, 0)).toEqual(["A TIDY LINE", "AND ANOTHER"]);
   });
@@ -70,7 +70,7 @@ describe("a new slide with its own words", () => {
     const bytes = song();
     const changes = plan(bytes, [{ kind: "addSlide", like: 0, lines: ["Bridged"], beforeSlide: 7 }]);
     const fixes = planLineEdits(read(bytes), [{ boxIndex: 0, lineIndex: 0, text: "A tidier line" }]);
-    const after = applyFixes(bytes, fixes, changes);
+    const after = applyFixes(bytes, [...fixes, ...changes]);
     const now = read(after);
     expect(now.slides.map((s) => s.groupName).slice(-2)).toEqual(["Bridge", "Bridge"]);
     expect(texts(after)[7]).toEqual(["Bridged"]);
@@ -94,6 +94,6 @@ describe("a new slide with its own words", () => {
     const bytes = song();
     const changes = plan(bytes, [{ kind: "addSlide", like: 0, lines: ["x"] }]);
     const edited = applyFixes(bytes, planLineEdits(read(bytes), [{ boxIndex: 0, lineIndex: 1, text: "Changed meanwhile" }]));
-    expect(refusal(() => applyFixes(edited, [], changes))).toBe("stale");
+    expect(refusal(() => applyFixes(edited, changes))).toBe("stale");
   });
 });

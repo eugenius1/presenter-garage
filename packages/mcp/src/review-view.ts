@@ -1,5 +1,5 @@
 import { macroNames, placeAmongSlides, shownGroupName } from "@presenter-garage/core/lib/slide-context";
-import { changeSlides } from "@presenter-garage/core/lib/structure";
+import { editSlides, isLine } from "@presenter-garage/core/lib/edit";
 import { visibleWhitespace } from "@presenter-garage/core/lib/whitespace";
 import type { PlannedFile } from "@presenter-garage/node/edits";
 import { needNewPlan, writtenIn, type Review } from "@presenter-garage/node/review";
@@ -22,18 +22,19 @@ const refusals = createI18n("en").t.tools.presentations.refusals;
  */
 
 function changesOf(file: PlannedFile): ViewChange[] {
-  return [
-    ...file.lines.map(({ n, fix, styling }): ViewChange => ({
-      n,
-      kind: "line",
-      where: lineWhere(fix),
-      before: fix.insert ? null : visibleWhitespace(fix.before),
-      after: fix.after === null ? null : visibleWhitespace(fix.after),
-      ...(fix.insert && { insert: fix.insert, beside: visibleWhitespace(fix.before) }),
-      ...(styling && { styling }),
-    })),
-    ...file.changes.map(({ n, change }): ViewChange => ({ n, kind: "structure", where: changeWhere(change), said: describeChange(change) })),
-  ];
+  return file.edits.map(({ n, edit: fix, styling }): ViewChange =>
+    isLine(fix)
+      ? {
+          n,
+          kind: "line",
+          where: lineWhere(fix),
+          before: fix.insert ? null : visibleWhitespace(fix.before),
+          after: fix.after === null ? null : visibleWhitespace(fix.after),
+          ...(fix.insert && { insert: fix.insert, beside: visibleWhitespace(fix.before) }),
+          ...(styling && { styling }),
+        }
+      : { n, kind: "structure", where: changeWhere(fix), said: describeChange(fix) }
+  );
 }
 
 /**
@@ -43,14 +44,13 @@ function changesOf(file: PlannedFile): ViewChange[] {
  * slide it is on, a group renamed marking every slide it holds.
  */
 function placed(file: PlannedFile): Pick<ViewFile, "runs" | "stray"> {
-  const items = [
-    ...file.lines.map(({ n, fix }) => ({ n, slideIndex: fix.slideIndex, boxIndex: fix.boxIndex, lineIndex: fix.lineIndex, insert: fix.insert })),
-    ...file.changes.map(({ n, change }) => {
-      const slides = changeSlides(change);
-      return { n, slideIndex: slides[0] ?? -1, slides };
-    }),
-  ];
-  const holding = (item: (typeof items)[number]) => ("slides" in item ? item.slides : [item.slideIndex]);
+  type Item = { n: number; slideIndex: number; boxIndex?: number; lineIndex?: number; insert?: "before" | "after"; slides?: number[] };
+  const items = file.edits.map(({ n, edit }): Item => {
+    if (isLine(edit)) return { n, slideIndex: edit.slideIndex, boxIndex: edit.boxIndex, lineIndex: edit.lineIndex, insert: edit.insert };
+    const slides = editSlides(edit);
+    return { n, slideIndex: slides[0] ?? -1, slides };
+  });
+  const holding = (item: Item) => item.slides ?? [item.slideIndex];
   // The plan does not keep the slide count; the context it does keep was cut by the same windows.
   const { runs, stray } = placeAmongSlides(items, file.context ?? [], Number.MAX_SAFE_INTEGER, holding);
   return {

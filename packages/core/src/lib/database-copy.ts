@@ -1,9 +1,9 @@
 import type { RawDoc } from "./decode";
 import { FixError } from "./fixes";
-import { ownUuids, sameUuid, sameUuids, uuidOf, type MacroAdd, type SlideAdd, type SlideDuplicate } from "./structure";
+import { ownUuids, sameUuid, sameUuids, uuidOf, type SlideAdd, type SlideDuplicate } from "./structure";
 import type { BoxWords } from "./database-edit";
 import { isObject } from "./database";
-import { cueKey, cueNode, locate, treePlace, valueAt, type CopySet, type LoroKey, type StructureOp } from "./database-structure";
+import { cueKey, cueNode, treePlace, valueAt, type CopySet, type LoroKey, type StructureOp } from "./database-structure";
 
 /**
  * A slide copied and a macro added, in a ProPresenter 22 document's own
@@ -73,7 +73,7 @@ function counted(value: unknown, uuids: ReadonlySet<string>, typed: boolean, out
  * the document's JSON cannot tell such a name from a uuid, so a copy that
  * would have to is refused (`newContainer`) rather than renamed.
  */
-function checkUuids(message: unknown, renames: readonly [string, string][], map: Json, node?: Json): void {
+export function checkUuids(message: unknown, renames: readonly [string, string][], map: Json, node?: Json): void {
   if (!message || !sameUuids(ownUuids(message), renames)) throw new FixError("stale");
   const read = uuidsIn(message);
   for (const uuid of uuidsIn(map, REFERENCES)) if (!read.has(uuid)) throw new FixError("lossy");
@@ -86,7 +86,7 @@ function checkUuids(message: unknown, renames: readonly [string, string][], map:
 }
 
 /** Values to set in a copy at `path`: each in a map the copy holds, over nothing or a plain value, never a map or a list. */
-function sets(copied: Json, path: LoroKey[], values: Record<string, CopySet["value"]>): CopySet[] {
+export function copySets(copied: Json, path: LoroKey[], values: Record<string, CopySet["value"]>): CopySet[] {
   const map = valueAt(copied, path);
   if (!isObject(map)) throw new FixError("documentShape");
   return Object.entries(values).map(([key, value]) => {
@@ -113,59 +113,26 @@ function wordsSets(key: string, words: BoxWords | undefined): CopySet[] {
 }
 
 /**
- * A slide copied or a macro added, as copies of maps the document holds:
- * each found where the conversion read it, holding what the plan read, and
- * put where nothing is. Throws `FixError("documentShape")` otherwise,
- * `FixError("stale")` where the message no longer holds what the change
- * was planned against, and `FixError("lossy")` as the file's comment says.
+ * A slide copied, or a new one made, as a copy of its cue's map and of its
+ * node in the tree: each found where the conversion read it, holding what
+ * the plan read, and put where nothing is. Throws
+ * `FixError("documentShape")` otherwise, `FixError("stale")` where the
+ * message no longer holds what the change was planned against, and
+ * `FixError("lossy")` as the file's comment says. `words` is the new
+ * slide's box as its words leave its template's.
  */
-export function copyOps(root: Json, message: RawDoc, change: SlideDuplicate | SlideAdd | MacroAdd, words?: BoxWords): StructureOp[] {
+export function copySlideOps(root: Json, message: RawDoc, change: SlideDuplicate | SlideAdd, words?: BoxWords): StructureOp[] {
   const cues: Json[] = (message as Json).cues ?? [];
-  const cueOf = (uuid: string) => cues.find((c) => uuidOf(c?.uuid) === uuid);
   const original = change.kind === "addSlide" ? change.template.cueUuid : change.cueUuid;
   const key = cueKey(root, original);
   if (key === undefined) throw new FixError("documentShape");
-
-  if (change.kind === "duplicateSlide" || change.kind === "addSlide") {
-    const node = cueNode(root, original);
-    checkUuids(cueOf(original), change.uuids, root.cues[key], node.meta);
-    const newKey = change.uuids[0][1];
-    // Nothing under the new key, nor a node holding the new uuid: a copy goes where nothing is.
-    if (cueKey(root, newKey) !== undefined || Object.keys(root.cues).some((k) => sameUuid(k, newKey))) throw new FixError("documentShape");
-    return [
-      { op: "copyMap", from: ["cues", key], to: ["cues"], key: newKey, renames: change.uuids, sets: change.kind === "addSlide" ? wordsSets(key, words) : [] },
-      { op: "copyNode", node: node.id, ...treePlace(root, change.to, true), renames: change.uuids },
-    ];
-  }
-
-  // After the slide's last action, as the plan read them.
-  const actions = root.cues[key]?.actions;
-  if (!Array.isArray(actions)) throw new FixError("documentShape");
-  if (actions.length !== change.actionIndex) throw new FixError("stale");
-  const templateKey = cueKey(root, change.template.cueUuid);
-  const from: LoroKey[] = ["cues", templateKey ?? "", "actions", change.template.actionIndex];
-  const template = valueAt(root, from);
-  const toId = templateKey !== undefined && isObject(template) && locate(template, ["macro", "identification"]);
-  if (!toId) throw new FixError("documentShape");
-  checkUuids(cueOf(change.template.cueUuid)?.actions?.[change.template.actionIndex], change.uuids, template);
-
-  // As `applyStructure()` makes one: the action enabled, named after its macro, and triggering it.
-  const { macro } = change;
+  const node = cueNode(root, original);
+  checkUuids(cues.find((c) => uuidOf(c?.uuid) === original), change.uuids, root.cues[key], node.meta);
+  const newKey = change.uuids[0][1];
+  // Nothing under the new key, nor a node holding the new uuid: a copy goes where nothing is.
+  if (cueKey(root, newKey) !== undefined || Object.keys(root.cues).some((k) => sameUuid(k, newKey))) throw new FixError("documentShape");
   return [
-    {
-      op: "copyMap",
-      from,
-      to: ["cues", key, "actions"],
-      key: change.actionIndex,
-      renames: change.uuids,
-      sets: [
-        // `isEnabled` as the action spells it: the snapshots use `is_enabled` too.
-        ...sets(template, [], { name: macro.actionName, [template.is_enabled !== undefined ? "is_enabled" : "isEnabled"]: true }),
-        ...sets(template, toId, { parameter_uuid: macro.uuid ?? null, parameter_name: macro.name }),
-        ...(macro.collection
-          ? sets(template, [...toId, "parent_collection"], { parameter_uuid: macro.collection.uuid ?? null, parameter_name: macro.collection.name })
-          : []),
-      ],
-    },
+    { op: "copyMap", from: ["cues", key], to: ["cues"], key: newKey, renames: change.uuids, sets: change.kind === "addSlide" ? wordsSets(key, words) : [] },
+    { op: "copyNode", node: node.id, ...treePlace(root, change.to, true), renames: change.uuids },
   ];
 }

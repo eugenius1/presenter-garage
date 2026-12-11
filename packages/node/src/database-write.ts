@@ -5,8 +5,8 @@
 import { randomBytes } from "node:crypto";
 import { LoroDoc } from "loro-crdt/base64";
 import { createI18n } from "@presenter-garage/core/i18n/core";
-import { FixError, type FixRefusal, type LineFix } from "@presenter-garage/core/lib/fixes";
-import type { StructureChange } from "@presenter-garage/core/lib/structure";
+import { FixError, type FixRefusal } from "@presenter-garage/core/lib/fixes";
+import type { Edit } from "@presenter-garage/core/lib/edit";
 import { encodePresentation } from "@presenter-garage/core/lib/presentation";
 import { presentationFromDatabase } from "@presenter-garage/core/lib/database";
 import { AttributeRangeError } from "@presenter-garage/core/lib/ranges";
@@ -240,9 +240,8 @@ export interface DatabaseReplacement {
   documentId: Uint8Array;
   /** Of the row the plan was made from. */
   sha256: string;
-  fixes: LineFix[];
-  /** The structural changes chosen: a group renamed, a macro swapped. */
-  changes?: StructureChange[];
+  /** The edits chosen: lines of text, and structural changes, a group renamed, a macro swapped. */
+  edits: Edit[];
   /**
    * Whether the plan read the workspace as a Cloud one, and so whether the
    * person was shown the Cloud warning. One that has become Cloud since, or
@@ -253,7 +252,7 @@ export interface DatabaseReplacement {
 }
 
 /** How many changes a presentation has chosen, lines and structure together. */
-const chosen = (r: DatabaseReplacement) => r.fixes.length + (r.changes?.length ?? 0);
+const chosen = (r: DatabaseReplacement) => r.edits.length;
 
 /**
  * Why a presentation in a database was not written, beyond the refusals the
@@ -518,7 +517,7 @@ function prepare(db: Sqlite, index: number, replacement: DatabaseReplacement, cl
   const { root, version } = gate(row);
   // Inside the lock, on the row about to be replaced: ProPresenter may have run since the plan.
   if (cloud) syncedWithCloud(row, version);
-  const edit = planDatabaseEdit(root, replacement.fixes, replacement.changes);
+  const edit = planDatabaseEdit(root, replacement.edits);
   return { index, replacement, row, root, version, edit };
 }
 
@@ -557,7 +556,7 @@ function checkSnapshot(item: Ready, snapshot: Uint8Array, peer: bigint): Uint8Ar
     doc.import(snapshot);
     const version = doc.version().toJSON();
     if (!onlyPeerAdded(item.version, version, String(peer))) throw new WriteFailed("verifyFailed", "version vector");
-    checkEdited(doc, item.root, item.edit, item.replacement.fixes);
+    checkEdited(doc, item.root, item.edit, item.replacement.edits);
     return encodeVersionVector(version);
   } catch (e) {
     throw failure(e);
@@ -575,20 +574,20 @@ function checkSnapshot(item: Ready, snapshot: Uint8Array, peer: bigint): Uint8Ar
  * document's `root`, as Loro's JSON gives it, for a caller that holds the
  * result to more than the plan (a revert, to the revision it puts back).
  */
-export function rehearseDatabaseEdit(snapshot: Uint8Array, fixes: readonly LineFix[], changes: readonly StructureChange[]): unknown {
+export function rehearseDatabaseEdit(snapshot: Uint8Array, edits: readonly Edit[]): unknown {
   const doc = new LoroDoc();
   const after = new LoroDoc();
   try {
     doc.import(snapshot);
     const root = (doc.toJSON() as { root?: unknown }).root;
-    const edit = planDatabaseEdit(root, fixes, changes);
+    const edit = planDatabaseEdit(root, edits);
     const version = doc.version().toJSON();
     const peer = newPeer(version);
     doc.setPeerId(peer);
     editDocument(doc, edit, COMMIT);
     after.import(doc.export({ mode: "snapshot" }));
     if (!onlyPeerAdded(version, after.version().toJSON(), String(peer))) throw new FixError("verifyFailed");
-    checkEdited(after, root, edit, fixes);
+    checkEdited(after, root, edit, edits);
     return (after.toJSON() as { root?: unknown }).root;
   } finally {
     doc.free();

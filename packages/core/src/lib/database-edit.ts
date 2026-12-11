@@ -1,23 +1,12 @@
-import { FixError, spliceBoxes, structural, verifyLines, type LineFix } from "./fixes";
+import { FixError, spliceBoxes, verifyLines, type LineFix } from "./fixes";
 import { readPresentation, textBoxAddresses, type PresentationDoc, type TextBoxAddress } from "./presentation";
 import { isAllCaps, rangesAfter, type LineStyling } from "./ranges";
 import { decodeRtf, encodeRtf } from "./rtf";
-import { inOrder, readStructure, sameStructure, type PresentationStructure, type SlideAdd, type StructureChange } from "./structure";
-import { addedBoxes, boxSources, expectStructure, reordered } from "./structure-apply";
+import { readStructure, sameStructure, type PresentationStructure, type SlideAdd } from "./structure";
+import { addedBoxes, boxSources, expectStructure, reordered, structural } from "./structure-apply";
 import { isObject, presentationFromDatabase } from "./database";
-import { copyOps } from "./database-copy";
-import {
-  applyOps,
-  comparable,
-  cueKey,
-  locate,
-  structureOps,
-  valueAt,
-  valueEdits,
-  type LoroKey,
-  type StructureOp,
-  type ValueEdit,
-} from "./database-structure";
+import { inOrder, isLine, kindOf as editKind, split, type Edit, type LoroContext } from "./edit";
+import { applyOps, comparable, cueKey, locate, valueAt, type LoroKey, type StructureOp, type ValueEdit } from "./database-structure";
 
 /**
  * Writing slide text into a ProPresenter 22 workspace document: the parts
@@ -140,13 +129,14 @@ function rangeOf(attribute: Json): { start: number; end: number } | undefined {
  * cannot be found in the document holding exactly the RTF the plan read, and
  * `AttributeRangeError` when a box's ranges cannot be moved with its text,
  * or whether a line added to it takes one would be a guess (`rangesAfter`,
- * the rule a `.pro` file's ranges move by too). `changes`, the structural
- * ones, are said as values to set (`valueEdits`), tree, map and list
- * operations (`structureOps`) and copies (`copyOps`); one that no longer
- * describes the document is `stale` too.
+ * the rule a `.pro` file's ranges move by too). The structural edits are
+ * said by their kinds (`toLoro()`) as values to set, and tree, map and list
+ * operations and copies; one that no longer describes the document is
+ * `stale` too.
  */
-export function planDatabaseEdit(root: Json, fixes: readonly LineFix[], changes: readonly StructureChange[] = []): DatabaseEdit {
-  if (fixes.length === 0 && changes.length === 0) throw new FixError("unchanged");
+export function planDatabaseEdit(root: Json, edits: readonly Edit[]): DatabaseEdit {
+  if (edits.length === 0) throw new FixError("unchanged");
+  const { lines: fixes, changes } = split(edits);
   const { message } = presentationFromDatabase(root);
   const before = readPresentation(message);
   const structure = readStructure(message);
@@ -160,20 +150,21 @@ export function planDatabaseEdit(root: Json, fixes: readonly LineFix[], changes:
     const { edit } = boxEdit(root, before, addresses.get(boxIndex), boxIndex, rtf, fixes, styling);
     boxes.push(edit);
   }
+  const at: LoroContext = {
+    root,
+    message,
+    boxWords(boxIndex, words) {
+      const rtf = spliceBoxes(before, words).get(boxIndex) ?? before.textBoxes.find((b) => b.boxIndex === boxIndex)?.rtf;
+      if (rtf === undefined) throw new FixError("stale");
+      return boxEdit(root, before, addresses.get(boxIndex), boxIndex, rtf, words);
+    },
+  };
   const values: ValueEdit[] = [];
   const ops: StructureOp[] = [];
   for (const change of inOrder(changes)) {
-    if (change.kind === "renameGroup" || change.kind === "swapMacro") values.push(...valueEdits(root, change));
-    else if (change.kind === "duplicateSlide" || change.kind === "addMacro") ops.push(...copyOps(root, message, change));
-    else if (change.kind === "addSlide") {
-      // The new slide's box as its own edits leave its template's, every range set where they put it.
-      const { boxIndex } = change.template;
-      const rtf = spliceBoxes(before, change.fixes).get(boxIndex) ?? before.textBoxes.find((b) => b.boxIndex === boxIndex)?.rtf;
-      if (rtf === undefined) throw new FixError("stale");
-      const words = boxEdit(root, before, addresses.get(boxIndex), boxIndex, rtf, change.fixes);
-      ops.push(...copyOps(root, message, change, words));
-    }
-    else ops.push(...structureOps(root, change));
+    const said = editKind(change).toLoro(change, at);
+    values.push(...said.values);
+    ops.push(...said.ops);
   }
   const slides = reordered(structure, expected, changes);
   const added = addedBoxes(before, expected, slides, changes);
@@ -284,7 +275,8 @@ export function stableJson(value: Json): string {
  * The kind of each number a copy holds, which `toJSON()` cannot show, is
  * `checkCopies()`'s in `packages/node/src/loro-edit.ts`.
  */
-export function checkDatabaseEdit(before: Json, after: Json, edit: DatabaseEdit, fixes: readonly LineFix[]): void {
+export function checkDatabaseEdit(before: Json, after: Json, edit: DatabaseEdit, edits: readonly Edit[]): void {
+  const fixes = edits.filter(isLine);
   if (stableJson(editedRoot(before, edit.boxes, edit.values, edit.ops)) !== stableJson(comparable(before, after, edit.ops))) {
     throw new FixError("verifyFailed");
   }

@@ -172,7 +172,7 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
         const plan = { ...planned.plan, files: planned.plan.files.filter((file) => !changed.includes(file)) };
         const refused: typeof planned.refused = [
           ...planned.refused,
-          ...changed.map((file) => ({ path: file.path, lines: file.lines.length, written: false, reason: "stale" as const })),
+          ...changed.map((file) => ({ path: file.path, lines: file.edits.length, written: false, reason: "stale" as const })),
         ];
         const run = plan.files.length > 0 ? await applyPlan(asked, plan, everyLine(plan), deps.backupDir) : { files: [] };
         if (run.backupFolder) backupFolders.add(run.backupFolder);

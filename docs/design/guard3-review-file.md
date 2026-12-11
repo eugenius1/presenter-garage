@@ -68,7 +68,7 @@ ask gets nothing written. The refusal suggests planning again with `out`.
 
 | File | Written | Holds |
 | --- | --- | --- |
-| `plan.json` | Once, at plan time | The plan as `applyPlan()` takes it. That is each `PlannedFile` with its `sha256`, its numbered lines and structural changes, and the slides around them. It also holds the workspace root it was made in and its backup folder, which `refuseUnlessOpen()` compares. |
+| `plan.json` | Once, at plan time | The plan as `applyPlan()` takes it. That is each `PlannedFile` with its `sha256`, its numbered edits (lines and structural changes in one list), and the slides around them. It also holds the workspace root it was made in and its backup folder, which `refuseUnlessOpen()` compares. |
 | `choices.json` | On every save, batched to about half a second, atomically (temp file, then rename) | The plan's hash. For each change: ticked or not, and its note. |
 | `runs.json` | After every apply | Each apply's outcome: which changes were written, and why each file that was not, was not. |
 | `review.html` | At plan time, after every apply, and on request (`export_review(folder)`, or the page's "Save a read-only copy") | One self-contained, read-only snapshot with the plan, choices and outcomes embedded, headed with when it was made: "Choices as of 28 Nov 2026, 14:32". |

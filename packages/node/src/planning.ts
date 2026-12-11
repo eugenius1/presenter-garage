@@ -22,16 +22,11 @@ import type { PresentationDoc } from "@presenter-garage/core/lib/presentation";
 import { checkPresentationFidelity } from "@presenter-garage/core/lib/presentation";
 import { AttributeRangeError } from "@presenter-garage/core/lib/ranges";
 import { contextSlides } from "@presenter-garage/core/lib/slide-context";
-import {
-  changeSlides,
-  colorName,
-  StructureError,
-  type GroupLook,
-  type SlidePlace,
-  type StructureChange,
-  type StructureConfiguration,
-  type StructureRequest,
-} from "@presenter-garage/core/lib/structure";
+import { StructureError, type StructureChange, type StructureConfiguration, type StructureRequest } from "@presenter-garage/core/lib/structure";
+import { editSlides, isLine, kindOf, type Edit } from "@presenter-garage/core/lib/edit";
+import type { PlannedChange } from "@presenter-garage/core/lib/planned-change";
+
+export type { PlannedChange, PlannedGroup, PlannedPlace } from "@presenter-garage/core/lib/planned-change";
 import { planStructure } from "@presenter-garage/core/lib/structure-plan";
 import type { AppliedFile } from "./apply";
 import { UserError, readFoundFile, resolveInRoots } from "./workspace";
@@ -70,51 +65,6 @@ export interface PlannedLine {
   styling?: string[];
 }
 
-/** A group as a plan shows it: its name, its colour in words, and the configured group it is tied to. */
-export interface PlannedGroup {
-  name: string;
-  color: string;
-  linkedTo?: string;
-}
-
-/** One structural change of a plan, as the model and the person both see it. */
-export type PlannedChange =
-  | { n: number; kind: "renameGroup"; groupIndex: number; slides: number[]; before: PlannedGroup; after: PlannedGroup }
-  | {
-      n: number;
-      kind: "swapMacro";
-      slideIndex: number;
-      group?: string;
-      before: string;
-      after: string;
-      /** The collection the slide records the macro as in, where it records one. */
-      collection?: { before?: string; after: string };
-    }
-  | { n: number; kind: "addMacro"; slideIndex: number; group?: string; macro: string; collection?: string }
-  | { n: number; kind: "moveSlide"; slideIndex: number; from: PlannedPlace; to: PlannedPlace }
-  | { n: number; kind: "duplicateSlide"; slideIndex: number; group?: string; to: PlannedPlace }
-  /** A new slide made from slide `like`, the first of its text boxes holding words reading `lines` instead of `was`. */
-  | { n: number; kind: "addSlide"; like: number; group?: string; lines: string[]; was: string[]; to: PlannedPlace }
-  | { n: number; kind: "removeSlide"; slideIndex: number; group: string; lines: string[]; macros: string[] }
-  | {
-      n: number;
-      kind: "dropGroup";
-      groupIndex: number;
-      name: string;
-      /** The slides it holds now, each moved or removed by another change of the plan. */
-      slides: number[];
-      /** Each arrangement naming it, and the positions in it that go. */
-      arrangements: { name: string; positions: number[] }[];
-    };
-
-/** Where a slide is or goes: its group, and the slide it is before there, unless it is the last, or for a copy, right after. */
-export interface PlannedPlace {
-  groupIndex: number;
-  group: string;
-  beforeSlide?: number;
-  afterSlide?: number;
-}
-
 export interface PlanResult {
   planId: string;
   files: { path: string; name: string; lines: PlannedLine[]; changes: PlannedChange[] }[];
@@ -127,77 +77,8 @@ export interface RequestedEdit extends LineChange {
 /** A structural change asked for in one presentation. */
 export type RequestedChange = StructureRequest & { path: string };
 
-/** `configured` names the configured group a tie with no name of its own is to. */
-const plannedGroup = ({ name, color, link }: GroupLook, configured?: string): PlannedGroup => {
-  // "name (uuid)", or what the file keeps: a database's groups often keep no name, and a rename writes both.
-  const tiedTo = link?.name ?? configured;
-  return { name, color: colorName(color), ...(link && { linkedTo: tiedTo && link.uuid ? `${tiedTo} (${link.uuid})` : tiedTo || link.uuid || "" }) };
-};
-
-const plannedPlace = (place: SlidePlace): PlannedPlace => ({
-  groupIndex: place.groupIndex,
-  group: place.groupName,
-  ...(place.beforeSlide !== undefined && { beforeSlide: place.beforeSlide }),
-  ...(place.afterCue !== undefined && { afterSlide: place.afterSlide }),
-});
-
-/** A structural change as a plan reports it. */
-export function plannedChange(n: number, change: StructureChange): PlannedChange {
-  const group = (name: string | undefined) => (name !== undefined ? { group: name } : {});
-  switch (change.kind) {
-    case "renameGroup": {
-      const { groupIndex, slides, before, after, configured } = change;
-      return { n, kind: "renameGroup", groupIndex, slides, before: plannedGroup(before, configured?.before), after: plannedGroup(after, configured?.after) };
-    }
-    case "swapMacro": {
-      const { slideIndex, groupName, before, after } = change;
-      return {
-        n,
-        kind: "swapMacro",
-        slideIndex,
-        ...group(groupName),
-        before: before.name,
-        after: after.name,
-        ...(after.collection && { collection: { before: before.collection?.name, after: after.collection.name } }),
-      };
-    }
-    case "addMacro":
-      return {
-        n,
-        kind: "addMacro",
-        slideIndex: change.slideIndex,
-        ...group(change.groupName),
-        macro: change.macro.name,
-        ...(change.macro.collection && { collection: change.macro.collection.name }),
-      };
-    case "moveSlide":
-      return { n, kind: "moveSlide", slideIndex: change.slideIndex, from: plannedPlace(change.from), to: plannedPlace(change.to) };
-    case "duplicateSlide":
-      return { n, kind: "duplicateSlide", slideIndex: change.slideIndex, ...group(change.groupName), to: plannedPlace(change.to) };
-    case "addSlide":
-      return {
-        n,
-        kind: "addSlide",
-        like: change.template.slideIndex,
-        ...group(change.groupName),
-        lines: change.lines,
-        // What the template's box reads, which the new slide's does not: the lines its edits replace or take out.
-        was: [...new Set(change.fixes.filter((fix) => !fix.insert).map((fix) => fix.before))],
-        to: plannedPlace(change.to),
-      };
-    case "removeSlide":
-      return { n, kind: "removeSlide", slideIndex: change.slideIndex, group: change.groupName, lines: change.lines, macros: change.macros };
-    case "dropGroup":
-      return {
-        n,
-        kind: "dropGroup",
-        groupIndex: change.groupIndex,
-        name: change.name,
-        slides: change.slides,
-        arrangements: change.arrangements.map(({ name, positions }) => ({ name, positions })),
-      };
-  }
-}
+/** A structural change as a plan reports it, by its kind. */
+export const plannedChange = (n: number, change: StructureChange): PlannedChange => kindOf(change).view(n, change);
 
 /** The app's own sentences for why a file was left alone, so the two surfaces never describe one file differently. */
 const { t } = createI18n("en");
@@ -305,7 +186,8 @@ export async function planFiles(
     // What each line does to the styling on it, which the person is shown;
     // and what stops it, known now: refused before a person has read and
     // approved every line.
-    const { styling, refusal } = planStyling(read.root !== undefined ? { root: read.root } : { raw, doc }, fixes, changes);
+    const edits: Edit[] = [...fixes, ...changes];
+    const { styling, refusal } = planStyling(read.root !== undefined ? { root: read.root } : { raw, doc }, edits);
     if (refusal instanceof AttributeRangeError) {
       const where = refusal.lineIndex === undefined ? `box ${refusal.boxIndex}` : `box ${refusal.boxIndex} line ${refusal.lineIndex}`;
       throw new UserError(`${real}, ${where}: ${refusals.attributeRanges}: ${rangeRefusals[refusal.reason]}. Nothing was planned.`);
@@ -318,7 +200,7 @@ export async function planFiles(
       try {
         // All of them, and each on its own as the person may leave it: any change a group dropped does not wait on.
         const rehearse = (some: readonly StructureChange[]) =>
-          read.snapshot ? rehearseDatabaseEdit(read.snapshot, fixes, some) : applyFixes(read.bytes, fixes, some);
+          read.snapshot ? rehearseDatabaseEdit(read.snapshot, [...fixes, ...some]) : applyFixes(read.bytes, [...fixes, ...some]);
         rehearse(changes);
         if (changes.length > 1) for (const change of changes) if (!(change.kind === "dropGroup" && change.leftBy.length > 0)) rehearse([change]);
       } catch (e) {
@@ -326,9 +208,9 @@ export async function planFiles(
         throw new UserError(`${real}: ${refusals[e.reason]}. Nothing was planned.`);
       }
     }
-    const sites = [...fixes, ...changes.flatMap(changeSlides).map((slideIndex) => ({ slideIndex }))];
-    files.push({ ...plannedFile(real, doc, read, fixes, n, styling, changes), context: contextSlides(doc, sites) });
-    n += fixes.length + changes.length;
+    const sites = [...fixes, ...changes.flatMap(editSlides).map((slideIndex) => ({ slideIndex }))];
+    files.push({ ...plannedFile(real, doc, read, edits, n, styling), context: contextSlides(doc, sites) });
+    n += edits.length;
   }
 
   return files;
@@ -339,19 +221,25 @@ export function planView(plan: Plan): PlanResult["files"] {
   return plan.files.map((file) => ({
     path: file.path,
     name: file.name,
-    changes: file.changes.map(({ n, change }) => plannedChange(n, change)),
-    lines: file.lines.map(({ fix, n, styling }) => ({
-      n,
-      slideIndex: fix.slideIndex,
-      label: fix.cueName,
-      group: fix.groupName,
-      boxIndex: fix.boxIndex,
-      lineIndex: fix.lineIndex,
-      ...(fix.insert && { insert: fix.insert }),
-      before: fix.insert ? null : fix.before,
-      after: fix.after,
-      ...(styling && { styling }),
-    })),
+    changes: file.edits.flatMap(({ n, edit }) => (isLine(edit) ? [] : [plannedChange(n, edit)])),
+    lines: file.edits.flatMap(({ edit: fix, n, styling }) =>
+      isLine(fix)
+        ? [
+            {
+              n,
+              slideIndex: fix.slideIndex,
+              label: fix.cueName,
+              group: fix.groupName,
+              boxIndex: fix.boxIndex,
+              lineIndex: fix.lineIndex,
+              ...(fix.insert && { insert: fix.insert }),
+              before: fix.insert ? null : fix.before,
+              after: fix.after,
+              ...(styling && { styling }),
+            },
+          ]
+        : []
+    ),
   }));
 }
 
@@ -405,26 +293,18 @@ export async function readWithHash(real: string): Promise<{ bytes: Uint8Array; s
   return { bytes: found.bytes, sha256: found.converted ? (found.sha256 ?? "") : sha256(found.bytes) };
 }
 
-function plannedFile(
-  real: string,
-  doc: PresentationDoc,
-  read: ReadForPlan,
-  fixes: readonly LineFix[],
-  numberedFrom: number,
-  styling?: string[][],
-  changes: readonly StructureChange[] = []
-): PlannedFile {
+/** A file's plan, its edits numbered on from `numberedFrom`; `styling` is one per line, in the order of the lines. */
+function plannedFile(real: string, doc: PresentationDoc, read: ReadForPlan, edits: readonly Edit[], numberedFrom: number, styling?: string[][]): PlannedFile {
+  let line = 0;
   return {
     path: real,
     name: doc.name || presentationName(real),
     sha256: read.sha256,
     database: read.database,
-    lines: fixes.map((fix, i) => ({
-      n: numberedFrom + i + 1,
-      fix,
-      ...(styling && styling[i].length > 0 && { styling: styling[i] }),
-    })),
-    changes: changes.map((change, i) => ({ n: numberedFrom + fixes.length + i + 1, change })),
+    edits: edits.map((edit, i) => {
+      const said = isLine(edit) ? styling?.[line++] : undefined;
+      return { n: numberedFrom + i + 1, edit, ...(said && said.length > 0 && { styling: said }) };
+    }),
   };
 }
 
