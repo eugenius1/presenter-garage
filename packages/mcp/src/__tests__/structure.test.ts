@@ -128,7 +128,7 @@ describe("changing a song's structure through the MCP server", () => {
     expect(context).toContain("  2 [Couplet⍽1] (Louange)");
     expect(change3.description).toMatch(/shown under change 1\.$/);
 
-    expect(result).toMatchObject({ answer: "accept", files: [{ written: true, lines: 3 }] });
+    expect(result).toMatchObject({ answer: "accept", files: [{ written: true, lines: 1, structural: 2 }] });
     const now = structure();
     expect(now.groups[1].name).toBe("Refrain");
     expect(now.slides[2].macros.map((m) => m.name)).toEqual(["Louange"]);

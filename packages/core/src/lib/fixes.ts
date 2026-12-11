@@ -42,7 +42,7 @@ import type { RawDoc } from "./decode";
 import type { Finding } from "./rules";
 import { AttributeRangeError, rangesAfter, type LineStyling } from "./ranges";
 import { readStructure, sameStructure, type SlideAdd } from "./structure";
-import { split, type Edit } from "./edit";
+import { countEdits, split, type Edit } from "./edit";
 import { asRead, readsBackWhole } from "./read-back";
 import { addedBoxes, applyStructure, boxSources, expectStructure, reordered, structural } from "./structure-apply";
 import { newSlideWords, writeNewSlides } from "./new-slide";
@@ -652,8 +652,10 @@ export interface FileFixPlan {
 
 export interface FixOutcome {
   path: string;
-  /** How many changes this file's plan makes: lines, and structural changes. */
+  /** How many lines of text this file's plan changes. */
   lines: number;
+  /** How many structural changes it makes besides: a group renamed, a slide moved. */
+  structural: number;
   /** The fixed file, when one could be produced. */
   bytes?: Uint8Array;
   /** Why it was refused or could not be saved, when it was. */
@@ -696,7 +698,7 @@ export async function fixFiles(
   const outcomes: FixOutcome[] = [];
 
   for (const [index, plan] of plans.entries()) {
-    const lines = plan.edits.length;
+    const { lines, structural } = countEdits(plan.edits);
     let bytes: Uint8Array;
 
     await onFile?.(plan.path, index, plans.length);
@@ -707,6 +709,7 @@ export async function fixFiles(
       outcomes.push({
         path: plan.path,
         lines,
+        structural,
         reason: e instanceof FixError ? e.reason : "unreadable",
       });
       continue;
@@ -718,12 +721,12 @@ export async function fixFiles(
       } catch {
         // The bytes were good; the folder would not take them. Permission can
         // lapse mid-run, and a file can be open elsewhere.
-        outcomes.push({ path: plan.path, lines, reason: "writeFailed" });
+        outcomes.push({ path: plan.path, lines, structural, reason: "writeFailed" });
         continue;
       }
     }
 
-    outcomes.push({ path: plan.path, lines, bytes });
+    outcomes.push({ path: plan.path, lines, structural, bytes });
   }
 
   return outcomes;

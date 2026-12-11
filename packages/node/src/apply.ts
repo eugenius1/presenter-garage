@@ -1,5 +1,6 @@
 import { groupBy } from "@presenter-garage/core/lib/collections";
 import type { NativeFileOutcome } from "@presenter-garage/core/lib/desktop";
+import { countEdits, type Edit } from "@presenter-garage/core/lib/edit";
 import { FixError, fixFiles } from "@presenter-garage/core/lib/fixes";
 import { UserError, readFoundFile } from "./workspace";
 import { tickedEdits, type Plan } from "./plans";
@@ -16,6 +17,12 @@ export interface AppliedFile extends NativeFileOutcome {
   name: string;
   /** The system's own words, in English, when there are any. */
   detail?: string;
+}
+
+/** A file's chosen edits in counts, the structural ones only when there are any. */
+function counted(edits: readonly Edit[]): Pick<AppliedFile, "lines" | "structural"> {
+  const { lines, structural } = countEdits(edits);
+  return structural ? { lines, structural } : { lines };
 }
 
 /** The apply in progress, if any; the next waits for it. */
@@ -91,7 +98,7 @@ async function applyPlanNow(
     );
     for (const [root, group] of byDatabase) {
       const chosen = group.map((file) => tickedEdits(file, ticked));
-      const files: AppliedFile[] = group.map((file, i) => ({ path: file.path, name: file.name, lines: chosen[i].length, written: false }));
+      const files: AppliedFile[] = group.map((file, i) => ({ path: file.path, name: file.name, ...counted(chosen[i]), written: false }));
       inDatabases.push(...files);
       // Nothing ticked here: nothing to back up, so no backup folder is needed to say so.
       if (chosen.every((edits) => edits.length === 0)) {
@@ -130,10 +137,11 @@ async function applyPlanNow(
         },
       }
     );
-    const onDiskFiles: AppliedFile[] = fixed.map(({ path: p, lines, reason }) => ({
+    const onDiskFiles: AppliedFile[] = fixed.map(({ path: p, lines, structural, reason }) => ({
       path: p,
       name: planned.get(p)!.name,
       lines,
+      ...(structural ? { structural } : {}),
       written: false,
       reason,
     }));
