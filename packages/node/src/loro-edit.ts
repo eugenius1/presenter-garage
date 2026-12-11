@@ -1,5 +1,6 @@
 import { isContainer, LoroDoc, LoroList, LoroMap, LoroMovableList, LoroTree, type Container, type LoroTreeNode, type TreeID } from "loro-crdt/base64";
-import { FixError, type LineFix } from "@presenter-garage/core/lib/fixes";
+import { FixError } from "@presenter-garage/core/lib/fixes";
+import type { Edit } from "@presenter-garage/core/lib/edit";
 import { isObject } from "@presenter-garage/core/lib/database";
 import { checkDatabaseEdit, type CopySet, type LoroKey, type StructureOp, type ValueEdit, type DatabaseEdit } from "@presenter-garage/core/lib/database-edit";
 import { namesUuid, renamed } from "@presenter-garage/core/lib/database-structure";
@@ -287,8 +288,8 @@ export function checkCopies(doc: LoroDoc, ops: readonly StructureOp[]): void {
  * set a plain value (`checkValues`); every copy made as its original, every
  * number of the same kind (`checkCopies`). Throws `FixError("verifyFailed")`.
  */
-export function checkEdited(doc: LoroDoc, before: unknown, edit: DatabaseEdit, fixes: readonly LineFix[]): void {
-  checkDatabaseEdit(before, (doc.toJSON() as { root?: unknown }).root, edit, fixes);
+export function checkEdited(doc: LoroDoc, before: unknown, edit: DatabaseEdit, edits: readonly Edit[]): void {
+  checkDatabaseEdit(before, (doc.toJSON() as { root?: unknown }).root, edit, edits);
   scoped(() => {
     checkValues(doc, edit.values);
     checkCopies(doc, edit.ops);

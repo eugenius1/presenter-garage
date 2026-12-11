@@ -3,6 +3,8 @@ import { z } from "zod";
 import { createI18n } from "@presenter-garage/core/i18n/core";
 import {
   applyPlan as applyShared,
+  changesOf,
+  linesOf,
   MAX_PLAN_LINES,
   MAX_REVIEW_LINES,
   planSlideEdits,
@@ -14,7 +16,8 @@ import {
   type RequestedChange,
 } from "@presenter-garage/node/edits";
 import { CONTEXT_SLIDES, macroNames, slideHeading, type ContextSlide } from "@presenter-garage/core/lib/slide-context";
-import { changeSlides, type SlidePlace } from "@presenter-garage/core/lib/structure";
+import type { SlidePlace } from "@presenter-garage/core/lib/structure";
+import { editSlides, isLine } from "@presenter-garage/core/lib/edit";
 import { UserError } from "@presenter-garage/node/workspace";
 import { thisComputerPeer } from "@presenter-garage/node/database-peer";
 import { planRevert } from "@presenter-garage/node/database-revert";
@@ -45,7 +48,8 @@ export function confirmationRequest(plan: Plan, backupDir: string) {
   const properties: Record<string, { type: "boolean"; title: string; description: string; default: boolean }> = {};
   for (const file of plan.files) {
     const around = contextOf(file);
-    for (const { fix, n, styling } of file.lines) {
+    for (const { edit: fix, n, styling } of file.edits) {
+      if (!isLine(fix)) continue;
       properties[`line${n}`] = {
         type: "boolean",
         title: `${n}. ${file.name} (${lineWhere(fix)})`,
@@ -53,7 +57,7 @@ export function confirmationRequest(plan: Plan, backupDir: string) {
         default: true,
       };
     }
-    for (const { change, n } of file.changes) {
+    for (const { change, n } of changesOf(file)) {
       properties[`change${n}`] = {
         type: "boolean",
         title: `${n}. ${file.name} (${changeWhere(change)})`,
@@ -62,8 +66,8 @@ export function confirmationRequest(plan: Plan, backupDir: string) {
       };
     }
   }
-  const lines = plan.files.reduce((sum, f) => sum + f.lines.length, 0);
-  const changes = plan.files.reduce((sum, f) => sum + f.changes.length, 0);
+  const lines = plan.files.reduce((sum, f) => sum + linesOf(f).length, 0);
+  const changes = plan.files.reduce((sum, f) => sum + changesOf(f).length, 0);
   const what = [lines && count(lines, "line"), changes && count(changes, "other change")].filter(Boolean).join(" and ");
   const { cloud, closed } = beforeWriting(plan.files);
   return {
@@ -91,10 +95,7 @@ export function confirmationRequest(plan: Plan, backupDir: string) {
  */
 function contextOf(file: PlannedFile): Map<number, string> {
   const out = new Map<number, string>();
-  const everything = [
-    ...file.lines.map(({ n, fix }) => ({ n, slides: [fix.slideIndex] })),
-    ...file.changes.map(({ n, change }) => ({ n, slides: changeSlides(change) })),
-  ].sort((a, b) => a.n - b.n);
+  const everything = file.edits.map(({ n, edit }) => ({ n, slides: editSlides(edit) })).sort((a, b) => a.n - b.n);
   for (const run of runs(file.context ?? [])) {
     const first = run[0].slideIndex;
     const last = run.at(-1)!.slideIndex;
@@ -125,9 +126,8 @@ function runs(slides: readonly ContextSlide[]): ContextSlide[][] {
  * slash, or read "(blank)".
  */
 function slideText(slide: ContextSlide, file: PlannedFile): string {
-  const here = file.lines.filter(({ fix }) => fix.slideIndex === slide.slideIndex);
-  const added = (side: "before" | "after", at: PlannedFile["lines"]) =>
-    at.filter(({ fix }) => fix.insert === side).map(({ n }) => `⟦${n}: added⟧`);
+  const here = linesOf(file).filter(({ fix }) => fix.slideIndex === slide.slideIndex);
+  const added = (side: "before" | "after", at: typeof here) => at.filter(({ fix }) => fix.insert === side).map(({ n }) => `⟦${n}: added⟧`);
   const boxes: string[][] = [];
   let box: number | undefined;
   for (const line of slide.lines) {
@@ -149,7 +149,7 @@ function slideText(slide: ContextSlide, file: PlannedFile): string {
     else if (to.afterCue !== undefined && to.afterSlide === at) notes.push(`⟦${n}: ${what} goes right after this⟧`);
     else if (to.beforeSlide === undefined && to.afterSlide === at) notes.push(`⟦${n}: ${what} goes at the end of “${to.groupName}”⟧`);
   };
-  for (const { n, change } of file.changes) {
+  for (const { n, change } of changesOf(file)) {
     switch (change.kind) {
       case "renameGroup":
         if (change.slides.includes(at)) group = `⟦${n}: ${group}⟧`;

@@ -6,7 +6,7 @@ import { reviewData } from "../review-view";
 
 /** A line fix as far as the page reads one. */
 const fix = (slideIndex: number, boxIndex: number, lineIndex: number, before: string, after: string | null, insert?: "before" | "after") =>
-  ({ slideIndex, boxIndex, lineIndex, before, after, insert, cueName: "", kinds: [], edits: [], source: "" }) as LineFix;
+  ({ kind: "line", slideIndex, boxIndex, lineIndex, before, after, insert, cueName: "", kinds: [], edits: [], source: "" }) as LineFix;
 
 const slide = (slideIndex: number, lines: string[], groupName = "Verse") => ({
   slideIndex,
@@ -16,8 +16,8 @@ const slide = (slideIndex: number, lines: string[], groupName = "Verse") => ({
 });
 
 function review(file: Partial<PlannedFile>): Review {
-  const planned: PlannedFile = { path: "/library/Song.pro", name: "Song", sha256: "", lines: [], changes: [], ...file };
-  const ns = [...planned.lines, ...planned.changes].map(({ n }) => n);
+  const planned: PlannedFile = { path: "/library/Song.pro", name: "Song", sha256: "", edits: [], ...file };
+  const ns = planned.edits.map(({ n }) => n);
   return {
     folder: "/out/review",
     hash: "h",
@@ -32,12 +32,11 @@ function review(file: Partial<PlannedFile>): Review {
 describe("where the page draws each change", () => {
   it("puts a changed line in its place and added lines on their side, several on one side in the order written", () => {
     const data = reviewData(
-      review({
-        lines: [
-          { n: 1, fix: fix(1, 1, 0, "one", "One") },
-          { n: 2, fix: fix(1, 1, 1, "two", "first", "after") },
-          { n: 3, fix: fix(1, 1, 1, "two", "second", "after") },
-          { n: 4, fix: fix(1, 1, 0, "one", "above", "before") },
+      review({ edits: [
+          { n: 1, edit: fix(1, 1, 0, "one", "One") },
+          { n: 2, edit: fix(1, 1, 1, "two", "first", "after") },
+          { n: 3, edit: fix(1, 1, 1, "two", "second", "after") },
+          { n: 4, edit: fix(1, 1, 0, "one", "above", "before") },
         ],
         context: [slide(0, ["a"]), slide(1, ["one", "two"]), slide(2, ["b"])],
       })
@@ -61,7 +60,7 @@ describe("where the page draws each change", () => {
       after: { name: "Couplet" },
     };
     const data = reviewData(
-      review({ changes: [{ n: 1, change: rename }], context: [slide(0, ["a"]), slide(1, ["b"]), slide(3, ["c"]), slide(4, ["d"])] })
+      review({ edits: [{ n: 1, edit: rename }], context: [slide(0, ["a"]), slide(1, ["b"]), slide(3, ["c"]), slide(4, ["d"])] })
     );
     const slides = data.files[0].runs.flat();
     expect(slides.filter((s) => s.holds).map((s) => s.slideIndex)).toEqual([0, 3]);
@@ -77,7 +76,7 @@ describe("where the page draws each change", () => {
       from: { groupIndex: 0, groupUuid: "g0", groupName: "Verse", beforeSlide: 1, beforeCue: "c1" },
       to: { groupIndex: 1, groupUuid: "g1", groupName: "Chorus", beforeSlide: 3, beforeCue: "c3" },
     };
-    const data = reviewData(review({ changes: [{ n: 1, change: move }], context: [slide(0, ["a"]), slide(1, ["b"]), slide(3, ["c"], "Chorus")] }));
+    const data = reviewData(review({ edits: [{ n: 1, edit: move }], context: [slide(0, ["a"]), slide(1, ["b"]), slide(3, ["c"], "Chorus")] }));
     const slides = data.files[0].runs.flat();
     expect(slides.filter((s) => s.holds).map((s) => s.slideIndex)).toEqual([0, 3]);
     expect(data.files[0].changes[0]).toMatchObject({
@@ -96,12 +95,12 @@ describe("where the page draws each change", () => {
       from: { groupIndex: 0, groupUuid: "g0", groupName: "Verse" },
       to: { groupIndex: 1, groupUuid: "g1", groupName: "Bridge" },
     };
-    const [change] = reviewData(review({ changes: [{ n: 1, change: move }] })).files[0].changes;
+    const [change] = reviewData(review({ edits: [{ n: 1, edit: move }] })).files[0].changes;
     expect(change).toMatchObject({ said: expect.stringContaining("→ group “Bridge”, at its end; it holds no slides now.") });
   });
 
   it("shows on its own a change with no slide around it, and makes the whitespace that matters visible", () => {
-    const data = reviewData(review({ lines: [{ n: 1, fix: fix(5, 5, 0, " lead", "lead") }] }));
+    const data = reviewData(review({ edits: [{ n: 1, edit: fix(5, 5, 0, " lead", "lead") }] }));
     expect(data.files[0].runs).toEqual([]);
     expect(data.files[0].stray).toEqual([1]);
     expect(data.files[0].changes[0]).toMatchObject({ before: "·lead", after: "lead" });
@@ -110,7 +109,7 @@ describe("where the page draws each change", () => {
 
 describe("what the snapshot says of an apply", () => {
   it("gives the app's sentence for an outcome alone, never the system's words with their paths", () => {
-    const written = review({ lines: [{ n: 1, fix: fix(0, 0, 0, "a", "b") }] });
+    const written = review({ edits: [{ n: 1, edit: fix(0, 0, 0, "a", "b") }] });
     written.runs = [
       {
         at: "2026-11-28T00:00:00Z",

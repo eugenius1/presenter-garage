@@ -46,8 +46,8 @@ vi.mock("../database-write", async (original) => {
     rehearseDatabaseEdit: (...args: Parameters<typeof actual.rehearseDatabaseEdit>) => {
       // Each group renamed keeping the colour it has: a plan whose result would still differ from the revision.
       if (once.unchanged) {
-        const kept = args[2].map((c) => (c.kind === "renameGroup" ? { ...c, after: { ...c.after, color: c.before.color } } : c));
-        return actual.rehearseDatabaseEdit(args[0], args[1], kept);
+        const kept = args[1].map((c) => (c.kind === "renameGroup" ? { ...c, after: { ...c.after, color: c.before.color } } : c));
+        return actual.rehearseDatabaseEdit(args[0], kept);
       }
       if (!once.refuse) return actual.rehearseDatabaseEdit(...args);
       once.refuse = false;

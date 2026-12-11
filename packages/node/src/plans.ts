@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isLine, isStructural, type Edit } from "@presenter-garage/core/lib/edit";
 import type { LineFix } from "@presenter-garage/core/lib/fixes";
 import type { StructureChange } from "@presenter-garage/core/lib/structure";
 import type { ContextSlide } from "@presenter-garage/core/lib/slide-context";
@@ -31,22 +32,26 @@ export interface PlannedFile {
    */
   database?: { root: string; documentId: Uint8Array; cloud?: true };
   /**
-   * Each change with its number in the whole plan, which is how the
-   * confirmation names it, and what it does to the styling on its line,
-   * in words.
+   * Every edit, one tick box to each: lines of text, then structural
+   * changes -- a group renamed, a macro swapped -- each with its number in
+   * the whole plan, which is how the confirmation names it, and for a line,
+   * what it does to the styling on it, in words.
    */
-  lines: { n: number; fix: LineFix; styling?: string[] }[];
-  /**
-   * Each structural change -- a group renamed, a macro swapped -- with its
-   * number in the whole plan, numbered after the file's lines.
-   */
-  changes: { n: number; change: StructureChange }[];
+  edits: PlannedEdit[];
   /**
    * The slides around the changes as the file read when planned, for a
    * surface that shows them to the person approving; display only, never
    * written. Unset where the person saw them before the plan was made.
    */
   context?: ContextSlide[];
+}
+
+/** One edit of a plan, numbered. */
+export interface PlannedEdit {
+  n: number;
+  edit: Edit;
+  /** What a line's change does to the styling on it, in words; unset for one that touches none, and for a structural change. */
+  styling?: string[];
 }
 
 export interface Plan {
@@ -80,4 +85,14 @@ export class PlanStore {
 export const newPlan = (files: PlannedFile[], now = Date.now()): Plan => ({ id: randomUUID(), created: now, files });
 
 /** Every change of a plan, for a surface where the person ticked them before it was made. */
-export const everyLine = (plan: Plan) => new Set(plan.files.flatMap((file) => [...file.lines, ...file.changes].map(({ n }) => n)));
+export const everyLine = (plan: Plan) => new Set(plan.files.flatMap((file) => file.edits.map(({ n }) => n)));
+
+/** The edits of a file the person left ticked, in plan order. */
+export const tickedEdits = (file: PlannedFile, ticked: ReadonlySet<number>): Edit[] => file.edits.filter(({ n }) => ticked.has(n)).map(({ edit }) => edit);
+
+/** The line edits of a file, each with its tick number, in plan order. */
+export const linesOf = (file: PlannedFile): { n: number; fix: LineFix }[] => file.edits.flatMap(({ n, edit }) => (isLine(edit) ? [{ n, fix: edit }] : []));
+
+/** The structural changes of a file, each with its tick number, in plan order. */
+export const changesOf = (file: PlannedFile): { n: number; change: StructureChange }[] =>
+  file.edits.flatMap(({ n, edit }) => (isStructural(edit) ? [{ n, change: edit }] : []));

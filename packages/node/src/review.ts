@@ -91,7 +91,7 @@ const reviver = (_key: string, value: unknown) => {
 };
 
 /** Every change a plan names, by number. */
-export const changeNumbers = (plan: Plan) => plan.files.flatMap((file) => [...file.lines, ...file.changes].map(({ n }) => n));
+export const changeNumbers = (plan: Plan) => plan.files.flatMap((file) => file.edits.map(({ n }) => n));
 
 /**
  * Make a review folder for `plan` inside `out`, every change ticked, and
@@ -216,7 +216,7 @@ export const closedIn = (review: Pick<Review, "runs">) =>
   new Set(review.runs.flatMap((run) => run.files.filter((file) => file.written).map((file) => file.path)));
 
 /** Each change's number, with the presentation it is in. */
-const changesByFile = (plan: Plan) => plan.files.flatMap((file) => [...file.lines, ...file.changes].map(({ n }) => ({ n, path: file.path })));
+const changesByFile = (plan: Plan) => plan.files.flatMap((file) => file.edits.map(({ n }) => ({ n, path: file.path })));
 
 /** The changes an apply would write now: left ticked, in a presentation no earlier run wrote. */
 export function chosenNow(review: Review): Set<number> {

@@ -185,9 +185,11 @@ server's edit tools and the desktop app, all through `applyFixes()`, and into
 a ProPresenter 22 workspace by the MCP server and the desktop app through
 `stageDatabaseEdits()` — and so is a presentation's structure, a group
 renamed or dropped, a macro swapped or added, a slide moved, copied, added
-with its own words or removed (`packages/core/src/lib/structure.ts`, planned in
-`structure-plan.ts`, made and checked in `structure-apply.ts`, and in a
-database `database-structure.ts`), by the MCP server through the same
+with its own words or removed (`packages/core/src/lib/structure.ts`; each kind
+of edit, a line of text included, in its own module in `edit-kinds/` behind
+the `EditKind` seam in `edit.ts`, which `structure-plan.ts`,
+`structure-apply.ts` and, in a database, `database-edit.ts` call; see
+[ADR 0002](docs/adr/0002-edit-kinds.md)), by the MCP server through the same
 two, under four
 guards listed in [AGENTS.md](AGENTS.md), with where each surface keeps each
 one. Read those before adding anything that writes.

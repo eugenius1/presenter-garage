@@ -45,7 +45,7 @@ describe("a structural change in a database document", () => {
   it("renames a group by setting values on its node's map, and reads back as promised", () => {
     const root = document((doc) => (doc.cue_groups[1].group.color = { red: 0.5, green: 0.5, blue: 0.5, alpha: 1 }));
     const changes = plan(root, [{ kind: "renameGroup", groupIndex: 1, name: "Refrain" }]);
-    const edit = planDatabaseEdit(root, [], changes);
+    const edit = planDatabaseEdit(root, changes);
     const node = root.cue_group_placements[1];
     const group = ["cue_group_placements", { node: node.id }, "Kind", "group"];
     // The colour one plain value, as ProPresenter keeps it: replaced whole.
@@ -63,7 +63,7 @@ describe("a structural change in a database document", () => {
   it("gives a group that stores no colour one, a value like any other", () => {
     const root = document();
     const changes = plan(root, [{ kind: "renameGroup", groupIndex: 1, name: "Refrain" }]);
-    const edit = planDatabaseEdit(root, [], changes);
+    const edit = planDatabaseEdit(root, changes);
     expect(edit.values.map(({ key, value }) => [key, value])).toEqual([
       ["name", "Refrain"],
       ["color", config.groups![2].rgba],
@@ -72,7 +72,7 @@ describe("a structural change in a database document", () => {
     expect(() => checkDatabaseEdit(root, after, edit, [])).not.toThrow();
     expect(readStructure(presentationFromDatabase(after).message).groups[1].color).toEqual(config.groups![2].rgba);
     // A name no configured group has brings no colour, so needs none.
-    expect(planDatabaseEdit(root, [], plan(root, [{ kind: "renameGroup", groupIndex: 1, name: "Pont" }])).values).toHaveLength(1);
+    expect(planDatabaseEdit(root, plan(root, [{ kind: "renameGroup", groupIndex: 1, name: "Pont" }])).values).toHaveLength(1);
   });
 
   it("refuses to replace a colour holding anything but the colour the plan read", () => {
@@ -82,22 +82,22 @@ describe("a structural change in a database document", () => {
     const color = () => root.cue_group_placements[1].meta.Kind.group.color;
     // Something beside the four channels, which replacing it whole would lose.
     color().extra = 1;
-    expect(refusal(() => planDatabaseEdit(root, [], changes))).toBe("documentShape");
+    expect(refusal(() => planDatabaseEdit(root, changes))).toBe("documentShape");
     delete color().extra;
     // A channel that is not a number.
     color().red = "0.5";
-    expect(refusal(() => planDatabaseEdit(root, [], changes))).toBe("documentShape");
+    expect(refusal(() => planDatabaseEdit(root, changes))).toBe("documentShape");
     color().red = 0.5;
-    expect(() => planDatabaseEdit(root, [], changes)).not.toThrow();
+    expect(() => planDatabaseEdit(root, changes)).not.toThrow();
   });
 
   it("renames a name kept on the node itself too, and refuses one that disagrees with the group's", () => {
     const root = document();
     root.cue_group_placements[1].meta.name = "Chorus";
     const changes = plan(root, [{ kind: "renameGroup", groupIndex: 1, name: "Pont" }]);
-    expect(planDatabaseEdit(root, [], changes).values.map((v) => v.key)).toEqual(["name", "name"]);
+    expect(planDatabaseEdit(root, changes).values.map((v) => v.key)).toEqual(["name", "name"]);
     root.cue_group_placements[1].meta.name = "Something else";
-    expect(refusal(() => planDatabaseEdit(root, [], changes))).toBe("documentShape");
+    expect(refusal(() => planDatabaseEdit(root, changes))).toBe("documentShape");
   });
 
   it("cuts a tie to a configured group by clearing it", () => {
@@ -106,7 +106,7 @@ describe("a structural change in a database document", () => {
       doc.cue_groups[1].group.application_group_name = "Couplet 4";
     });
     const changes = plan(root, [{ kind: "renameGroup", groupIndex: 1, name: "Pont" }]);
-    const edit = planDatabaseEdit(root, [], changes);
+    const edit = planDatabaseEdit(root, changes);
     expect(edit.values.slice(1).map(({ key, value }) => [key, value])).toEqual([
       ["application_group_identifier", null],
       ["application_group_name", ""],
@@ -119,7 +119,7 @@ describe("a structural change in a database document", () => {
   it("swaps a macro by setting its identification's values and the action's name", () => {
     const root = document();
     const changes = plan(root, [{ kind: "swapMacro", slideIndex: 2, from: "Louange", to: "Bienvenue" }]);
-    const edit = planDatabaseEdit(root, [], changes);
+    const edit = planDatabaseEdit(root, changes);
     const change = changes[0] as { cueUuid: string; actionIndex: number };
     const action = ["cues", change.cueUuid, "actions", change.actionIndex];
     expect(edit.values).toEqual([
@@ -139,12 +139,12 @@ describe("a structural change in a database document", () => {
     // Found by its action's name, as read_presentation lists it.
     const changes = plan(root, [{ kind: "swapMacro", slideIndex: 2, from: "Louange", to: "Bienvenue" }]);
     expect(changes[0].kind === "swapMacro" && changes[0].before.name).toBe("");
-    const edit = planDatabaseEdit(root, [], changes);
+    const edit = planDatabaseEdit(root, changes);
     expect(edit.values.find((v) => v.key === "parameter_name")).toEqual({ path: id, key: "parameter_name", value: "Bienvenue" });
     expect(() => checkDatabaseEdit(root, editedRoot(root, edit.boxes, edit.values), edit, [])).not.toThrow();
     // Only the empty default stands in for a field left out: a name the plan did not read is still refused.
     valueAt(root, id).parameter_name = "Other";
-    expect(refusal(() => planDatabaseEdit(root, [], changes))).toBe("stale");
+    expect(refusal(() => planDatabaseEdit(root, changes))).toBe("stale");
   });
 
   it("swaps a macro the database way: upper-case uuids, the collection the slide records moved with it", () => {
@@ -155,7 +155,7 @@ describe("a structural change in a database document", () => {
     identification.parameter_uuid = MACROS.louange.uuid.toUpperCase();
     identification.parent_collection = { parameter_uuid: "00000000-0000-4000-8000-000000006979".toUpperCase(), parameter_name: "Louange", parent_collection: null };
     const changes = plan(root, [{ kind: "swapMacro", slideIndex: 2, from: "Louange", to: "Bienvenue" }]);
-    const edit = planDatabaseEdit(root, [], changes);
+    const edit = planDatabaseEdit(root, changes);
     expect(edit.values.map(({ key, value }) => [key, value])).toEqual([
       ["parameter_uuid", MACROS.bienvenue.uuid.toUpperCase()],
       ["parameter_name", "Bienvenue"],
@@ -172,7 +172,7 @@ describe("a structural change in a database document", () => {
       doc.cue_groups[1].group.application_group_identifier = { string: "c3fdfda2-0000-4000-8000-000000000002" };
       doc.cue_groups[1].group.application_group_name = "Couplet 4";
     });
-    const edit = planDatabaseEdit(root, [], plan(root, [{ kind: "renameGroup", groupIndex: 1, name: "Refrain" }]));
+    const edit = planDatabaseEdit(root, plan(root, [{ kind: "renameGroup", groupIndex: 1, name: "Refrain" }]));
     expect(edit.values.filter((v) => v.key.startsWith("application")).map(({ key, value }) => [key, value])).toEqual([
       ["application_group_identifier", "143b5f28-0000-4000-8000-000000000003"],
       ["application_group_name", "Refrain"],
@@ -183,7 +183,7 @@ describe("a structural change in a database document", () => {
   it("refuses a document that also changed anything else, the structure included", () => {
     const root = document();
     const changes = plan(root, [{ kind: "swapMacro", slideIndex: 2, from: "Louange", to: "Bienvenue" }]);
-    const edit = planDatabaseEdit(root, [], changes);
+    const edit = planDatabaseEdit(root, changes);
     const elsewhere = editedRoot(root, edit.boxes, edit.values);
     elsewhere.cue_group_placements[0].meta.Kind.group.name = "Other";
     expect(refusal(() => checkDatabaseEdit(root, elsewhere, edit, []))).toBe("verifyFailed");
@@ -196,7 +196,7 @@ describe("a structural change in a database document", () => {
     const root = document();
     const changes = plan(root, [{ kind: "renameGroup", groupIndex: 1, name: "Pont" }]);
     root.cue_group_placements[1].meta.Kind.group.name = "Moved on";
-    expect(refusal(() => planDatabaseEdit(root, [], changes))).toBe("stale");
+    expect(refusal(() => planDatabaseEdit(root, changes))).toBe("stale");
   });
 });
 

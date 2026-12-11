@@ -11,7 +11,7 @@ import { workspaceDocument, workspacePresentation } from "@presenter-garage/core
 import { applyPlan } from "../apply";
 import { openRoots } from "../workspace";
 import { planFiles, readWithHash, type RequestedChange, type RequestedEdit } from "../planning";
-import { everyLine, MAX_REVIEW_LINES, newPlan, type Plan } from "../plans";
+import { changesOf, everyLine, linesOf, MAX_REVIEW_LINES, newPlan, type Plan } from "../plans";
 import { open } from "../presentations";
 import { differences, planRevert } from "../database-revert";
 import { presentationBytesAt, presentationSnapshot, revisionHistory, revisionIn } from "../database-revisions";
@@ -100,11 +100,11 @@ describe.skipIf(!sqlite)("a presentation put back as it read at a revision", () 
 
     const { file: planned, revision } = await planRevert([root], file, original.id, MAX_REVIEW_LINES);
     expect(revision.id).toBe(original.id);
-    expect(planned.lines.map(({ fix }) => [fix.boxIndex, fix.lineIndex, fix.before, fix.after, fix.insert ?? null])).toEqual([
+    expect(linesOf(planned).map(({ fix }) => [fix.boxIndex, fix.lineIndex, fix.before, fix.after, fix.insert ?? null])).toEqual([
       [0, 0, "A tidier line", "A tidy line", null],
       [7, 3, "amen", null, null],
     ]);
-    expect(planned.changes.map(({ change }) => change.kind).sort()).toEqual(["moveSlide", "removeSlide", "renameGroup", "swapMacro"]);
+    expect(changesOf(planned).map(({ change }) => change.kind).sort()).toEqual(["moveSlide", "removeSlide", "renameGroup", "swapMacro"]);
 
     await write(newPlan([planned]));
     const after = await now();
@@ -145,8 +145,8 @@ describe.skipIf(!sqlite)("a presentation put back as it read at a revision", () 
       { boxIndex: 1, lineIndex: 0, text: "Two" },
     ]);
     const { file: planned } = await planRevert([root], file, original.id, MAX_REVIEW_LINES);
-    expect(planned.lines).toHaveLength(2);
-    await write(newPlan([planned]), new Set([planned.lines[1].n]));
+    expect(linesOf(planned)).toHaveLength(2);
+    await write(newPlan([planned]), new Set([linesOf(planned)[1].n]));
     const lines = (await now()).doc.textBoxes.slice(0, 2).map((b) => b.lines[0].text);
     expect(lines).toEqual(["One", "Fine here"]);
   });
@@ -186,7 +186,7 @@ describe.skipIf(!sqlite)("a presentation put back as it read at a revision", () 
     const [original] = await revisions();
     await edit([], [{ kind: "renameGroup", groupIndex: 2, name: "Refrain" }]);
     const { file: planned } = await planRevert([root], file, original.id, MAX_REVIEW_LINES);
-    const [{ change }] = planned.changes;
+    const [{ change }] = changesOf(planned);
     expect(change).toMatchObject({ kind: "renameGroup", restored: true, before: { name: "Refrain" }, after: { name: "Bridge" } });
     expect(change.kind === "renameGroup" && [change.before.color !== undefined, change.after.color]).toEqual([true, undefined]);
     await write(newPlan([planned]));
@@ -213,7 +213,7 @@ describe.skipIf(!sqlite)("a presentation put back as it read at a revision", () 
     expect([renamed.name, renamed.color !== undefined, renamed.link?.uuid]).toEqual(["Pont REV3", true, "0C9ECDC2-6BCC-4198-A05D-1DB44D05B748"]);
 
     const { file: planned } = await planRevert([root], gloire, original.id, MAX_REVIEW_LINES);
-    expect(planned.changes.map(({ change }) => change)).toEqual([
+    expect(changesOf(planned).map(({ change }) => change)).toEqual([
       expect.objectContaining({
         kind: "renameGroup",
         restored: true,

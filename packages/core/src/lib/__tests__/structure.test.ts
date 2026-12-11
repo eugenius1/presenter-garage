@@ -81,7 +81,7 @@ describe("renaming a group", () => {
       after: { name: "Refrain", color: config.groups![2].rgba },
     });
 
-    const written = applyFixes(bytes, [], [change]);
+    const written = applyFixes(bytes, [change]);
     const before = structureOf(bytes);
     const after = structureOf(written);
     expect(after.groups[1]).toEqual({ ...before.groups[1], name: "Refrain", color: config.groups![2].rgba });
@@ -101,7 +101,7 @@ describe("renaming a group", () => {
     const bytes = song((doc) => (doc.cue_groups[1].group.color = { red: 0.5, green: 0.5, blue: 0.5, alpha: 1 }));
     const [change] = plan(bytes, [{ kind: "renameGroup", groupIndex: 1, name: "Pont" }]);
     expect(change.kind === "renameGroup" && change.after.color).toEqual(change.kind === "renameGroup" && change.before.color);
-    const after = structureOf(applyFixes(bytes, [], [change]));
+    const after = structureOf(applyFixes(bytes, [change]));
     expect(after.groups[1].name).toBe("Pont");
     expect(after.groups[1].color).toEqual(structureOf(bytes).groups[1].color);
   });
@@ -112,10 +112,10 @@ describe("renaming a group", () => {
       doc.cue_groups[1].group.application_group_name = "Couplet 4";
     });
     const [toConfigured] = plan(tied, [{ kind: "renameGroup", groupIndex: 1, name: "Refrain" }]);
-    expect(structureOf(applyFixes(tied, [], [toConfigured])).groups[1].link).toEqual({ uuid: CONFIGURED_GROUPS[2].uuid.string, name: "Refrain" });
+    expect(structureOf(applyFixes(tied, [toConfigured])).groups[1].link).toEqual({ uuid: CONFIGURED_GROUPS[2].uuid.string, name: "Refrain" });
 
     const [toOwn] = plan(tied, [{ kind: "renameGroup", groupIndex: 1, name: "Pont" }]);
-    const written = decodePresentation(applyFixes(tied, [], [toOwn])) as any;
+    const written = decodePresentation(applyFixes(tied, [toOwn])) as any;
     expect(readStructure(written).groups[1].link).toBeUndefined();
     expect(written.cue_groups[1].group.application_group_identifier).toBeNull();
   });
@@ -177,7 +177,7 @@ describe("swapping a macro", () => {
       after: { uuid: MACROS.bienvenue.uuid, name: "Bienvenue", actionName: "Bienvenue" },
     });
 
-    const written = applyFixes(bytes, [], [change]);
+    const written = applyFixes(bytes, [change]);
     expect(macrosOn(written, louangeSlide)).toEqual(["Bienvenue"]);
     const before = structureOf(bytes);
     const after = structureOf(written);
@@ -203,7 +203,7 @@ describe("swapping a macro", () => {
     });
     const slide = structureOf(bytes).slides.findIndex((s) => s.macros.some((m) => m.name === ""));
     const [change] = plan(bytes, [{ kind: "swapMacro", slideIndex: slide, from: "Louange", to: "Bienvenue" }]);
-    expect(macrosOn(applyFixes(bytes, [], [change]), slide)).toEqual(["Bienvenue"]);
+    expect(macrosOn(applyFixes(bytes, [change]), slide)).toEqual(["Bienvenue"]);
   });
 
   it("refuses a macro the slide records nothing of its own for", () => {
@@ -227,7 +227,7 @@ describe("swapping a macro", () => {
     const [change] = plan(bytes, [{ kind: "swapMacro", slideIndex: louangeSlide, from: "Louange", to: "Bienvenue" }]);
     // Bienvenue is not in "Louange", so the slide records the first collection it is in.
     expect(change.kind === "swapMacro" && change.after.collection).toEqual({ uuid: "00000000-0000-4000-8000-000000006978", name: "Default Collection" });
-    expect(structureOf(applyFixes(bytes, [], [change])).slides[louangeSlide].macros[0].collection).toEqual({
+    expect(structureOf(applyFixes(bytes, [change])).slides[louangeSlide].macros[0].collection).toEqual({
       uuid: "00000000-0000-4000-8000-000000006978",
       name: "Default Collection",
     });
@@ -295,7 +295,7 @@ describe("writing structural changes", () => {
       { kind: "renameGroup", groupIndex: 1, name: "Refrain" },
       { kind: "swapMacro", slideIndex: 2, from: "Louange", to: "Bienvenue" },
     ]);
-    const written = applyFixes(bytes, fixes, changes);
+    const written = applyFixes(bytes, [...fixes, ...changes]);
     expect(textLines(written)[0][0]).toBe("A tidier line");
     expect(sameStructure(structureOf(written), expectStructure(structureOf(bytes), changes))).toBe(true);
   });
@@ -304,31 +304,31 @@ describe("writing structural changes", () => {
     const bytes = song();
     const [change] = plan(bytes, [{ kind: "renameGroup", groupIndex: 1, name: "Refrain" }]);
     const moved = song((doc) => (doc.cue_groups[1].group.name = "Chorus 2"));
-    expect(refusal(() => applyFixes(moved, [], [change]))).toBe("stale");
+    expect(refusal(() => applyFixes(moved, [change]))).toBe("stale");
     const [swap] = plan(bytes, [{ kind: "swapMacro", slideIndex: 2, from: "Louange", to: "Bienvenue" }]);
     const swapped = song((doc) => {
       const cue = doc.cues.find((c: any) => c.uuid.string === (swap as { cueUuid: string }).cueUuid);
       cue.actions.find((a: any) => a.macro).macro.identification.parameter_name = "Other";
     });
-    expect(refusal(() => applyFixes(swapped, [], [swap]))).toBe("stale");
+    expect(refusal(() => applyFixes(swapped, [swap]))).toBe("stale");
   });
 
   it("refuses a rename once the group it named has been replaced by another", () => {
     const bytes = song();
     const [change] = plan(bytes, [{ kind: "renameGroup", groupIndex: 1, name: "Refrain" }]);
     const replaced = song((doc) => (doc.cue_groups[1].group.uuid = { string: "eeeeeeee-0000-4000-8000-000000000001" }));
-    expect(refusal(() => applyFixes(replaced, [], [change]))).toBe("stale");
+    expect(refusal(() => applyFixes(replaced, [change]))).toBe("stale");
   });
 
   it("refuses nothing at all", () => {
-    expect(refusal(() => applyFixes(song(), [], []))).toBe("unchanged");
+    expect(refusal(() => applyFixes(song(), []))).toBe("unchanged");
   });
 
   it("compares the whole structure, so a change anywhere it was not promised is caught", () => {
     const bytes = song();
     const [change] = plan(bytes, [{ kind: "renameGroup", groupIndex: 1, name: "Refrain" }]);
     const want = expectStructure(structureOf(bytes), [change]);
-    const got = structureOf(applyFixes(bytes, [], [change]));
+    const got = structureOf(applyFixes(bytes, [change]));
     expect(sameStructure(got, want)).toBe(true);
     // A macro, a slide's place, an arrangement: any of them off is a different structure.
     expect(sameStructure({ ...got, slides: got.slides.toReversed() }, want)).toBe(false);

@@ -282,7 +282,7 @@ describe("running over several files", () => {
   it("fixes each file and hands back the bytes", async () => {
     const plans = ["a.pro", "Chants/b.pro"].map((path) => ({
       path,
-      fixes: plan(synthetic(), ["leadingSpace"]),
+      edits: plan(synthetic(), ["leadingSpace"]),
     }));
     const outcomes = await fixFiles(plans, { read });
 
@@ -295,7 +295,7 @@ describe("running over several files", () => {
 
   it("writes through the folder when one is given", async () => {
     const written = new Map<string, Uint8Array>();
-    await fixFiles([{ path: "a.pro", fixes: plan(synthetic(), ["leadingSpace"]) }], {
+    await fixFiles([{ path: "a.pro", edits: plan(synthetic(), ["leadingSpace"]) }], {
       read,
       write: async (path, bytes) => void written.set(path, bytes),
     });
@@ -308,8 +308,8 @@ describe("running over several files", () => {
     const fixes = plan(synthetic(), ["leadingSpace"]);
     const outcomes = await fixFiles(
       [
-        { path: "broken.pro", fixes },
-        { path: "fine.pro", fixes },
+        { path: "broken.pro", edits: fixes },
+        { path: "fine.pro", edits: fixes },
       ],
       { read: async (path) => (path === "broken.pro" ? new Uint8Array([0x3c, 0xff]) : synthetic()) }
     );
@@ -320,7 +320,7 @@ describe("running over several files", () => {
   });
 
   it("reports a file the folder would not take", async () => {
-    const outcomes = await fixFiles([{ path: "a.pro", fixes: plan(synthetic(), ["leadingSpace"]) }], {
+    const outcomes = await fixFiles([{ path: "a.pro", edits: plan(synthetic(), ["leadingSpace"]) }], {
       read,
       write: async () => {
         throw new Error("permission lapsed");
@@ -336,7 +336,7 @@ describe("running over several files", () => {
     const fixes = plan(synthetic(), ["leadingSpace"]);
 
     await fixFiles(
-      ["a.pro", "b.pro", "c.pro"].map((path) => ({ path, fixes })),
+      ["a.pro", "b.pro", "c.pro"].map((path) => ({ path, edits: fixes })),
       { read, onFile: (path, done, total) => void seen.push([path, done, total]) }
     );
 
@@ -351,7 +351,7 @@ describe("running over several files", () => {
     // The count has to cover every file the run walks, or a run holding one
     // unreadable presentation would stop short of the end.
     const seen: number[] = [];
-    await fixFiles([{ path: "broken.pro", fixes: plan(synthetic(), ["leadingSpace"]) }], {
+    await fixFiles([{ path: "broken.pro", edits: plan(synthetic(), ["leadingSpace"]) }], {
       read: async () => new Uint8Array([0x3c, 0xff]),
       onFile: (_path, done) => void seen.push(done),
     });

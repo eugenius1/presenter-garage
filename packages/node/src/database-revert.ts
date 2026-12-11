@@ -1,7 +1,8 @@
-import { FixError, type LineFix } from "@presenter-garage/core/lib/fixes";
+import { FixError } from "@presenter-garage/core/lib/fixes";
+import type { Edit } from "@presenter-garage/core/lib/edit";
 import { createI18n } from "@presenter-garage/core/i18n/core";
 import { revertEdits, type RevertGap, type RevertSide, type RevertSlide } from "@presenter-garage/core/lib/revert";
-import { readStructure, sameStructure, type StructureChange } from "@presenter-garage/core/lib/structure";
+import { readStructure, sameStructure } from "@presenter-garage/core/lib/structure";
 import { structureChanges, type StructureDifference } from "@presenter-garage/core/lib/structure-diff";
 import { UserError, resolveInRoots } from "./workspace";
 import { planFiles, type RequestedChange, type RequestedEdit } from "./planning";
@@ -192,8 +193,7 @@ export async function planRevert(roots: readonly string[], file: string, id: str
   // The whole plan made in memory on the document, as applying would make it, and read as the revision.
   const made = rehearsed(
     snapshot,
-    planned.lines.map(({ fix }) => fix),
-    planned.changes.map(({ change }) => change),
+    planned.edits.map(({ edit }) => edit),
     real
   );
   const left = compared(made, then, names);
@@ -213,21 +213,15 @@ export async function planRevert(roots: readonly string[], file: string, id: str
  * the whole structure besides as guard 4 reads it. Empty when it would read
  * as `then`.
  */
-export function differencesAfter(
-  snapshot: Uint8Array,
-  fixes: readonly LineFix[],
-  changes: readonly StructureChange[],
-  then: RevertSide,
-  file: string
-): string[] {
-  return differences(rehearsed(snapshot, fixes, changes, file), then);
+export function differencesAfter(snapshot: Uint8Array, edits: readonly Edit[], then: RevertSide, file: string): string[] {
+  return differences(rehearsed(snapshot, edits, file), then);
 }
 
 /** The presentation once every change of a plan is made, in memory on the document itself, as applying makes it. */
-function rehearsed(snapshot: Uint8Array, fixes: readonly LineFix[], changes: readonly StructureChange[], file: string): RevertSide {
+function rehearsed(snapshot: Uint8Array, edits: readonly Edit[], file: string): RevertSide {
   let root: unknown;
   try {
-    root = rehearseDatabaseEdit(snapshot, fixes, changes);
+    root = rehearseDatabaseEdit(snapshot, edits);
   } catch (e) {
     if (!(e instanceof FixError)) throw e;
     throw new UserError(`${file}: ${refusals[e.reason]}. Nothing was planned.`);

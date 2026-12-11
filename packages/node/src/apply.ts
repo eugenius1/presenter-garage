@@ -2,7 +2,7 @@ import { groupBy } from "@presenter-garage/core/lib/collections";
 import type { NativeFileOutcome } from "@presenter-garage/core/lib/desktop";
 import { FixError, fixFiles } from "@presenter-garage/core/lib/fixes";
 import { UserError, readFoundFile } from "./workspace";
-import type { Plan, PlannedFile } from "./plans";
+import { tickedEdits, type Plan } from "./plans";
 import { databaseAt } from "./database";
 import { stageDatabaseEdits, type StagedDatabaseWrite } from "./database-write";
 import { backUpReplacements, backupFailed, openBackupDir, replaceBackedUp, sha256, type Replacement } from "./write";
@@ -79,8 +79,6 @@ async function applyPlanNow(
   // Checked when this run's turn comes, not only when it joined the queue: a
   // client can give up while an earlier apply is still writing.
   stopIfCancelled(signal);
-  const choose = (file: PlannedFile) => file.lines.filter(({ n }) => ticked.has(n)).map(({ fix }) => fix);
-  const chooseChanges = (file: PlannedFile) => file.changes.filter(({ n }) => ticked.has(n)).map(({ change }) => change);
   let opened: string | undefined;
   const openBackups = async () => (opened ??= await openBackupDir(backupDir, roots));
 
@@ -92,12 +90,11 @@ async function applyPlanNow(
       (file) => file.database!.root
     );
     for (const [root, group] of byDatabase) {
-      const chosen = group.map((file) => ({ fixes: choose(file), changes: chooseChanges(file) }));
-      const count = ({ fixes, changes }: (typeof chosen)[number]) => fixes.length + changes.length;
-      const files: AppliedFile[] = group.map((file, i) => ({ path: file.path, name: file.name, lines: count(chosen[i]), written: false }));
+      const chosen = group.map((file) => tickedEdits(file, ticked));
+      const files: AppliedFile[] = group.map((file, i) => ({ path: file.path, name: file.name, lines: chosen[i].length, written: false }));
       inDatabases.push(...files);
       // Nothing ticked here: nothing to back up, so no backup folder is needed to say so.
-      if (chosen.every((c) => count(c) === 0)) {
+      if (chosen.every((edits) => edits.length === 0)) {
         for (const file of files) file.reason = "unchanged";
         continue;
       }
@@ -113,7 +110,7 @@ async function applyPlanNow(
           documentId: file.database!.documentId,
           sha256: file.sha256,
           cloud: file.database!.cloud === true,
-          ...chosen[i],
+          edits: chosen[i],
         }))
       );
       staged.push({ write, files });
@@ -123,7 +120,7 @@ async function applyPlanNow(
     const planned = new Map(onDisk.map((file) => [file.path, file]));
     const originals = new Map<string, Uint8Array>();
     const fixed = await fixFiles(
-      onDisk.map((file) => ({ path: file.path, fixes: choose(file), changes: chooseChanges(file) })),
+      onDisk.map((file) => ({ path: file.path, edits: tickedEdits(file, ticked) })),
       {
         read: async (p) => {
           const { bytes } = await readFoundFile(p);

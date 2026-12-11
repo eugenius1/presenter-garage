@@ -36,7 +36,7 @@ const COUPLET = "Couplet\u00a01";
 const song = syntheticBridgeSong;
 
 const plan = (bytes: Uint8Array, requests: StructureRequest[]) => planStructure(decodePresentation(bytes), requests, config);
-const apply = (bytes: Uint8Array, changes: StructureChange[]) => applyFixes(bytes, [], changes);
+const apply = (bytes: Uint8Array, changes: StructureChange[]) => applyFixes(bytes, changes);
 const structureOf = (bytes: Uint8Array) => readStructure(decodePresentation(bytes));
 
 /** Each slide as `group: cue name`, in ProPresenter's order. */
@@ -150,7 +150,7 @@ describe("copying a slide", () => {
     const bytes = song();
     const changes = plan(bytes, [{ kind: "duplicateSlide", slideIndex: 0, toGroup: 2 }]);
     const fixes = planLineEdits(readPresentation(decodePresentation(bytes)), [{ boxIndex: 0, lineIndex: 0, text: "A tidier line" }]);
-    const after = applyFixes(bytes, fixes, changes);
+    const after = applyFixes(bytes, [...fixes, ...changes]);
     expect(slides(after).slice(-1)).toEqual(["Bridge: Clean"]);
     expect(texts(after)[0][0]).toBe("A tidier line");
     expect(texts(after).at(-1)![0]).toBe("A tidier line");

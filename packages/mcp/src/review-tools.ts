@@ -15,6 +15,7 @@ import {
   writtenIn,
   type Review,
 } from "@presenter-garage/node/review";
+import { isLine } from "@presenter-garage/core/lib/edit";
 import { answer, CONFIRM_TIMEOUT_MS, READ_ONLY } from "./answer";
 import type { ApplyResult } from "./edits";
 import { refuseUnlessOpen, type WorkspaceHolder, type OpenWorkspace } from "./workspace-holder";
@@ -67,8 +68,8 @@ export function reviewNotes(review: Review) {
 
 /** A review in counts, for a model: never its lines, which stay on disk. */
 function summary(review: Review) {
-  const lines = review.plan.files.reduce((sum, f) => sum + f.lines.length, 0);
-  const structural = review.plan.files.reduce((sum, f) => sum + f.changes.length, 0);
+  const lines = review.plan.files.reduce((sum, f) => sum + f.edits.filter(({ edit }) => isLine(edit)).length, 0);
+  const structural = review.plan.files.reduce((sum, f) => sum + f.edits.filter(({ edit }) => !isLine(edit)).length, 0);
   return {
     review: review.folder,
     presentations: review.plan.files.length,
@@ -84,9 +85,9 @@ function summary(review: Review) {
 export function summaryRequest(review: Review, chosen: ReadonlySet<number>) {
   const written = writtenIn(review);
   const open = changeNumbers(review.plan).filter((n) => !written.has(n)).length;
-  const touched = review.plan.files.filter((f) => [...f.lines, ...f.changes].some(({ n }) => chosen.has(n)));
+  const touched = review.plan.files.filter((f) => f.edits.some(({ n }) => chosen.has(n)));
   const each = touched.map((f) => {
-    const all = [...f.lines, ...f.changes].filter(({ n }) => !written.has(n));
+    const all = f.edits.filter(({ n }) => !written.has(n));
     return `${f.name}: ${all.filter(({ n }) => chosen.has(n)).length} of ${all.length}`;
   });
   const { cloud, closed } = beforeWriting(touched);
@@ -268,7 +269,7 @@ export function registerReviewTools(
       const byPath = new Map(review.plan.files.map((file) => [file.path, file]));
       const written = run.files
         .filter((file) => file.written)
-        .flatMap((file) => [...byPath.get(file.path)!.lines, ...byPath.get(file.path)!.changes].map(({ n }) => n))
+        .flatMap((file) => byPath.get(file.path)!.edits.map(({ n }) => n))
         .filter((n) => chosen.has(n));
       let unrecorded: string | undefined;
       try {

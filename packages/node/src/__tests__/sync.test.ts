@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { syntheticGroupsFile, syntheticMacrosFile } from "@presenter-garage/core/lib/__tests__/synthetic";
-import { applyPlan, newPlan } from "../edits";
+import { applyPlan, changesOf, linesOf, newPlan } from "../edits";
 import { compareSongs } from "../commands/compare";
 import { itemsOf, lineRuns, macroSteps } from "../commands/items";
 import { writeCompare } from "../commands/output";
@@ -225,12 +225,12 @@ describe("a plan from decisions", () => {
     expect(result.planned.map((p) => p.item)).toEqual(["0.0", "1.0", "1.1", "2.0", "3.0"]);
     const [file] = result.files;
     expect(file.path).toBe(path.join(haut, "Libraries", "Chants", "Gloire.pro"));
-    expect(file.lines.map(({ fix }) => [fix.before, fix.after])).toEqual([
+    expect(linesOf(file).map(({ fix }) => [fix.before, fix.after])).toEqual([
       ["soit béni", null],
       ["à jamais", "soit glorifié"],
     ]);
-    expect(file.changes.map(({ change }) => change.kind).sort()).toEqual(["dropGroup", "removeSlide", "removeSlide", "renameGroup", "swapMacro"]);
-    expect([...file.lines, ...file.changes].map(({ n }) => n).sort((x, y) => x - y)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(changesOf(file).map(({ change }) => change.kind).sort()).toEqual(["dropGroup", "removeSlide", "removeSlide", "renameGroup", "swapMacro"]);
+    expect([...linesOf(file), ...changesOf(file)].map(({ n }) => n).sort((x, y) => x - y)).toEqual([1, 2, 3, 4, 5, 6, 7]);
 
     const plan = newPlan(result.files);
     const run = await applyPlan([b.root], plan, new Set([1, 2, 3, 4, 5, 6, 7]), path.join(tmp, "Backups"));
@@ -377,7 +377,7 @@ describe("a plan from decisions, the cases around it", () => {
     writeLibrary(path.join(haut, "Libraries"), { "Chants/Gloire.pro": mine });
     const result = await planSync(await decide(() => "a"), ...(await read()));
     expect(result.notPlanned).toEqual([]);
-    expect(result.files[0].lines.map(({ fix }) => [fix.insert, fix.after])).toEqual([
+    expect(linesOf(result.files[0]).map(({ fix }) => [fix.insert, fix.after])).toEqual([
       ["after", "soit glorifié"],
       ["after", "à jamais"],
     ]);
@@ -413,7 +413,7 @@ describe("songs matched by their words", () => {
     expect(compare.summary).toMatchObject({ byWords: 1, duplicates: { a: { sets: 1, songs: 2 }, b: { sets: 0, songs: 0 } } });
 
     const result = await planSync(decided, ...(await read()));
-    expect(result.files.map((f) => f.lines.map(({ fix }) => [fix.before, fix.after]))).toEqual([[["pour toujours", "à jamais"]]]);
+    expect(result.files.map((f) => linesOf(f).map(({ fix }) => [fix.before, fix.after]))).toEqual([[["pour toujours", "à jamais"]]]);
   });
 });
 
@@ -426,7 +426,7 @@ describe.skipIf(!sqlite)("a plan into a ProPresenter 22 workspace", () => {
     expect(b.kind).toBe("database");
     const result = await planSync(input, a, b);
     expect(result.files.map((f) => f.database !== undefined)).toEqual([true]);
-    expect(result.files[0].lines.map(({ fix }) => [fix.before, fix.after])).toEqual([
+    expect(linesOf(result.files[0]).map(({ fix }) => [fix.before, fix.after])).toEqual([
       ["soit béni", null],
       ["à jamais", "soit glorifié"],
     ]);
