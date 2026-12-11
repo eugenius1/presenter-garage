@@ -46,7 +46,7 @@ export function TreeView({ lib }: { lib: MediaBin }) {
    * Every searchable field of every item, folded once.
    *
    * Folding on each keystroke instead would redo the same work over the whole
-   * library for every letter typed -- five hundred items, three fields each.
+   * media bin for every letter typed -- five hundred items, three fields each.
    * The newline between fields keeps a query from matching across the join
    * between a name and the path underneath it.
    */

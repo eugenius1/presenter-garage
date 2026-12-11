@@ -1,7 +1,7 @@
 /**
  * Folding text so a search matches what someone actually types.
  *
- * A media library named in French is full of accents, and nobody reaches for
+ * A media bin named in French is full of accents, and nobody reaches for
  * the accented key to find something: "cene" should find "Sainte Cène". Plain
  * `toLowerCase` does not, because é and e are different characters however
  * alike they look.

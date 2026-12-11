@@ -7,7 +7,7 @@
  * reopened without asking again. And it holds megabytes, where localStorage
  * holds a few and only strings.
  *
- * What is kept is genuinely the reader's own media library, so it is kept on
+ * What is kept is genuinely the reader's own workspace, so it is kept on
  * their machine, in their browser, scoped to this origin, and every tool that
  * uses it offers a way to forget it.
  */

@@ -100,7 +100,7 @@ what ProPresenter on Windows does when it quits.
 
 A text element carries `attributes.custom_attributes`, a list of attributes
 each with a `range` of character offsets into the box's plain text, end not
-included, a line break counting as one. In this library 6,713 of 8,079 text
+included, a line break counting as one. In this workspace 6,713 of 8,079 text
 boxes have some, nearly all of them `capitalization` (All Caps), one range to
 a line.
 
@@ -109,7 +109,7 @@ out from under them: after four characters were added to the middle line of a
 three-line box, the last four characters of the box were no longer in
 capitals. ProPresenter rewrites the ranges when it edits text itself.
 
-So an edit to a workspace moves these ranges with the text. The same field
+So an edit to a database moves these ranges with the text. The same field
 exists in a `.pro` file, and ProPresenter 20.0.1 does not work the ranges
 out again there either: opening a file with a line added, it showed the
 next line without its capitals and only part of the new one in them, and
@@ -119,7 +119,7 @@ a `.pro` file's ranges too, by the same rule, `rangesAfter()` in
 refuses what it refuses, shows the person the same styling for each line,
 and reads every range back where it was planned (`verifyRanges()`). That
 covers a line lengthened or shortened by any fix, not only an added one
-([#56](https://github.com/eugenius1/presenter-garage/issues/56)). Over the real `.pro` library behind
+([#56](https://github.com/eugenius1/presenter-garage/issues/56)). Over the real folder of `.pro` files behind
 this workspace, 6,713 boxes with ranges: of 36,017 lines lengthened or
 given a line on either side, 786 were refused (2 lengthenings, the rest
 added lines) and every other left each line in capitals exactly where it
@@ -162,7 +162,7 @@ message (`readForPlanning()`), so the person sees the same slides, boxes and
 lines `read_presentation` shows. It records the row's `sha256`, not a hash
 of the conversion. Everything applying would refuse for the document as it
 stands is refused here too, before anybody reads a line: an unverified
-workspace, a Cloud document with changes Cloud has not confirmed, a
+database, a Cloud document with changes Cloud has not confirmed, a
 document that fails the gate, and a box whose ranges
 cannot be moved without a guess.
 
@@ -185,8 +185,8 @@ every presentation of the run:
    numbers the boxes (`textBoxAddresses()`) and proved by holding exactly the
    RTF the plan read; and where each attribute range moves.
 5. **Back up** (guard 2, below), every row about to change, before any does.
-   A call that spans several roots -- two workspaces, or a workspace and a
-   folder of `.pro` files -- keeps each workspace's lock while `applyPlan()`
+   A call that spans several roots -- two databases, or a database and a
+   folder of `.pro` files -- keeps each database's lock while `applyPlan()`
    backs up the rest, and commits none until every backup is made: one that
    cannot be made lets every lock go with nothing written in any root.
 6. **Edit** the Loro document, never the conversion: a new random 63-bit
@@ -231,7 +231,7 @@ ranges move by too. A text element's `custom_attributes` each carry a range in
 the box's characters, a line break counting as one: nearly always All Caps,
 one per line, and now and then a gradient fill or an original font size.
 Characters are counted as JavaScript counts them, in UTF-16 code units. For
-the accented French and English of the library tried that is the count
+the accented French and English of the workspace tried that is the count
 ProPresenter's ranges use; a character outside the Basic Multilingual Plane,
 an emoji say, counts two here and has not been tried there.
 
@@ -394,13 +394,13 @@ plan read.
   ProPresenter names a macro's action after the macro (one renamed by hand
   keeps its own). Where the slide records the macro's collection
   (`parent_collection`), it records one the new macro is in. A uuid is
-  written in the case of the one it replaces, upper-case in a workspace.
+  written in the case of the one it replaces, upper-case in a database.
 
 That the groups are a `LoroTree`, and each message a map of its own but a
 colour and a range, is inferred from the JSON a snapshot gives and was
-checked against a real workspace's documents, and the test workspace
+checked against a real workspace's documents, and the test database
 (`packages/node/src/__tests__/database-writable.ts`) is built the same
-way. The JSON shows a map and a plain value alike: a test workspace that
+way. The JSON shows a map and a plain value alike: a test database that
 made the colour a map hid that every rename to a new colour was refused in
 ProPresenter 22's own documents. So a plan with structural changes is
 rehearsed on the stored snapshot itself at plan time
@@ -848,5 +848,5 @@ Windows.
   on its slides: playlists, the media bin, restyling.
 - Restore from a backup on request. Putting a row back is a write, and wants
   the same lock and the same person choosing it.
-- Write from the web app, which cannot read a workspace yet
+- Write from the web app, which cannot read a ProPresenter 22 workspace yet
   ([#54](https://github.com/eugenius1/presenter-garage/issues/54)).

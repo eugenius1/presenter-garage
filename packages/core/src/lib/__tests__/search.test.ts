@@ -18,7 +18,7 @@ describe("folding for search", () => {
 
   it("finds an unaccented name from an accented query", () => {
     // Both sides are folded, so it works whichever way round they are typed:
-    // the same library holds "Sainte Cène" and a file called "Sainte Scene".
+    // the same media bin holds "Sainte Cène" and a file called "Sainte Scene".
     expect(finds("Sainte Scene.jpeg", "scène")).toBe(true);
     expect(finds("Media/Assets/Sainte Scene.jpeg", "Scène")).toBe(true);
   });

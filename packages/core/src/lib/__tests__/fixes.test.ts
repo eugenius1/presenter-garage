@@ -219,13 +219,13 @@ describe("applying", () => {
 });
 
 /**
- * The write path over somebody's actual library.
+ * The write path over somebody's actual workspace.
  *
  * Every file, every finding, fixed and read back. This is the run a reader
  * would make on a Saturday afternoon, and the only honest way to know whether
  * it is safe is to make it.
  */
-describe.skipIf(!hasRealLibrary)("a whole real library", () => {
+describe.skipIf(!hasRealLibrary)("a whole real workspace", () => {
   let files: string[] = [];
   beforeAll(() => {
     if (!hasRealLibrary) return;
@@ -303,7 +303,7 @@ describe("running over several files", () => {
   });
 
   it("carries on past a file it cannot fix", async () => {
-    // One unreadable presentation in a library of hundreds is the ordinary
+    // One unreadable presentation in a workspace of hundreds is the ordinary
     // case; abandoning the rest would be the wrong answer to it.
     const fixes = plan(synthetic(), ["leadingSpace"]);
     const outcomes = await fixFiles(

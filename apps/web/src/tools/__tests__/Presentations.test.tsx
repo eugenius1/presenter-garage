@@ -336,7 +336,7 @@ describe("the order files are listed in", () => {
   });
 
   it("ignores accents when sorting, and counts numbers as numbers", async () => {
-    // A French library sorts "Élever" beside "Elever", not after "Z", and
+    // A French workspace sorts "Élever" beside "Elever", not after "Z", and
     // "Psaume 9" comes before "Psaume 10" rather than after it.
     store.clear();
     for (const name of ["Psaume 10", "Zacharie", "Psaume 9", "Élever"]) {
@@ -649,7 +649,7 @@ describe("a browser that cannot write", () => {
     writable = false;
   });
 
-  it("hands over fixed copies and leaves the library alone", async () => {
+  it("hands over fixed copies and leaves the workspace alone", async () => {
     const user = userEvent.setup();
     const downloads = captureDownloads();
     const original = store.get("Chants/Checked Song.pro")!;
@@ -668,7 +668,7 @@ describe("a browser that cannot write", () => {
     expect(downloads.captured[0].blob.size).toBeGreaterThan(0);
     expect(await screen.findByText(/has not been touched/)).toBeInTheDocument();
 
-    // The library is exactly as it was: the findings are all still there.
+    // The workspace is exactly as it was: the findings are all still there.
     expect(store.get("Chants/Checked Song.pro")).toBe(original);
     expect(issuesIn(original)).not.toHaveLength(0);
 
@@ -752,7 +752,7 @@ describe("the desktop app", () => {
     vi.stubGlobal(BRIDGE_GLOBAL, { ...bridge, reopenLast: () => bridge.pickFolder() });
     renderTool();
     expect(await screen.findByRole("heading", { name: "Fix these" })).toBeInTheDocument();
-    expect(screen.getByText(/This is the library Claude has open/)).toBeInTheDocument();
+    expect(screen.getByText(/This is the workspace Claude has open/)).toBeInTheDocument();
     expect(screen.getByText(/Served by Claude's MCP server, and read-only/)).toBeInTheDocument();
     expect(screen.getByText(/Nothing is written from this page/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Read again" })).toBeInTheDocument();

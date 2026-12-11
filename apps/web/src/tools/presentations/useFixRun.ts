@@ -30,7 +30,7 @@ import { zip } from "@presenter-garage/core/lib/zip";
  * three times -- it showed 14, then 56, then disappeared.
  *
  * Yielding on every file would cost more than it buys: `setTimeout` is clamped
- * to about four milliseconds, which on a whole library is seconds of waiting
+ * to about four milliseconds, which on a whole workspace is seconds of waiting
  * added to make a bar move. So the main thread goes back only once the frame
  * it would have been drawn in has passed, and through `scheduler.yield` where
  * the browser has it, which returns without the clamp.
@@ -65,7 +65,7 @@ export interface Progress {
 /**
  * What a run did with one file: the web app's own outcome, or the desktop
  * shell's, which can refuse for more reasons -- a backup that failed, a
- * workspace's formatting that cannot be moved.
+ * ProPresenter 22 workspace's formatting that cannot be moved.
  */
 export type Outcome = Pick<NativeFileOutcome, "path" | "reason" | "rangeReason">;
 
@@ -101,7 +101,7 @@ export function useFixRun({ bridge, handle, files, fileByPath, chosen, shown, di
   /**
    * Whether a run is under way, and how far through it is.
    *
-   * A library is hundreds of files and every one is decoded, edited,
+   * A workspace is hundreds of files and every one is decoded, edited,
    * re-encoded and read back, so a run lasts long enough that a reader needs
    * to see it moving. Kept as a count rather than a fraction so the caption
    * can say "12 of 57" -- a bar alone shows that something is happening but
@@ -161,7 +161,7 @@ export function useFixRun({ bridge, handle, files, fileByPath, chosen, shown, di
         const file = fileByPath.get(plan.path);
         if (file) entries.push({ path: plan.path, bytes: await file.read() });
       }
-      // Compressing the lot gets no step of its own: a whole library is 37 MB
+      // Compressing the lot gets no step of its own: a whole workspace is 37 MB
       // of presentations and deflates in under three hundred milliseconds.
       const name = `propresenter-backup-${stamp()}.zip`;
       download(name, await zip(entries), "application/zip");

@@ -33,7 +33,7 @@ export const en = {
   assistants: {
     heading: "For AI assistants",
     lead:
-      "Let an assistant such as Claude read your ProPresenter library from disk, run these checks on it, and fix slide text once you tick each line. It reads nothing outside the folders you choose, and backs up every file before changing it.",
+      "Let an assistant such as Claude read your ProPresenter workspace from disk, run these checks on it, and fix slide text once you tick each line. It reads nothing outside the folders you choose, and backs up every file before changing it.",
     privacy:
       "Unlike this page, it does not keep what it reads on your computer: slide text, notes and file names go into your conversation with the assistant.",
     desktopHeading: "Claude Desktop",
@@ -56,7 +56,7 @@ export const en = {
     equivalentHelp:
       "Re-encoding changes the byte layout but not the content, so nothing would be lost on export.",
     lossyHelp:
-      "Re-encoding this file loses content — it contains something the schema does not cover. Exporting could corrupt your library.",
+      "Re-encoding this file loses content — it contains something the schema does not cover. Exporting could corrupt your media bin.",
   },
 
   errors: {
@@ -77,12 +77,12 @@ export const en = {
 
   diff: {
     summary: "Summary",
-    identical: "The two files describe an identical media library.",
+    identical: "The two files describe an identical media bin.",
     changeCount: ["{n} change across {from} → {to} items.", "{n} changes across {from} → {to} items."],
     playlistStructure: "Playlist structure",
     changes: "Changes",
     method:
-      "Matched on item UUID first, then on media path. Comparison ignores the stored absolute paths, so moving a library between machines or folders is not reported as a change.",
+      "Matched on item UUID first, then on media path. Comparison ignores the stored absolute paths, so moving a workspace between machines or folders is not reported as a change.",
     pathMatch: "path match",
     pathMatchHelp: "matched on file path, not UUID",
     inPlaylist: "in {playlist}",
@@ -145,7 +145,7 @@ export const en = {
   },
 
   mediaBin: {
-    heading: "Library",
+    heading: "Media bin",
     appOn: "ProPresenter {version} on {platform}",
     items: "Items",
     playlists: "Playlists",
@@ -180,7 +180,7 @@ export const en = {
 
     locations: "Inconsistent stored locations",
     locationsWhy:
-      "Items record different absolute roots, meaning the library has moved between folders, user accounts or machines. Harmless in itself — ProPresenter resolves media through the relative path — and this tool compares on the relative path for exactly that reason.",
+      "Items record different absolute roots, meaning the workspace has moved between folders, user accounts or machines. Harmless in itself — ProPresenter resolves media through the relative path — and this tool compares on the relative path for exactly that reason.",
     locationCount: ["{n} item", "{n} items"],
 
     external: "Media on external volumes",
@@ -220,13 +220,13 @@ export const en = {
   tools: {
     presentations: {
       name: "Presentations",
-      tagline: "Check the text of every presentation in a library",
+      tagline: "Check the text of every presentation in a workspace",
 
       pickFolder: "Choose a folder…",
       pickFiles: "Choose .pro files…",
       scanning: "Reading {n}…",
       chooseHint:
-        "Pick your ProPresenter workspace, or its Libraries folder. Everything inside is read in your browser; nothing is uploaded.",
+        "Pick your ProPresenter folder, or its Libraries folder. Everything inside is read in your browser; nothing is uploaded.",
       readwriteNote:
         "This browser can read the folder and save fixes back to it.",
       readonlyNote:
@@ -291,7 +291,7 @@ export const en = {
         trailingComma:
           "Off by default: a comma at the end of a line is ordinary punctuation, and whether it belongs on a slide is a matter of house style.",
         trailingSemicolon:
-          "Off by default, and rare: 43 lines in a library of 24,000 end with one.",
+          "Off by default, and rare: 43 lines in a workspace of 24,000 end with one.",
         trailingFullStop:
           "Off by default, and much the commonest of the three: a house that strips commas may well keep the full stop that ends a verse.",
       },
@@ -326,8 +326,8 @@ export const en = {
       fixFailed: ["{n} file was left alone", "{n} files were left alone"],
       downloadFixed: "Download the fixed files",
       downloadFixedWhy:
-        "This browser cannot write to the folder, so the fixed presentations come as a zip instead. Move them into your library yourself, keeping the originals until you are happy with them.",
-      downloadedFixed: "Saved as {name}. Your library has not been touched.",
+        "This browser cannot write to the folder, so the fixed presentations come as a zip instead. Put each one back where it came from yourself, keeping the originals until you are happy with them.",
+      downloadedFixed: "Saved as {name}. Your workspace has not been touched.",
       permissionNeeded:
         "Saving needs permission to write to the folder. Choose the folder again and allow editing.",
       // The team's rules: loaded from a rules.json, or in the desktop app from
@@ -353,7 +353,7 @@ export const en = {
       // The desktop app, which reads and writes the folder itself.
       served: {
         chooseHint:
-          "This is the library Claude has open, read on this computer; nothing is uploaded. To read another, ask Claude to open it.",
+          "This is the workspace Claude has open, read on this computer; nothing is uploaded. To read another, ask Claude to open it.",
         note: "Served by Claude's MCP server, and read-only: nothing on this page changes a file.",
         readAgain: "Read again",
         fixWhy:

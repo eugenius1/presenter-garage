@@ -213,14 +213,14 @@ function capsOnLines(lines: readonly string[], ranges: readonly { start: number;
 }
 
 /**
- * Over a real library: beside every line of every box with ranges, a line
+ * Over a real workspace: beside every line of every box with ranges, a line
  * added after it and one before it, and the line itself lengthened. Each
  * that is not refused leaves every line in capitals exactly where it was,
  * and an added line in capitals exactly where its neighbour is. Then one
  * file write per presentation, with the first line added to each box that
  * took one, wherever it went, reads back with every range where it was
  * planned. A ChordPro chart, which shares the extension, is passed over as
- * the app passes it over. Only a machine with a library runs it.
+ * the app passes it over. Only a machine with a workspace runs it.
  */
 /** A fix as `rangesAfter` reads it: which line, which side, what it says. */
 const fix = (lineIndex: number, after: string | null, insert?: "before" | "after"): LineFix =>
@@ -345,7 +345,7 @@ describe("what each line shows, whichever of the others is chosen", () => {
   });
 });
 
-describe.skipIf(!hasRealLibrary)("moving the ranges of a real library", () => {
+describe.skipIf(!hasRealLibrary)("moving the ranges of a real workspace", () => {
   const files: { file: string; bytes: Uint8Array }[] = [];
 
   beforeAll(() => {

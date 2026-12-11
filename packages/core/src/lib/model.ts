@@ -100,7 +100,7 @@ export interface Modifications {
    * interface language.
    *
    * Deliberately excludes scale behaviour and alignment. Those are set by
-   * ProPresenter on import rather than chosen by a person: in one real library
+   * ProPresenter on import rather than chosen by a person: in one real media bin
    * 331 of 482 items carried `BEHAVIOR_FILL` and the remaining 144 carried
    * nothing at all, tracking when each item was added rather than any decision
    * about it. Folding that into the identity would split genuine duplicates
@@ -167,11 +167,11 @@ export function stripImportPrefix(filename: string): string {
  * Build the comparison key for an item.
  *
  * Deliberately built from the ROOT-relative path, never the absolute one. Real
- * libraries accumulate inconsistent absolute paths as they move between
- * machines and folders -- one observed library held both
+ * workspaces accumulate inconsistent absolute paths as they move between
+ * machines and folders -- one observed media bin held both
  * `C:\Users\video\AppData\Roaming\...\Media\Assets\x.mp4` and
  * `C:\Users\Video\Documents\ProPresenter\Media\Assets\y.mov`. Keying on those
- * would report an entire library as changed after a single move.
+ * would report an entire media bin as changed after a single move.
  */
 function comparisonKey(root: string, relativePath: string): string {
   return `${root}::${relativePath.replace(/\\/g, "/").toLowerCase()}`;

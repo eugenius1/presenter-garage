@@ -53,7 +53,7 @@ function asLoroWrites(after: Json): Json {
   return out;
 }
 
-describe("a slide copied in a workspace document", () => {
+describe("a slide copied in a database document", () => {
   it("copies the cue under its new uuid and its node beside the original, and reads back as planned", () => {
     const root = bridge();
     const change = planned(root, { kind: "duplicateSlide", slideIndex: 3 });
@@ -112,7 +112,7 @@ describe("a slide copied in a workspace document", () => {
   });
 });
 
-describe("a macro added in a workspace document", () => {
+describe("a macro added in a database document", () => {
   it("copies a macro action after the slide's last, naming the new macro, and reads back as planned", () => {
     const root = bridge();
     const change = planned(root, { kind: "addMacro", slideIndex: 6, macro: "Bienvenue" });
@@ -143,7 +143,7 @@ describe("a macro added in a workspace document", () => {
   });
 });
 
-describe("a new slide in a workspace document", () => {
+describe("a new slide in a database document", () => {
   it("copies its template's cue and node, its box given the new words' RTF and every range, and reads back as planned", () => {
     // All Caps over each line of the template's box, which the new words take too.
     const root = workspacePresentation(withAttributes(syntheticBridgeSong(), { 0: capsByLine(["A tidy line", "And another"]) }));

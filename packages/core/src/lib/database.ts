@@ -19,7 +19,7 @@ import { messageType, type RawDoc } from "./decode";
  *
  * Read-only by intent. A message built here has been through a lossy step,
  * so it must never be the source of a write. `unmapped` says how lossy, for
- * the tests that hold the conversion to a real workspace and for whoever
+ * the tests that hold the conversion to a real database and for whoever
  * next has to work out what a new ProPresenter added; nothing shows it to a
  * person yet.
  */
@@ -68,7 +68,7 @@ const IGNORED = new Set(["value_array_migration_version"]);
  * second, and identifies the file by an `asset_id` besides. Everything that
  * reads a media item -- the audit, the diff, a playlist's entries -- reads the
  * first, so it is restored from the second, which held the same value in
- * every item of the library this was checked against.
+ * every item of the database this was checked against.
  */
 function restoreMediaUrl(media: Record<string, Json>): void {
   if (media.url) return;
@@ -239,7 +239,7 @@ export function playlistDocumentFromDatabase(root: Json): Converted {
   // everything that walks a document starts from `root_node`.
   const top = playlists(nodes);
   plain.root_node = top.length === 1 && top[0].playlists ? top[0] : { playlists: { playlists: top } };
-  // The old document has room for one live-video playlist, and so far so does every workspace.
+  // The old document has room for one live-video playlist, and so far so does every database.
   const liveNodes = playlists(live);
   if (liveNodes.length > 0) plain.live_video_playlist = liveNodes[0];
   if (liveNodes.length > 1) converter.unmapped.add("rv.data.PlaylistDocument.live_video_playlist_nodes[1+]");

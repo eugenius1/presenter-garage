@@ -90,8 +90,8 @@ describe("archives", () => {
   });
 
   it("keeps accented names readable", async () => {
-    // A real library is full of them, and a zip that mangles the names is a
-    // backup nobody can match against their library.
+    // A real workspace is full of them, and a zip that mangles the names is a
+    // backup nobody can match against their workspace.
     const name = "Chants/À l’Agneau sur son trône.pro";
     expect(unzip(await zip([{ path: name, bytes: text("x") }]))[0].path).toBe(name);
   });
@@ -133,7 +133,7 @@ describe("archives", () => {
  * the names are UTF-8, and macOS ships Info-ZIP 6.00 from 2009, which predates
  * the flag and tries to write an accented name as CP437. Modern extractors --
  * Python, 7-Zip, Windows Explorer, macOS's own Archive Utility -- honour it,
- * and a real library is full of accented names, so the flag stays and the
+ * and a real workspace is full of accented names, so the flag stays and the
  * older tool is asked only what it can answer.
  */
 function tooling(command: string): boolean {

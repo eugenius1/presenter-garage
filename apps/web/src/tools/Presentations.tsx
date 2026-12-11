@@ -55,7 +55,7 @@ import { nativeFiles } from "./presentations/native";
 import { RuleFindingsCard, TeamRulesControls } from "./presentations/TeamRules";
 
 /**
- * Check the text of every presentation in a library, and put it right.
+ * Check the text of every presentation in a workspace, and put it right.
  *
  * Reads a whole folder at once, because the problems it looks for are the kind
  * nobody finds by opening thirty songs one at a time: a space at the start of a
@@ -174,7 +174,7 @@ export function Presentations() {
   /**
    * The folder each file sits in, shown only when they do not all share one.
    *
-   * A library kept in subfolders can hold two songs of the same name, and the
+   * A workspace kept in subfolders can hold two songs of the same name, and the
    * heading is the presentation's own name rather than its filename -- so
    * without this there would be no way to tell them apart. Judged across every
    * file scanned rather than only those with findings, so the folder does not
@@ -214,7 +214,7 @@ export function Presentations() {
   );
 
   // One pass over every finding, rather than one per kind per use per render:
-  // a large library holds thousands, and every tick of a box re-renders.
+  // a large workspace holds thousands, and every tick of a box re-renders.
   const counts = useMemo(() => {
     const out = new Map<TextIssueKind, number>();
     for (const r of reports) for (const i of r.issues) out.set(i.kind, (out.get(i.kind) ?? 0) + 1);
@@ -226,7 +226,7 @@ export function Presentations() {
    * What is wrong and what could be done about it, file by file.
    *
    * Recomputed from the boxes kept during the scan rather than by reading the
-   * folder again, so pressing a filter stays instant on a library of hundreds.
+   * folder again, so pressing a filter stays instant on a workspace of hundreds.
    */
   const rows = useMemo(() => {
     const byFile = new Map<string, Row[]>();
@@ -335,7 +335,7 @@ export function Presentations() {
   /**
    * Read again only the files a save in the desktop app touched, keeping
    * what is in hand for the rest: nothing else can have changed, and reading
-   * a whole library through the shell again is seconds of copying for nothing.
+   * a whole workspace through the shell again is seconds of copying for nothing.
    */
   async function rescan(list: FolderFile[], mine: number) {
     const examined = await examineAll(list, mine);
@@ -619,7 +619,7 @@ export function Presentations() {
               </span>
               {/* Not while a run is going either: it rereads the folder it
                   started with when it finishes, over whatever replaced it. */}
-              {/* Served, the button reads the server's library again: opening another is Claude's to ask. */}
+              {/* Served, the button reads the server's workspace again: opening another is Claude's to ask. */}
               <button className="btn" onClick={choose} disabled={busy !== null || running}>
                 {access === "served" ? servedText.readAgain : p.changeFolder}
               </button>
@@ -735,7 +735,7 @@ export function Presentations() {
 
       {reports.length > 0 && <SummaryCard files={reports.length} kinds={kinds} countOf={countOf} />}
 
-      {/* Above the findings rather than below them: on a library of hundreds
+      {/* Above the findings rather than below them: on a workspace of hundreds
           the list is long, and a control at the bottom of it is a control
           nobody finds. It stays on screen after a run that leaves nothing to
           fix, because that is exactly when the reader wants to know what

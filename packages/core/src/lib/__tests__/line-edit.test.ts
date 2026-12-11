@@ -22,7 +22,7 @@ import { insidePair, rtfWithHeader as rtf, syntheticTextPresentation, textLines 
  * The same contract as the deletion gate in `rtf-splice.test.ts`: the edited
  * line reads exactly what was asked for, and no other line reads any
  * differently. Checked exhaustively over hand-written documents built to hit
- * every trap the deletion side has met, and over every line of a real library
+ * every trap the deletion side has met, and over every line of a real workspace
  * where there is one.
  */
 
@@ -704,13 +704,13 @@ describe("planning line edits on a presentation", () => {
 });
 
 /**
- * The gate for writing text, over a real library: for every line of every
+ * The gate for writing text, over a real workspace: for every line of every
  * box, a character typed at the start, the middle and the end, an accented
  * word replacing the whole line, and RTF's reserved characters, each read back
- * exactly and every other line untouched. Only a machine with a library runs
+ * exactly and every other line untouched. Only a machine with a workspace runs
  * it; CI skips.
  */
-describe.skipIf(!hasRealLibrary)("writing into every line of a real library", () => {
+describe.skipIf(!hasRealLibrary)("writing into every line of a real workspace", () => {
   const sources: { file: string; rtf: string }[] = [];
 
   beforeAll(() => {
@@ -813,10 +813,10 @@ describe.skipIf(!hasRealLibrary)("writing into every line of a real library", ()
 
 /**
  * The same gate for adding lines: beside every line of every box of a real
- * library, a line added after it and one before it, each read back with
- * every line already there unchanged. Only a machine with a library runs it.
+ * workspace, a line added after it and one before it, each read back with
+ * every line already there unchanged. Only a machine with a workspace runs it.
  */
-describe.skipIf(!hasRealLibrary)("adding a line beside every line of a real library", () => {
+describe.skipIf(!hasRealLibrary)("adding a line beside every line of a real workspace", () => {
   const sources: { file: string; rtf: string }[] = [];
 
   beforeAll(() => {

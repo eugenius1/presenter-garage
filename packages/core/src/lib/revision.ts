@@ -18,5 +18,5 @@ export type RevisionAuthor =
   | "presenterGarage"
   /** A person at ProPresenter on this computer, whose peer this computer's ProPresenter uses. */
   | "thisComputer"
-  /** A person at ProPresenter on another computer. Nothing in a workspace names which. */
+  /** A person at ProPresenter on another computer. Nothing in a database names which. */
   | "otherComputer";

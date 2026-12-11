@@ -286,7 +286,7 @@ export function exportOperations(doc: RawDoc, operations: Operation[]): Uint8Arr
  * A filename for the exported file.
  *
  * ProPresenter's own file has no extension, and writing back over it is how a
- * library gets destroyed. Exports are always a differently-named copy, which
+ * media bin gets destroyed. Exports are always a differently-named copy, which
  * the reader moves into place themselves once they are satisfied.
  */
 export function exportFilename(original: string, now = new Date()): string {

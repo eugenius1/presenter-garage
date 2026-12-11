@@ -11,7 +11,7 @@ matters is in [CONTRIBUTING.md](../../../CONTRIBUTING.md#checked-against-propres
 and what earlier runs found is in
 [docs/propresenter-versions.md](../../../docs/propresenter-versions.md).
 
-AGENTS.md's rules on real libraries and on writing ProPresenter files apply
+AGENTS.md's rules on real workspaces and on writing ProPresenter files apply
 throughout. Read them first.
 
 ## 1. Agree the scope with the user

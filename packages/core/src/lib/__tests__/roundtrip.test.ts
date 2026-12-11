@@ -8,7 +8,7 @@ import { SOURCES } from "./fixtures";
  *
  * protobuf.js drops fields the schema doesn't declare. Since the schema is
  * reverse-engineered, a field ProPresenter writes but the protos omit would
- * disappear on re-encode and corrupt the library. Byte-identical output proves
+ * disappear on re-encode and corrupt the media bin. Byte-identical output proves
  * the vendored schema covers the file completely.
  */
 describe.each(SOURCES)("round-trip fidelity [$name]", (source) => {

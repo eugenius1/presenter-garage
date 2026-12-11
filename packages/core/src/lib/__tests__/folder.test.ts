@@ -206,7 +206,7 @@ describe("what counts as a presentation", () => {
   });
 
   it("leaves dotfiles alone", () => {
-    // Both of these turned up in a real library. `.pro` decodes to a
+    // Both of these turned up in a real workspace. `.pro` decodes to a
     // presentation with no slides in it; a macOS resource fork decodes to
     // nothing at all and would be reported as a file that could not be read.
     expect(isPresentationFile(".pro")).toBe(false);

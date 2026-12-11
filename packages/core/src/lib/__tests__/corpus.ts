@@ -8,7 +8,7 @@ import { isPresentationFile } from "../folder";
  *
  * Points at a development copy of an installation, not an install location.
  * Every suite that uses it skips cleanly when there is none, so CI stays green
- * on a machine that has nobody's library on it.
+ * on a machine that has nobody's workspace on it.
  */
 export const REAL_LIBRARY =
   process.env.PP_LIBRARY_DIR ?? path.join(os.homedir(), "dev/me/ProPresenter/Libraries");
@@ -16,9 +16,9 @@ export const REAL_LIBRARY =
 export const hasRealLibrary = fs.existsSync(REAL_LIBRARY);
 
 /**
- * Every `.pro` file under the library, subfolders included.
+ * Every `.pro` file under the Libraries folder, subfolders included.
  *
- * Recursive because a real library is organised: the one this was written
+ * Recursive because a real workspace is organised: the one this was written
  * against keeps three files at the top and 877 more in a `Chants` folder, and
  * a flat listing would have tested the wrong three.
  */

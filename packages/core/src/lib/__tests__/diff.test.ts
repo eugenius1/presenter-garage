@@ -119,7 +119,7 @@ describe.each(SOURCES)("diff against a mutated copy [$name]", (source) => {
     expect(result.changes.every((c) => c.fuzzy)).toBe(true);
   });
 
-  it("ignores absolute-path churn from a moved library", () => {
+  it("ignores absolute-path churn from a moved workspace", () => {
     const mutated = clone(bytes);
     for (const pl of playlistsWithItems(mutated)) {
       for (const it of pl.items.items) {

@@ -21,10 +21,10 @@ import type { CheckName, RuleSet } from "@presenter-garage/core/lib/rules";
  * Trailing punctuation is always detected -- it costs one test per line -- but
  * stays out of the way until it is switched on. Detecting it regardless is
  * what makes the switch instant: it filters what is already in hand rather
- * than sending the whole library back through the reader.
+ * than sending the whole workspace back through the reader.
  *
  * One switch each rather than one for all three. They are not one decision: a
- * library of 24,181 lines ends nearly a thousand of them with a full stop and
+ * workspace of 24,181 lines ends nearly a thousand of them with a full stop and
  * 43 with a semicolon, and a house that strips commas may well keep the full
  * stop that closes a verse.
  */
@@ -64,7 +64,7 @@ export interface Row {
   fix?: LineFix;
 }
 
-/** Address a line uniquely across the whole library. */
+/** Address a line uniquely across the whole workspace. */
 const rowKey = (filename: string, line: { boxIndex: number; lineIndex: number }) =>
   `${filename} ${fixKey(line)}`;
 

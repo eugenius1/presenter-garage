@@ -51,7 +51,7 @@ clean checkout would not build.
 In CI the suite also measures coverage and uploads `coverage/lcov.info` to
 [Codecov](https://codecov.io/gh/eugenius1/presenter-garage), through OIDC so
 there is no token to keep. `npm run coverage` gives the same report locally.
-Coverage only counts what CI can run, so the tests that need a real library
+Coverage only counts what CI can run, so the tests that need a real workspace
 show up as gaps there.
 
 ## How it reads the files
@@ -91,7 +91,7 @@ regular ways, so `packages/core/src/lib/database.ts` turns one back into the
 protobuf message and nothing downstream knows the difference.
 `packages/node/src/database.ts` reads the database and gives each document
 the path its file used to have. The MCP server and the desktop app read a
-workspace; the browser cannot.
+ProPresenter 22 workspace; the browser cannot.
 Slide text is written back into the Loro document itself, never from the
 converted message: `packages/core/src/lib/database-edit.ts` says what an
 edit is in the document's own terms and checks the result, and
@@ -104,11 +104,11 @@ replaces them. How, and why each step is there, is in
 These each cost a debugging session to find, and each one shapes the code.
 
 **Compare on relative paths, never absolute ones.** Every item stores both an
-`absolute_string` and a `ROOT_*`-relative path. Real libraries accumulate
-inconsistent absolute paths as they move — one 482-item library held five
+`absolute_string` and a `ROOT_*`-relative path. Real media bins accumulate
+inconsistent absolute paths as they move — one 482-item media bin held five
 different roots, spanning three Windows user accounts and a macOS `file://`
 URL, while every relative path stayed consistent. Diffing on the absolute path
-reports a moved library as "everything changed".
+reports a moved media bin as "everything changed".
 
 **Detect moves by playlist UUID, not playlist path.** An item's path is derived
 from its ancestors' names, so renaming one playlist rewrites the path of
@@ -123,7 +123,7 @@ compares the file path *and* a fingerprint of those modifications.
 
 Scale behaviour and alignment are deliberately excluded from that fingerprint.
 They look like modifications but are applied on import rather than chosen: in
-the same library, 331 of 482 items carried `BEHAVIOR_FILL` and the other 144
+the same media bin, 331 of 482 items carried `BEHAVIOR_FILL` and the other 144
 carried nothing, tracking *when* each item was added. Including them split real
 duplicates into false variants.
 
@@ -156,7 +156,7 @@ Three things the translation layer does properly rather than approximately:
 
 protobuf.js discards fields absent from the schema. Since the schema is
 reverse-engineered, a field ProPresenter writes but the protos omit would
-vanish on re-encode and quietly corrupt a library.
+vanish on re-encode and quietly corrupt a workspace.
 
 So every loaded file is decoded, immediately re-encoded, and checked. The
 result is one of:
@@ -187,12 +187,12 @@ a ProPresenter 22 workspace by the MCP server and the desktop app through
 renamed or dropped, a macro swapped or added, a slide moved, copied, added
 with its own words or removed (`packages/core/src/lib/structure.ts`, planned in
 `structure-plan.ts`, made and checked in `structure-apply.ts`, and in a
-workspace `database-structure.ts`), by the MCP server through the same
+database `database-structure.ts`), by the MCP server through the same
 two, under four
 guards listed in [AGENTS.md](AGENTS.md), with where each surface keeps each
 one. Read those before adding anything that writes.
 
-A workspace document has its own gate, since there are no file bytes to
+A document in a database has its own gate, since there are no file bytes to
 re-encode: the snapshot must import, export and import again to the same
 JSON, version vector and frontiers, and our encoding of its version vector
 must be byte for byte the one stored beside it. `gate()` in
@@ -200,7 +200,7 @@ must be byte for byte the one stored beside it. `gate()` in
 
 ## Testing against real files
 
-Real ProPresenter files are somebody's actual media library and are not
+Real ProPresenter files are somebody's actual workspace and are not
 committed. Point the suite at one:
 
 ```bash
@@ -214,7 +214,7 @@ from. They default to `~/dev/me/ProPresenter/Media` and
 `~/dev/me/ProPresenter/Libraries`. `PP_CONFIGURATION_DIR` is the
 `Configuration` folder holding ProPresenter's configured `Groups` and
 `Macros`, and defaults to the one beside `PP_LIBRARY_DIR`. Every test that needs a real file skips
-cleanly when none is present, so CI stays green without them. They work by decoding a real library,
+cleanly when none is present, so CI stays green without them. They work by decoding a real media bin,
 mutating a clone (moving an item, renaming a playlist, mirroring an image,
 disabling an effect) and asserting the diff reports exactly that change and
 nothing else.
@@ -227,7 +227,7 @@ PP_WORKSPACE_DIR=/path/to/Workspaces/<uuid> \
 PP_LEGACY_LIBRARY_DIR=/path/to/old/ProPresenter/Libraries npm test
 ```
 
-`PP_WORKSPACE_DIR` is a workspace folder, or any folder holding a copy of its
+`PP_WORKSPACE_DIR` is a ProPresenter 22 workspace folder, or any folder holding a copy of its
 `DocumentStore/workspace-v1.sqlite3`; `PP_LEGACY_LIBRARY_DIR` is the
 `Libraries` folder it was upgraded from, which the upgrade leaves in place.
 The configured groups and macros are compared too, against the
@@ -240,7 +240,7 @@ closed, or the copy can miss what was saved last.
 into a temporary folder with SQLite's own backup, makes a registry for the
 copy, and edits a line in each of the first presentations there. Only the
 copy is written. Even so, point it at a copy rather than the workspace
-ProPresenter uses, so that the one thing that cannot go wrong is the library.
+ProPresenter uses, so that the one thing that cannot go wrong is the workspace.
 It also runs `packages/node/src/__tests__/database-ranges-survey.test.ts`,
 which only reads: it tries five edits on every line of every box with
 styling ranges, and prints on stderr how many boxes the ranges can be moved
@@ -254,10 +254,10 @@ every presentation back as it read at each of its revisions, in memory, and
 prints how many plan and read as their revision, and why the rest cannot.
 
 The command line's own pair is in `packages/cli/src/__tests__/real.test.ts`:
-`PP_LIBRARY_DIR` dumps that library and checks every song has its files,
+`PP_LIBRARY_DIR` dumps that folder and checks every song has its files,
 and `PP_WORKSPACE_DIR` with `PP_LEGACY_LIBRARY_DIR` compares the two and
 expects every song nobody has edited since the upgrade to come back
-identical, dated by its old file, with the workspace's folder left exactly
+identical, dated by its old file, with the database's folder left exactly
 as it was.
 
 `packages/core/scripts/make-mutated-sample.mjs` generates a plausibly-edited copy of a real
@@ -267,7 +267,7 @@ weekly snapshots.
 **The gate the write path rests on** is in
 `packages/core/src/lib/__tests__/rtf-splice.test.ts`, and it is the reason any of this is
 safe to ship. For every one of the 604,966 visible characters in the 15,930
-text boxes of a real library, it deletes that character and re-reads the
+text boxes of a real workspace, it deletes that character and re-reads the
 document, asserting the line lost exactly that character and no other line
 changed at all. It found the control-word trap above within a minute of being
 written. It takes about eight seconds, which is why the comparison is plain
@@ -282,14 +282,14 @@ having left every untouched box alone.
 writing text rather than cutting it: for every line of every box, text typed
 at the start, the middle and the end, accented and astral characters, RTF's
 reserved characters and a whole-line rewrite, each read back exactly with
-every other line unchanged, and a line added before and after every line. Without a library it runs the same contract
+every other line unchanged, and a line added before and after every line. Without a real workspace it runs the same contract
 exhaustively — every insertion, deletion and replacement at every position —
 over hand-written documents built to hit each trap above.
 
 `packages/core/src/lib/__tests__/ranges.test.ts` holds a `.pro` file's
 attribute ranges to the text: the boxes ProPresenter 20 showed capitals
 drifting in, built with one All Caps range to a line, and over a real
-library, every line of every box with ranges lengthened and given a line on
+workspace, every line of every box with ranges lengthened and given a line on
 either side, each line left in capitals exactly where it was.
 
 ## Checked against ProPresenter
@@ -314,7 +314,7 @@ its own entry there.
 
 A team writes its rules in `RULES.md`, in its own words and language, and no
 tool reads that file as rules: the command line has no model, and putting a
-whole library through one would cost and send every lyric out. An assistant
+whole workspace through one would cost and send every lyric out. An assistant
 reads it instead and compiles it into `rules.json` beside it, which every
 surface runs. A rule there names one of the generic checks in
 `packages/core/src/lib/rules.ts` and gives it the team's own group and macro
@@ -354,7 +354,7 @@ fingerprint out of English prose.
 
 **Read fixture files in `beforeAll`, never in a `describe` body.** Vitest
 executes a describe body during collection *even for a suite `skipIf` will
-skip*, so a `readdirSync` there throws on any machine without a real library.
+skip*, so a `readdirSync` there throws on any machine without a real workspace.
 This has been fixed twice; the second time it turned CI red after a push.
 
 **RTF spaces are not all content.** A control word is terminated by a single
@@ -417,13 +417,13 @@ Before a line, the new one goes after that line's formatting, and needs the
 delimiter the line's text did not when the line opens on an escape
 (`\cb2\u201 ?ternel`), which `applyEdits` puts there. Before an *empty* last line it goes before that line's
 formatting instead, since text after it leaves nothing behind the break and
-the empty line vanishes -- the real-library test caught that on its first run.
+the empty line vanishes -- the real-workspace test caught that on its first run.
 
 **Text is not only `rtf_data`.** A text element's `custom_attributes` are
 ranges of character offsets over the box's plain text, All Caps nearly
 always, one to a line, and ProPresenter does not work them out again when it
 opens a file. A writer that changes a line's length and leaves them puts the
-capitals on the wrong characters, in a `.pro` file as in a workspace. Every
+capitals on the wrong characters, in a `.pro` file as in a database. Every
 writer moves them by `rangesAfter()` in `packages/core/src/lib/ranges.ts`
 and nothing else; a box whose ranges it cannot move without a guess is
 refused, not written approximately.
@@ -432,7 +432,7 @@ refused, not written approximately.
 a number as Loro's integer or its double as the message's field is one or
 the other, a whole double included; `loro-crdt` reads both as a number and
 writes every whole one as an integer, and `toJSON()`, `toContainerTreeJson()`
-and Loro's exported JSON updates all give them alike. A test workspace built
+and Loro's exported JSON updates all give them alike. A test database built
 with the JavaScript API alone has no doubles at all and hides the
 difference. `packages/node/src/loro-kinds.ts` tells them apart, and writes
 a double through Loro's JSON form; `database-writable.ts` builds its
@@ -453,18 +453,18 @@ edited, whatever the bytes were. ProPresenter escapes everything above ASCII as
 
 **A zip says its names are UTF-8 with a flag, and old tools ignore it.** macOS
 ships Info-ZIP 6.00 from 2009, which predates bit 11 and mangles an accented
-name on extraction. Modern extractors honour it and a real library is full of
+name on extraction. Modern extractors honour it and a real workspace is full of
 accented names, so the flag stays; `packages/core/src/lib/__tests__/zip.test.ts` asks
 Info-ZIP only to verify the container and leaves extraction to Python.
 
 **An ellipsis is not a full stop.** "Gloire..." and "Gloire…" mark a line
 running on into the next slide, which is the opposite of the thing the
-trailing-full-stop check reports -- 30 of them in a real library of 24,181
+trailing-full-stop check reports -- 30 of them in a real workspace of 24,181
 lines. `TRAILING_PUNCTUATION` in `packages/core/src/lib/presentation.ts` carries the
 lookbehind that separates the two, and it is exported as a pattern rather than
 a finished expression so the check and the fix cannot disagree about it.
 
-**A real library holds files that are not presentations.** One turned up a
+**A real workspace holds files that are not presentations.** One turned up a
 51 KB file named `.pro`, and macOS scatters `._Song.pro` resource forks through
 any folder that has been near a USB stick. `isPresentationFile` excludes
 dotfiles for both. Eight of the 879 real presentations also hold no cues at
@@ -488,7 +488,7 @@ gives paths relative to the chosen folder. Do not build interface text that
 implies a full path is available, except where `folderAccess()` says
 `native`: the desktop app's shell opens the folder itself and gives the real
 path. Chromium's picker also refuses `AppData` outright, as a system folder,
-which is where ProPresenter keeps its libraries on Windows; the shell's
+which is where ProPresenter keeps its workspaces on Windows; the shell's
 dialog has no such list.
 
 **Folder permission can lapse when the last tab for the origin closes.**
@@ -596,7 +596,7 @@ that exists, which is why 0.1.0 was published by hand.
   TypeScript projects, the full suite, the MCP bundle and extension, and the
   command line's bundle. The
   tests that matter most only run where `PP_LIBRARY_DIR` points at a real
-  library; CI skips them.
+  workspace; CI skips them.
 - **No licence headers in source files**: no `SPDX-License-Identifier` line
   and no `Copyright (C)` line. `LICENSE` and the `license` field in
   `package.json` cover the whole repository.
@@ -613,7 +613,7 @@ that exists, which is why 0.1.0 was published by hand.
   the web app's fixer, the MCP server's edit tools and the desktop app, and
   into a ProPresenter 22 workspace only through `stageDatabaseEdits()`,
   under the four guards set out in [AGENTS.md](AGENTS.md).
-- **Never commit a real ProPresenter library.** Real `.pro` files, media-bin
+- **Never commit a real ProPresenter workspace.** Real `.pro` files, media-bin
   playlists and media folders are somebody's personal data. `private/` at
   the root is gitignored for exactly this; development copies go there, in
   any shape. Anything named `__dev-*`, anywhere, is ignored too, as a
@@ -649,8 +649,8 @@ seven:
   neither creeps in. It is never built on its own: `web`, `ui`, `node` and `mcp`
   import its TypeScript directly (`@presenter-garage/core/lib/presentation`)
   and bundle what they use.
-- **`node`** (`@presenter-garage/node`, private): the library on disk, for
-  whatever runs under Node — `library.ts` to find and read files without
+- **`node`** (`@presenter-garage/node`, private): the workspace on disk, for
+  whatever runs under Node — `workspace.ts` to find and read files without
   leaving the configured folders, `write.ts` to back them up and replace them,
   `database.ts` to read a ProPresenter 22 workspace as though it were those
   files, `database-revisions.ts` to read a presentation's revisions and
@@ -683,7 +683,7 @@ seven:
   arguments and printing. Read-only: `sources`, `dump`, `compare`,
   `check`, `duplicates`, `rules check` and `plan-sync`, whose work is all in `packages/node/src/commands/`
   so that the MCP server's tools run the same code and write the same files.
-  They read through `node` as the server does, a workspace only through
+  They read through `node` as the server does, a ProPresenter 22 workspace only through
   `openDatabase()`. `check` (`check.ts`) prints each rule break with two
   slides either side. `compare` matches songs
   (`compare.ts`) by uuid, then name, then words (`wordMatches()` in
@@ -691,20 +691,20 @@ seven:
   alike first, marked `words` with its `similarity` for a person to
   confirm), flags a song saved more than once within one side
   (`findDuplicates()`, as `copies`), proposes a version for each place two versions differ by
-  the rules, tier by tier, then the edit dates from a workspace's history
+  the rules, tier by tier, then the edit dates from a ProPresenter 22 workspace's history
   since the upgrade (`laterOf()`; a `.pro` file's date, which moves when a
   song is shown, never decides, and neither does opening a song, which
-  `isEdit()` in `database-history.ts` leaves out), then the base library (a
+  `isEdit()` in `database-history.ts` leaves out), then the base workspace (a
   group only one side has is kept and left to a person, never dropped), lays
   them side by side with every differing word
   marked (`diff.ts`), says what decided each difference (`decidedBy`) and
-  which songs the library that is not the base has something to offer in
+  which songs the workspace that is not the base has something to offer in
   (`offered()`, written to `offers.txt`), breaks each difference into items a person chooses
   one by one -- a group's name, a slide, a run of lines, a slide's macros
   (`items.ts`) -- and writes `report.html` (`report.ts`, its script in `report-client.ts`), one file with
   its data and script inline so it opens from the disk and can be passed on.
   `plan-sync` (`sync.ts`) reads the `decisions.json` the page saves, checking (`sync-input.ts`)
-  every pick in it, reads both libraries again, refuses a song whose words
+  every pick in it, reads both workspaces again, refuses a song whose words
   changed since (`fingerprint`, and the base's file once more as it is
   planned), and plans each item taken from the other side into the
   base through `planFiles()`, one song at a time, a slide only the other
@@ -719,7 +719,7 @@ seven:
   files compare.json names rather than matching again, which by words or
   with other rules could set another song against it. `duplicates`
   (`duplicates.ts`, its word reading and scoring in `words.ts`) groups one
-  library's songs by their words, normalised further than `compare` does (accents and
+  workspace's songs by their words, normalised further than `compare` does (accents and
   punctuation dropped, `_` read as `'`, the rules' line markers removed,
   line and slide breaks ignored), and scores how alike two are by the
   three-word runs they share, so one shared chorus line does not make two
@@ -727,14 +727,14 @@ seven:
   `packages/node/src/playlists.ts`, the reader `read_playlists` answers
   from, matching an entry by the tail of its path. Every file a command writes goes through `writeOut()` in
   `out-folder.ts`, into a new folder the run makes for itself inside the
-  `--out` folder, never inside a library the run reads, nor holding one.
+  `--out` folder, never inside a workspace the run reads, nor holding one.
   Nothing there ever removes or replaces a file: every folder and file is
   made with an exclusive `mkdir` or `wx` open, so two runs at once, as the
   MCP server makes them, each get their own folder, and a run that fails
   part way leaves what it wrote for the person to delete. The writers are
   in `output.ts`, and each returns
   the counts and paths the command prints and the server answers with. When
-  it comes to write a library, it is bound by AGENTS.md
+  it comes to write a workspace, it is bound by AGENTS.md
   like every other surface: guard 2 from `packages/node`, guard 3 from a
   person at a terminal or a plan file a person reviewed.
 - **`desktop`** (`@presenter-garage/desktop`, private): the web app in
@@ -777,7 +777,7 @@ is in `src/tools/`, one file per group of tools, and what writes is in
 `edits.ts`. `open_app` (`app-tool.ts`) serves the web app itself on
 127.0.0.1, read-only (`app-server.ts`, built into one file through
 `packages/mcp/vite.config.ts`, `app-built.ts` standing in for it): the
-page reads the server's library through `httpBridge()` in
+page reads the server's workspace through `httpBridge()` in
 `packages/core/src/lib/served.ts`, the desktop bridge over HTTP, answered
 with `folderReads()` from `packages/node`, and there is no route that
 writes (docs/design/mcp-served-app.md says why, and what would have to
@@ -795,34 +795,34 @@ the form and on the page. `out-tools.ts` offers the command line's commands as t
 (`find_libraries`, `dump_library`, `compare_libraries`, `find_duplicate_songs`, `check_rules`, and
 `check_presentations` given `out`), which write to a folder through
 `packages/node/src/commands/` and answer with counts and paths: an answer
-goes to the model's provider, and a library's lyrics have no business
+goes to the model's provider, and a workspace's lyrics have no business
 there. Read-only offers none of them (`check_presentations` only without
 `out`), and `compare_libraries` reads its
-second library only once the person approves, as `use_library` asks. It serves one library at a time, held by `Library` in
-`library.ts`: the folder it was started on (or the default), the first of the
-client's roots that is itself a ProPresenter folder or workspace (never a
+second workspace only once the person approves, as `use_library` asks. It serves one workspace at a time, held by `WorkspaceHolder` in
+`workspace-holder.ts`: the folder it was started on (or the default), the first of the
+client's roots that is itself a ProPresenter workspace, folder or database (never a
 folder above one, which no person chose), read again on
 `roots/list_changed`, or one the person approved through `use_library`
 (`workspace-tools.ts`), asked by elicitation and never on the model's word.
-Each change opens the library afresh -- the notes, and the backup folder
+Each change opens the workspace afresh -- the notes, and the backup folder
 checked against it -- and every tool waits for a change under way. A plan
-remembers the library it was made in, and `apply_slide_edits` refuses it in
-any other, asked again after the person answers. One library, because a
-song is checked against its own library's groups and macros, and a plan's
+remembers the workspace it was made in, and `apply_slide_edits` refuses it in
+any other, asked again after the person answers. One workspace, because a
+song is checked against its own workspace's groups and macros, and a plan's
 paths and backups belong to one. Its `vite.config.ts` bundles it into one self-contained file,
 `dist/presenter-garage-mcp.mjs`, and that file is the whole npm package: `bin`
 points at it and there are no runtime dependencies, so `npx` starts it with
 nothing to install. npm packs only what is inside the package, so
 `packages/mcp/LICENSE` is a committed copy of the root licence, which the same
 test holds equal. It touches the disk only through `packages/node`.
-In `library.ts` there, every path a tool is given is resolved with `realpath`
+In `workspace.ts` there, every path a tool is given is resolved with `realpath`
 before it is compared with the configured folders, and nothing opens a file
 for writing; `write.ts` is the only code that does, apart from `rules.ts`
 writing a team's `rules.json` beside its `RULES.md`, `commands/out-folder.ts`
 writing a command's results into its `out` folder, `review.ts` keeping a
 review folder's choices and runs up to date (made by `out-folder.ts`, and
 the only files under `out` ever replaced, each renamed over the last), `database-write.ts` the
-only code that opens a workspace's database for writing, and `apply.ts`
+only code that opens a database for writing, and `apply.ts`
 beside them the only caller of either, called in turn by the server and the
 desktop app. Node has no
 `openat`, so an open cannot be anchored to a folder; every file is checked

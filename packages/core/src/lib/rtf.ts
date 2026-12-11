@@ -78,7 +78,7 @@ const BREAKS = new Set(["par", "line", "sect", "page", "column"]);
 /**
  * A control word with an optional signed numeric parameter, matched in place.
  * Sticky rather than run on a slice, because the scan meets one per few
- * characters of every box in a library.
+ * characters of every box in a workspace.
  */
 export const CONTROL_WORD = /\\([a-zA-Z]+)(-?\d+)?[ ]?/y;
 

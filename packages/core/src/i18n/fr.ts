@@ -37,7 +37,7 @@ export const fr: Dictionary = {
   assistants: {
     heading: "Pour les assistants IA",
     lead:
-      "Permettez à un assistant comme Claude de lire votre bibliothèque ProPresenter sur le disque, d'y lancer ces vérifications et de corriger le texte des diapositives une fois chaque ligne cochée. Il ne lit rien en dehors des dossiers que vous choisissez et sauvegarde chaque fichier avant de le modifier.",
+      "Permettez à un assistant comme Claude de lire votre espace de travail ProPresenter sur le disque, d'y lancer ces vérifications et de corriger le texte des diapositives une fois chaque ligne cochée. Il ne lit rien en dehors des dossiers que vous choisissez et sauvegarde chaque fichier avant de le modifier.",
     privacy:
       "Contrairement à cette page, ce qu'il lit ne reste pas sur votre ordinateur : texte des diapositives, notes et noms de fichiers partent dans votre conversation avec l'assistant.",
     desktopHeading: "Claude Desktop",
@@ -61,7 +61,7 @@ export const fr: Dictionary = {
     equivalentHelp:
       "Le réencodage modifie la disposition des octets mais pas le contenu : rien ne serait perdu à l'export.",
     lossyHelp:
-      "Le réencodage de ce fichier perd du contenu — il contient un élément que le schéma ne couvre pas. Un export risquerait de corrompre votre bibliothèque.",
+      "Le réencodage de ce fichier perd du contenu — il contient un élément que le schéma ne couvre pas. Un export risquerait de corrompre votre chutier.",
   },
 
   errors: {
@@ -83,7 +83,7 @@ export const fr: Dictionary = {
 
   diff: {
     summary: "Résumé",
-    identical: "Les deux fichiers décrivent une bibliothèque de médias identique.",
+    identical: "Les deux fichiers décrivent un chutier identique.",
     changeCount: [
       "{n} changement sur {from} → {to} éléments.",
       "{n} changements sur {from} → {to} éléments.",
@@ -91,7 +91,7 @@ export const fr: Dictionary = {
     playlistStructure: "Structure des listes",
     changes: "Changements",
     method:
-      "Appariement d'abord par UUID d'élément, puis par chemin du média. La comparaison ignore les chemins absolus enregistrés : déplacer une bibliothèque d'une machine ou d'un dossier à l'autre n'est donc pas signalé comme un changement.",
+      "Appariement d'abord par UUID d'élément, puis par chemin du média. La comparaison ignore les chemins absolus enregistrés : déplacer un espace de travail d'une machine ou d'un dossier à l'autre n'est donc pas signalé comme un changement.",
     pathMatch: "par chemin",
     pathMatchHelp: "apparié par chemin de fichier, pas par UUID",
     inPlaylist: "dans {playlist}",
@@ -153,7 +153,7 @@ export const fr: Dictionary = {
   },
 
   mediaBin: {
-    heading: "Bibliothèque",
+    heading: "Chutier",
     appOn: "ProPresenter {version} sur {platform}",
     items: "Éléments",
     playlists: "Listes",
@@ -188,7 +188,7 @@ export const fr: Dictionary = {
 
     locations: "Emplacements enregistrés incohérents",
     locationsWhy:
-      "Les éléments enregistrent des racines absolues différentes, signe que la bibliothèque a changé de dossier, de compte utilisateur ou de machine. Sans conséquence en soi — ProPresenter résout les médias par le chemin relatif — et c'est précisément pourquoi cet outil compare sur le chemin relatif.",
+      "Les éléments enregistrent des racines absolues différentes, signe que l'espace de travail a changé de dossier, de compte utilisateur ou de machine. Sans conséquence en soi — ProPresenter résout les médias par le chemin relatif — et c'est précisément pourquoi cet outil compare sur le chemin relatif.",
     locationCount: ["{n} élément", "{n} éléments"],
 
     external: "Médias sur volumes externes",
@@ -228,13 +228,13 @@ export const fr: Dictionary = {
   tools: {
     presentations: {
       name: "Présentations",
-      tagline: "Vérifier le texte de toutes les présentations d'une bibliothèque",
+      tagline: "Vérifier le texte de toutes les présentations d'un espace de travail",
 
       pickFolder: "Choisir un dossier…",
       pickFiles: "Choisir des fichiers .pro…",
       scanning: "Lecture de {n}…",
       chooseHint:
-        "Choisissez votre espace de travail ProPresenter, ou son dossier Libraries. Tout est lu dans votre navigateur ; rien n'est envoyé.",
+        "Choisissez votre dossier ProPresenter, ou son dossier Libraries. Tout est lu dans votre navigateur ; rien n'est envoyé.",
       readwriteNote:
         "Ce navigateur peut lire le dossier et y enregistrer les corrections.",
       readonlyNote:
@@ -299,7 +299,7 @@ export const fr: Dictionary = {
         trailingComma:
           "Désactivé par défaut : une virgule en fin de ligne est une ponctuation ordinaire, et sa place sur une diapositive relève du style de la maison.",
         trailingSemicolon:
-          "Désactivé par défaut, et rare : 43 lignes sur 24 000 dans une bibliothèque réelle se terminent ainsi.",
+          "Désactivé par défaut, et rare : 43 lignes sur 24 000 dans un espace de travail réel se terminent ainsi.",
         trailingFullStop:
           "Désactivé par défaut, et de loin le plus fréquent des trois : une maison qui supprime les virgules garde souvent le point qui termine un couplet.",
       },
@@ -335,9 +335,9 @@ export const fr: Dictionary = {
       fixFailed: ["{n} fichier a été laissé intact", "{n} fichiers ont été laissés intacts"],
       downloadFixed: "Télécharger les fichiers corrigés",
       downloadFixedWhy:
-        "Ce navigateur ne peut pas écrire dans le dossier : les présentations corrigées arrivent donc sous forme de zip. Déplacez-les vous-même dans votre bibliothèque, en gardant les originaux jusqu’à ce qu’ils vous conviennent.",
+        "Ce navigateur ne peut pas écrire dans le dossier : les présentations corrigées arrivent donc sous forme de zip. Remettez chacune vous-même à sa place, en gardant les originaux jusqu’à ce qu’ils vous conviennent.",
       downloadedFixed:
-        "Enregistré sous {name}. Votre bibliothèque n’a pas été touchée.",
+        "Enregistré sous {name}. Votre espace de travail n’a pas été touché.",
       permissionNeeded:
         "L’enregistrement nécessite l’autorisation d’écrire dans le dossier. Choisissez de nouveau le dossier et autorisez la modification.",
       teamRules: {
@@ -360,7 +360,7 @@ export const fr: Dictionary = {
       },
       served: {
         chooseHint:
-          "Voici la bibliothèque que Claude a ouverte, lue sur cet ordinateur ; rien n’est envoyé. Pour en lire une autre, demandez à Claude de l’ouvrir.",
+          "Voici l’espace de travail que Claude a ouvert, lu sur cet ordinateur ; rien n’est envoyé. Pour en lire un autre, demandez à Claude de l’ouvrir.",
         note: "Servie par le serveur MCP de Claude, en lecture seule : rien sur cette page ne modifie un fichier.",
         readAgain: "Relire",
         fixWhy:

@@ -10,7 +10,7 @@ export interface LoadedFile {
    * The decoded protobuf message.
    *
    * Kept so edits can be applied to the real document rather than rebuilt from
-   * `library`, which is a lossy projection of it.
+   * `mediaBin`, which is a lossy projection of it.
    */
   doc: RawDoc;
   /** The bytes as loaded, kept so the file can be remembered across a refresh. */

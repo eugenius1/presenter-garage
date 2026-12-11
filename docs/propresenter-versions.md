@@ -8,7 +8,7 @@ version first.
 
 ## 22.0.1
 
-**2026-11-15, macOS.** A library upgraded from 20.0.1, compared before and
+**2026-11-15, macOS.** A workspace upgraded from 20.0.1, compared before and
 after; nothing opened in the app beyond the upgrade itself (#51).
 
 - The workspace is no longer a folder of files but a SQLite database of [Loro](https://loro.dev)
@@ -20,8 +20,8 @@ after; nothing opened in the app beyond the upgrade itself (#51).
   place and never updates. It now reads the active workspace, and says so
   when pointed at a folder a workspace was made from.
 - A presentation no longer records when it was last shown. Filtering by use
-  is refused for a workspace rather than answered wrongly.
-- Read-only: the edit tools are not offered for a workspace.
+  is refused for a ProPresenter 22 workspace rather than answered wrongly.
+- Read-only: the edit tools are not offered for a ProPresenter 22 workspace.
 - With ProPresenter quit, the server read the live workspace and the
   database and its write-ahead log were byte for byte as before. Only the
   `-shm` index was rebuilt, as it is by whatever opens the database next.
@@ -43,7 +43,7 @@ with the folder it was upgraded from; files only, not opened in the app (#51).
 
 ## 21.4.2
 
-**2026-09-11, Windows.** Export safety gate over a real library; not opened
+**2026-09-11, Windows.** Export safety gate over a real workspace; not opened
 in the app. The date is when the result was recorded; the run itself was
 not dated.
 
