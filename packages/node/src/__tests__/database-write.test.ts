@@ -29,7 +29,7 @@ import {
 
 /**
  * Writing slide text into a ProPresenter 22 workspace, against a workspace
- * built as `database-writable.ts` builds one. No real library data, except
+ * built as `database-writable.ts` builds one. No real workspace data, except
  * in the last suite, which copies one only where it is configured.
  */
 
@@ -83,7 +83,7 @@ async function write(replacements: DatabaseReplacement[], hooks?: Parameters<typ
 
 const suite = describe.skipIf(!sqlite);
 
-suite("writing slide text into a workspace", () => {
+suite("writing slide text into a database", () => {
   beforeEach(async () => {
     tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-database-write-")));
     backups = path.join(tmp, "Backups");
@@ -351,7 +351,7 @@ suite("writing slide text into a workspace", () => {
   });
 });
 
-suite("which workspaces are written to", () => {
+suite("which databases are written to", () => {
   beforeEach(() => {
     tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-database-write-")));
     backups = path.join(tmp, "Backups");
@@ -381,7 +381,7 @@ suite("which workspaces are written to", () => {
     expect(await refusal()).toMatch(/format is 22\.10\.0, not 22\.9\.0/);
   });
 
-  it("refuses a workspace no registry lists", async () => {
+  it("refuses a database no registry lists", async () => {
     root = createWritableWorkspace(tmp);
     fs.rmSync(path.join(tmp, "Workspaces", REGISTRY));
     expect(await refusal()).toMatch(/no registry-v1\.sqlite3 beside it/);

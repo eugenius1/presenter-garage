@@ -83,6 +83,6 @@ describe("a plan from decisions, the base changed while planning", () => {
     expect(between.change).toBeUndefined();
     expect(result.files).toEqual([]);
     expect(result.planned).toEqual([]);
-    expect(result.notPlanned.map((p) => [p.item, p.reason])).toEqual([["0.0", "it has changed since it was read: compare the libraries again"]]);
+    expect(result.notPlanned.map((p) => [p.item, p.reason])).toEqual([["0.0", "it has changed since it was read: compare the workspaces again"]]);
   });
 });

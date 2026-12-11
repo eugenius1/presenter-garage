@@ -8,7 +8,7 @@ import { run, type Io } from "../cli";
 
 /**
  * `plan-sync`: from a comparison and a person's decisions to a review
- * folder, writing nothing to either library. The app's own folders, where
+ * folder, writing nothing to either workspace. The app's own folders, where
  * plans' hashes and backups are kept, are put in a temporary home so the
  * suite never writes to the real ones.
  */
@@ -72,7 +72,7 @@ async function decided(pick: "a" | "b") {
 }
 
 describe("plan-sync", () => {
-  it("plans what the decisions take into a review folder, says what to do next, and writes no library", async () => {
+  it("plans what the decisions take into a review folder, says what to do next, and writes to no workspace", async () => {
     const before = fs.readFileSync(path.join(haut, "Libraries", "Chants", "Gloire.pro"));
     const { folder, decisions } = await decided("a");
     const io = capture();

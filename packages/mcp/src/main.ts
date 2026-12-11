@@ -12,17 +12,17 @@ import { createServer } from "./server";
 /**
  * Start the server on stdio.
  *
- *   node packages/mcp/dist/presenter-garage-mcp.mjs [--read-only] [--backup-dir=<folder>] [library folder]
+ *   node packages/mcp/dist/presenter-garage-mcp.mjs [--read-only] [--backup-dir=<folder>] [workspace folder]
  *
  * With no folder named it reads the workspace ProPresenter 22 has open, and
  * where there is none, `~/Documents/ProPresenter` or the one workspace
  * ProPresenter 20 or 21 made elsewhere. `defaultWorkspace` has the order. A
- * client with roots names the library instead, when one of them is a
- * ProPresenter library: see `Library`.
+ * client with roots names the workspace instead, when one of them is a
+ * ProPresenter workspace: see `WorkspaceHolder`.
  */
 
 /**
- * The library read when none was named, or why there is none. Not a reason
+ * The workspace read when none was named, or why there is none. Not a reason
  * to stop: the client's roots or `use_library` can still name one, and every
  * tool says why it cannot read until then.
  */
@@ -56,7 +56,7 @@ async function main() {
   console.error(
     "root" in start
       ? `presenter-garage MCP ${start.backupDir ? `reading and editing ${start.root}, backing up to ${start.backupDir}` : `reading ${start.root}`}`
-      : `presenter-garage MCP with no library open yet: ${start.problem}`
+      : `presenter-garage MCP with no workspace open yet: ${start.problem}`
   );
 }
 

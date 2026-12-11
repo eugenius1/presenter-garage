@@ -116,12 +116,12 @@ suite("a ProPresenter 22 workspace through the server", () => {
     }
     expect(result.text).toContain('"group":"Couplet\\u00a01"');
     const { slides } = result.json();
-    // The workspace keeps uuids in its own case; compare without regard to it.
+    // The database keeps uuids in its own case; compare without regard to it.
     expect(slides[0].macros.map((m: any) => [m.name, m.uuid.toLowerCase()])).toEqual([["Bienvenue", MACROS.bienvenue.uuid]]);
     expect(slides[3].macros.map((m: any) => [m.name, m.disabled])).toEqual([["Louange", undefined], ["Lumières", true]]);
   });
 
-  it("reads the configured groups and macros from the workspace's own documents", async () => {
+  it("reads the configured groups and macros from the database's own documents", async () => {
     const result = await call("read_groups_and_macros");
     expect(result.text).toContain('"name":"Couplet\\u00a01"');
     const answer = result.json();
@@ -166,7 +166,7 @@ suite("a ProPresenter 22 workspace through the server", () => {
     expect(refused.text).toContain("does not record");
   });
 
-  it("refuses to plan an edit in a workspace whose format it cannot check", async () => {
+  it("refuses to plan an edit in a database whose format it cannot check", async () => {
     // This one has no registry beside it, so nothing says which format it is.
     const refused = await call("plan_slide_edits", {
       edits: [{ path: "Libraries/Default/Amazing Grace.pro", slideIndex: 0, boxIndex: 0, lineIndex: 0, text: "Changed" }],
@@ -287,7 +287,7 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
     const { properties } = (asked.at(-1)!.params as { requestedSchema: { properties: Record<string, { description: string }> } })
       .requestedSchema;
     expect(properties.line1.description.split("\n\n")[0]).toBe(`“Que ton nom,” → “Que ton nom”. Styling: ${styling.join("; ")}.`);
-    // A workspace's song is shown among its slides like any other.
+    // A database's song is shown among its slides like any other.
     expect(properties.line1.description).toMatch(/\n\nSlides \d+–\d+:\n/);
     expect(result.files).toEqual([expect.objectContaining({ written: true, lines: 1 })]);
   });
@@ -303,7 +303,7 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
   });
 
   it("writes to a Cloud workspace, telling the person it is Cloud first", async () => {
-    const cloudDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-mcp-workspace-cloud-")));
+    const cloudDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-mcp-database-cloud-")));
     const cloud = createWritableWorkspace(cloudDir, { cloud: true });
     fs.writeFileSync(path.join(cloud, "imprint.cloud"), "{}");
     putPresentation(cloud, "Song", presentationRoot(), { lastShared: "synced" });
@@ -330,7 +330,7 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
   });
 });
 
-/** Every snapshot in a workspace's store, for telling whether a run changed it. */
+/** Every snapshot in a database's store, for telling whether a run changed it. */
 function snapshots(root: string): Uint8Array[] {
   const db = new sqlite!.DatabaseSync(storeOf(root), { readOnly: true });
   const all = db.prepare("SELECT snapshot FROM workspace_streams ORDER BY document_id").all() as { snapshot: Uint8Array }[];
@@ -338,10 +338,10 @@ function snapshots(root: string): Uint8Array[] {
   return all.map((row) => row.snapshot);
 }
 
-// The server opens one library at a time, but the apply it shares with the
+// The server opens one workspace at a time, but the apply it shares with the
 // desktop app still takes a plan across several, and keeps its guards there.
-suite("a plan across two workspaces", () => {
-  it("refuses the whole call, writing in neither, when ProPresenter has a later workspace open", async () => {
+suite("a plan across two databases", () => {
+  it("refuses the whole call, writing in neither, when ProPresenter has a later database open", async () => {
     const dirs = [0, 1].map(() => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-mcp-two-workspaces-"))));
     const workspaces = dirs.map((dir) => createWritableWorkspace(dir));
     for (const root of workspaces) putPresentation(root, "Song", presentationRoot());
@@ -354,15 +354,15 @@ suite("a plan across two workspaces", () => {
     );
     const plan = store.take(planned.planId)!;
     const before = roots.map(snapshots);
-    // ProPresenter has the second workspace open.
+    // ProPresenter has the second database open.
     const open = new sqlite!.DatabaseSync(storeOf(roots[1]));
     open.prepare("SELECT count(*) FROM workspace_streams").get();
     try {
-      // Every workspace is taken before any is written, so the first is
+      // Every database is taken before any is written, so the first is
       // not written either, and the call is refused while nothing has been.
       await expect(applyAcross(roots, plan, new Set([1, 2]), path.join(dirs[0], "Backups"))).rejects.toThrow(/Quit ProPresenter/);
       expect(roots.map(snapshots)).toEqual(before);
-      // And the first workspace was let go: ProPresenter can take it again.
+      // And the first database was let go: ProPresenter can take it again.
       const after = new sqlite!.DatabaseSync(storeOf(roots[0]));
       after.exec("BEGIN IMMEDIATE");
       after.exec("ROLLBACK");

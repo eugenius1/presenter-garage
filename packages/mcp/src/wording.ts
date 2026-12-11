@@ -126,7 +126,7 @@ export function describeChange(change: StructureChange): string {
     const shown = colorName(before.color) === colorName(after.color) ? " (the same to the eye, set exactly)" : "";
     said.push(`Colour: ${colorName(before.color)} → ${colorName(after.color)}, ${source}${shown}.`);
   }
-  // Said alike on both sides, though a workspace's group often keeps the uuid without the name a rename writes: by
+  // Said alike on both sides, though a database's group often keeps the uuid without the name a rename writes: by
   // the configured group's name, its uuid only where no configured group has it, or beside a name both sides share.
   const [wasName, willName] = [before.link?.name ?? configured?.before, after.link?.name ?? configured?.after];
   const tie = (link: GroupLink | undefined, name: string | undefined) => {

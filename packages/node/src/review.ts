@@ -14,7 +14,7 @@ import { appDataDir, sha256 } from "./write";
  * have exactly what they chose applied. See docs/design/guard3-review-file.md.
  *
  * The folder is made inside an `out` folder by `writeOut()`, so it is never
- * inside, nor holding, a library. Unlike the rest of `out`, three of its
+ * inside, nor holding, a workspace. Unlike the rest of `out`, three of its
  * files are replaced as the review goes on -- `choices.json`, `runs.json`
  * and the snapshot `review.html` -- each written whole beside itself and
  * renamed over the last, so a reader never finds half of one, and each read, changed and
@@ -30,7 +30,7 @@ import { appDataDir, sha256 } from "./write";
  * the design note says why that was weighed and accepted.
  */
 
-/** What `plan.json` holds: the plan, and the library it was made in, which `refuseUnlessOpen()` compares. */
+/** What `plan.json` holds: the plan, and the workspace it was made in, which `refuseUnlessOpen()` compares. */
 interface PlanFile {
   version: 1;
   root: string;
@@ -79,7 +79,7 @@ type ReplacedFile = typeof CHOICES | typeof RUNS | typeof SNAPSHOT;
 /** Where plans' hashes are recorded when nobody says: the app's own data folder, beside its backups. */
 export const defaultReviewsDir = () => appDataDir("Reviews");
 
-/** A workspace's document id is bytes, which JSON has no word for. */
+/** A database's document id is bytes, which JSON has no word for. */
 const replacer = (_key: string, value: unknown) =>
   value instanceof Uint8Array ? { $bytes: Buffer.from(value).toString("base64") } : value;
 const reviver = (_key: string, value: unknown) => {
@@ -127,14 +127,14 @@ export async function createReview(
   });
 }
 
-/** The folder plans' hashes are recorded in, made if need be, refused inside a library: there it would be a write to it. */
+/** The folder plans' hashes are recorded in, made if need be, refused inside a workspace: there it would be a write to it. */
 async function openReviewsDir(dir: string, roots: readonly string[]): Promise<string> {
   const refuseInside = (real: string) => {
     if (roots.some((root) => root === real || isInside(root, real))) {
-      throw new UserError(`The folder reviews are recorded in, ${real}, is inside a library folder.`);
+      throw new UserError(`The folder reviews are recorded in, ${real}, is inside a workspace.`);
     }
   };
-  // Before anything is made, where it would be: a folder made inside a library is already a write to it.
+  // Before anything is made, where it would be: a folder made inside a workspace is already a write to it.
   refuseInside(await realPath(dir));
   await fs.mkdir(dir, { recursive: true, mode: 0o700 });
   // Again where it really is: a link made in between could have put it anywhere.

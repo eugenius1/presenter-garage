@@ -15,7 +15,7 @@ import { proFile, sqlite, writeLibrary, type SongSpec } from "./songs";
 import { createWritableWorkspace, putPresentation } from "./database-writable";
 
 /**
- * From a person's decisions on a comparison to a plan for the base library:
+ * From a person's decisions on a comparison to a plan for the base workspace:
  * every item taken from the other side planned as a change to the base's
  * file, and what cannot be planned listed with why. Then the plan applied,
  * as apply_slide_edits applies a review, to show the base ends up reading
@@ -24,7 +24,7 @@ import { createWritableWorkspace, putPresentation } from "./database-writable";
 
 const UUID = "5a1e0000-0000-4000-8000-000000000001";
 
-/** bas: the library brought in. */
+/** bas: the workspace brought in. */
 const BAS: SongSpec = {
   name: "Gloire",
   uuid: UUID,
@@ -154,8 +154,8 @@ describe("what an item asks of the base", () => {
     const item = { id: "0.0", label: "", kind: "slide", side: "a", slide: 1 } as never;
     // A group stored as two groups of one name: a slide at its end goes after the second's slides.
     const at = place([[0], [0]], [3, 4]);
-    expect(requestsFor(item, { a, b }, undefined, "b", "S.pro")).toMatch(/in no group in the base library/);
-    expect(requestsFor(item, { a, b: group("V", []) }, place([]), "b", "S.pro")).toMatch(/no slide in the base library/);
+    expect(requestsFor(item, { a, b }, undefined, "b", "S.pro")).toMatch(/in no group in the base workspace/);
+    expect(requestsFor(item, { a, b: group("V", []) }, place([]), "b", "S.pro")).toMatch(/no slide in the base workspace/);
     const blank = { id: "0.0", label: "", kind: "slide", side: "a", slide: 0 } as never;
     expect(requestsFor(blank, { a: group("V", [{ lines: [] }]), b }, at, "b", "S.pro")).toMatch(/no text/);
     // No slide of the base's group triggers Louange, which a new slide takes from the slide it is made from.
@@ -189,8 +189,8 @@ describe("what an item asks of the base", () => {
     const a = group("V", [{ lines: ["x"] }]);
     const b = group("V", [{ lines: ["y"] }]);
     const item = (kind: string, more = {}) => ({ id: "0.0", label: "", kind, ...more }) as never;
-    expect(requestsFor(item("group", { side: "a" }), { a }, undefined, "b", "S.pro")).toMatch(/only the other library has this group/);
-    expect(requestsFor(item("slide", { side: "a", slide: 0 }), { a }, place([]), "b", "S.pro")).toMatch(/no slide in the base library to make a new one from/);
+    expect(requestsFor(item("group", { side: "a" }), { a }, undefined, "b", "S.pro")).toMatch(/only the other workspace has this group/);
+    expect(requestsFor(item("slide", { side: "a", slide: 0 }), { a }, place([]), "b", "S.pro")).toMatch(/no slide in the base workspace to make a new one from/);
     expect(requestsFor(item("name"), { a, b }, place([[0]], []), "b", "S.pro")).toMatch(/no group to rename/);
     expect(requestsFor(item("macros", { slides: { a: 0, b: 0 } }), { b }, place([[0]]), "b", "S.pro")).toMatch(/not in both/);
     expect(requestsFor(item("lines", { slides: { a: 0, b: 0 }, lines: { a: [0, 1], b: [0, 0] } }), { a }, place([[0]]), "b", "S.pro")).toMatch(/not in both/);
@@ -265,7 +265,7 @@ describe("a plan from decisions", () => {
     const [a, b] = await read();
     const result = await planSync(input, a, b);
     expect(result.files).toEqual([]);
-    expect(result.notPlanned.map((p) => p.reason)).toEqual(["it has changed since the comparison: compare the libraries again"]);
+    expect(result.notPlanned.map((p) => p.reason)).toEqual(["it has changed since the comparison: compare the workspaces again"]);
   });
 
   it("refuses a decision whose comparison names other files than the ones it was decided on", async () => {
@@ -326,7 +326,7 @@ describe("a plan from decisions, the cases around it", () => {
     const old = await input(() => []);
     const { base: _base, ...compare } = old.compare;
     fs.writeFileSync(old.files.compare, JSON.stringify(compare));
-    await expect(old.read()).rejects.toThrow(/does not say which library is the base/);
+    await expect(old.read()).rejects.toThrow(/does not say which workspace is the base/);
     fs.writeFileSync(old.files.compare, JSON.stringify({ format: "presenter-garage/compare" }));
     await expect(old.read()).rejects.toThrow(/is not a compare.json/);
     fs.writeFileSync(old.files.decisions, "{}");
@@ -355,7 +355,7 @@ describe("a plan from decisions, the cases around it", () => {
     ]);
   });
 
-  it("refuses a song whose file changed after the libraries were read", async () => {
+  it("refuses a song whose file changed after the workspaces were read", async () => {
     const decided = await decide(() => "a");
     const [a, b] = await read();
     writeLibrary(path.join(haut, "Libraries"), {
@@ -363,7 +363,7 @@ describe("a plan from decisions, the cases around it", () => {
     });
     const result = await planSync(decided, a, b);
     expect(result.files).toEqual([]);
-    expect(new Set(result.notPlanned.map((p) => p.reason))).toEqual(new Set(["it has changed since it was read: compare the libraries again"]));
+    expect(new Set(result.notPlanned.map((p) => p.reason))).toEqual(new Set(["it has changed since it was read: compare the workspaces again"]));
   });
 
   it("adds lines and macros the other side has, after the ones the base has", async () => {
@@ -423,7 +423,7 @@ describe.skipIf(!sqlite)("a plan into a ProPresenter 22 workspace", () => {
     putPresentation(haut, "Gloire", workspacePresentation(proFile(HAUT)));
     const input = await decide(() => "a");
     const [a, b] = await read();
-    expect(b.kind).toBe("workspace");
+    expect(b.kind).toBe("database");
     const result = await planSync(input, a, b);
     expect(result.files.map((f) => f.database !== undefined)).toEqual([true]);
     expect(result.files[0].lines.map(({ fix }) => [fix.before, fix.after])).toEqual([

@@ -10,7 +10,7 @@ import { checkRules, countByTier, DEFAULT_RULES, type Finding, type RuleConfigur
  * A song as the comparison sees it: its groups in ProPresenter's order, each
  * slide's lines and macros, and what is known of when it was last edited.
  * Everything a person would notice on screen, and nothing about how the file
- * stores it, so two libraries that store one song differently compare equal.
+ * stores it, so two workspaces that store one song differently compare equal.
  * A group and its slides are typed in `song-view.ts`, which the desktop
  * app's page draws too.
  */
@@ -47,7 +47,7 @@ export interface Song {
   name: string;
   /** Inside the source, `Libraries/` left out: `Chants/Amazing Grace.pro`. */
   file: string;
-  /** The presentation's uuid, lower-case: ProPresenter writes it upper-case in a workspace. */
+  /** The presentation's uuid, lower-case: ProPresenter writes it upper-case in a database. */
   id?: string;
   groups: Group[];
   edited: Edited;
@@ -75,7 +75,7 @@ export interface SongRules {
  * groups it is made of (two in a row with one name are one group to a
  * person), and for each slide, its index and where each of its lines is.
  * What a plan names to change one; kept apart from `Group`, which is what
- * is on screen, so that two libraries storing one song differently still
+ * is on screen, so that two workspaces storing one song differently still
  * compare equal.
  */
 export interface GroupPlace {

@@ -9,7 +9,7 @@ import { compareSongs } from "@presenter-garage/node/commands/compare";
 import { readSource } from "@presenter-garage/node/commands/source";
 
 /**
- * The command over real libraries, where there are any; see *Testing against
+ * The command over real workspaces, where there are any; see *Testing against
  * real files* in CONTRIBUTING.md. Every suite skips cleanly without them,
  * and writes only into a temporary folder it removes.
  */
@@ -19,7 +19,7 @@ const REAL_LEGACY = process.env.PP_LEGACY_LIBRARY_DIR;
 
 const quiet = { out: () => {}, err: () => {} };
 
-describe.skipIf(!hasRealLibrary)("dumping a real library", () => {
+describe.skipIf(!hasRealLibrary)("dumping a real workspace", () => {
   it("writes a JSON and a text file for every song it can read, and names the rest", async () => {
     const parent = fs.mkdtempSync(path.join(os.tmpdir(), "pg-dump-"));
     try {
@@ -39,7 +39,7 @@ describe.skipIf(!hasRealLibrary)("dumping a real library", () => {
   }, 300_000);
 });
 
-describe.skipIf(!REAL_WORKSPACE || !REAL_LEGACY)("a real workspace against the library it was made from", () => {
+describe.skipIf(!REAL_WORKSPACE || !REAL_LEGACY)("a real ProPresenter 22 workspace against the ProPresenter 7 folder it was made from", () => {
   it("finds every song nobody has edited since the upgrade identical, and leaves the workspace alone", async ({ skip }) => {
     const store = path.join(REAL_WORKSPACE!, "DocumentStore");
     const before = fs.readdirSync(store).sort();
@@ -49,7 +49,7 @@ describe.skipIf(!REAL_WORKSPACE || !REAL_LEGACY)("a real workspace against the l
 
     const pairs = compareSongs(legacy.songs, workspace.songs, { labels: { a: "legacy", b: "workspace" } });
     const untouched = pairs.filter((p) => p.matchedBy === "id" && p.b?.edited.source === "beforeUpgrade");
-    // How many depends on the library, and a library whose every song was
+    // How many depends on the workspace, and a workspace whose every song was
     // edited since has none to check; the rules that date them are tested on
     // fixtures in cli.test.ts.
     skip(untouched.length === 0, "no song is untouched since the upgrade");

@@ -8,17 +8,17 @@ import { isInside, UserError } from "../workspace";
  * write: the command line's `--out`, and the MCP server's `out`.
  *
  * Results go to disk rather than into an answer because an answer is read
- * by a model and sent to its provider, and a library's lyrics have no reason
- * to go there. On disk they are only somebody's library again, so nothing
+ * by a model and sent to its provider, and a workspace's lyrics have no reason
+ * to go there. On disk they are only somebody's workspace again, so nothing
  * here ever removes or replaces a file. `out` names a parent folder; each run
  * makes a new folder of its own inside it, named for the command and the
  * time, and writes only there. What is already in `out` is never touched.
- * The run's folder is never inside a library the run reads. A run that
+ * The run's folder is never inside a workspace the run reads. A run that
  * fails part way leaves its folder as far as it got, for the person to
  * delete.
  *
  * Not a ProPresenter file, so AGENTS.md's write guards are not what protects
- * it; the libraries stay untouched because nothing here is let near them.
+ * it; the workspaces stay untouched because nothing here is let near them.
  */
 
 export type Command = "sources" | "dump" | "compare" | "check" | "rules-check" | "duplicates" | "review" | "sync";
@@ -49,7 +49,7 @@ const ATTEMPTS = 100;
 
 /**
  * Run `write` with a new folder made for `command` inside `out`, refusing it
- * if it would be inside any of `libraries`, or hold one.
+ * if it would be inside any of `workspaces`, or hold one.
  *
  * Every folder and file under `out` is made with an exclusive call, which
  * fails rather than use one already there, so two runs into one `out` at
@@ -63,7 +63,7 @@ export async function writeOut<T>(
   write: (folder: OutFolder) => Promise<T>
 ): Promise<T> {
   const parent = path.resolve(out);
-  // Before anything is made: a folder created inside a library is already a write to it.
+  // Before anything is made: a folder created inside a workspace is already a write to it.
   await refuseWorkspaces(parent, workspaces, { holding: false });
   await fs.mkdir(parent, { recursive: true }).catch((e: NodeJS.ErrnoException) => {
     throw e.code === "EEXIST" || e.code === "ENOTDIR" ? new UserError(`${parent} is not a folder: give a folder for the results.`) : e;
@@ -75,7 +75,7 @@ export async function writeOut<T>(
     real = await fs.realpath(dir);
     await refuseWorkspaces(real, workspaces, { shown: dir });
   } catch (e) {
-    // Empty, and made a moment ago by this run: taken away so the library is as it was. `rmdir` removes nothing else.
+    // Empty, and made a moment ago by this run: taken away so the workspace is as it was. `rmdir` removes nothing else.
     await fs.rmdir(dir).catch(() => undefined);
     throw e;
   }
@@ -174,8 +174,8 @@ async function put(real: string, file: string, content: string): Promise<string>
 }
 
 /**
- * Refuse a folder inside a library, or, unless `holding` is false, one
- * holding a library, compared by real path so that a link cannot hide
+ * Refuse a folder inside a workspace, or, unless `holding` is false, one
+ * holding a workspace, compared by real path so that a link cannot hide
  * either. A folder not made yet is compared through the nearest folder
  * above it that is there.
  */
@@ -187,8 +187,8 @@ async function refuseWorkspaces(
   const real = await realPath(dir);
   for (const workspace of workspaces) {
     const root = await realPath(workspace);
-    if (isInside(root, real)) throw new UserError(`${shown} is inside the library ${workspace}: results are never written into a library. Give a folder outside it.`);
-    if (holding && isInside(real, root)) throw new UserError(`${shown} holds the library ${workspace}: give a folder outside it.`);
+    if (isInside(root, real)) throw new UserError(`${shown} is inside the workspace ${workspace}: results are never written into a workspace. Give a folder outside it.`);
+    if (holding && isInside(real, root)) throw new UserError(`${shown} holds the workspace ${workspace}: give a folder outside it.`);
   }
 }
 

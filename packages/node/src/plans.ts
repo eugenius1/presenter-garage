@@ -8,10 +8,10 @@ import type { ContextSlide } from "@presenter-garage/core/lib/slide-context";
  * each surface hands from `planning.ts` to `apply.ts`, and keeps in between.
  */
 
-/** Enough changes for a whole song's worth of corrections; a stop for a model asking to rewrite a library at once. */
+/** Enough changes for a whole song's worth of corrections; a stop for a model asking to rewrite a workspace at once. */
 export const MAX_PLAN_LINES = 200;
 
-/** A review page shows every change on a page of its own, and keeps the lyrics on disk: room for a cleanup across a library. */
+/** A review page shows every change on a page of its own, and keeps the lyrics on disk: room for a cleanup across a workspace. */
 export const MAX_REVIEW_LINES = 2000;
 
 /** A plan nobody applied within this long is forgotten: the files have probably moved on. */

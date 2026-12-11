@@ -10,10 +10,10 @@ import {
 } from "../database";
 
 /**
- * The ProPresenter libraries on this computer, found where ProPresenter keeps
+ * The ProPresenter workspaces on this computer, found where ProPresenter keeps
  * them: the workspaces ProPresenter 22 has registered, the folder workspaces
  * ProPresenter 20 and 21 made, and `Documents/ProPresenter`, where every
- * version before 20 keeps its library.
+ * version before 20 keeps its workspace.
  */
 
 export interface Found {

@@ -104,7 +104,7 @@ suite("putting a presentation back through the server", () => {
     expect((await call("plan_slide_edits", { revert: { path: song, revision: "1@1" } })).text).toMatch(/no revision 1@1/);
   });
 
-  it("lists no revisions outside a workspace's presentations", async () => {
+  it("lists no revisions outside a database's presentations", async () => {
     const answer = await call("list_revisions", { path: "Libraries/Default/Nothing.pro" });
     expect(answer.isError).toBe(true);
   });

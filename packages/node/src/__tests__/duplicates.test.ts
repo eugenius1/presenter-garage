@@ -278,16 +278,16 @@ describe("written out", () => {
     expect(fs.readdirSync(show, { recursive: true })).toEqual(before);
   });
 
-  it("says so when the library has no playlists", async () => {
+  it("says so when the workspace has no playlists", async () => {
     const plain = path.join(tmp, "plain");
     writeLibrary(plain, { "A.pro": { name: "A", groups: [V1] }, "B.pro": { name: "B", groups: [V1] } });
     const written = await writeDuplicates(path.join(tmp, "out-plain"), await readSource({ label: "plain", path: plain }));
     expect(written.summary).toMatchObject({ sets: 1, exact: 1 });
     expect(written.playlists).toEqual({ count: 0 });
-    expect(written.notes).toEqual(["No presentation playlists found in this library, so no copy lists any."]);
+    expect(written.notes).toEqual(["No presentation playlists found in this workspace, so no copy lists any."]);
   });
 
-  it.skipIf(!sqlite)("names each copy in a workspace by its path and uuid", async () => {
+  it.skipIf(!sqlite)("names each copy in a database by its path and uuid", async () => {
     const workspace = path.join(tmp, "Workspaces", "ebcb5c83-0000-4000-8000-000000000000");
     writeWorkspace(workspace, {
       "Default/Grace.pro": { spec: { name: "Grace", uuid: "AAAAAAAA-0000-4000-8000-000000000001", groups: [V1, CHORUS] } },

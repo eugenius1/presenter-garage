@@ -142,7 +142,7 @@ export function differenceSentence(d: StructureDifference, names: GroupNames = (
 
 /**
  * The edits that put `file` back as it read at revision `id`, planned and
- * checked, or a `UserError` saying why not. `roots` are the library's,
+ * checked, or a `UserError` saying why not. `roots` are the workspace's,
  * as for any plan; `max` is the most changes the plan may hold; `thisPeer`,
  * this computer's ProPresenter peer, says who made the revision as
  * `revisionHistory()` says it.

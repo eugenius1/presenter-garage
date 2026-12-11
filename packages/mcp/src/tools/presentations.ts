@@ -130,7 +130,7 @@ async function readDates(files: readonly string[]): Promise<{ dated: Dated[]; un
  * The two cost very differently. A name is the file's name, so a plain listing
  * never opens a file. When a song was last shown is recorded only inside it,
  * so filtering or sorting on use reads and decodes every file the name filter
- * left -- the whole library, unless `query` narrowed it first. The tool
+ * left -- the whole workspace, unless `query` narrowed it first. The tool
  * description says so, so the calling model can choose.
  */
 export async function listPresentations(
@@ -158,7 +158,7 @@ export async function listPresentations(
     };
   }
 
-  // A v22 workspace does not keep these dates in the presentation, and
+  // A v22 database does not keep these dates in the presentation, and
   // nowhere else they might be has been found. Answering from their absence
   // would report every song as never shown.
   for (const file of named) {

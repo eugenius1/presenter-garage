@@ -99,7 +99,7 @@ async function readJsonFile(file: string, what: string): Promise<unknown> {
 
 /**
  * The comparison and the decisions made on it, each checked to be what it
- * says, and the decisions to be about this comparison's two libraries the
+ * says, and the decisions to be about this comparison's two workspaces the
  * same way round: a pick is "a" or "b", so the other way round it would
  * take every change from the wrong side.
  */
@@ -113,10 +113,10 @@ export async function readSyncInput(compareFile: string, decisionsFile: string):
     !Array.isArray(compare.pairs) ||
     !compare.pairs.every(isComparedPair)
   ) {
-    throw new UserError(`${compareFile} is not a compare.json, or was made by an older version: compare the libraries again.`);
+    throw new UserError(`${compareFile} is not a compare.json, or was made by an older version: compare the workspaces again.`);
   }
   if (compare.base !== "a" && compare.base !== "b") {
-    throw new UserError(`${compareFile} does not say which library is the base: it was made by an older version. Compare the libraries again.`);
+    throw new UserError(`${compareFile} does not say which workspace is the base: it was made by an older version. Compare the workspaces again.`);
   }
   const decisions = (await readJsonFile(decisionsFile, "a decisions.json")) as DecisionsFile;
   if (decisions?.format !== "presenter-garage/decisions" || !Array.isArray(decisions.decisions)) {

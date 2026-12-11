@@ -129,7 +129,7 @@ export type RequestedChange = StructureRequest & { path: string };
 
 /** `configured` names the configured group a tie with no name of its own is to. */
 const plannedGroup = ({ name, color, link }: GroupLook, configured?: string): PlannedGroup => {
-  // "name (uuid)", or what the file keeps: a workspace's groups often keep no name, and a rename writes both.
+  // "name (uuid)", or what the file keeps: a database's groups often keep no name, and a rename writes both.
   const tiedTo = link?.name ?? configured;
   return { name, color: colorName(color), ...(link && { linkedTo: tiedTo && link.uuid ? `${tiedTo} (${link.uuid})` : tiedTo || link.uuid || "" }) };
 };
@@ -359,15 +359,15 @@ interface ReadForPlan {
   bytes: Uint8Array;
   sha256: string;
   database?: PlannedFile["database"];
-  /** The workspace document's own content, which its edit is planned against. */
+  /** The database document's own content, which its edit is planned against. */
   root?: unknown;
-  /** The workspace document's snapshot as stored, which its edit is rehearsed on. */
+  /** The database document's snapshot as stored, which its edit is rehearsed on. */
   snapshot?: Uint8Array;
 }
 
 /**
  * A presentation as a plan is made from it: its bytes, and what applying
- * will check it against. For a document of a workspace that is its row,
+ * will check it against. For a document of a database that is its row,
  * and the document passes the checks applying would make, or is refused.
  */
 async function readForPlan(real: string): Promise<ReadForPlan> {
@@ -395,7 +395,7 @@ async function readForPlan(real: string): Promise<ReadForPlan> {
 
 /**
  * A file the open folder holds, with the hash `planChosenFixes` will check
- * it against: of a file's bytes, or of a workspace document's stored
+ * it against: of a file's bytes, or of a database document's stored
  * snapshot. Whoever shows a file to a person reads it here, so the hash it
  * hands back is the one the plan compares.
  */
@@ -439,7 +439,7 @@ function plannedFile(
  * read otherwise, is left alone (guard 3: what is written is what was seen).
  *
  * A file that cannot be planned is a refusal for that file, not for the run,
- * as the web app reports it. A workspace that cannot be written at all --
+ * as the web app reports it. A database that cannot be written at all --
  * open in ProPresenter, a Cloud one, a format not checked -- refuses the run.
  */
 export async function planChosenFixes(
@@ -461,7 +461,7 @@ export async function planChosenFixes(
       real = await resolvePresentation(roots, file.path);
       read = await readForPlan(real);
     } catch (e) {
-      // A workspace that cannot be written refuses the run; anything else is this file's.
+      // A database that cannot be written refuses the run; anything else is this file's.
       if (e instanceof DatabaseRefused || !(e instanceof UserError)) throw e;
       refuse(e instanceof LossyFile ? "lossy" : e instanceof UnsyncedDocument ? "unsynced" : "unreadable", { detail: e.message });
       continue;

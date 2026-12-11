@@ -191,7 +191,7 @@ export interface ApplyResult {
   files: Omit<AppliedFile, "rangeReason">[];
 }
 
-/** Apply what the person left ticked in the one library open, each refusal said in the app's own English sentence. */
+/** Apply what the person left ticked in the one workspace open, each refusal said in the app's own English sentence. */
 export async function applyPlan(
   root: string,
   plan: Plan,
@@ -208,12 +208,12 @@ export async function applyPlan(
   };
 }
 
-/** How many plans' libraries are remembered: more than the plan store keeps. */
+/** How many plans' workspaces are remembered: more than the plan store keeps. */
 const MAX_REMEMBERED_PLANS = 50;
 
 /**
  * The tools that edit, returned so the server can offer them only while
- * the library open can be backed up. Kept apart so a read-only server never
+ * the workspace open can be backed up. Kept apart so a read-only server never
  * registers them, and so the person's answer is fetched here -- by the
  * server, from the client -- where the model cannot supply it. A plan made
  * with `out` is chosen on a review page instead: `review-tools.ts`.
@@ -221,10 +221,10 @@ const MAX_REMEMBERED_PLANS = 50;
 export function registerEditTools(server: McpServer, workspace: WorkspaceHolder, options: ReviewOptions = {}): RegisteredTool[] {
   const plans = new PlanStore();
   const reviews = registerReviewTools(server, workspace, applyPlan, options);
-  /** The library each plan was made in: applied anywhere else, its paths and backups would be another library's. */
+  /** The workspace each plan was made in: applied anywhere else, its paths and backups would be another workspace's. */
   const madeIn = new Map<string, OpenWorkspace & { backupDir: string }>();
 
-  /** The library open now, if slide text can be edited in it. */
+  /** The workspace open now, if slide text can be edited in it. */
   const editable = async () => {
     const open = await workspace.get();
     if (!open.backupDir) throw new UserError(`Slide text cannot be edited in ${open.root}: ${open.notes.join(" ")}`);
@@ -381,7 +381,7 @@ export function registerEditTools(server: McpServer, workspace: WorkspaceHolder,
           .string()
           .optional()
           .describe(
-            "An absolute folder, outside the library, to keep the plan in for the person to review on a page: a new folder " +
+            "An absolute folder, outside the workspace, to keep the plan in for the person to review on a page: a new folder " +
               "is made inside it, and nothing already there is touched."
           ),
       },
@@ -433,7 +433,7 @@ export function registerEditTools(server: McpServer, workspace: WorkspaceHolder,
       description:
         "Apply a plan from plan_slide_edits, once the person confirms it. Their app shows them every change " +
         "as it is and as it would be, and they can untick any; only ticked changes are written. Each file is " +
-        "backed up outside the library first, checked, and read back once written; a file that changed " +
+        "backed up outside the workspace first, checked, and read back once written; a file that changed " +
         "since the plan was made is left alone. A plan is used once, whatever the answer. Needs an MCP " +
         "client that can ask its user a question (elicitation); with one that cannot, nothing is written. " +
         "With `review` instead, applies what the person left ticked on a review's page, once they say they are done: " +
@@ -454,7 +454,7 @@ export function registerEditTools(server: McpServer, workspace: WorkspaceHolder,
         const made = madeIn.get(planId!);
         madeIn.delete(planId!);
         if (!plan || !made) throw new UserError("No such plan, or it was already used or has expired. Plan the edits again.");
-        // Refused before the person is asked anything when another library is open already.
+        // Refused before the person is asked anything when another workspace is open already.
         refuseUnlessOpen(made, await workspace.get().catch(() => undefined));
 
         // A form, specifically: a client offering only URL elicitation cannot show tick boxes.
@@ -487,7 +487,7 @@ export function registerEditTools(server: McpServer, workspace: WorkspaceHolder,
             .filter(([, value]) => value === true)
             .map(([key]) => Number(key.replace(/^(line|change)/, "")))
         );
-        // Asked again once this apply's turn comes -- another library can have been opened while the person
+        // Asked again once this apply's turn comes -- another workspace can have been opened while the person
         // read the lines, or while this waited behind another apply -- and no switch lands while it writes.
         return {
           answer: "accept",

@@ -56,10 +56,10 @@ function stylingOf(fixes: readonly LineFix[], styling: readonly LineStyling[], c
 /**
  * Where every attribute range goes, and so what each fix does to the styling
  * on its line, or why the edit cannot be made: ranges that cannot be moved
- * without a guess, or a document the edit cannot be planned in. A workspace
+ * without a guess, or a document the edit cannot be planned in. A database
  * document is planned as itself, a `.pro` file from its decoded message.
  * Each surface says the refusal its own way; both refuse for exactly these.
- * A workspace document's structural `changes` are planned with its lines,
+ * A database document's structural `changes` are planned with its lines,
  * so a change it cannot take -- one that would need a new container -- is
  * refused here too, before anybody is asked.
  */

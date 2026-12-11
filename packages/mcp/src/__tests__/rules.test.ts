@@ -97,7 +97,7 @@ describe("the team's rules", () => {
     await client.close();
   });
 
-  it("save a rule kept to other libraries whose macro this library lacks, and hold it to that macro where it runs", async () => {
+  it("save a rule kept to other libraries whose macro this workspace lacks, and hold it to that macro where it runs", async () => {
     const elsewhere = path.join(tmp, "team-elsewhere");
     fs.mkdirSync(elsewhere, { recursive: true });
     fs.writeFileSync(path.join(elsewhere, "RULES.md"), "# Rules\n");

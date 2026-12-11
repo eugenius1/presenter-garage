@@ -29,9 +29,9 @@ export interface ReportInput {
   b: Source;
   pairs: readonly Pair[];
   summary: Summary;
-  /** The main library, which a plan from the decisions writes into. */
+  /** The main workspace, which a plan from the decisions writes into. */
   prefer: string;
-  /** Open on the songs the other library has something to offer in. */
+  /** Open on the songs the other workspace has something to offer in. */
   offers?: boolean;
 }
 

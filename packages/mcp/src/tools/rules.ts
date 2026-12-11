@@ -100,10 +100,10 @@ function rulesNotes(loaded: LoadedRules): string[] {
  *
  * The same checks the command line's `check` and the apps run, so a model
  * and a person looking at the same song are told the same thing. Only files
- * with something to say are listed; a clean library comes back short.
+ * with something to say are listed; a clean workspace comes back short.
  *
  * Every song is checked against the configured groups and macros of the one
- * library the server has open, which is the library it is in.
+ * workspace the server has open, which is the workspace it is in.
  */
 export async function checkPresentations(
   root: string,
@@ -260,9 +260,9 @@ export async function saveRulesFile(rulesDirs: readonly string[], rules: unknown
     if (e instanceof RulesError) throw new UserError(e.message);
     throw e;
   }
-  // Refused before writing: a name the library's list does not have would
+  // Refused before writing: a name the workspace's list does not have would
   // make its rule find nothing, or everything. Only the rules that run
-  // everywhere are held to the list of the library open now. A rule kept to
+  // everywhere are held to the list of the workspace open now. A rule kept to
   // some libraries may be for another ProPresenter folder's, whose list is
   // not this one, so its macros are asked of each song it runs on, when it
   // is checked.

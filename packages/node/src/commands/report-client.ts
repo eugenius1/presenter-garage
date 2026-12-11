@@ -14,7 +14,7 @@ export const CLIENT = String.raw`
   };
   var LATER = { a: L.a + " edited later", b: L.b + " edited later", same: "same time", unknown: "no dates" };
   var SOURCES = data.dateSources;
-  // The same two libraries share one key, so a report written again keeps the picks made in the last one;
+  // The same two workspaces share one key, so a report written again keeps the picks made in the last one;
   // a pick's id names both files, and one for a song no longer there is simply not shown.
   var KEY = "presenter-garage-decisions:" + L.a + "=" + data.sources.a.root + ":" + L.b + "=" + data.sources.b.root;
   // By pair id: each item's pick, by item id, and for a pair with no items (a song only one side has), the song's.
@@ -154,11 +154,11 @@ export const CLIENT = String.raw`
     return el("div", null, [
       el("div", { "class": "side" }, [label, p.later === side ? el("span", { "class": "later", text: " · edited later" }) : null]),
       el("div", { text: song.file }),
-      // Only an edit in a workspace's history is called one: a .pro file's date moved whenever the song was shown.
+      // Only an edit in a database's history is called one: a .pro file's date moved whenever the song was shown.
       el("div", { "class": "muted", text: (e.source === "history" || e.source === "none" ? "Edited " : "Dated ") + date + " (" + SOURCES[e.source] + (e.peer ? ", computer " + e.peer : "") + ")" }),
       el("div", { "class": "muted", text: "Rule breaks by tier: " + song.breaks.join(" · ") + (rules ? " (" + rules + ")" : "") }),
       song.id ? el("div", { "class": "muted", text: "ID " + song.id }) : null,
-      // The same song saved again in this library, as the duplicate finder groups them.
+      // The same song saved again in this workspace, as the duplicate finder groups them.
       p.copies && p.copies[side] ? el("div", { "class": "copies", text: label + " also has this song as " + p.copies[side].map(function (c) {
         return c.file + " (" + Math.round(c.similarity * 100) + "% alike)";
       }).join(", ") }) : null

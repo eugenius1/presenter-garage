@@ -90,7 +90,7 @@ describe("how two versions differ", () => {
 });
 
 describe("which side was edited later", () => {
-  it("compares dates where both have one from a workspace's history", () => {
+  it("compares dates where both have one from a database's history", () => {
     const edit = (at: string): Edited => ({ at, source: "history", peer: "42" });
     expect(laterOf(edit("2026-11-12T00:00:00.000Z"), edit("2026-11-11T00:00:00.000Z"))).toBe("a");
     expect(laterOf(edit("2026-11-11T00:00:00.000Z"), edit("2026-11-12T00:00:00.000Z"))).toBe("b");
@@ -104,7 +104,7 @@ describe("which side was edited later", () => {
     }
   });
 
-  it("knows a workspace song nobody edited since the upgrade is older than an edit after it, and nothing more", () => {
+  it("knows a ProPresenter 22 song nobody edited since the upgrade is older than an edit after it, and nothing more", () => {
     const untouched: Edited = { source: "none", notAfter: "2026-11-07T16:50:47.000Z" };
     const dated: Edited = { at: "2026-01-01T00:00:00.000Z", source: "beforeUpgrade", notAfter: "2026-11-07T16:50:47.000Z" };
     const since: Edited = { at: "2026-11-10T00:00:00.000Z", source: "history" };
@@ -115,7 +115,7 @@ describe("which side was edited later", () => {
   });
 });
 
-describe("comparing two libraries", () => {
+describe("comparing two workspaces", () => {
   const labels = { a: "bas", b: "haut" };
   const run = (as: Song[], bs: Song[], prefer = "haut") => compareSongs(as, bs, { labels, prefer });
   const only = (pairs: Pair[]) => {
@@ -160,7 +160,7 @@ describe("comparing two libraries", () => {
   });
 
   it("matches every song in its own folder before any across folders", () => {
-    // Kept in library order, the song with no counterpart in its folder would
+    // Kept in workspace order, the song with no counterpart in its folder would
     // otherwise take DPS's before DPS's own song is reached.
     const pairs = run(
       [song({ name: "Psaume", groups: [CHORUS] }, "Autres/Psaume.pro"), song({ name: "Psaume", groups: [VERSE] }, "DPS/Psaume.pro")],
@@ -327,7 +327,7 @@ describe("comparing two libraries", () => {
       });
     });
 
-    it("then the base: the main library, or the first named when neither is", () => {
+    it("then the base: the main workspace, or the first named when neither is", () => {
       const other = song({ name: "S", groups: [{ name: "Couplet 1", slides: [["Que ton nom", "soit béni"]] }] });
       expect(only(run([other], [clean({ source: "none" })])).proposed).toEqual({
         pick: "b",
@@ -424,7 +424,7 @@ describe("the side-by-side view", () => {
   });
 });
 
-describe("the file a workspace song was made from", () => {
+describe("the file a ProPresenter 22 song was made from", () => {
   const id = "33333333-0000-4000-8000-000000000003";
   const at = (file: string, name: string, uuid?: string) => song({ name, uuid, groups: [VERSE] }, file);
 

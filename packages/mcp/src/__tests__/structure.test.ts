@@ -14,7 +14,7 @@ import { describeChange } from "../edits";
  * Renaming a group and swapping a macro through the MCP server, end to end:
  * `read_presentation` gives the addresses, `plan_slide_edits` plans,
  * `apply_slide_edits` asks the person with one tick box per change and
- * writes only what they left ticked. A `.pro` library with ProPresenter's
+ * writes only what they left ticked. A `.pro` workspace with ProPresenter's
  * configured lists beside it, built from the synthetic fixtures.
  */
 
@@ -169,7 +169,7 @@ describe("changing a song's structure through the MCP server", () => {
     expect(describeChange(rename({ link: tie("1", "A") }, { link: tie("2", "B") }, [0]))).toContain(
       "Tied to configured group “B” instead of “A”."
     );
-    // A tie kept by uuid alone, as a workspace's groups often keep one: its uuid said only where no configured group has it.
+    // A tie kept by uuid alone, as a database's groups often keep one: its uuid said only where no configured group has it.
     expect(describeChange(rename({ link: { uuid: "1" } }, { link: tie("1", "B") }, [0]))).toContain("Tied to configured group “B” instead of uuid 1.");
     expect(describeChange(rename({ link: { uuid: "1" } }, {}, []))).toContain("No longer tied to configured group uuid 1,");
     expect(describeChange(rename({}, { link: tie("1", "B") }, [0]))).toContain("Tied to configured group “B” instead of none.");

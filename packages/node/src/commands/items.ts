@@ -6,10 +6,10 @@ import type { Group, Slide } from "./song";
  * into: a group's name, a slide only one side has, a run of lines, a slide's
  * macros. A person takes each from one side or skips it, and the plan made
  * from their choices (`sync.ts`) turns each one taken from the other side
- * into changes to the base library.
+ * into changes to the base workspace.
  *
  * Worked out from the groups alone, so the report and the plan, which read
- * the libraries at different times, number them alike: an item's `id` is
+ * the workspaces at different times, number them alike: an item's `id` is
  * its row and its place in the row, the same for the same two versions.
  */
 

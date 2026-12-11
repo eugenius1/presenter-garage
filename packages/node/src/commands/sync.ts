@@ -14,16 +14,16 @@ import { songPath, type Source } from "./source";
 
 /**
  * A plan from a person's decisions on a comparison: every item they took
- * from the library being brought in, turned into changes to the base
- * library, as `plan_slide_edits` would plan them -- lines replaced, removed
+ * from the workspace being brought in, turned into changes to the base
+ * workspace, as `plan_slide_edits` would plan them -- lines replaced, removed
  * or added, a group renamed or dropped, a macro swapped or added, a slide
  * removed.
  *
- * Nothing here writes a library. The decisions are a proposal: the plan
+ * Nothing here writes a workspace. The decisions are a proposal: the plan
  * goes to a review page, where the person ticks each change as it is and as
  * it would be, and only `apply_slide_edits` writes, through `applyPlan()`
  * and its four guards (AGENTS.md). What cannot be planned -- a slide or a
- * group only the other library has, a change the file refuses -- is listed
+ * group only the other workspace has, a change the file refuses -- is listed
  * with the reason, never dropped in silence.
  */
 
@@ -59,7 +59,7 @@ interface Unit extends SyncEntry {
 
 /**
  * Plan every item the decisions take from the side that is not the base.
- * `a` and `b` are the two libraries read now, labelled as in the comparison.
+ * `a` and `b` are the two workspaces read now, labelled as in the comparison.
  */
 export async function planSync({ compare, decisions }: SyncInput, a: Source, b: Source): Promise<SyncResult> {
   const base = compare.base;
@@ -105,7 +105,7 @@ export async function planSync({ compare, decisions }: SyncInput, a: Source, b: 
       continue;
     }
     if (!pair || pair.fingerprint !== known.fingerprint) {
-      refuse("it has changed since the comparison: compare the libraries again");
+      refuse("it has changed since the comparison: compare the workspaces again");
       continue;
     }
     const items = (pair.differences ?? []).flatMap((d) => d.items);
@@ -181,7 +181,7 @@ export async function planSync({ compare, decisions }: SyncInput, a: Source, b: 
   return result;
 }
 
-const CHANGED = "it has changed since it was read: compare the libraries again";
+const CHANGED = "it has changed since it was read: compare the workspaces again";
 
 /** A file that no longer reads as it did when its places were found: every item of it refused. */
 class Changed extends Error {}
@@ -196,7 +196,7 @@ class Changed extends Error {}
 async function placesNow(file: string, song: Song): Promise<{ places: GroupPlace[]; sha256: string }> {
   const { bytes, sha256 } = await readWithHash(file);
   const opened = openPresentation(bytes);
-  if (opened.problem) throw new UserError("it no longer opens: compare the libraries again");
+  if (opened.problem) throw new UserError("it no longer opens: compare the workspaces again");
   const { groups, places } = songPlaces(opened.raw, opened.doc);
   if (JSON.stringify(groups) !== JSON.stringify(song.groups)) throw new UserError(CHANGED);
   return { places, sha256 };
@@ -220,7 +220,7 @@ export function requestsFor(
   const y = groups[other];
   switch (item.kind) {
     case "group":
-      if (item.side !== base || !place) return "only the other library has this group";
+      if (item.side !== base || !place) return "only the other workspace has this group";
       for (const slide of place.slides) changes.push({ path, kind: "removeSlide", slideIndex: slide.slideIndex });
       for (const groupIndex of place.groupIndexes) changes.push({ path, kind: "dropGroup", groupIndex });
       break;
@@ -229,7 +229,7 @@ export function requestsFor(
       for (const groupIndex of place.groupIndexes) changes.push({ path, kind: "renameGroup", groupIndex, name: y.name });
       break;
     case "slide": {
-      if (!place) return "these slides are in no group in the base library";
+      if (!place) return "these slides are in no group in the base workspace";
       if (item.side === base) {
         changes.push({ path, kind: "removeSlide", slideIndex: place.slides[item.slide].slideIndex });
         break;
@@ -240,7 +240,7 @@ export function requestsFor(
       break;
     }
     case "macros": {
-      if (!place || !x || !y) return "the slide is not in both libraries";
+      if (!place || !x || !y) return "the slide is not in both workspaces";
       const steps = macroSteps(x.slides[item.slides[base]].macros, y.slides[item.slides[other]].macros);
       if (typeof steps === "string") return steps;
       const slideIndex = place.slides[item.slides[base]].slideIndex;
@@ -249,7 +249,7 @@ export function requestsFor(
       break;
     }
     case "lines": {
-      if (!place || !x || !y) return "the slide is not in both libraries";
+      if (!place || !x || !y) return "the slide is not in both workspaces";
       const at = place.slides[item.slides[base]].lines;
       const mine = x.slides[item.slides[base]].lines;
       const theirs = y.slides[item.slides[other]].lines;
@@ -292,7 +292,7 @@ export function requestsFor(
  */
 function addedSlide(slide: number, x: Group | undefined, y: Group, place: GroupPlace, base: Side, path: string): RequestedChange | string {
   const theirs = y.slides[slide];
-  if (!x || x.slides.length === 0) return "the group has no slide in the base library to make a new one from";
+  if (!x || x.slides.length === 0) return "the group has no slide in the base workspace to make a new one from";
   if (theirs.lines.length === 0) return "the slide has no text, and a slide is added by its words";
   const rows = base === "a" ? alignBy(x.slides, y.slides, slideKey) : alignBy(y.slides, x.slides, slideKey).map(([o, b]) => [b, o] as const);
   const at = rows.findIndex(([, b]) => b === theirs);
@@ -302,7 +302,7 @@ function addedSlide(slide: number, x: Group | undefined, y: Group, place: GroupP
   const like = [...new Set([...before, ...(next ? [next] : []), ...x.slides])].find(
     (s) => JSON.stringify(s.macros) === JSON.stringify(theirs.macros) && oneBox(s)
   );
-  if (!like) return "no slide of the group in the base library triggers the same macros with its words in one text box, to make the new one from";
+  if (!like) return "no slide of the group in the base workspace triggers the same macros with its words in one text box, to make the new one from";
   return {
     path,
     kind: "addSlide",
@@ -330,7 +330,7 @@ async function planSong(
     try {
       [file] = await planFiles(roots, some.flatMap((u) => u.edits), some.flatMap((u) => u.changes), MAX_REVIEW_LINES);
     } catch (e) {
-      // A workspace that cannot be written at all refuses the whole run, as it would any plan.
+      // A database that cannot be written at all refuses the whole run, as it would any plan.
       if (!(e instanceof UserError) || e instanceof DatabaseRefused) throw e;
       return reasonOf(e.message);
     }
@@ -425,7 +425,7 @@ export interface SyncWritten {
  * Keep a sync plan for the person: a review folder inside `out`, as
  * `plan_slide_edits` makes one, with `sync.json` and `sync.txt` beside the
  * plan saying what each choice came to; or, where nothing could be
- * planned, a folder with those two alone. `libraries` is every library
+ * planned, a folder with those two alone. `workspaces` is every workspace
  * the run read, which the folder is kept out of.
  */
 export async function writeSync(

@@ -130,11 +130,11 @@ describe("check", () => {
     expect(JSON.parse(json.stdout)).toMatchObject({ out: second[0], breaks: { total: 3, byTier: [0, 3, 0], songs: 1, excepted: 1 }, source: { songs: 4 } });
   });
 
-  it("never writes inside the library it reads", async () => {
+  it("never writes inside the workspace it reads", async () => {
     const before = fs.readdirSync(library, { recursive: true });
     const io = capture();
     expect(await run(["check", `lib=${library}`, "--rules", team, "--out", path.join(library, "Songs", "results")], io)).toBe(1);
-    expect(io.stderr).toContain("is inside the library");
+    expect(io.stderr).toContain("is inside the workspace");
     expect(fs.readdirSync(library, { recursive: true })).toEqual(before);
   });
 

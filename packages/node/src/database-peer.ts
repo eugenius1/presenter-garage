@@ -11,7 +11,7 @@ import { workspacesDir } from "./database";
  * outside the workspace: on macOS (22.x) as `CRDTPeerIdentifier` in its
  * preferences, `com.renewedvision.propresenter`; where `media-manager.toml`
  * beside the workspaces carries a `peer_id`, as docs/propresenter-22-writing.md
- * found it did, that. Nothing in a workspace names the other computers' peers
+ * found it did, that. Nothing in a database names the other computers' peers
  * (docs/propresenter-22-workspaces.md), so they stay "another computer".
  *
  * Read only: the file is read and `defaults read` reads the preference.

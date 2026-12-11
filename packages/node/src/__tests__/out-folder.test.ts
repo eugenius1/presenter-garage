@@ -56,20 +56,20 @@ describe("writeOut", () => {
     expect(listing(dir)).toEqual(["songs", "songs/A.txt"]);
   });
 
-  it("refuses a folder inside a library, and makes nothing there", async () => {
+  it("refuses a folder inside a workspace, and makes nothing there", async () => {
     const library = path.join(tmp, "library");
     fs.mkdirSync(library);
-    await expect(dump(path.join(library, "results"), { "A.txt": "one" }, [library])).rejects.toThrow("is inside the library");
-    await expect(dump(library, { "A.txt": "one" }, [library])).rejects.toThrow("is inside the library");
+    await expect(dump(path.join(library, "results"), { "A.txt": "one" }, [library])).rejects.toThrow("is inside the workspace");
+    await expect(dump(library, { "A.txt": "one" }, [library])).rejects.toThrow("is inside the workspace");
     expect(fs.readdirSync(library)).toEqual([]);
   });
 
-  it("refuses an `out` that is a link into a library, before making anything", async () => {
+  it("refuses an `out` that is a link into a workspace, before making anything", async () => {
     const library = path.join(tmp, "linked-library");
     fs.mkdirSync(library);
     const out = path.join(tmp, "link-to-library");
     fs.symlinkSync(library, out);
-    await expect(dump(out, { "A.txt": "one" }, [library])).rejects.toThrow("is inside the library");
+    await expect(dump(out, { "A.txt": "one" }, [library])).rejects.toThrow("is inside the workspace");
     expect(fs.readdirSync(library)).toEqual([]);
   });
 

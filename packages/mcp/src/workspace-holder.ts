@@ -7,18 +7,18 @@ import { workspaceLabel, registeredWorkspaces, staleNotes, databaseAt, type Regi
 import { defaultBackupDir, openBackupDir } from "@presenter-garage/node/write";
 
 /**
- * The one library the server reads, and edits, at a time.
+ * The one workspace the server reads, and edits, at a time.
  *
- * One, because a song is checked against its own library's configured
+ * One, because a song is checked against its own workspace's configured
  * groups and macros, and edits are backed up and refused by the folder they
  * were planned in: with several open at once, either could quietly go to the
- * wrong one. Which library it is can change, from the command line's folder
+ * wrong one. Which workspace it is can change, from the command line's folder
  * to the client's roots or to one the person approved through `use_library`,
  * and everything that depends on it is worked out again each time:
  * `openWorkspaceAt()` is that work.
  */
 
-/** Where the library open now came from. */
+/** Where the workspace open now came from. */
 export type WorkspaceSource =
   /** The folder the server was started on. */
   | "configured"
@@ -33,18 +33,18 @@ export interface OpenWorkspace {
   /** The real path, as `openRoots` resolved it. */
   root: string;
   source: WorkspaceSource;
-  /** Whether it is a ProPresenter 22 workspace, which has no files of its own. */
+  /** Whether it is a ProPresenter 22 database, which has no files of its own. */
   isDatabase: boolean;
   /** What a model must know before trusting what it reads: that the folder is a copy ProPresenter no longer updates, say. */
   notes: string[];
-  /** The backup folder, as resolved against this library. Absent when nothing may be written here. */
+  /** The backup folder, as resolved against this workspace. Absent when nothing may be written here. */
   backupDir?: string;
 }
 
 export interface WorkspaceOptions {
   /** Write nothing, so no backup folder is needed. */
   readOnly?: boolean;
-  /** Where backups go, before it is checked against a library. Defaults to `defaultBackupDir()`. */
+  /** Where backups go, before it is checked against a workspace. Defaults to `defaultBackupDir()`. */
   backupDir?: string;
   /**
    * ProPresenter 22's registry, for the notes and for naming workspaces in
@@ -64,12 +64,12 @@ export async function presentWorkspaces(): Promise<RegisteredWorkspace[]> {
 }
 
 /**
- * Open a library: resolve it, say what to know about it, and check the
+ * Open a workspace: resolve it, say what to know about it, and check the
  * backup folder against it.
  *
- * The backup folder is checked for every library and not once at start-up,
+ * The backup folder is checked for every workspace and not once at start-up,
  * since one outside the first can be inside the next. One that cannot be
- * used turns editing off for this library rather than refusing it: no
+ * used turns editing off for this workspace rather than refusing it: no
  * backup, no write, but nothing stops a model reading.
  */
 export async function openWorkspaceAt(dir: string, source: WorkspaceSource, options: WorkspaceOptions = {}): Promise<OpenWorkspace> {
@@ -81,19 +81,19 @@ export async function openWorkspaceAt(dir: string, source: WorkspaceSource, opti
     return { root, source, isDatabase, notes, backupDir: await openBackupDir(options.backupDir ?? defaultBackupDir(), [root]) };
   } catch (e) {
     if (!(e instanceof UserError)) throw e;
-    return { root, source, isDatabase, notes: [...notes, `Editing is off for this library: ${e.message}`] };
+    return { root, source, isDatabase, notes: [...notes, `Editing is off for this workspace: ${e.message}`] };
   }
 }
 
 /**
- * Whether a folder is itself a ProPresenter library: a ProPresenter 22
- * workspace, or a ProPresenter folder holding `Libraries` or `Playlists`.
+ * Whether a folder is itself a ProPresenter workspace: a ProPresenter 22
+ * database, or a ProPresenter 7 folder holding `Libraries` or `Playlists`.
  *
  * Stricter than a folder the server is started on, which may also be the
  * folder above one: the client's roots are opened with nobody's approval,
  * and are usually the folders a person is working in rather than
  * ProPresenter's. A parent such as `~/Documents` would make everything in it
- * the library.
+ * the workspace.
  */
 export async function isProPresenterWorkspace(dir: string): Promise<boolean> {
   if (!(await isFolder(dir))) return false;
@@ -106,17 +106,17 @@ export async function isProPresenterWorkspace(dir: string): Promise<boolean> {
   return false;
 }
 
-/** The ProPresenter library directly inside a folder, as `Documents` holds `ProPresenter`, if there is one. */
+/** The ProPresenter workspace directly inside a folder, as `Documents` holds `ProPresenter`, if there is one. */
 async function workspaceInside(dir: string): Promise<string | undefined> {
   const inside = path.join(dir, "ProPresenter");
   return (await isProPresenterWorkspace(inside)) ? inside : undefined;
 }
 
-/** What `current_library` and `use_library` say about a library. */
+/** What `current_library` and `use_library` say about a workspace. */
 export interface WorkspaceAnswer {
   path: string;
   source: WorkspaceSource;
-  kind: "workspace" | "folder";
+  kind: "database" | "folder";
   /** Whether slide text can be edited here. */
   editing: boolean;
   backupDir?: string;
@@ -126,22 +126,22 @@ export interface WorkspaceAnswer {
 }
 
 /**
- * The library open now, and the changes to it, one at a time.
+ * The workspace open now, and the changes to it, one at a time.
  *
  * A change -- the client's roots read, or a switch the person approved --
  * waits for the one before, and every tool waits for any under way, so no
- * tool reads one library and writes another.
+ * tool reads one workspace and writes another.
  */
 export class WorkspaceHolder {
   private current: OpenWorkspace | undefined;
-  /** Why there is no library, when there is none. */
+  /** Why there is no workspace, when there is none. */
   private problem: string;
   /** What the client's roots came to, when that is worth saying. */
   private rootsNote: string | undefined;
   private changing: Promise<unknown> = Promise.resolve();
   private readonly listeners: ((workspace: OpenWorkspace | undefined) => void)[] = [];
 
-  /** The library to start on, or why there is none; also what the server falls back to when the client's roots name none. */
+  /** The workspace to start on, or why there is none; also what the server falls back to when the client's roots name none. */
   private readonly start: OpenWorkspace | { problem: string };
   private readonly options: WorkspaceOptions & { rulesDirs?: readonly string[] };
 
@@ -152,7 +152,7 @@ export class WorkspaceHolder {
     this.problem = "problem" in start ? start.problem : "";
   }
 
-  /** The library open now, once any change under way has been made. */
+  /** The workspace open now, once any change under way has been made. */
   async get(): Promise<OpenWorkspace> {
     await this.changing;
     if (!this.current) throw new UserError(this.problem);
@@ -161,11 +161,11 @@ export class WorkspaceHolder {
 
   /**
    * Run `write` with `expected` open, holding off any change until it is
-   * done: refused, writing nothing, if another library was opened first.
+   * done: refused, writing nothing, if another workspace was opened first.
    *
    * Checked once this run's turn comes, not when it was asked for, so an
    * apply that waited behind another, or behind a switch, is checked against
-   * the library open as it starts; and nothing can open another library while
+   * the workspace open as it starts; and nothing can open another workspace while
    * it writes.
    */
   whileOpen<T>(expected: Pick<OpenWorkspace, "root" | "backupDir">, write: () => Promise<T>): Promise<T> {
@@ -175,17 +175,17 @@ export class WorkspaceHolder {
     });
   }
 
-  /** The library open now, without waiting for a change under way. */
+  /** The workspace open now, without waiting for a change under way. */
   peek(): OpenWorkspace | undefined {
     return this.current;
   }
 
-  /** Called with the new library whenever it changes. */
+  /** Called with the new workspace whenever it changes. */
   onChange(listener: (workspace: OpenWorkspace | undefined) => void): void {
     this.listeners.push(listener);
   }
 
-  /** Run a change once those before it are done. A change that fails leaves the library as it was. */
+  /** Run a change once those before it are done. A change that fails leaves the workspace as it was. */
   private queue<T>(change: () => Promise<T>): Promise<T> {
     const run = this.changing.then(change);
     this.changing = run.catch(() => undefined);
@@ -199,7 +199,7 @@ export class WorkspaceHolder {
     if (changed) for (const listener of this.listeners) listener(workspace);
   }
 
-  /** Open `dir` in place of the library open now: a switch the person has approved. */
+  /** Open `dir` in place of the workspace open now: a switch the person has approved. */
   switchTo(dir: string): Promise<OpenWorkspace> {
     return this.queue(async () => {
       const opened = await openWorkspaceAt(dir, "approved", this.options);
@@ -210,8 +210,8 @@ export class WorkspaceHolder {
   }
 
   /**
-   * Take the library from the client's roots: the first that is a
-   * ProPresenter library. With none of them one, the library the server
+   * Take the workspace from the client's roots: the first that is a
+   * ProPresenter workspace. With none of them one, the workspace the server
    * started on stays or comes back, and the notes say why.
    */
   useClientRoots(list: () => Promise<{ uri: string; name?: string }[]>): Promise<void> {
@@ -233,13 +233,13 @@ export class WorkspaceHolder {
       }
       if (chosen === undefined) {
         const fallback = await this.reopenStart();
-        // A folder holding a library is not opened as one, but the library inside it can be, once the person approves.
+        // A folder holding a workspace is not opened as one, but the workspace inside it can be, once the person approves.
         const parents: string[] = [];
         for (const folder of folders) {
           const inside = await workspaceInside(folder);
           if (inside) {
             parents.push(
-              `${folder} holds the ProPresenter library ${inside} but is not one itself, so it is not read: ` +
+              `${folder} holds the ProPresenter workspace ${inside} but is not one itself, so it is not read: ` +
                 `use_library with ${inside} opens it once the person approves.`
             );
           }
@@ -248,8 +248,8 @@ export class WorkspaceHolder {
           roots.length === 0
             ? undefined
             : [
-                `None of the client's folders (${folders.join(", ") || roots.map((r) => r.uri).join(", ")}) is a ProPresenter library, so ` +
-                  (fallback ? `${fallback.root} is read instead.` : "no library is open."),
+                `None of the client's folders (${folders.join(", ") || roots.map((r) => r.uri).join(", ")}) is a ProPresenter workspace, so ` +
+                  (fallback ? `${fallback.root} is read instead.` : "no workspace is open."),
                 ...parents,
               ].join(" ");
         return;
@@ -263,16 +263,16 @@ export class WorkspaceHolder {
       }
       this.rootsNote =
         folders.length > 1
-          ? `The client offered ${folders.length} folders; ${opened.root} is the first that is a ProPresenter library, and the only one read.`
+          ? `The client offered ${folders.length} folders; ${opened.root} is the first that is a ProPresenter workspace, and the only one read.`
           : undefined;
       this.set(opened);
     });
   }
 
   /**
-   * The library the server started on, opened again: left as it is if it is
+   * The workspace the server started on, opened again: left as it is if it is
    * the one open, so a person's approved switch is not undone by roots that
-   * name no library.
+   * name no workspace.
    */
   private async reopenStart(): Promise<OpenWorkspace | undefined> {
     if (this.current && this.current.source !== "client") return this.current;
@@ -291,7 +291,7 @@ export class WorkspaceHolder {
   }
 
   /**
-   * A library as the person is asked about it: a ProPresenter 22 workspace by
+   * A workspace as the person is asked about it: a ProPresenter 22 workspace by
    * its name as well as its path, which ends in a UUID. See `workspaceLabel`.
    */
   async label(root: string): Promise<string> {
@@ -301,10 +301,10 @@ export class WorkspaceHolder {
     return workspaceLabel(root, real);
   }
 
-  /** What to say about the library open now. */
+  /** What to say about the workspace open now. */
   async describe(): Promise<WorkspaceAnswer> {
     const workspace = await this.get();
-    // Taken with the library, before anything else is awaited: a change in between would pair one library with another's note.
+    // Taken with the workspace, before anything else is awaited: a change in between would pair one workspace with another's note.
     const rootsNote = this.rootsNote;
     let rules: FoundRules | undefined;
     try {
@@ -316,12 +316,12 @@ export class WorkspaceHolder {
   }
 }
 
-/** A plan made in `expected` is refused in any other library: its paths, and where its backups go, are that library's. */
+/** A plan made in `expected` is refused in any other workspace: its paths, and where its backups go, are that workspace's. */
 export function refuseUnlessOpen(expected: Pick<OpenWorkspace, "root" | "backupDir">, open: OpenWorkspace | undefined): void {
   if (open?.root === expected.root && open.backupDir === expected.backupDir) return;
   throw new UserError(
-    `This plan was made in ${expected.root}, and the library open now is ${open?.root ?? "none"}, so nothing was written. ` +
-      "Plan the edits again in the library open now."
+    `This plan was made in ${expected.root}, and the workspace open now is ${open?.root ?? "none"}, so nothing was written. ` +
+      "Plan the edits again in the workspace open now."
   );
 }
 
@@ -329,7 +329,7 @@ export function describeWorkspace(workspace: OpenWorkspace, notes: string[], rul
   return {
     path: workspace.root,
     source: workspace.source,
-    kind: workspace.isDatabase ? "workspace" : "folder",
+    kind: workspace.isDatabase ? "database" : "folder",
     editing: workspace.backupDir !== undefined,
     ...(workspace.backupDir ? { backupDir: workspace.backupDir } : {}),
     notes,

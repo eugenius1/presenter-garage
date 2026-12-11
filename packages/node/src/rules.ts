@@ -133,7 +133,7 @@ export async function saveRules(markdown: string, value: unknown, compiledFrom?:
   if (path.basename(markdown) !== RULES_MD || !(await exists(markdown))) {
     throw new UserError(`Rules are saved beside a ${RULES_MD}, and ${markdown} is not one.`);
   }
-  if (await isInDatabase(markdown)) throw new UserError(`${markdown} is inside a ProPresenter workspace, which rules.json is never written into.`);
+  if (await isInDatabase(markdown)) throw new UserError(`${markdown} is inside a ProPresenter 22 workspace, which rules.json is never written into.`);
   let set: RuleSet;
   try {
     set = parseRules(value);
@@ -189,7 +189,7 @@ export async function rulesConfiguration(roots: readonly string[]): Promise<Rule
   const { list: groups } = readGroupsList;
   const { list: macros } = readMacrosList;
   const problems = [readGroupsList.problem, readMacrosList.problem].filter((p): p is string => p !== undefined);
-  // An empty list is no list to check names against, and the check then says nothing: said here, so that is not mistaken for a clean library.
+  // An empty list is no list to check names against, and the check then says nothing: said here, so that is not mistaken for a clean workspace.
   if (groups?.length === 0) problems.push("The configured group list is empty, so group names were not checked against it.");
   if (macros?.length === 0) problems.push("The configured macro list is empty, so macro names were matched as slides recorded them and not checked against it.");
   return { ...(groups ? { groups } : {}), ...(macros ? { macros } : {}), problems };

@@ -134,7 +134,7 @@ export function rootAt(snapshot: Uint8Array, version: Readonly<Record<string, nu
   }
 }
 
-/** A presentation's stored snapshot, refused for anything that is not one in a workspace. */
+/** A presentation's stored snapshot, refused for anything that is not one in a database. */
 export async function presentationSnapshot(file: string): Promise<{ snapshot: Uint8Array; sha256: string }> {
   const found = await documentAt(file);
   if (!found) throw new UserError(`${file}: only a ProPresenter 22 workspace keeps a presentation's history.`);
