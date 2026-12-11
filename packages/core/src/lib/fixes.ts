@@ -41,9 +41,10 @@ import { contextSlides, type ContextSlide } from "./slide-context";
 import type { RawDoc } from "./decode";
 import type { Finding } from "./rules";
 import { AttributeRangeError, rangesAfter, type LineStyling } from "./ranges";
-import { readStructure, sameStructure, StaleChange, type SlideAdd } from "./structure";
+import { readStructure, sameStructure, type SlideAdd } from "./structure";
 import { split, type Edit } from "./edit";
-import { addedBoxes, applyStructure, boxSources, expectStructure, reordered } from "./structure-apply";
+import { asRead, readsBackWhole } from "./footprint";
+import { addedBoxes, applyStructure, boxSources, expectStructure, reordered, structural } from "./structure-apply";
 import { newSlideWords, writeNewSlides } from "./new-slide";
 
 /**
@@ -456,7 +457,9 @@ export class FixError extends Error {
  * - re-reading the result gives exactly the lines that were promised, every
  *   other line included, and exactly the structure promised -- every group,
  *   the order of the slides, every arrangement and every macro on every
- *   slide -- whether or not a change was meant to touch it.
+ *   slide -- whether or not a change was meant to touch it; and the whole
+ *   message, every field at any depth, as read outside the parts each edit
+ *   says it may change (`readsBackWhole()` in `footprint.ts`).
  *
  * The last is the one that matters most. Everything upstream is tested, but a
  * file nobody has seen is still a file nobody has seen, and a wrong splice is
@@ -491,6 +494,7 @@ export function applyFixes(bytes: Uint8Array, edits: readonly Edit[]): Uint8Arra
     throw e;
   }
   const structure = readStructure(doc);
+  const whole = asRead(doc, edits);
   const expectedStructure = structural(() => expectStructure(structure, changes));
   const words = newSlideWords(doc, before, changes);
 
@@ -508,6 +512,7 @@ export function applyFixes(bytes: Uint8Array, edits: readonly Edit[]): Uint8Arra
   const addedRanges = new Map([...added].map(([boxIndex, add]) => [boxIndex, words.get(add)!.ranges]));
   verifyRanges(textBoxRanges(reread), planned, boxSources(before, slides), addedRanges);
   if (!sameStructure(readStructure(reread), expectedStructure)) throw new FixError("verifyFailed");
+  if (!readsBackWhole(whole, reread, changes, () => decodePresentation(bytes))) throw new FixError("verifyFailed");
   return written;
 }
 
@@ -616,16 +621,6 @@ function expected(box: { lines: RtfLine[] }, fixes: readonly LineFix[]): string[
     const text = changed.has(index) ? changed.get(index)! : line.text;
     return [...added(index, "before"), ...(text === null ? [] : [text]), ...added(index, "after")];
   });
-}
-
-/** Run a step of a structural change, saying a change that no longer fits as the refusal it is. */
-export function structural<T>(step: () => T): T {
-  try {
-    return step();
-  } catch (e) {
-    if (e instanceof StaleChange) throw new FixError(e.reason);
-    throw e;
-  }
 }
 
 /**

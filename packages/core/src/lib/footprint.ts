@@ -1,6 +1,7 @@
 import { messageType, type RawDoc } from "./decode";
+import { editFootprint, kindOf, type Edit } from "./edit";
 import { textBoxAddresses } from "./presentation";
-import { canonical } from "./structure";
+import { canonical, type StructureChange } from "./structure";
 
 /**
  * Guard 4's last word on a `.pro` file: the whole message read back, not
@@ -75,11 +76,13 @@ export interface FootprintContext {
   text(boxIndex: number): Footprint | undefined;
 }
 
+/** Where things are in `raw` as it is now: later changes to the message do not move what it says. */
 export function footprintContext(raw: RawDoc): FootprintContext {
   const doc = raw as Json;
-  const cues: Json[] = doc.cues ?? [];
+  const cues: Json[] = [...(doc.cues ?? [])];
+  const groups: Json[] = [...(doc.cue_groups ?? [])];
   const cueKeys = keysOf(cues, cueUuid);
-  const groupKeys = keysOf(doc.cue_groups ?? [], groupUuid);
+  const groupKeys = keysOf(groups, groupUuid);
   const keyOf = (keys: string[], list: Json[], uuidOf: (item: Json) => unknown, uuid: string) => {
     const at = list.findIndex((item) => typeof uuidOf(item) === "string" && (uuidOf(item) as string).toLowerCase() === uuid.toLowerCase());
     // A uuid that is not there names a key nothing has: one that is only after, a copy's, say.
@@ -93,7 +96,7 @@ export function footprintContext(raw: RawDoc): FootprintContext {
   );
   return {
     cue: (uuid) => ["cues", keyOf(cueKeys, cues, cueUuid, uuid)],
-    group: (uuid) => ["cue_groups", keyOf(groupKeys, doc.cue_groups ?? [], groupUuid, uuid)],
+    group: (uuid) => ["cue_groups", keyOf(groupKeys, groups, groupUuid, uuid)],
     groupAt: (index) => ["cue_groups", groupKeys[index] ?? `#${index}`],
     text: (boxIndex) => texts.get(boxIndex),
   };
@@ -135,4 +138,32 @@ export function outside(tree: Json, footprints: readonly Footprint[]): Json {
 /** Whether two keyed messages are the same everywhere outside the footprints. */
 export function sameOutside(before: Json, after: Json, footprints: readonly Footprint[]): boolean {
   return canonical(outside(before, footprints)) === canonical(outside(after, footprints));
+}
+
+/** A message as read, before any edit changes it: the whole of it, keyed, and every part the edits may change. */
+export interface AsRead {
+  baseline: Json;
+  at: FootprintContext;
+  footprints: Footprint[];
+}
+
+/** `raw` as read, for `readsBackWhole()`; taken before any edit changes it. */
+export function asRead(raw: RawDoc, edits: readonly Edit[]): AsRead {
+  const at = footprintContext(raw);
+  return { baseline: keyed(raw), at, footprints: edits.flatMap((edit) => editFootprint(edit, at)) };
+}
+
+/**
+ * Guard 4's whole-message read-back on a `.pro` file: `reread`, the message
+ * as written and read again, is the message as read everywhere outside the
+ * footprints of its edits; and every change with a check of its own holds
+ * it, against the message as read (`read`, decoded only if one is needed).
+ * docs/adr/0003-footprint-read-back.md says why.
+ */
+export function readsBackWhole({ baseline, at, footprints }: AsRead, reread: RawDoc, changes: readonly StructureChange[], read: () => RawDoc): boolean {
+  if (!sameOutside(baseline, keyed(reread), footprints)) return false;
+  const checked = changes.filter((change) => kindOf(change).check);
+  if (checked.length === 0) return true;
+  const before = read();
+  return checked.every((change) => kindOf(change).check!(before, reread, change as never, at));
 }

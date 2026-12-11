@@ -1,9 +1,9 @@
-import { FixError, spliceBoxes, structural, verifyLines, type LineFix } from "./fixes";
+import { FixError, spliceBoxes, verifyLines, type LineFix } from "./fixes";
 import { readPresentation, textBoxAddresses, type PresentationDoc, type TextBoxAddress } from "./presentation";
 import { isAllCaps, rangesAfter, type LineStyling } from "./ranges";
 import { decodeRtf, encodeRtf } from "./rtf";
 import { readStructure, sameStructure, type PresentationStructure, type SlideAdd } from "./structure";
-import { addedBoxes, boxSources, expectStructure, reordered } from "./structure-apply";
+import { addedBoxes, boxSources, expectStructure, reordered, structural } from "./structure-apply";
 import { isObject, presentationFromDatabase } from "./database";
 import { inOrder, isLine, kindOf as editKind, split, type Edit, type LoroContext } from "./edit";
 import { applyOps, comparable, cueKey, locate, valueAt, type LoroKey, type StructureOp, type ValueEdit } from "./database-structure";

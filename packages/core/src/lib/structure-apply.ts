@@ -1,6 +1,7 @@
 import { groupBy } from "./collections";
 import type { RawDoc } from "./decode";
 import { inOrder, kindOf } from "./edit";
+import { FixError } from "./fixes";
 import type { PresentationDoc } from "./presentation";
 import { StaleChange, type PresentationStructure, type SlideAdd, type StructureChange } from "./structure";
 
@@ -108,4 +109,14 @@ export function addedBoxes(
     }
   }
   return out;
+}
+
+/** Run a step of a structural change, saying a change that no longer fits as the refusal it is. */
+export function structural<T>(step: () => T): T {
+  try {
+    return step();
+  } catch (e) {
+    if (e instanceof StaleChange) throw new FixError(e.reason);
+    throw e;
+  }
 }
