@@ -959,14 +959,14 @@ describe("the desktop app", () => {
     expect(screen.queryByRole("heading", { name: "Revision history" })).not.toBeInTheDocument();
     unmount();
 
-    vi.stubGlobal(BRIDGE_GLOBAL, fakeBridge({ workspace: { name: "Church", cloud: false } }));
+    vi.stubGlobal(BRIDGE_GLOBAL, fakeBridge({ database: { name: "Church", cloud: false } }));
     renderTool();
     await openFolder(user);
     expect(screen.getByRole("heading", { name: "Revision history" })).toBeInTheDocument();
   });
 
   it("says why a run wrote nothing, in the reader's language", async () => {
-    vi.stubGlobal(BRIDGE_GLOBAL, fakeBridge({ workspace: { name: "Church", cloud: false } }));
+    vi.stubGlobal(BRIDGE_GLOBAL, fakeBridge({ database: { name: "Church", cloud: false } }));
     result = { files: [], refused: { code: "propresenterOpen", detail: "English from the shell" } };
     const user = userEvent.setup();
     renderTool();
@@ -1069,7 +1069,7 @@ describe("the desktop app", () => {
   });
 
   it("writes to a Cloud workspace, with the Cloud warning beside the button", async () => {
-    vi.stubGlobal(BRIDGE_GLOBAL, fakeBridge({ workspace: { name: "Church", cloud: true } }));
+    vi.stubGlobal(BRIDGE_GLOBAL, fakeBridge({ database: { name: "Church", cloud: true } }));
     const user = userEvent.setup();
     renderTool();
     await openFolder(user);
@@ -1081,7 +1081,7 @@ describe("the desktop app", () => {
   });
 
   it("gives no Cloud warning for a workspace kept on this computer", async () => {
-    vi.stubGlobal(BRIDGE_GLOBAL, fakeBridge({ workspace: { name: "Church", cloud: false } }));
+    vi.stubGlobal(BRIDGE_GLOBAL, fakeBridge({ database: { name: "Church", cloud: false } }));
     const user = userEvent.setup();
     renderTool();
     await openFolder(user);

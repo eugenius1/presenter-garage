@@ -1,19 +1,19 @@
 import { isContainer, LoroDoc, LoroList, LoroMap, LoroTree, type TreeID } from "loro-crdt/base64";
 import { describe, expect, it } from "vitest";
 import { FixError } from "@presenter-garage/core/lib/fixes";
-import type { BoxEdit, StructureOp, ValueEdit, WorkspaceEdit } from "@presenter-garage/core/lib/workspace-edit";
+import type { BoxEdit, StructureOp, ValueEdit, DatabaseEdit } from "@presenter-garage/core/lib/database-edit";
 import { checkValues, editDocument } from "../loro-edit";
 
 /**
  * The edit made on a Loro document itself, on documents built by hand: each
  * place it finds the document shaped otherwise than the plan read it is
  * refused as `documentShape`, and nothing it sets is a container. The
- * workspaces built as real ones are in `workspace-structure.test.ts` and
- * `workspace-slides.test.ts`.
+ * workspaces built as real ones are in `database-structure.test.ts` and
+ * `database-slides.test.ts`.
  */
 
 const edit = ({ boxes = [], values = [], ops = [] }: { boxes?: BoxEdit[]; values?: ValueEdit[]; ops?: StructureOp[] }) =>
-  ({ boxes, values, ops }) as unknown as WorkspaceEdit;
+  ({ boxes, values, ops }) as unknown as DatabaseEdit;
 
 const refusal = (fn: () => unknown) => {
   try {

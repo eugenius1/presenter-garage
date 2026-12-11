@@ -18,7 +18,7 @@ import { slidesInOrder } from "./presentation";
  * from the decoded message, as a text fix is, and carried out by the same
  * writers: `applyFixes()` for a `.pro` file, and the workspace staging for a
  * ProPresenter 22 document, which says each change again in the Loro
- * document's terms (`workspace-edit.ts`).
+ * document's terms (`database-edit.ts`).
  *
  * Guard 4 reads the *whole* structure back, not the changed part: every
  * group, every slide in order, every arrangement and every macro on every
@@ -29,7 +29,7 @@ import { slidesInOrder } from "./presentation";
  * Most structural changes set values on messages that are already there,
  * or take messages out. A slide copied and a macro added make new ones: in
  * a workspace document, new containers, made and checked as
- * `workspace-copy.ts` and `packages/node/src/loro-edit.ts` say.
+ * `database-copy.ts` and `packages/node/src/loro-edit.ts` say.
  */
 
 /** Which configured group a song's group is tied to: `application_group_identifier` and `application_group_name`. */
@@ -520,7 +520,7 @@ export function sameStructure(a: PresentationStructure, b: PresentationStructure
 
 /**
  * One spelling of a value, keys in order and unset fields left out, to
- * compare two by. Not `stableJson()` in `workspace-edit.ts`, which spells
+ * compare two by. Not `stableJson()` in `database-edit.ts`, which spells
  * bytes too: that file imports this one, and a structure holds no bytes.
  */
 export function canonical(value: unknown): string {

@@ -3,7 +3,7 @@ import fs, { type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { isPresentationFile } from "@presenter-garage/core/lib/folder";
 import { isInside, LibraryError, type FoundFile, type FoundTheme } from "./paths";
-import { documentAt, workspaceAt, workspaceOf, workspacesIn } from "./workspace";
+import { documentAt, databaseAt, databaseOf, workspacesIn } from "./database";
 
 export { isInside, LibraryError, type FoundFile, type FoundTheme };
 
@@ -20,7 +20,7 @@ export { isInside, LibraryError, type FoundFile, type FoundTheme };
  * the checks here to know a path is still the one it was given.
  *
  * A root can also be a ProPresenter 22 workspace, which keeps its documents
- * in a database instead of files. `workspace.ts` gives each document the path
+ * in a database instead of files. `database.ts` gives each document the path
  * its file used to have, and every function here asks it before asking the
  * disk, so a caller never has to know which kind of library it is reading.
  */
@@ -50,7 +50,7 @@ export async function openRoots(dirs: readonly string[]): Promise<string[]> {
     }
     roots.push(real);
     // Recognised now, so a path handed out later is known to be a document's.
-    if (await workspaceAt(real)) continue;
+    if (await databaseAt(real)) continue;
     // The folder of workspaces is not one, and would read as an empty library
     // with nothing to say the folder inside it was meant.
     const inside = await workspacesIn(real);
@@ -75,8 +75,8 @@ export async function resolveInRoots(roots: readonly string[], p: string): Promi
   const candidates = path.isAbsolute(p) ? [p] : roots.map((root) => path.join(root, p));
   let outside = false;
   for (const candidate of candidates) {
-    const inWorkspace = await resolveInWorkspace(roots, path.resolve(candidate));
-    if (inWorkspace) return inWorkspace;
+    const inDatabase = await resolveInDatabase(roots, path.resolve(candidate));
+    if (inDatabase) return inDatabase;
     let real: string;
     try {
       real = await fs.realpath(candidate);
@@ -98,12 +98,12 @@ export async function resolveInRoots(roots: readonly string[], p: string): Promi
  * the root either: the path is only ever a key into the workspace's own list.
  * Only a workspace that is one of the roots answers.
  */
-async function resolveInWorkspace(roots: readonly string[], p: string): Promise<string | undefined> {
-  const workspace = await workspaceOf(p);
-  if (!workspace || !roots.includes(workspace.root)) return undefined;
+async function resolveInDatabase(roots: readonly string[], p: string): Promise<string | undefined> {
+  const database = await databaseOf(p);
+  if (!database || !roots.includes(database.root)) return undefined;
   // The document's own spelling, since a path arrives in whatever case and
   // accent composition the caller had.
-  return (await workspace.find(p))?.path ?? ((await workspace.hasFolder(p)) ? p : undefined);
+  return (await database.find(p))?.path ?? ((await database.hasFolder(p)) ? p : undefined);
 }
 
 /**
@@ -144,7 +144,7 @@ async function isSameFile(file: string, handle: FileHandle): Promise<boolean> {
  */
 export async function readFoundFile(file: string): Promise<FoundFile> {
   const stored = await documentAt(file);
-  if (stored) return stored.workspace.read(stored.document);
+  if (stored) return stored.database.read(stored.document);
   let handle;
   try {
     handle = await fs.open(file, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
@@ -170,17 +170,17 @@ export async function readFoundFile(file: string): Promise<FoundFile> {
  */
 export async function statFoundFile(file: string): Promise<{ size: number; modified: Date } | undefined> {
   const stored = await documentAt(file);
-  if (stored) return stored.workspace.stat(stored.document);
+  if (stored) return stored.database.stat(stored.document);
   const stat = await fs.lstat(file).catch(() => undefined);
   return stat?.isFile() ? { size: stat.size, modified: stat.mtime } : undefined;
 }
 
 /** Whether a path `resolveInRoots` returned is a file rather than a folder. */
 export async function isFile(real: string): Promise<boolean> {
-  const workspace = await workspaceOf(real);
-  if (workspace) {
-    if (await workspace.find(real)) return true;
-    if (await workspace.hasFolder(real)) return false;
+  const database = await databaseOf(real);
+  if (database) {
+    if (await database.find(real)) return true;
+    if (await database.hasFolder(real)) return false;
   }
   return (await fs.stat(real)).isFile();
 }
@@ -194,7 +194,7 @@ export async function readLibraryFile(roots: readonly string[], p: string): Prom
 /** A folder inside the roots, for tools that take one. */
 export async function resolveFolder(roots: readonly string[], p: string): Promise<string> {
   const real = await resolveInRoots(roots, p);
-  if (await (await workspaceOf(real))?.hasFolder(real)) return real;
+  if (await (await databaseOf(real))?.hasFolder(real)) return real;
   const stat = await fs.stat(real).catch(() => undefined);
   if (!stat?.isDirectory()) throw new LibraryError(`Not a folder: ${p}`);
   return real;
@@ -219,9 +219,9 @@ export async function findPresentations(
   const pending: string[] = [];
   for (const dir of dirs) {
     // A workspace has no presentation files to walk to: its list is the answer.
-    const workspace = await workspaceOf(dir);
-    if (!workspace) pending.push(dir);
-    else files.push(...(await workspace.list("Presentation", dir)));
+    const database = await databaseOf(dir);
+    if (!database) pending.push(dir);
+    else files.push(...(await database.list("Presentation", dir)));
   }
   if (files.length >= MAX_WALK_FILES) return { files: files.slice(0, MAX_WALK_FILES), truncated: true };
 
@@ -306,7 +306,7 @@ export function findMacros(roots: readonly string[]): Promise<string | undefined
 export async function findThemes(roots: readonly string[]): Promise<FoundTheme[]> {
   const themes: FoundTheme[] = [];
   const seen = new Set<string>();
-  for (const root of roots) themes.push(...((await (await workspaceAt(root))?.themes()) ?? []));
+  for (const root of roots) themes.push(...((await (await databaseAt(root))?.themes()) ?? []));
   for (const folder of showFolders(roots)) {
     const dir = path.join(folder, "Themes");
     const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);

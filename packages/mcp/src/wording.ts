@@ -174,8 +174,8 @@ export function lineSaid(fix: LineFix, styling?: string[]): string {
 /** What a person is told before anything in these files is written: a Cloud workspace's warning, and to close ProPresenter. */
 export function beforeWriting(files: readonly PlannedFile[]): { cloud: string; closed: string } {
   return {
-    cloud: files.some((file) => file.workspace?.cloud) ? `${t.tools.presentations.cloudWrite} ` : "",
-    closed: files.some((file) => file.workspace)
+    cloud: files.some((file) => file.database?.cloud) ? `${t.tools.presentations.cloudWrite} ` : "",
+    closed: files.some((file) => file.database)
       ? "Quit ProPresenter first: while it has the workspace open, nothing is written."
       : "If ProPresenter has one of these open, close it first: ProPresenter may save its own copy over the change.",
   };

@@ -20,11 +20,11 @@ import {
   workspaceDocument,
   workspacePlaylists,
   workspacePresentation,
-} from "@presenter-garage/core/lib/__tests__/workspace-fixtures";
-import { createWorkspace, putDocument, sqlite, storeOf } from "@presenter-garage/node/__tests__/workspace-db";
+} from "@presenter-garage/core/lib/__tests__/database-fixtures";
+import { createWorkspace, putDocument, sqlite, storeOf } from "@presenter-garage/node/__tests__/database-db";
 import { openRoots } from "@presenter-garage/node/library";
 import { applyPlan as applyAcross, planSlideEdits, PlanStore } from "@presenter-garage/node/edits";
-import { createWritableWorkspace, presentationRoot, putPresentation } from "@presenter-garage/node/__tests__/workspace-writable";
+import { createWritableWorkspace, presentationRoot, putPresentation } from "@presenter-garage/node/__tests__/database-writable";
 import { createI18n } from "@presenter-garage/core/i18n/core";
 import { callTool, connect } from "./connect";
 
@@ -195,7 +195,7 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
   let edit: (name: string, args?: Record<string, unknown>) => ReturnType<typeof callTool>;
 
   beforeAll(async () => {
-    dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-mcp-workspace-edit-")));
+    dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-mcp-database-edit-")));
     root = createWritableWorkspace(dir);
     putPresentation(root, "Song", presentationRoot());
     // The box that opens "Que ton nom,": All Caps on "ton nom," alone, and a range past the end of the text.

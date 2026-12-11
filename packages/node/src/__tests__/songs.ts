@@ -3,9 +3,9 @@ import path from "node:path";
 import { LoroDoc } from "loro-crdt/base64";
 import { encodeDocument, messageType } from "@presenter-garage/core/lib/decode";
 import { presentationEntry } from "@presenter-garage/core/lib/playlists";
-import { workspacePresentation } from "@presenter-garage/core/lib/__tests__/workspace-fixtures";
-import { createWorkspace, putDocument, sqlite } from "./workspace-db";
-import { REGISTRY_SCHEMA } from "./workspace-writable";
+import { workspacePresentation } from "@presenter-garage/core/lib/__tests__/database-fixtures";
+import { createWorkspace, putDocument, sqlite } from "./database-db";
+import { REGISTRY_SCHEMA } from "./database-writable";
 
 /**
  * Songs built for the tests: a `.pro` file from a few lines of description,

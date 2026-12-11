@@ -5,7 +5,7 @@ import path from "node:path";
 import { decodeGroupsDocument, decodeMacrosDocument, readGroups, readMacros } from "@presenter-garage/core/lib/configuration";
 import { DEFAULT_RULES, libraryOfSong, parseRules, RulesError, type RuleConfiguration, type RuleSet } from "@presenter-garage/core/lib/rules";
 import { findGroups, findMacros, LibraryError, readLibraryFile } from "./library";
-import { isInWorkspace } from "./workspace";
+import { isInDatabase } from "./database";
 import { sha256 } from "./write";
 
 /**
@@ -133,7 +133,7 @@ export async function saveRules(markdown: string, value: unknown, compiledFrom?:
   if (path.basename(markdown) !== RULES_MD || !(await exists(markdown))) {
     throw new LibraryError(`Rules are saved beside a ${RULES_MD}, and ${markdown} is not one.`);
   }
-  if (await isInWorkspace(markdown)) throw new LibraryError(`${markdown} is inside a ProPresenter workspace, which rules.json is never written into.`);
+  if (await isInDatabase(markdown)) throw new LibraryError(`${markdown} is inside a ProPresenter workspace, which rules.json is never written into.`);
   let set: RuleSet;
   try {
     set = parseRules(value);

@@ -16,8 +16,8 @@ import {
 import { CONTEXT_SLIDES, macroNames, slideHeading, type ContextSlide } from "@presenter-garage/core/lib/slide-context";
 import { changeSlides, type SlidePlace } from "@presenter-garage/core/lib/structure";
 import { LibraryError } from "@presenter-garage/node/library";
-import { thisComputerPeer } from "@presenter-garage/node/workspace-peer";
-import { planRevert } from "@presenter-garage/node/workspace-revert";
+import { thisComputerPeer } from "@presenter-garage/node/database-peer";
+import { planRevert } from "@presenter-garage/node/database-revert";
 import { answer, CONFIRM_TIMEOUT_MS } from "./answer";
 import { refuseUnlessOpen, type Library, type OpenLibrary } from "./library";
 import { registerReviewTools, type ReviewApplyResult, type ReviewOptions } from "./review-tools";

@@ -10,7 +10,7 @@ import { capsByLine, syntheticBridgeSong, syntheticGroupsFile, syntheticMacrosFi
  * A new slide with its own words, in a `.pro` file: a copy of a slide the
  * song has, its first text box reading the words given, everything else as
  * its template's. The workspace half is in `packages/core`'s
- * `workspace-copy.test.ts` and `packages/node`'s `workspace-slides.test.ts`.
+ * `database-copy.test.ts` and `packages/node`'s `database-slides.test.ts`.
  */
 
 const config: StructureConfiguration = {

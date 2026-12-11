@@ -6,9 +6,9 @@ import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { ElicitRequestSchema, type ElicitRequest } from "@modelcontextprotocol/sdk/types.js";
 import { decodeGroupsDocument, decodeMacrosDocument } from "@presenter-garage/core/lib/configuration";
 import { syntheticBridgeSong, syntheticGroupsFile, syntheticMacrosFile } from "@presenter-garage/core/lib/__tests__/synthetic";
-import { workspaceDocument, workspacePresentation } from "@presenter-garage/core/lib/__tests__/workspace-fixtures";
-import { sqlite } from "@presenter-garage/node/__tests__/workspace-db";
-import { createWritableWorkspace, putConfiguration, putPresentation } from "@presenter-garage/node/__tests__/workspace-writable";
+import { workspaceDocument, workspacePresentation } from "@presenter-garage/core/lib/__tests__/database-fixtures";
+import { sqlite } from "@presenter-garage/node/__tests__/database-db";
+import { createWritableWorkspace, putConfiguration, putPresentation } from "@presenter-garage/node/__tests__/database-writable";
 import { callTool, connect } from "./connect";
 
 /**

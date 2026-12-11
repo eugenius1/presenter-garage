@@ -364,7 +364,7 @@ function editedText(edited: Edited): string {
  * how it differs from the reference by group name. No lyrics: those are in
  * the JSON beside it.
  */
-export function duplicatesText(sets: readonly DuplicateSet[], summary: DuplicatesSummary, workspace: boolean): string {
+export function duplicatesText(sets: readonly DuplicateSet[], summary: DuplicatesSummary, isDatabase: boolean): string {
   const out = [summaryLine(summary)];
   for (const set of sets) {
     out.push("", `${set.name}: ${set.copies.length} ${set.kind === "exact" ? "exact copies" : "copies, with variants"}`);
@@ -375,7 +375,7 @@ export function duplicatesText(sets: readonly DuplicateSet[], summary: Duplicate
         ? copy.playlists.map((p) => `${p.playlist}${p.entries > 1 ? ` (×${p.entries})` : ""}`).join(", ")
         : "none";
       out.push(
-        `  ${LIKENESS[copy.likeness]}${percent}${differs}: ${copy.file}${workspace && copy.id ? ` [${copy.id}]` : ""}`,
+        `  ${LIKENESS[copy.likeness]}${percent}${differs}: ${copy.file}${isDatabase && copy.id ? ` [${copy.id}]` : ""}`,
         `      ${editedText(copy.edited)} · ${count(copy.groups, "group")}, ${count(copy.slides, "slide")} · playlists: ${playlists}`
       );
       const g = copy.groupDifferences;

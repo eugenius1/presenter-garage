@@ -1,0 +1,173 @@
+# Glossary
+
+The words this project uses, and what each means here. A glossary only: how
+things are built is in [CONTRIBUTING.md](CONTRIBUTING.md), and why a word was
+chosen over another in [docs/adr/](docs/adr/). Add a term when its meaning is
+settled.
+
+## Workspaces
+
+**Workspace**
+Everything one ProPresenter keeps: its libraries, playlists, media bin and
+configuration. The tools open one workspace at a time. In ProPresenter 7 it
+is a folder; in ProPresenter 22 a database. _Avoid_: library, for this.
+
+**Folder** (a workspace's kind)
+A ProPresenter 7 workspace: a folder of files, usually
+`Documents/ProPresenter`, holding `Libraries/` and `Playlists/`, each
+presentation a `.pro` file.
+
+**Database** (a workspace's kind)
+A ProPresenter 22 workspace: one SQLite store of Loro documents, under
+`ProPresenter/Workspaces/<uuid>/`, with no files of its own. ProPresenter
+must be closed while one is written. Said "ProPresenter 22 workspace" to a
+person, "database" in code.
+
+**Library**
+ProPresenter's own: one named folder of presentations under `Libraries/`,
+such as `Default`. A workspace holds several. A song is in one library, and a
+rule can be kept to some.
+
+**Media bin**
+A workspace's media: its playlists of images, video and audio. Never called
+a library.
+
+## Rules
+
+**RULES.md**
+A team's rules for its slides, in its own words and language, written for a
+person or an assistant to read. No tool reads it as rules.
+
+**rules.json**
+The rules an assistant compiled from a RULES.md, which the tools run. It lives
+beside the RULES.md it came from and records that file's hash.
+
+**Stale**
+Said of a rules.json when its RULES.md has changed since it was compiled.
+
+**Rule**
+One entry in rules.json: an id the team chooses (ASCII, any language), a
+check, the check's parameters, a tier, and optionally the libraries it is
+kept to.
+
+**Check**
+One of the generic tests a rule can use, such as `line-marker` or
+`slide-macros`. Checks know no team's group or macro names; those come from
+the rules.
+
+**Tier**
+When a rule is dealt with. Tier 1: fixes safe to make in bulk. Tier 2: each
+case reviewed by a person. Tier 3: last. A rule can also be off, kept written
+down but not run.
+
+**Finding** (also **rule break**)
+One place a song breaks a rule: the rule, its tier, the slide, and the group
+and line where there are ones.
+
+**Exception**
+A finding a person has said is fine, written in RULES.md with its reason.
+It covers a rule for a song, a library, a value (a group name, a marker, a
+macro) or any combination. An excepted finding is still listed but not
+counted.
+
+**Configured lists**
+ProPresenter's own lists of groups and macros. A group in a song matches a
+listed one by its exact name; a macro on a slide matches a listed one by its
+uuid.
+
+**Stored group order**
+The order of a song's slides as ProPresenter numbers them: its groups as
+stored, each group's slides in order. Rules read slides in this order, never
+an arrangement's.
+
+**Context** (of a change)
+The slides around a change a person is asked to approve, two either side
+(fewer at the start or end of a song), each with its group and macros, as
+they read now. Changes close together share theirs. Context is only read:
+nothing in it can be ticked or written.
+
+## Writing
+
+**Structure** (of a song)
+Everything about it that is not slide text: its groups (name, colour, the
+configured group each is tied to, the slides each holds), the order of its
+slides, its arrangements, and the macros on each slide. Every write reads
+the whole structure back and compares it with what was promised.
+
+**Structural change**
+A change to a song's structure rather than its text, planned and approved
+one tick box to a change, as a line of text is: a group renamed or
+dropped, a macro on a slide swapped for a configured one or added, a slide
+moved, copied or removed. Every slide and group one names is named by uuid,
+so any of them can be left unticked and the rest still read back as shown;
+the one exception is a group dropped, which waits on the changes that empty
+it, and refuses the presentation if one of those is left out.
+
+**Group rename**
+A group given a new name. A configured group's name brings that group's
+colour; a group tied to a configured group is tied to the new one, or its
+tie cut for a name the configured list does not have. Its uuid stays, so
+every arrangement keeps it where it was.
+
+**Macro swap**
+One macro on a slide replaced by a configured macro: the slide records the
+new macro's uuid and name in place of the old one's.
+
+**Macro added**
+In a `.pro` file only. A configured macro put on a slide, as a new action after its others,
+switched on: a copy of a macro action the same presentation already has,
+with its own uuid and the new macro recorded in it. A presentation with no
+macro on any slide has nothing to copy, and gets none added.
+
+**Slide moved**
+A slide taken out of its group and put into a group, before one of its
+slides or at its end, its text and macros with it.
+
+**Slide copied**
+In a `.pro` file only. A new slide that is the same as another, as that slide will read once any
+other change to it chosen with the copy is made, with uuids of its own for
+everything of its own (the cue, its actions, its slide, its elements and
+their builds) and the macros, media and layers it refers to kept. Put in a group as a moved slide is, or
+right after the slide it copies.
+
+**Slide removed**
+A slide taken out of the presentation and out of its group.
+
+**Group dropped**
+A group taken out once it holds no slides, and out of every arrangement
+that sings it.
+
+**Tie** (to a configured group)
+A song's group naming the configured group it came from
+(`application_group_identifier` and `application_group_name`).
+
+## Sync
+
+**Base**
+The workspace a merge is made into, kept wherever nothing says the other side
+is better: the main workspace, which `compare --prefer` names.
+
+**Difference**
+One place two versions of a song differ: a pair of groups lined up side by
+side. A version is proposed for each difference on its own, except that a
+group only one version has is kept from it and left to a person to decide.
+
+## Duplicates
+
+**Copy** (of a song)
+One of the presentations in a workspace holding the same song, under any
+name. Copies are found by their words, never by name or uuid.
+
+**Exact copy**
+A copy with the same words in the same order as the others once accents,
+case, punctuation, spacing, line and slide breaks and line markers are set
+aside. It may still differ in those, or in group names or macros.
+
+**Variant**
+A copy whose words differ from the others' but are alike enough to be the
+same song: a verse more or less, its groups in another order, a line
+reworded. How alike is the share of three-word runs the two have in common.
+
+**Reference** (of a set of copies)
+The copy the others are described against: the one most like the rest. It
+is not a recommendation to keep it.

@@ -26,7 +26,7 @@ import type { Rgba } from "./configuration";
  * Making structural changes, and saying what they should leave: on the
  * structure, for guard 4 to compare the result with (`expectStructure`),
  * and on a decoded `.pro` message (`applyStructure`). A ProPresenter 22
- * document is changed in its own terms instead, by `workspace-structure.ts`,
+ * document is changed in its own terms instead, by `database-structure.ts`,
  * and compared with the same expectation.
  */
 

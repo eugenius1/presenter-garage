@@ -35,13 +35,13 @@ import {
 import { planStructure } from "@presenter-garage/core/lib/structure-plan";
 import type { AppliedFile } from "./apply";
 import { LibraryError, readFoundFile, resolveInRoots } from "./library";
-import { LossyFile, UnsyncedDocument, WorkspaceRefused } from "./paths";
+import { LossyFile, UnsyncedDocument, DatabaseRefused } from "./paths";
 import { MAX_PLAN_LINES, newPlan, type Plan, type PlannedFile, type PlanStore } from "./plans";
 import { open, presentationName } from "./presentations";
 import { rulesConfiguration } from "./rules";
 import { planStyling } from "./styling";
-import { documentAt, isInWorkspace } from "./workspace";
-import { readForPlanning, rehearseWorkspaceEdit } from "./workspace-write";
+import { documentAt, isInDatabase } from "./database";
+import { readForPlanning, rehearseDatabaseEdit } from "./database-write";
 import { sha256 } from "./write";
 
 /**
@@ -318,7 +318,7 @@ export async function planFiles(
       try {
         // All of them, and each on its own as the person may leave it: any change a group dropped does not wait on.
         const rehearse = (some: readonly StructureChange[]) =>
-          read.snapshot ? rehearseWorkspaceEdit(read.snapshot, fixes, some) : applyFixes(read.bytes, fixes, some);
+          read.snapshot ? rehearseDatabaseEdit(read.snapshot, fixes, some) : applyFixes(read.bytes, fixes, some);
         rehearse(changes);
         if (changes.length > 1) for (const change of changes) if (!(change.kind === "dropGroup" && change.leftBy.length > 0)) rehearse([change]);
       } catch (e) {
@@ -358,7 +358,7 @@ export function planView(plan: Plan): PlanResult["files"] {
 interface ReadForPlan {
   bytes: Uint8Array;
   sha256: string;
-  workspace?: PlannedFile["workspace"];
+  database?: PlannedFile["database"];
   /** The workspace document's own content, which its edit is planned against. */
   root?: unknown;
   /** The workspace document's snapshot as stored, which its edit is rehearsed on. */
@@ -373,11 +373,11 @@ interface ReadForPlan {
 async function readForPlan(real: string): Promise<ReadForPlan> {
   const found = await documentAt(real);
   if (found) {
-    const { bytes, sha256: digest, root, snapshot, cloud } = await readForPlanning(found.workspace, found.document);
-    const workspace = { root: found.workspace.root, documentId: found.document.id, ...(cloud ? { cloud: true as const } : {}) };
-    return { bytes, sha256: digest, root, snapshot, workspace };
+    const { bytes, sha256: digest, root, snapshot, cloud } = await readForPlanning(found.database, found.document);
+    const database = { root: found.database.root, documentId: found.document.id, ...(cloud ? { cloud: true as const } : {}) };
+    return { bytes, sha256: digest, root, snapshot, database };
   }
-  if (await isInWorkspace(real)) throw new LibraryError(`Not a presentation in the workspace: ${real}`);
+  if (await isInDatabase(real)) throw new LibraryError(`Not a presentation in the workspace: ${real}`);
   const { bytes } = await readFoundFile(real);
   let fidelity;
   try {
@@ -418,7 +418,7 @@ function plannedFile(
     path: real,
     name: doc.name || presentationName(real),
     sha256: read.sha256,
-    workspace: read.workspace,
+    database: read.database,
     lines: fixes.map((fix, i) => ({
       n: numberedFrom + i + 1,
       fix,
@@ -462,7 +462,7 @@ export async function planChosenFixes(
       read = await readForPlan(real);
     } catch (e) {
       // A workspace that cannot be written refuses the run; anything else is this file's.
-      if (e instanceof WorkspaceRefused || !(e instanceof LibraryError)) throw e;
+      if (e instanceof DatabaseRefused || !(e instanceof LibraryError)) throw e;
       refuse(e instanceof LossyFile ? "lossy" : e instanceof UnsyncedDocument ? "unsynced" : "unreadable", { detail: e.message });
       continue;
     }

@@ -1,7 +1,7 @@
 import { LoroDoc, LoroList, LoroMap, LoroMovableList, LoroText, LoroTree, type TreeID } from "loro-crdt/base64";
 import { describe, expect, it } from "vitest";
 import { FixError } from "@presenter-garage/core/lib/fixes";
-import type { StructureOp, WorkspaceEdit } from "@presenter-garage/core/lib/workspace-edit";
+import type { StructureOp, DatabaseEdit } from "@presenter-garage/core/lib/database-edit";
 import { checkCopies, editDocument } from "../loro-edit";
 import { DOUBLE, jsonText, readKinds, typedSpelling, unmarked } from "../loro-kinds";
 
@@ -9,13 +9,13 @@ import { DOUBLE, jsonText, readKinds, typedSpelling, unmarked } from "../loro-ki
  * Copies made on Loro documents built by hand, each number written as the
  * kind it is through Loro's JSON form: what a copy holds, read back with its
  * kinds, and each place it is refused. The workspaces built as real ones
- * are in `workspace-slides.test.ts`.
+ * are in `database-slides.test.ts`.
  */
 
 type Json = any;
 
 const d = (n: number) => ({ [DOUBLE]: n });
-const copies = (ops: StructureOp[]) => ({ boxes: [], values: [], ops }) as unknown as WorkspaceEdit;
+const copies = (ops: StructureOp[]) => ({ boxes: [], values: [], ops }) as unknown as DatabaseEdit;
 
 const refusal = (fn: () => unknown) => {
   try {

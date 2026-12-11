@@ -10,9 +10,9 @@ import { writeCompare } from "../commands/output";
 import { DEFAULT_RULES } from "@presenter-garage/core/lib/rules";
 import { planSync, readSyncInput, requestsFor, syncText, type DecisionsFile } from "../commands/sync";
 import { readSource } from "../commands/source";
-import { workspacePresentation } from "@presenter-garage/core/lib/__tests__/workspace-fixtures";
+import { workspacePresentation } from "@presenter-garage/core/lib/__tests__/database-fixtures";
 import { proFile, sqlite, writeLibrary, type SongSpec } from "./songs";
-import { createWritableWorkspace, putPresentation } from "./workspace-writable";
+import { createWritableWorkspace, putPresentation } from "./database-writable";
 
 /**
  * From a person's decisions on a comparison to a plan for the base library:
@@ -425,7 +425,7 @@ describe.skipIf(!sqlite)("a plan into a ProPresenter 22 workspace", () => {
     const [a, b] = await read();
     expect(b.kind).toBe("workspace");
     const result = await planSync(input, a, b);
-    expect(result.files.map((f) => f.workspace !== undefined)).toEqual([true]);
+    expect(result.files.map((f) => f.database !== undefined)).toEqual([true]);
     expect(result.files[0].lines.map(({ fix }) => [fix.before, fix.after])).toEqual([
       ["soit béni", null],
       ["à jamais", "soit glorifié"],

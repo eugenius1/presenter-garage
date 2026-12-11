@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { isContainer, LoroDoc, LoroList, LoroMap, LoroMovableList, type Container, type JsonSchema } from "loro-crdt/base64";
 import { FixError } from "@presenter-garage/core/lib/fixes";
-import { isObject } from "@presenter-garage/core/lib/workspace";
+import { isObject } from "@presenter-garage/core/lib/database";
 
 /**
  * Telling a double from an integer in a ProPresenter 22 document, which

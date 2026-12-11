@@ -198,7 +198,7 @@ export function Presentations() {
   const shown = useMemo(() => new Set(kinds.filter((kind) => active.has(kind))), [kinds, active]);
 
   /** A ProPresenter Cloud workspace: written as any other, with a warning beside the button. */
-  const cloud = native?.workspace?.cloud === true;
+  const cloud = native?.database?.cloud === true;
 
   /** Whether anything could be written back at all, before the reader chooses. */
   const canWrite = bridge ? !bridge.readOnly && native !== null : access === "readwrite" && handle !== null;
@@ -746,7 +746,7 @@ export function Presentations() {
           bridge={bridge}
           canWrite={canWrite}
           cloud={cloud}
-          workspace={Boolean(native?.workspace)}
+          isDatabase={Boolean(native?.database)}
           chosenFiles={chosen.length}
           chosenLines={chosenLines}
           anyExcluded={excluded.size > 0}
@@ -778,7 +778,7 @@ export function Presentations() {
       )}
 
       {/* Only a ProPresenter 22 workspace keeps a presentation's history. */}
-      {bridge && native?.workspace && <HistoryCard key={native.root} bridge={bridge} files={native.files} />}
+      {bridge && native?.database && <HistoryCard key={native.root} bridge={bridge} files={native.files} />}
     </>
   );
 }
