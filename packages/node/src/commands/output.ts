@@ -3,7 +3,7 @@ import type { I18n } from "@presenter-garage/core/i18n/core";
 import { UserError } from "../workspace";
 import { playlistUses, readPresentationPlaylists } from "../playlists";
 import type { LoadedRules } from "../rules";
-import { checkJson, checkText, notes, rulesMeta, rulesText } from "./check";
+import { checkJson, checkText, notes, rulesMeta, rulesText } from "../operations/check";
 import { baseOf, compareSongs, offersText, summarise, type OtherCopy, type Pair, type Summary } from "./compare";
 import { foundText, type Found } from "./discover";
 import { duplicatesText, findDuplicates, markersOf, MIN_SIMILARITY, type DuplicatesSummary } from "./duplicates";

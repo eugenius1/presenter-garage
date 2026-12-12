@@ -40,6 +40,9 @@ const LABEL = /^[\p{L}\p{N}][\p{L}\p{N}_.-]*$/u;
 /** Whether a name can be a source's label. */
 export const isLabel = (name: string) => LABEL.test(name);
 
+/** A workspace's label, which names its folder of text views: its folder's name where that can be one. */
+export const labelOf = (root: string, fallback = "workspace") => (isLabel(path.basename(root)) ? path.basename(root) : fallback);
+
 export interface SongFailure {
   file: string;
   reason: string;

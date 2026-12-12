@@ -101,7 +101,7 @@ This works on the files instead, through the same code as the app.
 
 It works in one workspace at a time. The usual one is
 `Documents/ProPresenter`, which holds `Libraries` and `Playlists` on both macOS
-and Windows. The assistant can ask to open another with `use_library`, but
+and Windows. The assistant can ask to open another with `switch_workspace`, but
 only you can say yes: your app shows you the workspace open now and the one
 asked for, and nothing changes unless you approve. A client that cannot ask
 you, such as one without MCP elicitation, cannot switch at all. In a client
@@ -109,9 +109,9 @@ that tells its servers which folders you are working in (its *roots*), the
 first of them that is itself a ProPresenter workspace (a ProPresenter 7 folder
 or a ProPresenter 22 workspace) is the one read; the others are ignored, and so is
 a folder that only holds one, such as `Documents`. Outside the workspace open it
-reads only what a tool needs: a second workspace that `compare_libraries` sets
+reads only what a tool needs: a second workspace that `compare_workspaces` sets
 beside it once you approve, the places ProPresenter keeps its workspaces for
-`find_libraries`, and your team's rules (below).
+`find_workspaces`, and your team's rules (below).
 
 The folder has moved twice since. **ProPresenter 20** introduced workspaces,
 and one made there is a folder of the same files somewhere else: under
@@ -136,7 +136,7 @@ revision history: when it changed and on which computer (this one or
 another) or by which application (ProPresenter itself or this one), what it
 said at any revision, and what changed between two, all read only. Through
 the MCP server a presentation can be **put back** as it read at one of its
-revisions (`list_revisions`, then `plan_slide_edits` with `revert`): what
+revisions (`read_presentation` with `revisions`, then `plan_revert`): what
 differs is planned as the same edits as any other, one tick box each, and
 written as a new change on top, so the history is kept. A revert that needs
 something no edit can make, such as a slide or a group deleted since, is
@@ -152,18 +152,19 @@ assistant, and an assistant that runs on a hosted model, such as Claude, sends
 the conversation to that model's provider like anything else you type.
 
 So for a whole workspace the server writes to a folder instead of answering:
-`dump_library` writes out every song, `compare_libraries` sets the workspace
-beside another (once you approve reading that one), `find_duplicate_songs`
-lists the songs saved more than once (below), `check_presentations`
-given an `out` folder writes every rule break with its line, and
-`find_libraries` and `check_rules` list the workspaces on your computer and
-the rules as loaded. Each answers with counts and the paths it wrote, so the
-lyrics stay on your computer until you ask the assistant to read one. They
-are the command line's files (below), written by the same code: each call
-makes a new folder of its own inside the folder you give, never inside, nor
-holding, a workspace the call reads, and nothing already there is touched. In
-read-only mode none of them writes: `check_presentations` is offered without `out`, answering with its
-findings, and the others are not offered at all.
+`export_workspace` writes out every song, `compare_workspaces` sets the workspace
+beside another (once you approve reading that one), `find_duplicates`
+lists the songs saved more than once (below), and `check_presentations`
+given an `out` folder writes every rule break with its line. Any other
+answer that grows with the workspace, such as a list of presentations, comes
+100 at a time, or given `out`, is written whole to a file. Each answers with
+counts and the paths it wrote, so the lyrics stay on your computer until you
+ask the assistant to read one. They are the command line's files (below),
+written by the same code: each call makes a new folder of its own inside the
+folder you give, never inside, nor holding, a workspace the call reads, and
+nothing already there is touched. In read-only mode none of them writes: a
+long answer comes 100 at a time, and the tools that only write are not
+offered at all.
 
 #### Claude Desktop
 
@@ -182,7 +183,8 @@ one click and brings its own Node; there is nothing else to install.
    lines ending in a full stop?"* or *"Find the presentation with the lyric
    'how great thou art'."*
 
-To make it read-only, find Presenter Garage under **Settings → Extensions**. The extension is unsigned, so Claude Desktop says so when
+To make it read-only, or to say where your team keeps its rules, find
+Presenter Garage under **Settings → Extensions**. The extension is unsigned, so Claude Desktop says so when
 installing it.
 
 #### Claude Code and other MCP clients
@@ -276,13 +278,13 @@ from the other workspace becomes a change, a line replaced, removed or added,
 a group renamed or dropped, a slide removed or added with the other's words
 (made from a slide beside it with the same macros), a macro swapped or added. The
 plan is a review folder; ask the MCP server, with the base workspace open, to
-`open_review` it, tick there what to write, and `apply_slide_edits` writes
+`open_review` it, tick there what to write, and `apply_edits` writes
 it, under the same four guards as any edit. Your picks are a proposal, not
 the approval: nothing is written until you tick it on that page. What cannot
 be planned, a group only the other workspace has, a slide with no slide of the
 same macros beside it to be made from, or a change the file refuses, is
 listed with why in `sync.txt`. Through the MCP server,
-`plan_sync_edits` does the same in one step.
+`plan_sync` does the same in one step.
 `dump <source> --out <dir>` writes every song of one workspace as JSON and text.
 `sources`, `check` and `rules check` take `--out` too, and then write what they
 would print there. Each run makes a new folder of its own inside `--out`,
@@ -329,10 +331,13 @@ compiles it into `rules.json` beside it, which the checks run; it shows you
 the rules it compiled before saving them, and the tools say when `RULES.md`
 has changed since. [docs/rules/](docs/rules/) has a sample to start from.
 
-Keep the two files in the folder you run the assistant or the command from,
-or in `Documents/ProPresenter`, never inside a ProPresenter workspace folder.
-Through the MCP server, the assistant finds them there (`read_rules`,
-`save_rules`, `check_presentations`, `check_rules`). On the command line:
+Keep the two files in `Documents/PresenterGarage`, the rules folder (the
+Claude Desktop extension's "Rules folder" setting, or the MCP server's
+`--rules-dir`, names another), or in the folder you run the assistant or the
+command from, never inside a ProPresenter workspace folder. Through the MCP
+server, the assistant finds them there (`read_rules`, `save_rules`,
+`check_presentations`), and says where it looked when it finds none. On the
+command line:
 
 ```bash
 npm run cli -- check haut=active --rules path/to/rules.json

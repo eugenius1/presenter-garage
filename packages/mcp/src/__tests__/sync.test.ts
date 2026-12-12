@@ -11,9 +11,9 @@ import { connect } from "./connect";
 
 /**
  * From a comparison to the base workspace reading as the person chose, end to
- * end through the server: compare_libraries, a decisions.json as the report
- * saves one, plan_sync_edits making a review the page shows, and
- * apply_slide_edits writing what was left ticked there.
+ * end through the server: compare_workspaces, a decisions.json as the report
+ * saves one, plan_sync making a review the page shows, and
+ * apply_edits writing what was left ticked there.
  */
 
 const UUID = "5a1e0000-0000-4000-8000-000000000002";
@@ -79,9 +79,9 @@ async function server() {
 const get = (url: string) =>
   new Promise<number>((resolve, reject) => http.get(url, (res) => (res.resume(), resolve(res.statusCode!))).on("error", reject));
 
-/** compare_libraries, then a decisions.json choosing `choose(item)` for every item of every pair. */
+/** compare_workspaces, then a decisions.json choosing `choose(item)` for every item of every pair. */
 async function compared(call: Awaited<ReturnType<typeof server>>, choose: (item: string) => "a" | "b" | "skip") {
-  const result = (await call("compare_libraries", { other: bas, out: path.join(dir, "compare") })).json();
+  const result = (await call("compare_workspaces", { other: bas, out: path.join(dir, "compare") })).json();
   const compare = JSON.parse(fs.readFileSync(result.files.json, "utf8"));
   const decisions = path.join(dir, "decisions.json");
   fs.writeFileSync(
@@ -101,13 +101,13 @@ async function compared(call: Awaited<ReturnType<typeof server>>, choose: (item:
   return { compare: path.dirname(result.files.json), decisions };
 }
 
-describe("plan_sync_edits", () => {
-  it("plans what the decisions take into a review, writes nothing, and apply_slide_edits writes what was ticked", async () => {
+describe("plan_sync", () => {
+  it("plans what the decisions take into a review, writes nothing, and apply_edits writes what was ticked", async () => {
     const call = await server();
     const { compare, decisions } = await compared(call, () => "b");
     const before = fs.readFileSync(path.join(haut, "Libraries", "Chants", "Gloire.pro"));
     asked = [];
-    const result = await call("plan_sync_edits", { compare, decisions, out: path.join(dir, "out") });
+    const result = await call("plan_sync", { compare, decisions, review: path.join(dir, "out") });
     expect(result.isError, result.text).toBe(false);
     expect(result.text).not.toMatch(/jamais|toujours/);
     const planned = result.json();
@@ -117,7 +117,7 @@ describe("plan_sync_edits", () => {
     expect(fs.readFileSync(path.join(haut, "Libraries", "Chants", "Gloire.pro"))).toEqual(before);
 
     expect(await get(`${planned.url}review.json`)).toBe(200);
-    const applied = (await call("apply_slide_edits", { review: planned.review })).json();
+    const applied = (await call("apply_edits", { review: planned.review })).json();
     expect(applied.files.map((f: { written: boolean }) => f.written)).toEqual([true]);
     const [song] = (await readSource({ label: "haut", path: haut })).songs;
     expect(song.groups).toEqual((await readSource({ label: "bas", path: bas })).songs[0].groups);
@@ -129,14 +129,14 @@ describe("plan_sync_edits", () => {
     const json = path.join(compare, "compare.json");
     const doc = JSON.parse(fs.readFileSync(json, "utf8"));
     fs.writeFileSync(json, JSON.stringify({ ...doc, base: "b" }));
-    const result = await call("plan_sync_edits", { compare, decisions, out: path.join(dir, "out") });
-    expect(result.text).toContain("Open the base with use_library first");
+    const result = await call("plan_sync", { compare, decisions, review: path.join(dir, "out") });
+    expect(result.text).toContain("Open the base with switch_workspace first");
   });
 
   it("makes no review when nothing is taken, only the report", async () => {
     const call = await server();
     const { compare, decisions } = await compared(call, () => "a");
-    const planned = (await call("plan_sync_edits", { compare, decisions, out: path.join(dir, "out") })).json();
+    const planned = (await call("plan_sync", { compare, decisions, review: path.join(dir, "out") })).json();
     expect(planned).toMatchObject({ answer: "accept", sync: { planned: 0, kept: 4 } });
     expect(fs.readdirSync(planned.out).sort()).toEqual(["sync.json", "sync.txt"]);
     expect(opened).toEqual([]);

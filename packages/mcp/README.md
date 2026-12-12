@@ -12,7 +12,7 @@ read a ProPresenter workspace from disk, and edit its slide text. Part of
 - See what each file records about itself: when ProPresenter last edited and
   last showed it, category, notes, CCLI details, key and arrangements
 - Run the Presentations text checks on a file or a whole workspace
-- Read or audit the media bin
+- Read or check the media bin
 - Read the presentation playlists: each service and the songs, headers and
   media in it
 - List the themes, and preview giving a presentation the look of a theme slide
@@ -29,16 +29,17 @@ read a ProPresenter workspace from disk, and edit its slide text. Part of
 
 It works in one workspace at a time, the one open. Another becomes the one open
 in two ways: you approve the switch in your app when the assistant asks for it
-(`use_library`), or, in a client that declares roots, the first of them that
+(`switch_workspace`), or, in a client that declares roots, the first of them that
 is itself a ProPresenter workspace is opened. Outside the workspace
 open it reads only:
 
 - a second workspace, once you approve reading it in your app, for
-  `compare_libraries` to set beside the one open, which stays open
+  `compare_workspaces` to set beside the one open, which stays open
 - the places ProPresenter keeps its workspaces on this computer, for
-  `find_libraries` to list them
-- your team's `RULES.md` and `rules.json`, looked for in the folder the server
-  starts in and in `~/Documents/ProPresenter`
+  `find_workspaces` to list them
+- your team's `RULES.md` and `rules.json`, looked for in the rules folder
+  (`~/Documents/PresenterGarage`, or `--rules-dir=<folder>`) and then in the
+  folder the server starts in
 
 ### What it writes
 
@@ -46,13 +47,16 @@ Besides the slide text you confirm, it writes only:
 
 - a backup of each file before it changes, outside your workspace
   (`--backup-dir=<folder>` chooses where)
-- `rules.json` beside your team's `RULES.md` (`save_rules`), once it has been
-  checked
+- `rules.json` beside your team's `RULES.md`, or with none, in the rules
+  folder (`save_rules`), once it has been checked
 - the results of the tools that write to a folder you name, `out`:
-  `find_libraries`, `dump_library`, `compare_libraries`, `check_rules`, and
-  `check_presentations` given `out`. Each call makes a new folder of its own
-  inside `out`, never inside, nor holding, a workspace the call reads, and
-  never writes over a file.
+  `export_workspace`, `compare_workspaces`, `find_duplicates`, and any tool
+  whose answer can grow with the workspace, given `out` (otherwise it answers
+  100 at a time). Each call makes a new folder of its own inside `out`, never
+  inside, nor holding, a workspace the call reads, and never writes over a
+  file.
+- a review of slide edits, in a new folder inside the one a plan is given as
+  `review`, for you to choose on a page
 
 Editing slide text and `save_rules` are offered only while the workspace open
 can be backed up.
@@ -60,13 +64,12 @@ can be backed up.
 ### Asking you, and read-only
 
 Whatever needs your approval is asked through MCP elicitation. In a client
-that does not support it, no slide text is changed, `use_library` opens no
-other workspace, and `compare_libraries` reads no second one. The other tools
+that does not support it, no slide text is changed, `switch_workspace` opens no
+other workspace, and `compare_workspaces` reads no second one. The other tools
 that write to a folder ask nothing, so they work as in any client.
 
-`--read-only` offers nothing that writes: neither editing nor `save_rules`,
-and of the tools that write to a folder only `check_presentations`, without
-`out`, answering with its findings instead.
+`--read-only` offers nothing that writes: neither editing, reviews nor
+`save_rules`, and no `out` anywhere; a long answer comes 100 at a time.
 
 ## Use
 
@@ -79,7 +82,7 @@ Any MCP client that starts a local server over stdio takes the same command:
 folder that is a ProPresenter workspace; with none, the workspace
 ProPresenter 22 has open; where there is none, `~/Documents/ProPresenter`, or,
 where that is missing, the one workspace ProPresenter 20 or 21 made
-elsewhere. Any other is opened with `use_library`, once you approve. Needs Node 20 or later, and
+elsewhere. Any other is opened with `switch_workspace`, once you approve. Needs Node 20 or later, and
 Node 22.13 or later to read a ProPresenter 22 workspace. Slide text in a
 ProPresenter 22 workspace is edited only while ProPresenter is closed, and in
 a Cloud workspace only a presentation whose changes Cloud has all confirmed. The package is one file with no

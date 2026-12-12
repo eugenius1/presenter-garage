@@ -69,7 +69,7 @@ const PLAN = {
 describe("arranging a song's slides through the MCP server", () => {
   it("plans each change as it is and as it would be, writing nothing", async () => {
     const before = fs.readFileSync(file);
-    const planned = (await call("plan_slide_edits", PLAN)).json();
+    const planned = (await call("plan_edits", PLAN)).json();
     expect(planned.files[0].changes).toEqual([
       { n: 1, kind: "addMacro", slideIndex: 7, group: "Bridge", macro: "Louange", like: 1 },
       { n: 2, kind: "moveSlide", slideIndex: 7, from: { groupIndex: 2, group: "Bridge" }, to: { groupIndex: 1, group: "Chorus", lastSlide: 6 } },
@@ -81,8 +81,8 @@ describe("arranging a song's slides through the MCP server", () => {
   });
 
   it("asks with one tick box per change, each said and marked among the slides, and writes them", async () => {
-    const { planId } = (await call("plan_slide_edits", PLAN)).json();
-    const result = (await call("apply_slide_edits", { planId })).json();
+    const { planId } = (await call("plan_edits", PLAN)).json();
+    const result = (await call("apply_edits", { planId })).json();
     const { message, requestedSchema } = form(asked[0]);
     expect(message).toMatch(/^Make 5 other changes in 1 presentation\?/);
     const said = Object.fromEntries(Object.entries(requestedSchema.properties).map(([k, v]) => [k, [v.title, v.description.split("\n\n")[0]]]));
@@ -119,18 +119,18 @@ describe("arranging a song's slides through the MCP server", () => {
 
   it("writes nothing in a song whose group is dropped without the move that empties it", async () => {
     const before = fs.readFileSync(file);
-    const { planId } = (await call("plan_slide_edits", PLAN)).json();
+    const { planId } = (await call("plan_edits", PLAN)).json();
     reply = () => ({ action: "accept", content: { change1: true, change2: false, change3: true, change4: true, change5: true } });
-    const result = (await call("apply_slide_edits", { planId })).json();
+    const result = (await call("apply_edits", { planId })).json();
     expect(result.files[0]).toMatchObject({ written: false, reason: "needsChange" });
     expect(result.files[0].detail).toMatch(/a group is dropped only once every slide it holds is moved or removed/);
     expect(fs.readFileSync(file)).toEqual(before);
   });
 
   it("refuses at plan time what cannot be planned, saying which", async () => {
-    const refused = await call("plan_slide_edits", { dropGroups: [{ path: SONG, groupIndex: 2 }] });
+    const refused = await call("plan_edits", { dropGroups: [{ path: SONG, groupIndex: 2 }] });
     expect(refused.text).toMatch(/group 2: the group still holds slides once the plan's other changes are made\. Nothing was planned/);
-    const conflict = await call("plan_slide_edits", {
+    const conflict = await call("plan_edits", {
       removeSlides: [{ path: SONG, slideIndex: 3 }],
       moveSlides: [{ path: SONG, slideIndex: 0, beforeSlide: 3 }],
     });
@@ -141,7 +141,7 @@ describe("arranging a song's slides through the MCP server", () => {
 describe("adding a slide with its own words through the MCP server", () => {
   it("plans it with what it reads and what it is made from, asks, and writes it", async () => {
     const plan = { addSlides: [{ path: SONG, like: 3, lines: ["Brand new", "Second line"], beforeSlide: 5 }] };
-    const planned = (await call("plan_slide_edits", plan)).json();
+    const planned = (await call("plan_edits", plan)).json();
     expect(planned.files[0].changes).toEqual([
       {
         n: 1,
@@ -154,7 +154,7 @@ describe("adding a slide with its own words through the MCP server", () => {
       },
     ]);
     const { planId } = planned;
-    const result = (await call("apply_slide_edits", { planId })).json();
+    const result = (await call("apply_edits", { planId })).json();
     const said = Object.values(form(asked[0]).requestedSchema.properties);
     expect(said[0].title).toBe("1. Macro Song (new slide in “Chorus”)");
     expect(said[0].description).toMatch(/^Slide added: a new slide in group “Chorus”, before slide 6, reading “Brand new ⏎ Second line”\. It is made from slide 4/);
@@ -165,7 +165,7 @@ describe("adding a slide with its own words through the MCP server", () => {
   });
 
   it("refuses a new slide without words, saying which", async () => {
-    const refused = await call("plan_slide_edits", { addSlides: [{ path: SONG, like: 3, lines: ["one\u0007"] }] });
+    const refused = await call("plan_edits", { addSlides: [{ path: SONG, like: 3, lines: ["one\u0007"] }] });
     expect(refused.text).toMatch(/a new slide like slide 3: a new slide needs at least one line/);
   });
 });

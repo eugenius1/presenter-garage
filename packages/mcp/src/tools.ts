@@ -1,0 +1,109 @@
+import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import {
+  CATALOGUE,
+  OUT,
+  PAGE,
+  offeredReadOnly,
+  writeWhole,
+  type AnyOperation,
+  type OperationContext,
+} from "@presenter-garage/node/operations/catalogue";
+import type { WorkspaceSession } from "@presenter-garage/node/session";
+import { UserError } from "@presenter-garage/node/workspace";
+import { answer } from "./answer";
+
+/**
+ * The catalogue's operations as MCP tools (`packages/node/src/operations/`):
+ * each its name, description and input as the catalogue says them, and what
+ * only this surface adds -- the hints a client reads, a long answer paged,
+ * and, for the operations that ask the person or show them a page, the
+ * server's own run (`own`).
+ *
+ * Read only offers only what reads and is no part of editing, and never
+ * `out`: no file at all.
+ */
+
+/** The server's own run of an operation, by name: it asks the person, or shows them a page. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type OwnRun = (args: any, signal: AbortSignal) => Promise<unknown>;
+
+const READS = { readOnlyHint: true, idempotentHint: true, openWorldHint: false } as const;
+/** Each call makes a folder or a plan of its own, so calling again adds one: not idempotent, though nothing there before changes. */
+const WRITES = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
+const APPLIES = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false } as const;
+
+const OFFSET = z.number().int().min(0).optional().describe("Where in the list to start: 0, or a page's `page.next`.");
+
+/** What a growing answer's description adds: how it is paged, and with `out`, written whole. */
+function growing(operation: AnyOperation, out: boolean): string {
+  const { keys, page = PAGE } = operation.grows!;
+  const lists = keys.map((key) => `\`${key}\``).join(" or ");
+  return (
+    ` Answers ${page} of ${lists} at a time, from \`offset\`; \`page\` says how many there are, and its \`next\`, ` +
+    "when there are more, is the offset to read on from." +
+    (out
+      ? " With `out` instead, nothing is paged: the whole answer is written to a new folder inside it, and the answer " +
+        "says where, with counts. Prefer it for a whole workspace: the lyrics stay on disk."
+      : "")
+  );
+}
+
+/** One page of the first list `keys` names in `result`, and where the list goes on. */
+function paged(result: unknown, keys: readonly string[], offset: number, size: number): unknown {
+  if (typeof result !== "object" || result === null) return result;
+  const record = result as Record<string, unknown>;
+  const key = keys.find((k) => Array.isArray(record[k]));
+  if (!key) return result;
+  const all = record[key] as unknown[];
+  if (offset > 0 && offset >= all.length) throw new UserError(`There are only ${all.length}: offset ${offset} is past the end.`);
+  const page = all.slice(offset, offset + size);
+  const next = offset + page.length < all.length ? offset + page.length : undefined;
+  return { ...record, [key]: page, page: { offset, shown: page.length, total: all.length, ...(next !== undefined && { next }) } };
+}
+
+/**
+ * Register every operation the server offers, each running in the context
+ * `context` gives a call. Answers the tools that edit, for the server to
+ * offer only while the workspace open can be backed up.
+ */
+export function registerOperations(
+  server: McpServer,
+  session: WorkspaceSession,
+  context: (signal: AbortSignal) => OperationContext,
+  own: Record<string, OwnRun>
+): RegisteredTool[] {
+  const readOnly = session.readOnly;
+  const editing: RegisteredTool[] = [];
+  for (const operation of CATALOGUE) {
+    if (readOnly && !offeredReadOnly(operation)) continue;
+    const run: OwnRun | undefined =
+      own[operation.name] ?? (operation.run && ((args, signal) => operation.run!(args, context(signal))));
+    if (!run) throw new Error(`${operation.name} has no run on this server.`);
+    const out = operation.grows !== undefined && !readOnly;
+    const tool = server.registerTool(
+      operation.name,
+      {
+        title: operation.title,
+        description: operation.description + (operation.grows ? growing(operation, out) : ""),
+        inputSchema: {
+          ...operation.input,
+          ...(operation.grows && { offset: OFFSET }),
+          ...(out && { out: OUT.optional() }),
+        },
+        annotations: operation.touches === "applies" ? APPLIES : operation.touches === "reads" && !out ? READS : WRITES,
+      },
+      (args: Record<string, unknown>, { signal }: { signal: AbortSignal }) =>
+        answer(async () => {
+          if (!operation.grows) return run(args, signal);
+          const { offset = 0, out: given, ...rest } = args as { offset?: number; out?: string };
+          if (given === undefined) return paged(await run(rest, signal), operation.grows.keys, offset, operation.grows.page ?? PAGE);
+          if (operation.writeOut) return operation.writeOut(rest, context(signal), given);
+          const result = (await run(rest, signal)) as Record<string, unknown>;
+          return writeWhole(operation.name, operation.grows.keys, result, given, [(await session.get()).root]);
+        })
+    );
+    if (operation.editing) editing.push(tool);
+  }
+  return editing;
+}

@@ -15,7 +15,7 @@ import { sourceMeta, type Source } from "./source";
  * A pick is made per item of a difference (`items.ts`): a group's name, a
  * slide, a run of lines, a slide's macros, each from one side or skipped,
  * with the whole group and the whole song as shortcuts that fill them.
- * `plan-sync` and `plan_sync_edits` turn the file into a plan to review;
+ * `plan-sync` and `plan_sync` turn the file into a plan to review;
  * the page itself never plans or writes anything.
  *
  * The page builds its elements from the data with `textContent`, never

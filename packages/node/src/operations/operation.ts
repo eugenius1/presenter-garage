@@ -1,0 +1,152 @@
+import { z } from "zod";
+import type { WorkspaceSession } from "../session";
+import type { Review } from "../review";
+import { absoluteFolder, writeOut } from "../commands/out-folder";
+import { UserError } from "../workspace";
+
+/**
+ * What an operation is, once, for every surface that offers it: its name,
+ * what it takes, what it may touch, and whether its answer can grow with the
+ * workspace. The MCP server makes a tool of each (`packages/mcp/src/tools.ts`);
+ * the command line a command.
+ *
+ * Nothing here writes a presentation: an operation that writes one only
+ * plans it, and applying a plan is a surface's own, which asks the person
+ * (AGENTS.md's guard 3) before `applyPlan()` writes.
+ */
+
+/**
+ * What an operation may touch, which decides where it is offered:
+ * Read only offers only `reads`, and refuses `out` everywhere.
+ *
+ * - `reads`: nothing; a result that can grow may still be written to `out`.
+ * - `writes`: files of its own, only into a new folder inside `out`, or the
+ *   team's `rules.json`; never a workspace.
+ * - `plans`: a plan, in memory or in a review folder; never a workspace.
+ * - `applies`: the workspace, through `applyPlan()`, once the person chose.
+ */
+export type Touches = "reads" | "writes" | "plans" | "applies";
+
+/** The person's answer to a question only they may answer. */
+export type Answer = "accept" | "decline" | "cancel";
+
+export interface Approval {
+  /** What the person is asked. */
+  message: string;
+  /** Said, as a refusal, by a surface that cannot ask its person anything. */
+  cannotAsk: string;
+  /** What is left as it was when no answer comes: "nothing was compared". */
+  unchanged: string;
+}
+
+/** How a page reached the person: through their client, in the browser, or not at all. */
+export type Opened = "client" | "browser" | "notOpened";
+
+/** A page put in front of the person: where it is, and whether it reached them. */
+export interface PageShown {
+  url: string;
+  opened: Opened;
+  /** What to do next, said for whoever called. */
+  next: string;
+}
+
+/** Where the workspaces on this computer are looked for; a test names its own. */
+export interface SourcesDirs {
+  workspaces?: string;
+  folders?: string;
+  documents?: string;
+}
+
+/** What an operation runs with: the workspace open, where things are, and what its surface can do for it. */
+export interface OperationContext {
+  session: WorkspaceSession;
+  /** Where the team's rules are looked for, in order: the rules folder first. */
+  rulesDirs: readonly string[];
+  /** The rules folder: where `save_rules` writes when no `RULES.md` is found. */
+  rulesDir: string;
+  /** Where plans' hashes are recorded. */
+  reviewsDir: string;
+  sources?: SourcesDirs;
+  signal: AbortSignal;
+  /** Ask the person to approve something only they may: never the model's, or a script's, to answer. */
+  approve(ask: Approval): Promise<Answer>;
+  /** Put a review's page in front of the person. Absent where the surface has no page to show. */
+  present?(review: Review): Promise<PageShown & { snapshot?: string }>;
+  /** What else to say about the workspace open: how the surface chose it. */
+  workspaceNotes?(): string[];
+}
+
+/** An operation's input, field by field, as zod schemas. */
+export type Shape = Record<string, z.ZodType>;
+export type Input<S extends Shape> = z.infer<z.ZodObject<S>>;
+
+export interface Operation<S extends Shape = Shape, R = unknown> {
+  /** The tool's name, and the command's. */
+  name: string;
+  title: string;
+  /** For whoever chooses the operation: a model, or a person reading `--help`. */
+  description: string;
+  input: S;
+  touches: Touches;
+  /** Offered only while the workspace open can be edited: it has a backup folder. */
+  editing?: true;
+  /**
+   * The lists in its answer that grow with the workspace, under these keys:
+   * a surface pages them (`page` at a time, 100 by default), or writes the
+   * whole answer to `out` and answers with counts.
+   */
+  grows?: { keys: readonly string[]; page?: number };
+  /** Absent for an operation only a surface can run: it asks its person, or shows them a page. */
+  run?(args: Input<S>, ctx: OperationContext): Promise<R>;
+  /** With `out`, what is written there in place of the answer as one JSON file, and answered with. */
+  writeOut?(args: Input<S>, ctx: OperationContext, out: string): Promise<unknown>;
+}
+
+/** An operation, its input's types carried to `run`. */
+export const defineOperation = <S extends Shape, R>(operation: Operation<S, R>): Operation<S, R> => operation;
+
+/** Any operation, as a surface lists them. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AnyOperation = Operation<any, any>;
+
+/** How many of a growing list a surface answers with at once, when the operation does not say. */
+export const PAGE = 100;
+
+/** `out`, as every operation that writes its results takes it. */
+export const OUT = z
+  .string()
+  .describe(
+    "An absolute folder, outside the workspace, to put the results in. Each call makes a new folder inside it, " +
+      "named for the operation and the time, and writes only there; nothing already in `out` is touched. The answer's " +
+      "`out` is that new folder."
+  );
+
+/** The folder named for the results, as an absolute path. */
+export const outFolder = (given: string) => absoluteFolder(given, "the results");
+
+/** A folder that cannot be made or written is the person's to put right: an answer, not a crash. */
+export async function writing<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    const errno = e as NodeJS.ErrnoException;
+    if (!(e instanceof UserError) && typeof errno.code === "string" && errno.syscall) throw new UserError(errno.message);
+    throw e;
+  }
+}
+
+/**
+ * A growing answer written whole to a new folder inside `out`, as one JSON
+ * file named for the operation, and answered with what it says less its
+ * lists under `keys`: their counts, and where the file is.
+ */
+export async function writeWhole(name: string, keys: readonly string[], result: Record<string, unknown>, out: string, workspaces: readonly string[]) {
+  return writing(() =>
+    writeOut(outFolder(out), name, workspaces, async (folder) => {
+      const file = await folder.put(`${name}.json`, `${JSON.stringify(result, null, 1)}\n`);
+      const rest = Object.fromEntries(Object.entries(result).filter(([key]) => !keys.includes(key)));
+      const counts = Object.fromEntries(keys.filter((key) => Array.isArray(result[key])).map((key) => [key, (result[key] as unknown[]).length]));
+      return { ...rest, out: folder.dir, file, counts };
+    })
+  );
+}

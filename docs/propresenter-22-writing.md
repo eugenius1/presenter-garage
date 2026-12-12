@@ -152,8 +152,8 @@ back unless the row reads back as promised.
 The pure half is `packages/core/src/lib/database-edit.ts`, which needs
 neither SQLite nor Loro; the half that does is
 `packages/node/src/database-write.ts`. `planning.ts` and `apply.ts` beside
-it are its only callers, used by the MCP server's `plan_slide_edits` and
-`apply_slide_edits` and by the desktop app.
+it are its only callers, used by the MCP server's `plan_edits` and
+`apply_edits` and by the desktop app.
 
 ### Planning
 
@@ -296,7 +296,7 @@ see [#65](https://github.com/eugenius1/presenter-garage/issues/65).
 ### A line added to a box
 
 A plan can add a line after or before an existing one (`insert` on
-`plan_slide_edits`). In the RTF the new line is the old line's formatting
+`plan_edits`). In the RTF the new line is the old line's formatting
 with new text: after a line it goes at that line's break, as a break of the
 same kind and the text, so it reads in the state the old line ended in and
 the next line starts as it did; before a line it goes after that line's own
@@ -418,7 +418,7 @@ every group, slide, arrangement and macro included.
 **Seen in ProPresenter 22.0.1** on macOS, on a test Cloud workspace on one
 computer, 2026-12-01
 ([#100](https://github.com/eugenius1/presenter-garage/issues/100)), written
-through `plan_slide_edits` and `apply_slide_edits`:
+through `plan_edits` and `apply_edits`:
 
 - A renamed group showed its new name. A swapped macro showed under its new
   collection and ran, and the slides around it kept theirs. These stayed
@@ -620,8 +620,8 @@ There is no write path of its own.
 - **Which revision.** As the history view groups them
   (`groupRevisions()` in `packages/node/src/database-revisions.ts`): a run
   of one peer's changes, named by its last op, `peer@counter`, the same for
-  as long as nothing is added to it. `list_revisions` gives them to a model;
-  `plan_slide_edits` takes one as `revert: { path, revision }`. The state
+  as long as nothing is added to it. `read_presentation` with `revisions`
+  gives them to a model; `plan_revert` takes one as `{ path, revision }`. The state
   put back is the document at the end of that revision: every change up to
   it in causal order, as the history view shows it.
 - **Reading then and now.** One read of the stored snapshot
@@ -709,7 +709,7 @@ otherwise than its revision.
 | --- | --- |
 | 1. The fidelity gate passes on that document | `gate()`, at plan time and again inside the lock at apply time: the `sha256` beside the snapshot is its hash; the snapshot imports, exports and imports again to identical JSON, version vector and frontiers; and `encodeVersionVector()` of its version vector is byte for byte the stored `version_vector`, which shows the bookkeeping is understood for this row. `checkWritableDatabase()`: the workspace's one row in the registry beside it has the `schema_version` checked against (`22.9.0`); for a Cloud workspace (a `cloud_uuid` in that row, or an `imprint.cloud` in its folder), `syncedWithCloud()` at plan time and again inside the lock: the row's `last_shared_version_vector` decodes and covers its version vector, and `last_shared_version_vector_absence_reason` is `NULL`; the store's `user_version` is `9`. And every box the person was shown is found in the Loro document holding exactly the RTF the plan read, with every one of its ranges mapped through the edit without a guess; and every structural change a value in a map the document already holds, holding exactly what the plan read (its kind's `toLoro()` in `edit-kinds/`), none set over a container; or a node of the tree moved or deleted, an entry deleted, or a group's uuid taken out of an arrangement, every node and map found where the conversion read it and holding what the plan read (its kind's `toLoro()`); or a cue, its node or a macro action copied, found where the conversion read it, put under a key that holds nothing or at the end of the slide's actions, every uuid it owns told by the conversion and given a new one, every value set in it set over a plain value or nothing (`copySlideOps()` in `database-copy.ts`, and `add-macro.ts`), and every number in it of a kind that can be told (`readKinds()` in `packages/node/src/loro-kinds.ts`). Anything else refuses that document |
 | 2. A backup exists before anything changes | Inside the lock, before the first `UPDATE`, each row about to change is written to the backup folder as three files at the path its `.pro` file had: `<name>.pro.loro`, the snapshot as stored; `<name>.pro.row.json`, the other columns, bytes as hex; and `<name>.pro`, the conversion, for a person to read. Each is read back and compared and its folders flushed (`writeBackups()`, shared with the `.pro` path). If one cannot be made, here or in any other root of the call, the run is rolled back and nothing is written in any of them |
-| 3. A person saw every change and chose it | `apply_slide_edits` takes a plan id, and the server asks through MCP elicitation, one tick box per line and per structural change, each structural change as it is and as it would be: a group's name, colour and tie, a macro and its collection, where a slide is and where it goes, what a removed slide says, the arrangements a dropped group leaves. Each line also says what it does to the styling on it, every range whose text on that line changes, as the text it covers before and after, and for an added line the styling it takes (`describeStyling()` in `packages/node/src/styling.ts`), and whether a range past the end of the box is cut back. The confirmation says to quit ProPresenter first |
+| 3. A person saw every change and chose it | `apply_edits` takes a plan id, and the server asks through MCP elicitation, one tick box per line and per structural change, each structural change as it is and as it would be: a group's name, colour and tie, a macro and its collection, where a slide is and where it goes, what a removed slide says, the arrangements a dropped group leaves. Each line also says what it does to the styling on it, every range whose text on that line changes, as the text it covers before and after, and for an added line the styling it takes (`describeStyling()` in `packages/node/src/styling.ts`), and whether a range past the end of the box is cut back. The confirmation says to quit ProPresenter first |
 | 4. The result is read back and compared | Three times. The new snapshot, before it is written: decoded afresh, it must be the old document with exactly the planned `rtf_data`, ranges, structural values and copies and nothing else (`checkDatabaseEdit()`), every copy holding its original's values in containers of the same kinds with every number of the same kind, integer or double, which that JSON cannot show (`checkCopies()`), its version vector the old one plus our one peer (`onlyPeerAdded()`), every line of every box, read through the conversion, what was promised (`verifyLines()`, which `applyFixes()` uses too), the whole structure -- every group, the order of the slides, every arrangement, the macros on every slide -- what was promised (`sameStructure()`, which `applyFixes()` uses too), and every range of every edited box the right way round and within its text, which a plan holding a wrong range would otherwise pass. The row, read back on the same connection before `COMMIT`, checked the same way. And the store reopened read-only after it. A mismatch before `COMMIT` rolls the run back |
 
 One place this differs from the design the experiments led to: that design
@@ -817,7 +817,7 @@ Windows.
   built in the test, and the same write against a copy of the real
   workspace's database. The gate passes on all 474 of its presentations.
 - **Against ProPresenter 22.0.1 on macOS, by this code:** three marked
-  edits written through `plan_slide_edits`/`apply_slide_edits`'s own
+  edits written through `plan_edits`/`apply_edits`'s own
   functions into the real workspace, one of them a right-to-left Hebrew
   line. ProPresenter showed each with its All Caps ranges moved, toolbar
   Search found all three, an edit made in its editor to the same box kept

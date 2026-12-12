@@ -33,7 +33,7 @@ import { parseArgs } from "../args";
 import { connect } from "./connect";
 import { planSlideEdits, PlanStore } from "../edits";
 import { applyPlan } from "@presenter-garage/node/edits";
-import { auditMediaBin } from "../tools";
+import { checkMediaBin } from "@presenter-garage/node/operations/playlists";
 import { toJson } from "../server";
 
 /**
@@ -121,38 +121,44 @@ afterAll(async () => {
 });
 
 const READING_TOOLS = [
-  "audit_media_bin",
+  "check_media_bin",
   "check_presentations",
-  "current_library",
+  "find_workspaces",
   "list_presentations",
-  "list_revisions",
   "list_themes",
   "open_app",
   "preview_style",
-  "read_groups_and_macros",
-  "read_media_bin",
+  "read_configuration",
   "read_playlists",
   "read_presentation",
   "read_rules",
-  "search_text",
-  "use_library",
+  "read_workspace",
+  "switch_workspace",
 ];
 
 /** The tools that write their results to an `out` folder, offered only when the server may write. */
-const OUT_TOOLS = ["check_rules", "compare_libraries", "dump_library", "find_duplicate_songs", "find_libraries"];
+const OUT_TOOLS = ["compare_workspaces", "export_workspace", "find_duplicates"];
+
+/** The reading tools whose answer can grow, offered `out` to write it whole when the server may write. */
+const GROWING = ["check_presentations", "list_presentations", "read_playlists"];
 
 describe("the tools offered", () => {
   it("read, except the ones that apply a confirmed edit, save the rules, or write results to a folder", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
-      [...READING_TOOLS, ...OUT_TOOLS, "apply_slide_edits", "plan_slide_edits", "plan_sync_edits", "export_review", "open_review", "read_review", "save_rules"].sort()
+      [...READING_TOOLS, ...OUT_TOOLS, "apply_edits", "plan_edits", "plan_revert", "plan_sync", "open_review", "read_review", "save_rules"].sort()
     );
-    // plan_slide_edits writes a review folder when given `out`, and open_review's page records that it was shown.
-    const writing = new Set(["apply_slide_edits", "plan_slide_edits", "plan_sync_edits", "export_review", "open_review", "save_rules", "check_presentations", ...OUT_TOOLS]);
+    // A plan made with `review` writes a review folder, open_review's page records that it was shown, and a growing
+    // answer can be written to `out`.
+    const writing = new Set(["apply_edits", "plan_edits", "plan_revert", "plan_sync", "open_review", "read_review", "save_rules", ...GROWING, ...OUT_TOOLS]);
     for (const tool of tools) {
       expect(tool.annotations?.readOnlyHint, tool.name).toBe(!writing.has(tool.name));
+      expect(tool.annotations?.destructiveHint ?? false, tool.name).toBe(tool.name === "apply_edits");
     }
-    expect(tools.find((t) => t.name === "apply_slide_edits")?.annotations?.destructiveHint).toBe(true);
+    for (const name of [...GROWING, "read_review"]) {
+      const tool = tools.find((t) => t.name === name)!;
+      expect(Object.keys(tool.inputSchema.properties ?? {}), name).toEqual(expect.arrayContaining(["offset", "out"]));
+    }
   });
 
   it("are all read-only, with nothing that edits even offered, when started read-only", async () => {
@@ -160,8 +166,12 @@ describe("the tools offered", () => {
     const { tools } = await readOnly.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(READING_TOOLS);
     for (const tool of tools) expect(tool.annotations?.readOnlyHint).toBe(true);
-    // Nor is the folder check_presentations would write to.
-    expect(tools.find((t) => t.name === "check_presentations")?.inputSchema.properties).not.toHaveProperty("out");
+    // Nor is the folder a growing answer would be written to: it is paged instead.
+    for (const name of GROWING) {
+      const properties = tools.find((t) => t.name === name)?.inputSchema.properties;
+      expect(properties, name).not.toHaveProperty("out");
+      expect(properties, name).toHaveProperty("offset");
+    }
     await readOnly.close();
   });
 
@@ -268,10 +278,10 @@ describe("invisible characters in an answer", () => {
   });
 });
 
-describe("read_groups_and_macros", () => {
+describe("read_configuration", () => {
   it("reads ProPresenter's configured lists from beside Libraries, names exactly as stored", async () => {
     const { client: own, call: callOwn } = await connect(church);
-    const result = await callOwn("read_groups_and_macros");
+    const result = await callOwn("read_configuration");
     await own.close();
     expect(result.text).toContain('"name":"Couplet\\u00a01"');
     const answer = result.json();
@@ -291,7 +301,7 @@ describe("read_groups_and_macros", () => {
     fs.mkdirSync(path.join(other, "Configuration"), { recursive: true });
     fs.writeFileSync(path.join(other, "Configuration", "Groups"), "not a protobuf \xff\xff");
     const { client: one, call: callOne } = await connect(other);
-    const answer = (await callOne("read_groups_and_macros")).json();
+    const answer = (await callOne("read_configuration")).json();
     expect(answer.groups).toEqual([]);
     expect(answer.unreadable.groups).toBeTruthy();
     expect(answer.unreadable.macros).toMatch(/Configuration\/Macros/);
@@ -300,16 +310,16 @@ describe("read_groups_and_macros", () => {
     const empty = path.join(tmp, "Empty");
     fs.mkdirSync(empty);
     const { client: none, call: callNone } = await connect(empty);
-    const refused = await callNone("read_groups_and_macros");
+    const refused = await callNone("read_configuration");
     expect(refused.isError).toBe(true);
     expect(refused.text).toMatch(/neither/);
     await none.close();
   });
 });
 
-describe("search_text", () => {
+describe("list_presentations with text", () => {
   it("finds a line ignoring case and accents, and reports what it could not read", async () => {
-    const result = (await call("search_text", { query: "TIDY" })).json();
+    const result = (await call("list_presentations", { text: "TIDY" })).json();
     expect(result.matches).toHaveLength(2);
     expect(result.matches[0]).toMatchObject({ slideIndex: 0, boxIndex: 0, lineIndex: 0, text: "A tidy line" });
     expect(result.unreadable.map((p: string) => path.basename(p))).toEqual(
@@ -317,24 +327,33 @@ describe("search_text", () => {
     );
   });
 
-  it("stops at the limit and says so", async () => {
-    const result = (await call("search_text", { query: "tidy", limit: 1 })).json();
-    expect(result.matches).toHaveLength(1);
-    expect(result.truncated).toBe(true);
-    // Counts the files it got through, up to the one holding the match it
-    // stopped at -- here the last, after the chord chart, the clean file and
-    // the locked one, where this machine can lock one.
-    expect(result.filesSearched).toBe(can.lock ? 5 : 4);
+  it("answers a page at a time, and says where the next one starts", async () => {
+    const first = (await call("list_presentations", { text: "tidy" })).json();
+    expect(first.page).toEqual({ offset: 0, shown: 2, total: 2 });
+    // Every file was searched: the page cuts the answer, never the search.
+    expect(first.truncated).toBe(false);
+    expect(first.filesSearched).toBe(can.lock ? 5 : 4);
+    const second = (await call("list_presentations", { text: "tidy", offset: 1 })).json();
+    expect(second.matches).toEqual([first.matches[1]]);
+    expect(second.page).toEqual({ offset: 1, shown: 1, total: 2 });
+    const past = await call("list_presentations", { text: "tidy", offset: 2 });
+    expect(past.isError).toBe(true);
+    expect(past.text).toMatch(/past the end/);
+  });
+
+  it("refuses `folder` without `text`, and `text` with a listing's filters", async () => {
+    expect((await call("list_presentations", { folder: "Libraries" })).text).toMatch(/give it with `text`/);
+    expect((await call("list_presentations", { text: "tidy", query: "song" })).text).toMatch(/without `query`/);
   });
 
   it("refuses a file passed as the folder rather than finding nothing", async () => {
-    const result = await call("search_text", { query: "tidy", folder: "Libraries/Default/Checked Song.pro" });
+    const result = await call("list_presentations", { text: "tidy", folder: "Libraries/Default/Checked Song.pro" });
     expect(result.isError).toBe(true);
     expect(result.text).toMatch(/Not a folder/);
   });
 
   it("refuses an empty query", async () => {
-    expect((await call("search_text", { query: "  " })).isError).toBe(true);
+    expect((await call("list_presentations", { text: "  " })).isError).toBe(true);
   });
 });
 
@@ -365,33 +384,38 @@ describe("check_presentations", () => {
     expect(byName["Clean.pro"]).toBeUndefined();
   });
 
-  it("says when it listed fewer files than had findings", async () => {
-    const result = (await call("check_presentations", { limit: 1 })).json();
-    expect(result.files).toHaveLength(1);
-    expect(result.truncated).toBe(true);
+  it("answers a page of the files at a time, and with `out` writes them all instead", async () => {
+    const result = (await call("check_presentations", { offset: 1 })).json();
+    const all = (await call("check_presentations")).json();
+    expect(result.files).toEqual(all.files.slice(1, 101));
+    expect(result.page).toMatchObject({ offset: 1, total: all.files.length });
+    const out = fs.mkdtempSync(path.join(tmp, "check-out-"));
+    const written = (await call("check_presentations", { out })).json();
+    expect(written.files.json).toBe(path.join(written.out, "check.json"));
+    expect(fs.existsSync(path.join(written.out, "check.txt"))).toBe(true);
   });
 });
 
 describe("the media bin", () => {
   it("is found in Playlists/Media when no path is given", async () => {
-    const bin = (await call("read_media_bin")).json();
+    const bin = (await call("read_playlists", { kind: "media" })).json();
     expect(bin.itemCount).toBe(SYNTHETIC.items);
     expect(bin.playlists).toHaveLength(SYNTHETIC.playlistsWithItems);
   });
 
   it("is audited with items cut down to what identifies them", async () => {
-    const audit = (await call("audit_media_bin")).json();
+    const audit = (await call("check_media_bin")).json();
     expect(audit.totals.items).toBe(SYNTHETIC.items);
     expect(audit.emptyPlaylists).toHaveLength(SYNTHETIC.emptyPlaylists);
     for (const item of audit.hiddenItems) expect(item).not.toHaveProperty("variantKey");
   });
 
   it("says where to look when there is none", async () => {
-    await expect(auditMediaBin(path.join(library, "Libraries"))).rejects.toThrow(/No media bin found/);
+    await expect(checkMediaBin(path.join(library, "Libraries"))).rejects.toThrow(/No media bin found/);
   });
 
   it("refuses a presentation passed as a media bin", async () => {
-    const result = await call("read_media_bin", { path: "Libraries/Default/Checked Song.pro" });
+    const result = await call("read_playlists", { kind: "media", path: "Libraries/Default/Checked Song.pro" });
     expect(result.isError).toBe(true);
     expect(result.text).toMatch(/not a ProPresenter media bin/);
   });
@@ -416,6 +440,26 @@ describe("resolveInRoots", () => {
     await expect(resolveInRoots(roots, "Libraries/Default/Checked Song.pro")).resolves.toBe(
       path.join(library, "Libraries", "Default", "Checked Song.pro")
     );
+  });
+
+  it("takes a path without Libraries/, and one naming no library where only one holds it", async () => {
+    const song = path.join(library, "Libraries", "Default", "Checked Song.pro");
+    await expect(resolveInRoots([library], "Default/Checked Song.pro")).resolves.toBe(song);
+    await expect(resolveInRoots([library], "Checked Song.pro")).resolves.toBe(song);
+    expect((await call("read_presentation", { path: "Default/Checked Song.pro" })).json().path).toBe(song);
+  });
+
+  it("names every library holding a path that leaves its library out, for the caller to choose", async () => {
+    const root = path.join(tmp, "two-libraries");
+    for (const name of ["Morning", "Evening"]) {
+      fs.mkdirSync(path.join(root, "Libraries", name), { recursive: true });
+      fs.writeFileSync(path.join(root, "Libraries", name, "Same.pro"), "");
+    }
+    const [real] = await openRoots([root]);
+    await expect(resolveInRoots([real], "Same.pro")).rejects.toThrow(
+      `Same.pro is in more than one library: ${path.join(real, "Libraries", "Evening", "Same.pro")}, ${path.join(real, "Libraries", "Morning", "Same.pro")}.`
+    );
+    await expect(resolveInRoots([real], "Libraries/Other.pro")).rejects.toThrow(/Not found/);
   });
 
   it("does not mistake a sibling folder sharing a prefix for the root", async () => {
@@ -944,7 +988,7 @@ describe("editing slide text", () => {
   });
 
   const plan = async (edits: Record<string, unknown>[], options: Record<string, unknown> = {}) =>
-    (await edit("plan_slide_edits", { edits: edits.map((e) => ({ path: "Libraries/Default/Song.pro", ...e })), ...options })).json();
+    (await edit("plan_edits", { edits: edits.map((e) => ({ path: "Libraries/Default/Song.pro", ...e })), ...options })).json();
 
   it("plans without writing, showing each line as it is and as it would read", async () => {
     const before = fs.readFileSync(file);
@@ -969,7 +1013,7 @@ describe("editing slide text", () => {
     ]);
 
     reply = () => ({ action: "accept", content: { line1: true, line2: true, line3: false } });
-    const result = (await edit("apply_slide_edits", { planId: planned.planId })).json();
+    const result = (await edit("apply_edits", { planId: planned.planId })).json();
     const { properties } = form(asked[0]).requestedSchema;
     expect(change(properties.line2)).toBe("Added after “Que ton nom,”: “Que ton nom,”");
     expect((properties.line1 as { title?: string }).title).toMatch(/text box 7, new line before line 1\)/);
@@ -992,7 +1036,7 @@ describe("editing slide text", () => {
       undefined,
     ]);
 
-    const result = (await edit("apply_slide_edits", { planId: planned.planId })).json();
+    const result = (await edit("apply_edits", { planId: planned.planId })).json();
     const { properties } = form(asked[0]).requestedSchema;
     expect(change(properties.line1)).toBe(
       "Added after “A tidy line”: “new line”. Styling: All Caps on the whole line, as on the line beside it."
@@ -1012,7 +1056,7 @@ describe("editing slide text", () => {
       file,
       withAttributes(syntheticTextPresentation("Song"), { 0: [{ range: { start: 0, end: 11 }, original_font_size: 120 }] })
     );
-    const result = await edit("plan_slide_edits", {
+    const result = await edit("plan_edits", {
       edits: [{ path: "Libraries/Default/Song.pro", boxIndex: 0, lineIndex: 0, text: "new", insert: "after" }],
     });
     expect(result.isError).toBe(true);
@@ -1020,7 +1064,7 @@ describe("editing slide text", () => {
   });
 
   it("refuses an added line it cannot place, saying which", async () => {
-    const result = await edit("plan_slide_edits", {
+    const result = await edit("plan_edits", {
       edits: [{ path: "Libraries/Default/Song.pro", boxIndex: 0, lineIndex: 1, text: "", insert: "after" }],
     });
     expect(result.isError).toBe(true);
@@ -1033,7 +1077,7 @@ describe("editing slide text", () => {
       { boxIndex: 0, lineIndex: 0, text: "A tidier line" },
       { boxIndex: 6, lineIndex: 0, text: "Que ton nom" },
     ]);
-    const result = (await edit("apply_slide_edits", { planId })).json();
+    const result = (await edit("apply_edits", { planId })).json();
 
     expect(asked).toHaveLength(1);
     const { message, requestedSchema } = form(asked[0]);
@@ -1051,7 +1095,7 @@ describe("editing slide text", () => {
     /** The form for a plan, with every line left ticked and nothing written that matters here; two slides either side unless said. */
     const formFor = async (edits: Record<string, unknown>[], options: Record<string, unknown> = { contextSlides: 2, lang: "en" }) => {
       const { planId } = await plan(edits, options);
-      await edit("apply_slide_edits", { planId });
+      await edit("apply_edits", { planId });
       return form(asked.at(-1)!);
     };
     const around = (field: { description: string }) => field.description.split("\n\n").slice(1).join("\n\n");
@@ -1117,7 +1161,7 @@ describe("editing slide text", () => {
       for (const lang of ["en", "fr"]) {
         for (const contextSlides of [0, 1, 5]) {
           const { planId } = await plan(edits, { moveSlides: [{ path: "Libraries/Default/Song.pro", slideIndex: 4, toGroup: 0 }], lang, contextSlides });
-          await edit("apply_slide_edits", { planId });
+          await edit("apply_edits", { planId });
           forms.push({ lang, ...form(asked.at(-1)!) });
         }
       }
@@ -1226,7 +1270,7 @@ describe("editing slide text", () => {
       { boxIndex: 0, lineIndex: 0, text: "Not this" },
       { boxIndex: 0, lineIndex: 1, text: "But this" },
     ]);
-    await edit("apply_slide_edits", { planId });
+    await edit("apply_edits", { planId });
     expect(lines()[0]).toEqual(["A tidy line", "But this"]);
   });
 
@@ -1234,12 +1278,12 @@ describe("editing slide text", () => {
     const before = fs.readFileSync(file);
     reply = () => ({ action: "decline" });
     const { planId } = await plan([{ boxIndex: 0, lineIndex: 0, text: "Nope" }]);
-    expect((await edit("apply_slide_edits", { planId })).json()).toEqual({ answer: "decline", files: [] });
+    expect((await edit("apply_edits", { planId })).json()).toEqual({ answer: "decline", files: [], next: expect.stringContaining("plan again with `review`") });
     expect(fs.readFileSync(file)).toEqual(before);
     expect(fs.existsSync(backups)).toBe(false);
 
     reply = () => ({ action: "accept", content: { line1: true } });
-    const again = await edit("apply_slide_edits", { planId });
+    const again = await edit("apply_edits", { planId });
     expect(again.isError).toBe(true);
     expect(fs.readFileSync(file)).toEqual(before);
   });
@@ -1255,7 +1299,7 @@ describe("editing slide text", () => {
       controller.abort();
       return answered.then(() => ({ action: "accept" as const, content: { line1: true } }));
     };
-    const call = editor.callTool({ name: "apply_slide_edits", arguments: { planId } }, undefined, {
+    const call = editor.callTool({ name: "apply_edits", arguments: { planId } }, undefined, {
       signal: controller.signal,
     });
     await expect(call).rejects.toThrow();
@@ -1268,8 +1312,8 @@ describe("editing slide text", () => {
     const first = await plan([{ boxIndex: 0, lineIndex: 0, text: "From the first plan" }]);
     const second = await plan([{ boxIndex: 0, lineIndex: 1, text: "From the second plan" }]);
     const results = await Promise.all([
-      edit("apply_slide_edits", { planId: first.planId }),
-      edit("apply_slide_edits", { planId: second.planId }),
+      edit("apply_edits", { planId: first.planId }),
+      edit("apply_edits", { planId: second.planId }),
     ]);
     const [a, b] = results.map((r) => r.json().files[0]);
     expect(a).toMatchObject({ written: true });
@@ -1296,13 +1340,13 @@ describe("editing slide text", () => {
     const { planId } = await plan([{ boxIndex: 0, lineIndex: 0, text: "Mine" }]);
     fs.writeFileSync(file, syntheticTextPresentation("Saved by ProPresenter meanwhile"));
     const changed = fs.readFileSync(file);
-    const result = (await edit("apply_slide_edits", { planId })).json();
+    const result = (await edit("apply_edits", { planId })).json();
     expect(result.files[0]).toMatchObject({ written: false, reason: "stale" });
     expect(fs.readFileSync(file)).toEqual(changed);
   });
 
   it("refuses to plan the lot when one edit cannot be made", async () => {
-    const result = await edit("plan_slide_edits", {
+    const result = await edit("plan_edits", {
       edits: [
         { path: "Libraries/Default/Song.pro", boxIndex: 0, lineIndex: 0, text: "Fine" },
         { path: "Libraries/Default/Song.pro", boxIndex: 0, lineIndex: 1, text: "two\nlines" },
@@ -1313,14 +1357,14 @@ describe("editing slide text", () => {
   });
 
   it("refuses to plan a path outside the workspace", async () => {
-    const result = await edit("plan_slide_edits", { edits: [{ path: "../../secret.pro", boxIndex: 0, lineIndex: 0, text: "x" }] });
+    const result = await edit("plan_edits", { edits: [{ path: "../../secret.pro", boxIndex: 0, lineIndex: 0, text: "x" }] });
     expect(result.isError).toBe(true);
   });
 
   it("refuses to plan a file that is not a presentation", async () => {
     const playlist = path.join(dir, "ProPresenter", "Libraries", "Default", "Notes.txt");
     fs.writeFileSync(playlist, "not a song");
-    const result = await edit("plan_slide_edits", { edits: [{ path: playlist, boxIndex: 0, lineIndex: 0, text: "x" }] });
+    const result = await edit("plan_edits", { edits: [{ path: playlist, boxIndex: 0, lineIndex: 0, text: "x" }] });
     expect(result.isError).toBe(true);
     expect(result.text).toMatch(/Not a presentation/);
   });
@@ -1330,9 +1374,9 @@ describe("editing slide text", () => {
     const shared = path.join(library, "Libraries", "Default", "Checked Song.pro");
     const before = fs.readFileSync(shared);
     const { planId } = (
-      await call("plan_slide_edits", { edits: [{ path: shared, boxIndex: 0, lineIndex: 0, text: "Unconfirmed" }] })
+      await call("plan_edits", { edits: [{ path: shared, boxIndex: 0, lineIndex: 0, text: "Unconfirmed" }] })
     ).json();
-    const result = await call("apply_slide_edits", { planId });
+    const result = await call("apply_edits", { planId });
     expect(result.isError).toBe(true);
     expect(result.text).toMatch(/cannot ask its user/);
     expect(fs.readFileSync(shared)).toEqual(before);
@@ -1340,14 +1384,18 @@ describe("editing slide text", () => {
 });
 
 describe("the command line", () => {
-  it("takes --read-only and --backup-dir", () => {
+  it("takes --read-only, --backup-dir and --rules-dir", () => {
     expect(parseArgs([])).toEqual({ readOnly: false });
     expect(parseArgs(["--read-only"])).toEqual({ readOnly: true });
     expect(parseArgs(["--backup-dir=/x=y"])).toMatchObject({ backupDir: "/x=y" });
+    expect(parseArgs(["--rules-dir=/rules"])).toMatchObject({ rulesDir: "/rules" });
+    // The extension's Rules folder left empty: the default.
+    expect(parseArgs(["--rules-dir="])).toEqual({ readOnly: false });
+    expect(() => parseArgs(["--rules-dir"])).toThrow(/needs a folder/);
   });
 
   it("refuses a workspace folder: the client's folders or ProPresenter's own name it", () => {
-    expect(() => parseArgs(["/a"])).toThrow(/started on no workspace, so \/a is not taken.*use_library/);
+    expect(() => parseArgs(["/a"])).toThrow(/started on no workspace, so \/a is not taken.*switch_workspace/);
     expect(() => parseArgs(["--read-only", "/a"])).toThrow(/not taken/);
   });
 

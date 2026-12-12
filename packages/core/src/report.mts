@@ -2,7 +2,7 @@
 //   npm run report -- /path/to/ProPresenter/Media [--lang=fr]
 import fs from "node:fs";
 import { loadMediaBytes } from "./lib/loadFile";
-import { auditMediaBin } from "./lib/audit";
+import { checkMediaBin } from "./lib/audit";
 import { createI18n, detectLanguage, LANGUAGES, type Lang } from "./i18n/core";
 import { describeModsInline } from "./i18n/describe";
 
@@ -23,7 +23,7 @@ const i18n = createI18n(lang);
 const { t, f, num, quote, plural } = i18n;
 
 const { mediaBin: lib, fidelity } = loadMediaBytes(path, new Uint8Array(fs.readFileSync(path)));
-const audit = auditMediaBin(lib);
+const audit = checkMediaBin(lib);
 
 const mods = (descriptors: Parameters<typeof describeModsInline>[1]) =>
   describeModsInline(i18n, descriptors);

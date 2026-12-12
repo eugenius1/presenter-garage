@@ -1,8 +1,8 @@
-import { createI18n, detectLanguage, type Lang } from "@presenter-garage/core/i18n/core";
+import { detectLanguage, type Lang } from "@presenter-garage/core/i18n/core";
 import { editSlides, isLine } from "@presenter-garage/core/lib/edit";
 import { wordsFor } from "@presenter-garage/core/lib/change-words";
 import type { ChangeOnSlides, LineChange } from "@presenter-garage/core/lib/change-view";
-import { plannedChange, type AppliedFile, type PlannedFile } from "@presenter-garage/node/edits";
+import { plannedChange, type PlannedFile } from "@presenter-garage/node/edits";
 
 /**
  * What the MCP server's form and page share about saying a change: each
@@ -56,10 +56,4 @@ export function osLanguage(env: NodeJS.ProcessEnv = process.env): Lang {
   // fr_FR.UTF-8@euro as fr-FR; C and POSIX name no language.
   const tag = set.replace(/[.@].*$/, "").replace(/_/g, "-");
   return tag === "C" || tag === "POSIX" ? "en" : detectLanguage([tag]);
-}
-
-/** An outcome for the model: each refusal said in the app's own English sentence, the system's words after it. */
-export function sayRefusals<R extends { files: Pick<AppliedFile, "reason" | "detail">[] }>(run: R): R {
-  const refusals = createI18n("en").t.tools.presentations.refusals;
-  return { ...run, files: run.files.map((file) => (file.reason ? { ...file, detail: [refusals[file.reason], file.detail].filter(Boolean).join(": ") } : file)) };
 }

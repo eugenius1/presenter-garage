@@ -30,5 +30,5 @@ export {
   type RequestedChange,
   type RequestedEdit,
 } from "./planning";
-export { changesOf, everyLine, linesOf, MAX_PLAN_LINES, MAX_REVIEW_LINES, newPlan, PlanStore, tickedEdits, type Plan, type PlannedEdit, type PlannedFile, type PlanShown } from "./plans";
+export { changesOf, everyLine, FORM_CONTEXT_SLIDES, linesOf, MAX_PLAN_LINES, MAX_REVIEW_LINES, newPlan, PAGE_CONTEXT_SLIDES, PlanStore, tickedEdits, type Plan, type PlannedEdit, type PlannedFile, type PlanShown } from "./plans";
 export { describeStyling } from "./styling";

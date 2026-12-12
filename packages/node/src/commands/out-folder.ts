@@ -21,7 +21,8 @@ import { isInside, UserError } from "../workspace";
  * it; the workspaces stay untouched because nothing here is let near them.
  */
 
-export type Command = "sources" | "dump" | "compare" | "check" | "rules-check" | "duplicates" | "review" | "sync";
+/** What a run's folder is named for: a command, or the operation whose whole result it holds. */
+export type Command = string;
 
 /** A run's own folder, and the one way to write into it. */
 export interface OutFolder {

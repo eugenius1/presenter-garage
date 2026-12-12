@@ -38,6 +38,18 @@ rule can be kept to some.
 A workspace's media: its playlists of images, video and audio. Never called
 a library.
 
+**Operation**
+One thing the tools do, such as `list_presentations` or `plan_edits`,
+defined once with what it takes and what it may touch -- it reads, writes
+into a folder of results, plans, or applies a plan -- and offered by every
+surface as its own: an MCP tool, a command. _Avoid_: tool, for the
+definition.
+
+**Review** (of a plan)
+A plan kept in a folder of its own, for a person to choose its changes on a
+page, leave notes, and come back to later, rather than in a form in their
+chat.
+
 ## Rules
 
 **RULES.md**
@@ -46,10 +58,15 @@ person or an assistant to read. No tool reads it as rules.
 
 **rules.json**
 The rules an assistant compiled from a RULES.md, which the tools run. It lives
-beside the RULES.md it came from and records that file's hash.
+beside the RULES.md it came from and records that file's hash, or, compiled
+from what a person said with no RULES.md, in the rules folder.
 
 **Stale**
 Said of a rules.json when its RULES.md has changed since it was compiled.
+
+**Rules folder**
+Where a team keeps its RULES.md and rules.json, looked in first:
+`Documents/PresenterGarage` unless the person names another.
 
 **Rule**
 One entry in rules.json: an id the team chooses (ASCII, any language), a

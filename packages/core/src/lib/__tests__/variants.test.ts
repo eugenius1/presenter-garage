@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it as baseIt } from "vitest";
 import { encodeDocument } from "../decode";
 import { buildMediaBin, decodeMediaDocument } from "../model";
-import { auditMediaBin } from "../audit";
+import { checkMediaBin } from "../audit";
 import { diffMediaBins } from "../diff";
 import { SOURCES } from "./fixtures";
 
@@ -50,7 +50,7 @@ describe.each(SOURCES)("variants versus duplicates [$name]", (source) => {
   });
 
   it("does not report mirrored or filtered pairs as duplicates", () => {
-    const audit = auditMediaBin(buildMediaBin(decodeMediaDocument(bytes)));
+    const audit = checkMediaBin(buildMediaBin(decodeMediaDocument(bytes)));
     const duplicates = [...audit.withinPlaylistDuplicates, ...audit.crossPlaylistDuplicates];
     for (const g of duplicates) {
       const fingerprints = new Set(g.items.map((i) => i.modifications.fingerprint));
@@ -59,7 +59,7 @@ describe.each(SOURCES)("variants versus duplicates [$name]", (source) => {
   });
 
   it("surfaces those pairs as variants instead", () => {
-    const audit = auditMediaBin(buildMediaBin(decodeMediaDocument(bytes)));
+    const audit = checkMediaBin(buildMediaBin(decodeMediaDocument(bytes)));
     expect(audit.variantGroups.length).toBeGreaterThan(0);
     for (const g of audit.variantGroups) {
       expect(g.variants.length).toBeGreaterThan(1);

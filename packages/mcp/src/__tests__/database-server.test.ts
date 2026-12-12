@@ -163,7 +163,7 @@ suite("a ProPresenter 22 workspace through the server", () => {
   });
 
   it("reads the configured groups and macros from the database's own documents", async () => {
-    const result = await call("read_groups_and_macros");
+    const result = await call("read_configuration");
     expect(result.text).toContain('"name":"Couplet\\u00a01"');
     const answer = result.json();
     expect(answer.groupsPath).toBe(path.join(workspace, "Configuration", "Groups"));
@@ -177,7 +177,7 @@ suite("a ProPresenter 22 workspace through the server", () => {
   });
 
   it("searches and checks every document", async () => {
-    const search = (await call("search_text", { query: "tidy" })).json();
+    const search = (await call("list_presentations", { text: "tidy" })).json();
     expect(search.filesSearched).toBe(2);
     expect(search.matches).toHaveLength(2);
 
@@ -187,7 +187,7 @@ suite("a ProPresenter 22 workspace through the server", () => {
   });
 
   it("reads the media bin", async () => {
-    expect((await call("read_media_bin")).json().itemCount).toBe(SYNTHETIC.items);
+    expect((await call("read_playlists", { kind: "media" })).json().itemCount).toBe(SYNTHETIC.items);
   });
 
   it("hands out a playlist entry's file in a form read_presentation takes back", async () => {
@@ -199,6 +199,10 @@ suite("a ProPresenter 22 workspace through the server", () => {
     // names wherever the library was before the upgrade.
     expect(entry.file).toBe(path.join(workspace, "Libraries", "Default", "Amazing Grace.pro"));
     expect((await call("read_presentation", { path: entry.file })).json().name).toBe("Amazing Grace");
+    // As a person names it, its library's folder left out, or the library too.
+    for (const given of ["Default/Amazing Grace.pro", "Amazing Grace.pro"]) {
+      expect((await call("read_presentation", { path: given })).json().name, given).toBe("Amazing Grace");
+    }
   });
 
   it("reads a Cloud workspace's media cue, a gone presentation and two playlists of one name", async () => {
@@ -238,7 +242,7 @@ suite("a ProPresenter 22 workspace through the server", () => {
 
   it("refuses to plan an edit in a database whose format it cannot check", async () => {
     // This one has no registry beside it, so nothing says which format it is.
-    const refused = await call("plan_slide_edits", {
+    const refused = await call("plan_edits", {
       edits: [{ path: "Libraries/Default/Amazing Grace.pro", slideIndex: 0, boxIndex: 0, lineIndex: 0, text: "Changed" }],
     });
     expect(refused.isError).toBe(true);
@@ -252,7 +256,7 @@ suite("a ProPresenter 22 workspace through the server", () => {
     ];
     const { client: noted, call: ask } = await connect(workspace, { readOnly: true, registered });
     expect(noted.getInstructions()).toMatch(/Important: .* no longer reads or updates it/);
-    expect((await ask("current_library")).json().notes[0]).toContain("/elsewhere/v22");
+    expect((await ask("read_workspace")).json().notes[0]).toContain("/elsewhere/v22");
     await noted.close();
   });
 });
@@ -293,10 +297,10 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
 
   it("plans, asks the person, writes, and reads back what was promised", async () => {
     const song = "Libraries/Default/Song.pro";
-    const planned = (await edit("plan_slide_edits", { edits: [{ path: song, boxIndex: 6, lineIndex: 0, text: "Que ton nom" }] })).json();
+    const planned = (await edit("plan_edits", { edits: [{ path: song, boxIndex: 6, lineIndex: 0, text: "Que ton nom" }] })).json();
     expect(planned.files[0].lines[0]).toMatchObject({ before: "Que ton nom,", after: "Que ton nom" });
 
-    const result = (await edit("apply_slide_edits", { planId: planned.planId })).json();
+    const result = (await edit("apply_edits", { planId: planned.planId })).json();
     expect((asked[0].params as { message: string }).message).toContain("Quit ProPresenter first");
     expect(result.files).toEqual([expect.objectContaining({ written: true, lines: 1 })]);
     expect(result.files[0].reason).toBeUndefined();
@@ -309,7 +313,7 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
   it("adds a line, widening the All Caps range of the line it copies", async () => {
     const song = "Libraries/Default/Song.pro";
     const planned = (
-      await edit("plan_slide_edits", { edits: [{ path: song, boxIndex: 6, lineIndex: 2, text: "sois glorifie", insert: "after" }] })
+      await edit("plan_edits", { edits: [{ path: song, boxIndex: 6, lineIndex: 2, text: "sois glorifie", insert: "after" }] })
     ).json();
     expect(planned.files[0].lines[0]).toMatchObject({
       lineIndex: 2,
@@ -319,7 +323,7 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
       styling: ["All Caps on the whole line, as on the line beside it"],
     });
 
-    const result = (await edit("apply_slide_edits", { planId: planned.planId })).json();
+    const result = (await edit("apply_edits", { planId: planned.planId })).json();
     expect(result.files).toEqual([expect.objectContaining({ written: true, lines: 1 })]);
     const { properties } = (asked.at(-1)!.params as { requestedSchema: { properties: Record<string, { description: string }> } }).requestedSchema;
     // What the field says of its change, before the slides around it.
@@ -335,7 +339,7 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
     const gradient = { __tag: "text_gradient_fill", text_gradient_fill: {} };
     putPresentation(root, "Gradient", presentationRoot((lines) => [{ start: 0, end: lines.join("\n").length, attribute: gradient }]));
     const before = asked.length;
-    const refused = await edit("plan_slide_edits", {
+    const refused = await edit("plan_edits", {
       edits: [{ path: "Libraries/Default/Gradient.pro", boxIndex: 4, lineIndex: 0, text: "x2", insert: "after" }],
     });
     expect(refused.isError).toBe(true);
@@ -345,7 +349,7 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
 
   it("shows the person what each change does to the styling on its line, and writes it", async () => {
     const styled = "Libraries/Default/Styled.pro";
-    const planned = (await edit("plan_slide_edits", { edits: [{ path: styled, boxIndex: 6, lineIndex: 0, text: "Que ton nom" }] })).json();
+    const planned = (await edit("plan_edits", { edits: [{ path: styled, boxIndex: 6, lineIndex: 0, text: "Que ton nom" }] })).json();
     const styling = [
       "All Caps on “ton nom,” → on “ton nom”",
       // A range on the whole line before and after is not said: nothing about it changes.
@@ -353,7 +357,7 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
     ];
     expect(planned.files[0].lines[0].styling).toEqual(styling);
 
-    const result = (await edit("apply_slide_edits", { planId: planned.planId })).json();
+    const result = (await edit("apply_edits", { planId: planned.planId })).json();
     const { properties } = (asked.at(-1)!.params as { requestedSchema: { properties: Record<string, { description: string }> } })
       .requestedSchema;
     expect(properties.line1.description.split("\n\n")[0]).toBe(`“Que ton nom,” → “Que ton nom”. Styling: ${styling.join("; ")}.`);
@@ -364,7 +368,7 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
 
   it("refuses, before anybody is asked, a change that would leave a range's place to a guess", async () => {
     const asks = asked.length;
-    const refused = await edit("plan_slide_edits", {
+    const refused = await edit("plan_edits", {
       edits: [{ path: "Libraries/Default/Partial.pro", boxIndex: 6, lineIndex: 0, text: "Que notre Dieu," }],
     });
     expect(refused.isError).toBe(true);
@@ -385,8 +389,8 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
     });
     try {
       const song = "Libraries/Default/Song.pro";
-      const planned = (await cloudCall("plan_slide_edits", { edits: [{ path: song, boxIndex: 6, lineIndex: 0, text: "Que ton nom" }] })).json();
-      const result = (await cloudCall("apply_slide_edits", { planId: planned.planId })).json();
+      const planned = (await cloudCall("plan_edits", { edits: [{ path: song, boxIndex: 6, lineIndex: 0, text: "Que ton nom" }] })).json();
+      const result = (await cloudCall("apply_edits", { planId: planned.planId })).json();
       const { message } = asks[0].params as { message: string };
       expect(message.startsWith(createI18n("en").t.tools.presentations.cloudWrite)).toBe(true);
       expect(message).toMatch(/only one of the two changes survives the next sync/);

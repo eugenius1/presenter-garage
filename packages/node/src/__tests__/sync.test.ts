@@ -18,7 +18,7 @@ import { createWritableWorkspace, putPresentation } from "./database-writable";
  * From a person's decisions on a comparison to a plan for the base workspace:
  * every item taken from the other side planned as a change to the base's
  * file, and what cannot be planned listed with why. Then the plan applied,
- * as apply_slide_edits applies a review, to show the base ends up reading
+ * as apply_edits applies a review, to show the base ends up reading
  * as the other side wherever it was asked to.
  */
 

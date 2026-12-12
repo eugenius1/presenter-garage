@@ -75,7 +75,7 @@ export class ClientRoots {
         if (inside) {
           parents.push(
             `${folder} holds the ProPresenter workspace ${inside} but is not one itself, so it is not read: ` +
-              `use_library with ${inside} opens it once the person approves.`
+              `switch_workspace with ${inside} opens it once the person approves.`
           );
         }
       }

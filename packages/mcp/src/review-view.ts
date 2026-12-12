@@ -1,6 +1,6 @@
 import { showChanges } from "@presenter-garage/core/lib/change-view";
 import { visibleWhitespace } from "@presenter-garage/core/lib/whitespace";
-import type { PlannedFile } from "@presenter-garage/node/edits";
+import { PAGE_CONTEXT_SLIDES, type PlannedFile } from "@presenter-garage/node/edits";
 import { needNewPlan, writtenIn, type Review } from "@presenter-garage/node/review";
 import type { ReviewData, ViewChange, ViewFile } from "@presenter-garage/core/lib/review-data";
 import { shownChanges, writingTo } from "./wording";
@@ -17,9 +17,6 @@ import { shownChanges, writingTo } from "./wording";
  * language. The shape is `packages/core/src/lib/review-data.ts`, which the
  * page (`packages/ui/src/review/`) reads.
  */
-
-/** Slides shown either side of a change on the review page; a plan can set it. */
-export const PAGE_CONTEXT_SLIDES = 1;
 
 function viewFile(file: PlannedFile, radius: number): ViewFile {
   const shown = shownChanges(file);

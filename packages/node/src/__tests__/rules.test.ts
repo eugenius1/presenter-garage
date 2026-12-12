@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_RULES } from "@presenter-garage/core/lib/rules";
-import { findRules, libraryOf, loadRules, rulesConfiguration, rulesSearchDirs, saveRules } from "../rules";
+import { findRules, libraryOf, loadRules, rulesConfiguration, rulesSearchDirs, saveRules, saveRulesInto } from "../rules";
 import { openRoots } from "../workspace";
 import { sha256 } from "../write";
 
@@ -16,8 +16,11 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 describe("finding the rules", () => {
-  it("looks in the working folder, then Documents/ProPresenter", () => {
-    expect(rulesSearchDirs("/work", "/home/me")).toEqual(["/work", path.join("/home/me", "Documents", "ProPresenter")]);
+  it("looks in the rules folder, then the working folder", () => {
+    expect(rulesSearchDirs("/work", "/home/me")).toEqual([path.join("/home/me", "Documents", "PresenterGarage"), path.resolve("/work")]);
+    expect(rulesSearchDirs("/work", "/home/me", "/team")).toEqual([path.resolve("/team"), path.resolve("/work")]);
+    // Once, where the server is started in the rules folder itself.
+    expect(rulesSearchDirs("/team", "/home/me", "/team")).toEqual([path.resolve("/team")]);
   });
 
   it("takes the first folder holding either file, and both files from it", async () => {
@@ -35,6 +38,19 @@ describe("finding the rules", () => {
     fs.writeFileSync(path.join(dir, "RULES.md"), "# Our rules\n");
     expect(await findRules(path.join(dir, "RULES.md"))).toEqual({ markdown: path.join(dir, "RULES.md") });
     await expect(findRules(path.join(dir, "rules.json"))).rejects.toThrow("Rules file not found");
+  });
+});
+
+describe("saving into the rules folder", () => {
+  it("makes the folder, writes rules.json with no source, and never beside a RULES.md", async () => {
+    const folder = path.join(dir, "PresenterGarage", "team");
+    const saved = await saveRulesInto(folder, RULES);
+    expect(saved.path).toBe(path.join(folder, "rules.json"));
+    expect(JSON.parse(fs.readFileSync(saved.path, "utf8")).source).toBeUndefined();
+    fs.writeFileSync(path.join(folder, "RULES.md"), "# Our rules\n");
+    await expect(saveRulesInto(folder, RULES)).rejects.toThrow("holds a RULES.md");
+    await expect(saveRulesInto(path.join(dir, "other"), { version: 1, rules: [{ id: "x", check: "nothing", tier: 1 }] })).rejects.toThrow("check must be one of");
+    expect(fs.existsSync(path.join(dir, "other"))).toBe(false);
   });
 });
 

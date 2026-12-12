@@ -1,15 +1,16 @@
 import path from "node:path";
-import { auditMediaBin as findMediaBinProblems } from "@presenter-garage/core/lib/audit";
+import { checkMediaBin as findMediaBinProblems } from "@presenter-garage/core/lib/audit";
 import { checkFidelity, DecodeError } from "@presenter-garage/core/lib/decode";
 import { loadMediaBytes } from "@presenter-garage/core/lib/loadFile";
 import { applicationInfo, itemLabel, itemPath, type MediaItem } from "@presenter-garage/core/lib/model";
-import { findMediaBin, UserError, readWorkspaceFile } from "@presenter-garage/node/workspace";
-import { readPresentationPlaylists } from "@presenter-garage/node/playlists";
+import { findMediaBin, UserError, readWorkspaceFile } from "../workspace";
+import { readPresentationPlaylists } from "../playlists";
 import { fidelityOf } from "./fidelity";
 
 /**
- * ProPresenter's playlists: the media bin (`read_media_bin`,
- * `audit_media_bin`) and the presentation playlists (`read_playlists`).
+ * ProPresenter's playlists, which `read_playlists` reads: the presentation
+ * playlists, and with `kind: "media"` the media bin, which
+ * `check_media_bin` checks.
  */
 
 /**
@@ -68,7 +69,7 @@ export async function readMediaBin(root: string, file?: string) {
  * The full `MediaItem` carries playback settings, fingerprints and both paths;
  * a model asking "what is duplicated" needs the name, the file and where it is.
  */
-export async function auditMediaBin(root: string, file?: string) {
+export async function checkMediaBin(root: string, file?: string) {
   const { path: real, loaded } = await loadMediaBin(root, file);
   const audit = findMediaBinProblems(loaded.mediaBin);
   const located = (item: MediaItem) => ({ ...compactItem(item), playlist: item.playlistPath });

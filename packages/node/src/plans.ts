@@ -17,6 +17,12 @@ export const MAX_PLAN_LINES = 200;
 /** A review page shows every change on a page of its own, and keeps the lyrics on disk: room for a cleanup across a workspace. */
 export const MAX_REVIEW_LINES = 2000;
 
+/** Slides shown either side of a change in the confirmation form, which has less room than the review page; a plan can set it. */
+export const FORM_CONTEXT_SLIDES = 1;
+
+/** Slides shown either side of a change on the review page; a plan can set it. */
+export const PAGE_CONTEXT_SLIDES = 1;
+
 /** A plan nobody applied within this long is forgotten: the files have probably moved on. */
 const PLAN_TTL_MS = 60 * 60 * 1000;
 

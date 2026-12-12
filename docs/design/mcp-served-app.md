@@ -90,7 +90,7 @@ page imports nothing that needs Node. `MAX_NOTE` moved there with it.
   (`PlannedChange` and a line's structured `LineChange`), and the page says
   it from core's dictionaries through `change-words.ts`, the code the
   confirmation form says it with; the form speaks the language the model
-  names in `plan_slide_edits`' `lang`, or else this computer's. Only how
+  names in `plan_edits`' `lang`, or else this computer's. Only how
   each change reads differs: which are offered, and which are written, do
   not. What the model reads stays English.
 - **Behaviour kept.** Each of these is held by a test, in
@@ -161,11 +161,11 @@ last folder, writing -- stays in the shell.
 
 | Call | Served | How |
 | --- | --- | --- |
-| `pickFolder` | Stand-in | No dialog: there is no person at the server's end to answer one, and a page that could name any folder would read whatever the model asked it to. It answers the workspace the MCP server's session has open, its presentations walked again: a client root, ProPresenter's own, or one the person approved through `use_library`. Opening another is `use_library`'s, asked by elicitation. |
+| `pickFolder` | Stand-in | No dialog: there is no person at the server's end to answer one, and a page that could name any folder would read whatever the model asked it to. It answers the workspace the MCP server's session has open, its presentations walked again: a client root, ProPresenter's own, or one the person approved through `switch_workspace`. Opening another is `switch_workspace`'s, asked by elicitation. |
 | `reopenLast` | Stand-in | The same workspace, so the page opens on it. |
 | `forgetLast` | Stand-in | Forgets nothing on the server; the page closes the folder. |
-| `workspaces` | Stand-in | None: the page opens the server's workspace itself, and a list would offer what only `use_library` can open. |
-| `openWorkspace` | Refused | Opening another workspace is `use_library`'s. |
+| `workspaces` | Stand-in | None: the page opens the server's workspace itself, and a list would offer what only `switch_workspace` can open. |
+| `openWorkspace` | Refused | Opening another workspace is `switch_workspace`'s. |
 | `read` | Yes | Only files the open workspace listed, resolved again inside it, and refused once the server has opened another workspace since the page read this one. |
 | `loadTeamRules` | Yes | Read only. |
 | `readConfiguration` | Yes | Read only. |
@@ -177,7 +177,7 @@ The bridge says it is served (`readOnly: true` on it), and
 `folderAccess()` answers `served` for it. The button that changes folder
 reads the server's workspace again instead. Where the desktop app offers
 the write button, the served app says how changes are made instead: ask
-Claude to plan them, with `out`, and choose them on the review page it
+Claude to plan them, with `review`, and choose them on the review page it
 opens.
 
 ### Opening it
@@ -209,16 +209,16 @@ could choose the lines and write them by itself, with no person in the
 loop. That breaks guard 3: *a person saw every change and chose it*. The
 review page's saves already accept that a model posting to the page is
 taken as the person, but only for choices. A write from those choices
-still goes through `apply_slide_edits`, which asks the person through
+still goes through `apply_edits`, which asks the person through
 their client where it can, and which the person sees the model call.
 
 **Decision: no route over HTTP writes a ProPresenter file.** The served
 app reads. Writes keep the path they have:
 
-1. The model plans the changes with `plan_slide_edits` and `out`.
+1. The model plans the changes with `plan_edits` and `review`.
 2. The person chooses on the review page, which saves to the review
    folder.
-3. `apply_slide_edits` writes what they chose, asking them to confirm the
+3. `apply_edits` writes what they chose, asking them to confirm the
    set through elicitation where the client can ask.
 
 The review page's own routes write only into the review folder: the
@@ -229,8 +229,8 @@ both are as they were.
 of these, together:
 
 1. **The route only proposes.** It never writes on its own word. What it
-   sends becomes a plan, as `plan_slide_edits` makes one, and the write is
-   `apply_slide_edits`'s, through `applyPlan()`: one write path, with
+   sends becomes a plan, as `plan_edits` makes one, and the write is
+   `apply_edits`'s, through `applyPlan()`: one write path, with
    guards 1, 2 and 4 exactly as they are.
 2. **A person confirms it outside the model's reach.** The server asks
    through the client's form elicitation, which the model cannot answer,

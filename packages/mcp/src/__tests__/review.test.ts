@@ -80,7 +80,7 @@ const EDITS = [
 
 /** Plan into a review, and have the page show it to the person, as their browser would, unless `shown` is false. */
 async function planReview(call: Awaited<ReturnType<typeof server>>["call"], { edits = EDITS, shown = true, lang = undefined as string | undefined } = {}) {
-  const result = await call("plan_slide_edits", { edits, out, ...(lang && { lang }) });
+  const result = await call("plan_edits", { edits, review: out, ...(lang && { lang }) });
   expect(result.isError, result.text).toBe(false);
   const planned = result.json() as { review: string; url: string; opened: string; chosen: number; presentations: number };
   if (shown) expect((await request(`${planned.url}review.json`)).status).toBe(200);
@@ -107,10 +107,10 @@ const put = (url: string, changes: unknown, headers: Record<string, string> = {}
 const choicesOf = (review: string) => JSON.parse(fs.readFileSync(path.join(review, "choices.json"), "utf8"));
 
 describe("planning into a review folder", () => {
-  it("keeps the plan in a folder inside out, answers counts rather than lines, and opens the page", async () => {
+  it("keeps the plan in a new folder inside the one named, answers counts rather than lines, and opens the page", async () => {
     const before = [fs.readFileSync(song), fs.readFileSync(other)];
     const { call } = await server();
-    const result = await call("plan_slide_edits", { edits: EDITS, out });
+    const result = await call("plan_edits", { edits: EDITS, review: out });
     expect(result.text).not.toContain("tidier");
     const planned = result.json();
     expect(planned).toMatchObject({ presentations: 2, changes: { lines: 3, structural: 0 }, chosen: 3, written: 0, shown: false, opened: "browser" });
@@ -126,28 +126,28 @@ describe("planning into a review folder", () => {
 
   it("never makes the folder inside the workspace, nor anywhere a relative path would land", async () => {
     const { call } = await server();
-    const result = await call("plan_slide_edits", { edits: EDITS, out: path.join(library, "out") });
+    const result = await call("plan_edits", { edits: EDITS, review: path.join(library, "out") });
     expect(result.isError).toBe(true);
     expect(result.text).toMatch(/inside the workspace/);
     expect(fs.existsSync(path.join(library, "out"))).toBe(false);
-    expect((await call("plan_slide_edits", { edits: EDITS, out: "out" })).text).toMatch(/Give an absolute folder for the review, not out/);
+    expect((await call("plan_edits", { edits: EDITS, review: "out" })).text).toMatch(/Give an absolute folder for the review, not out/);
   });
 
   it("never makes the folder it records plans in inside the workspace", async () => {
     const inside = path.join(library, "Reviews");
     const { call } = await connect(library, { backupDir: backups, reviewsDir: inside, openUrl: async () => true });
-    const result = await call("plan_slide_edits", { edits: EDITS, out });
+    const result = await call("plan_edits", { edits: EDITS, review: out });
     expect([result.isError, result.text]).toEqual([true, expect.stringMatching(/is inside a workspace/)]);
     expect(fs.existsSync(inside)).toBe(false);
   });
 
-  it("takes more than a form's 200 changes with out, up to 2,000", async () => {
+  it("takes more than a form's 200 changes with review, up to 2,000", async () => {
     const { call } = await server();
     const many = (k: number) => Array.from({ length: k }, () => EDITS[0]);
-    expect((await call("plan_slide_edits", { edits: many(201) })).text).toMatch(/At most 200 changes/);
-    // Past the count with out: refused for what the edits say, not for how many there are.
-    expect((await call("plan_slide_edits", { edits: many(201), out })).text).not.toMatch(/At most/);
-    expect((await call("plan_slide_edits", { edits: many(2001), out })).isError).toBe(true);
+    expect((await call("plan_edits", { edits: many(201) })).text).toMatch(/At most 200 changes/);
+    // Past the count with review: refused for what the edits say, not for how many there are.
+    expect((await call("plan_edits", { edits: many(201), review: out })).text).not.toMatch(/At most/);
+    expect((await call("plan_edits", { edits: many(2001), review: out })).isError).toBe(true);
   });
 
   it("shows the page through the client where it can open a URL, and not in the browser", async () => {
@@ -155,6 +155,16 @@ describe("planning into a review folder", () => {
     const planned = await planReview(call);
     expect(planned.opened).toBe("client");
     expect(asked[0].params).toMatchObject({ mode: "url", url: planned.url });
+    expect(opened).toEqual([]);
+  });
+
+  it("never says the person declined the page when their client did, and gives the URL instead", async () => {
+    // As a client that declines a URL without showing it to anyone.
+    const { call } = await server({ elicitation: { url: {} } }, () => ({ action: "decline" }));
+    const planned = await planReview(call, { shown: false });
+    expect(planned.opened).toBe("notOpened");
+    expect((planned as unknown as { next: string }).next).toMatch(/give them `url`/);
+    expect(JSON.stringify(planned)).not.toMatch(/declined/);
     expect(opened).toEqual([]);
   });
 });
@@ -240,18 +250,26 @@ describe("the read-only snapshot", () => {
     };
     expect(embedded().choices[1]).toEqual({ ticked: true });
 
-    // A note can hold anything a person types, a closing script tag included.
+    // Written again as soon as the choices are saved. A note can hold anything a person types, a closing script tag included.
     await put(url, { 1: { ticked: false, note: "Not </script> this" } });
-    const copied = await request(`${url}snapshot`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-    expect([copied.status, JSON.parse(copied.body).file]).toEqual([200, file]);
     expect(fs.readFileSync(file, "utf8")).not.toContain("Not </script>");
     expect(embedded().choices[1]).toEqual({ ticked: false, note: "Not </script> this" });
 
+    // And when the page asks for it.
+    fs.rmSync(file);
+    const copied = await request(`${url}snapshot`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    expect([copied.status, JSON.parse(copied.body).file]).toEqual([200, file]);
+    expect(embedded().choices[1]).toEqual({ ticked: false, note: "Not </script> this" });
+
+    // And when the page shows the review again.
+    fs.rmSync(file);
+    expect((await request(`${url}review.json`)).status).toBe(200);
+    expect(embedded().choices[1]).toEqual({ ticked: false, note: "Not </script> this" });
+
     await put(url, { 1: { ticked: true } });
-    expect((await call("export_review", { review })).json()).toEqual({ file });
     expect(embedded().choices[1]).toEqual({ ticked: true, note: "Not </script> this" });
 
-    await call("apply_slide_edits", { review });
+    await call("apply_edits", { review });
     expect(embedded().written).toEqual([1, 2, 3]);
     expect(embedded().runs).toHaveLength(1);
   });
@@ -270,14 +288,14 @@ describe("the read-only snapshot", () => {
     const { call } = await server();
     const elsewhere = path.join(dir, "not-a-review");
     fs.mkdirSync(elsewhere);
-    expect((await call("export_review", { review: elsewhere })).text).toMatch(/is not a review folder/);
+    expect((await call("open_review", { folder: elsewhere })).text).toMatch(/is not a review folder/);
     expect(fs.existsSync(path.join(elsewhere, "review.html"))).toBe(false);
 
     const { review } = await planReview(call);
     const planFile = path.join(review, "plan.json");
     fs.writeFileSync(planFile, fs.readFileSync(planFile, "utf8").replace("A tidier line", "Something nobody saw"));
     fs.rmSync(path.join(review, "review.html"));
-    expect((await call("export_review", { review })).text).toMatch(/is not a plan this server wrote into this folder/);
+    expect((await call("open_review", { folder: review })).text).toMatch(/is not a plan this server wrote into this folder/);
     expect(fs.existsSync(path.join(review, "review.html"))).toBe(false);
   });
 
@@ -308,8 +326,8 @@ describe("reading and applying a review", () => {
     const { call } = await server();
     const { review, url } = await planReview(call);
     await put(url, { 1: { ticked: false, note: "Keep the old spelling" }, 3: { ticked: true, note: "And slide 7 too" } });
-    const read = (await call("read_review", { review })).json();
-    expect(read).toMatchObject({ chosen: 2, written: 0 });
+    const read = (await call("read_review", { folder: review })).json();
+    expect(read).toMatchObject({ changes: { lines: 3, structural: 0 }, chosen: 2, written: 0, needNewPlan: 0, page: { offset: 0, shown: 2, total: 2 } });
     expect(read.notes).toEqual([
       expect.objectContaining({ n: 1, presentation: "Song", before: "A tidy line", after: "A tidier line", ticked: false, note: "Keep the old spelling" }),
       expect.objectContaining({ n: 3, presentation: "Other", ticked: true, note: "And slide 7 too" }),
@@ -322,7 +340,7 @@ describe("reading and applying a review", () => {
     const { review, url } = await planReview(call);
     await put(url, { 2: { ticked: false, note: "Leave it" } });
 
-    const result = (await call("apply_slide_edits", { review })).json();
+    const result = (await call("apply_edits", { review })).json();
     expect(asked).toHaveLength(1);
     const { message, requestedSchema } = asked[0].params as { message: string; requestedSchema: { properties: object } };
     expect(message).toContain("Write 2 of the 3 changes you chose from, in 2 presentations (Song: 1 of 2; Other: 1 of 1)?");
@@ -340,11 +358,18 @@ describe("reading and applying a review", () => {
     // Again: what was written is not written twice, and what stays unticked stays unwritten.
     // Nor can the change left unticked in a presentation since written: its file has moved on, and needs a new plan.
     await put(url, { 2: { ticked: true } });
-    const again = (await call("apply_slide_edits", { review })).json();
+    const again = (await call("apply_edits", { review })).json();
     expect(again).toMatchObject({ answer: "nothingChosen", files: [] });
     expect(asked).toHaveLength(1);
-    const read = (await call("read_review", { review })).json();
-    expect(read.needNewPlan).toEqual([expect.objectContaining({ n: 2, presentation: "Song", after: "Que ton nom" })]);
+    const read = (await call("read_review", { folder: review })).json();
+    expect(read).toMatchObject({ needNewPlan: 1, lastApply: { written: 2 } });
+    // Which ones, with `out`: everything the review holds, in a file beside nothing of the workspace's.
+    const whole = (await call("read_review", { folder: review, out })).json();
+    const file = JSON.parse(fs.readFileSync(whole.file, "utf8"));
+    expect(file.needNewPlan).toEqual([expect.objectContaining({ n: 2, presentation: "Song", after: "Que ton nom" })]);
+    expect(file.runs).toHaveLength(1);
+    expect(whole).toMatchObject({ counts: { needNewPlan: 1, runs: 1, notes: 1 } });
+    expect(whole).not.toHaveProperty("notes");
     expect(JSON.parse((await request(`${url}review.json`)).body).needNewPlan).toEqual([2]);
   });
 
@@ -352,7 +377,7 @@ describe("reading and applying a review", () => {
     const before = fs.readFileSync(song);
     const { call } = await server();
     const { review } = await planReview(call, { shown: false });
-    const result = await call("apply_slide_edits", { review });
+    const result = await call("apply_edits", { review });
     expect([result.isError, result.text]).toEqual([true, expect.stringMatching(/has not opened this review's page yet/)]);
     expect(fs.readFileSync(song)).toEqual(before);
   });
@@ -362,9 +387,9 @@ describe("reading and applying a review", () => {
     const { review } = await planReview(call);
     const copy = path.join(dir, "copy");
     fs.cpSync(review, copy, { recursive: true });
-    const result = await call("apply_slide_edits", { review: copy });
+    const result = await call("apply_edits", { review: copy });
     expect([result.isError, result.text]).toEqual([true, expect.stringMatching(/not a plan this server wrote into this folder/)]);
-    expect((await call("apply_slide_edits", { review: "out/review" })).text).toMatch(/Give an absolute folder for the review/);
+    expect((await call("apply_edits", { review: "out/review" })).text).toMatch(/Give an absolute folder for the review/);
   });
 
   it("refuses a plan made by another version of the server, its hash recorded as this one records it", async () => {
@@ -379,7 +404,7 @@ describe("reading and applying a review", () => {
     fs.writeFileSync(path.join(reviewsDir, hash), JSON.stringify({ folder: fs.realpathSync(review) }));
     const choicesFile = path.join(review, "choices.json");
     fs.writeFileSync(choicesFile, JSON.stringify({ ...JSON.parse(fs.readFileSync(choicesFile, "utf8")), plan: hash }));
-    const result = await call("apply_slide_edits", { review });
+    const result = await call("apply_edits", { review });
     expect([result.isError, result.text]).toEqual([true, expect.stringMatching(/made by another version of this server/)]);
     expect(fs.readFileSync(song)).toEqual(before);
   });
@@ -394,7 +419,7 @@ describe("reading and applying a review", () => {
     });
     const planned = await planReview(call);
     url = planned.url;
-    const result = await call("apply_slide_edits", { review: planned.review });
+    const result = await call("apply_edits", { review: planned.review });
     expect([result.isError, result.text]).toEqual([true, expect.stringMatching(/changed while the confirmation was open/)]);
     expect([fs.readFileSync(song), fs.readFileSync(other)]).toEqual(before);
   });
@@ -403,7 +428,7 @@ describe("reading and applying a review", () => {
     const before = fs.readFileSync(song);
     const { call } = await server({ elicitation: { form: {} } }, () => ({ action: "decline" }));
     const { review } = await planReview(call);
-    expect((await call("apply_slide_edits", { review })).json()).toMatchObject({ answer: "decline", files: [] });
+    expect((await call("apply_edits", { review })).json()).toMatchObject({ answer: "decline", files: [] });
     expect(fs.readFileSync(song)).toEqual(before);
     expect(JSON.parse(fs.readFileSync(path.join(review, "runs.json"), "utf8"))).toEqual([]);
   });
@@ -412,7 +437,7 @@ describe("reading and applying a review", () => {
     const { call } = await server();
     const { review, url } = await planReview(call);
     await put(url, { 3: { ticked: false } });
-    const result = (await call("apply_slide_edits", { review })).json();
+    const result = (await call("apply_edits", { review })).json();
     expect(result).toMatchObject({
       answer: "notAsked",
       files: [
@@ -424,15 +449,15 @@ describe("reading and applying a review", () => {
     expect(lines(other)[0][0]).toBe("A tidy line");
     // Read back later, each refusal is said to the model as the apply said it, though the page says its own.
     const refused = result.files.find((f: { path: string }) => f.path === other);
-    const read = (await call("read_review", { review })).json();
-    expect(read.runs[0].files).toContainEqual(expect.objectContaining({ name: "Other", reason: "unchanged", detail: refused.detail }));
+    const read = (await call("read_review", { folder: review })).json();
+    expect(read.lastApply.files).toContainEqual(expect.objectContaining({ name: "Other", reason: "unchanged", detail: refused.detail }));
     expect(refused.detail).toMatch(/^nothing was selected in this file/);
   });
 
   it("asks to confirm the chosen set in the plan's language", async () => {
     const { call, asked } = await server({ elicitation: { form: {} } }, () => ({ action: "decline" }));
     const { review } = await planReview(call, { lang: "fr" });
-    await call("apply_slide_edits", { review });
+    await call("apply_edits", { review });
     const { message } = asked[0].params as { message: string };
     expect(message).toContain("Écrire 3 sur 3 modifications proposées, dans 2 présentations (Song\u202f: 2 sur 2\u202f; Other\u202f: 1 sur 1)\u202f?");
     expect(message).toContain("Chaque présentation est sauvegardée dans");
@@ -442,7 +467,7 @@ describe("reading and applying a review", () => {
     const { call } = await server();
     const { review } = await planReview(call);
     fs.writeFileSync(other, syntheticTextPresentation("Other, edited"));
-    const result = (await call("apply_slide_edits", { review })).json();
+    const result = (await call("apply_edits", { review })).json();
     expect(result.files).toEqual([
       expect.objectContaining({ path: song, written: true }),
       expect.objectContaining({ path: other, written: false, reason: "stale" }),
@@ -457,14 +482,14 @@ describe("reading and applying a review", () => {
     const planFile = path.join(review, "plan.json");
     const plan = fs.readFileSync(planFile, "utf8");
     fs.writeFileSync(planFile, plan.replace("A tidier line", "Something nobody saw"));
-    const changed = await call("apply_slide_edits", { review });
+    const changed = await call("apply_edits", { review });
     expect([changed.isError, changed.text]).toEqual([true, expect.stringMatching(/is not a plan this server wrote/)]);
     expect((await request(`${url}review.json`)).status).toBe(409);
 
     fs.writeFileSync(planFile, plan);
     const choices = path.join(review, "choices.json");
     fs.writeFileSync(choices, JSON.stringify({ ...choicesOf(review), plan: "0".repeat(64) }));
-    const elsewhere = await call("apply_slide_edits", { review });
+    const elsewhere = await call("apply_edits", { review });
     expect([elsewhere.isError, elsewhere.text]).toEqual([true, expect.stringMatching(/not about the plan beside it/)]);
     expect(fs.readFileSync(song)).toEqual(before);
   });
@@ -475,7 +500,7 @@ describe("reading and applying a review", () => {
     const elsewhere = path.join(dir, "Elsewhere");
     fs.mkdirSync(path.join(elsewhere, "Libraries", "Default"), { recursive: true });
     const second = await server({}, undefined, elsewhere);
-    const result = await second.call("apply_slide_edits", { review });
+    const result = await second.call("apply_edits", { review });
     expect([result.isError, result.text]).toEqual([true, expect.stringMatching(/This plan was made in .*nothing was written/)]);
   });
 
@@ -484,8 +509,8 @@ describe("reading and applying a review", () => {
     const { review, url } = await planReview(first.call);
     await put(url, { 1: { ticked: false, note: "Later" } });
     const second = await server();
-    const reopened = (await second.call("open_review", { review })).json();
-    expect(reopened).toMatchObject({ review, chosen: 2, opened: "browser" });
+    const reopened = (await second.call("open_review", { folder: review })).json();
+    expect(reopened).toEqual({ url: expect.any(String), opened: "browser", next: expect.any(String), changes: 3, chosen: 2, written: 0, notes: 1 });
     expect(reopened.url).not.toBe(url);
     const data = JSON.parse((await request(`${reopened.url}review.json`)).body);
     expect(data.choices[1]).toEqual({ ticked: false, note: "Later" });
@@ -493,8 +518,8 @@ describe("reading and applying a review", () => {
 
   it("asks for either a planId or a review, not both", async () => {
     const { call } = await server();
-    expect((await call("apply_slide_edits", {})).text).toBe("Give either planId or review.");
-    expect((await call("apply_slide_edits", { planId: "x", review: "/y" })).text).toBe("Give either planId or review.");
+    expect((await call("apply_edits", {})).text).toBe("Give either planId or review.");
+    expect((await call("apply_edits", { planId: "x", review: "/y" })).text).toBe("Give either planId or review.");
   });
 });
 
@@ -508,7 +533,7 @@ describe.skipIf(!sqlite)("a review of a ProPresenter 22 Cloud workspace", () => 
     const { review, url } = await planReview(call, { edits });
     const data = JSON.parse((await request(`${url}review.json`)).body);
     expect(data.writing).toEqual({ cloud: true, database: true });
-    const result = (await call("apply_slide_edits", { review })).json();
+    const result = (await call("apply_edits", { review })).json();
     expect(result).toMatchObject({ answer: "notAsked", files: [{ written: true, lines: 1 }] });
     const read = (await call("read_presentation", { path: "Libraries/Default/Song.pro" })).json();
     expect(read.slides[6].textBoxes[0].lines[0]).toBe("Que ton nom");

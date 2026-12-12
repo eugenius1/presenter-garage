@@ -85,10 +85,10 @@ afterAll(async () => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-describe("dump_library", () => {
+describe("export_workspace", () => {
   it("writes every song as JSON and text, and answers with counts and paths alone", async () => {
     const before = listing(church);
-    const result = await session.call("dump_library", { out: path.join(tmp, "dump") });
+    const result = await session.call("export_workspace", { out: path.join(tmp, "dump") });
     expect(result.isError).toBe(false);
     expect(result.text).not.toContain("Holy holy");
     const out = made(path.join(tmp, "dump"), result.json(), "dump");
@@ -132,11 +132,11 @@ describe("check_presentations with out", () => {
   });
 });
 
-describe("compare_libraries", () => {
+describe("compare_workspaces", () => {
   it("reads the other workspace only once the person approves, and writes the comparison", async () => {
     asked.length = 0;
     reply = "accept";
-    const result = await session.call("compare_libraries", { other, out: path.join(tmp, "compare") });
+    const result = await session.call("compare_workspaces", { other, out: path.join(tmp, "compare") });
     expect(result.isError).toBe(false);
     const out = made(path.join(tmp, "compare"), result.json(), "compare");
     expect(asked).toHaveLength(1);
@@ -160,7 +160,7 @@ describe("compare_libraries", () => {
   it("reads and writes nothing when the person declines", async () => {
     reply = "decline";
     const out = path.join(tmp, "declined");
-    expect((await session.call("compare_libraries", { other, out })).json()).toEqual({ answer: "decline" });
+    expect((await session.call("compare_workspaces", { other, out })).json()).toEqual({ answer: "decline" });
     expect(fs.existsSync(out)).toBe(false);
     reply = "accept";
   });
@@ -168,15 +168,15 @@ describe("compare_libraries", () => {
   it("refuses labels the file system would take for one, and the open workspace itself, before asking", async () => {
     asked.length = 0;
     const out = path.join(tmp, "unasked");
-    const same = await session.call("compare_libraries", { other, out, labels: { open: "A", other: "a" } });
+    const same = await session.call("compare_workspaces", { other, out, labels: { open: "A", other: "a" } });
     expect(same.text).toContain("give each its own in `labels`");
-    expect((await session.call("compare_libraries", { other: church, out })).text).toContain("is the workspace open now");
+    expect((await session.call("compare_workspaces", { other: church, out })).text).toContain("is the workspace open now");
     expect(asked).toHaveLength(0);
     expect(fs.existsSync(out)).toBe(false);
   });
 });
 
-describe("find_duplicate_songs", () => {
+describe("find_duplicates", () => {
   let dupes: string;
   let own: Awaited<ReturnType<typeof connect>>;
   const verse = [["Holy holy holy Lord God almighty"], ["Early in the morning our song shall rise to thee"]];
@@ -199,7 +199,7 @@ describe("find_duplicate_songs", () => {
 
   it("writes every set of copies with the playlists using each, and answers with counts and paths alone", async () => {
     const before = listing(dupes);
-    const result = await own.call("find_duplicate_songs", { out: path.join(tmp, "duplicates") });
+    const result = await own.call("find_duplicates", { out: path.join(tmp, "duplicates") });
     expect(result.isError).toBe(false);
     expect(result.text).not.toMatch(/Holy holy|almighty/);
     const out = made(path.join(tmp, "duplicates"), result.json(), "duplicates");
@@ -220,27 +220,18 @@ describe("find_duplicate_songs", () => {
   });
 
   it("takes how alike two songs must be, between 0 and 1", async () => {
-    expect((await own.call("find_duplicate_songs", { out: path.join(tmp, "duplicates"), min_similarity: 1.5 })).isError).toBe(true);
+    expect((await own.call("find_duplicates", { out: path.join(tmp, "duplicates"), minSimilarity: 1.5 })).isError).toBe(true);
   });
 });
 
-describe("find_libraries and check_rules", () => {
-  it("write the workspaces found and the rules loaded, answering with counts", async () => {
-    const found = (await session.call("find_libraries", { out: path.join(tmp, "sources") })).json();
-    const sources = made(path.join(tmp, "sources"), found, "sources");
-    expect(found).toMatchObject({
-      workspaces: 0,
-      folderWorkspaces: 0,
-      documents: true,
-      active: false,
-      files: { json: path.join(sources, "sources.json") },
-    });
-    expect(JSON.parse(text(path.join(sources, "sources.json")))).toMatchObject({ documents: church });
+describe("find_workspaces and the rules in use", () => {
+  it("say the workspaces found, and the rules the checks run", async () => {
+    const found = (await session.call("find_workspaces")).json();
+    expect(found).toMatchObject({ workspaces: [], folders: [], documents: church });
+    expect(found).not.toHaveProperty("active");
 
-    const checked = (await session.call("check_rules", { out: path.join(tmp, "rules") })).json();
-    const rules = made(path.join(tmp, "rules"), checked, "rules-check");
-    expect(checked).toMatchObject({ rules: { rules: 1, defaulted: false } });
-    expect(JSON.parse(text(path.join(rules, "rules-check.json"))).set.rules[0].id).toBe("repeats");
+    const checked = (await session.call("check_presentations")).json();
+    expect(checked.rules).toMatchObject({ json: path.join(team, "rules.json"), rules: 1, defaulted: false });
   });
 });
 
@@ -248,7 +239,7 @@ describe("the out folder", () => {
   it("is refused inside the workspace, and nothing is made there", async () => {
     const before = listing(church);
     for (const out of [path.join(church, "results"), church]) {
-      const result = await session.call("dump_library", { out });
+      const result = await session.call("export_workspace", { out });
       expect(result.isError, out).toBe(true);
       expect(result.text).toContain("is inside the workspace");
     }
@@ -256,7 +247,7 @@ describe("the out folder", () => {
   });
 
   it("may hold the workspace, since the call's own folder is new and beside it", async () => {
-    const result = await session.call("dump_library", { out: tmp });
+    const result = await session.call("export_workspace", { out: tmp });
     expect(result.isError).toBe(false);
     fs.rmSync(made(tmp, result.json(), "dump"), { recursive: true });
   });
@@ -265,11 +256,17 @@ describe("the out folder", () => {
     const out = path.join(tmp, "shared");
     fs.mkdirSync(out);
     fs.writeFileSync(path.join(out, "notes.txt"), "mine");
-    const first = made(out, (await session.call("dump_library", { out })).json(), "dump");
+    const first = made(out, (await session.call("export_workspace", { out })).json(), "dump");
     fs.writeFileSync(path.join(first, "songs", "Songs", "Holy notes.txt"), "among the results");
-    const second = made(out, (await session.call("dump_library", { out })).json(), "dump");
-    const rules = made(out, (await session.call("check_rules", { out })).json(), "rules-check");
-    expect(new Set([first, second, rules]).size).toBe(3);
+    const second = made(out, (await session.call("export_workspace", { out })).json(), "dump");
+    // A growing answer, written whole, and answered with its counts and where it is rather than its list.
+    const whole = (await session.call("list_presentations", { out })).json();
+    const listed = made(out, whole, "list_presentations");
+    expect(whole).toMatchObject({ total: 2, counts: { presentations: 2 }, file: path.join(listed, "list_presentations.json") });
+    expect(whole).not.toHaveProperty("presentations");
+    expect(JSON.parse(text(whole.file)).presentations).toHaveLength(2);
+    expect(new Set([first, second, listed]).size).toBe(3);
+    expect(listing(listed)).toEqual(["list_presentations.json"]);
     expect(text(path.join(out, "notes.txt"))).toBe("mine");
     expect(text(path.join(first, "songs", "Songs", "Holy notes.txt"))).toBe("among the results");
     expect(listing(second)).not.toContain("songs/Songs/Holy notes.txt");
@@ -287,7 +284,7 @@ describe("the out folder", () => {
   });
 
   it("is refused when it is not an absolute path", async () => {
-    const result = await session.call("dump_library", { out: "results" });
+    const result = await session.call("export_workspace", { out: "results" });
     expect(result.isError).toBe(true);
     expect(result.text).toContain("Give an absolute folder");
   });

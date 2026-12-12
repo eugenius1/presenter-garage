@@ -3,8 +3,8 @@
   "manifest_version": "0.3",
   "name": "presenter-garage",
   "display_name": "Presenter Garage",
-  "description": "Read a ProPresenter workspace and edit its slide text: search, read presentations and playlists, read the configured groups and macros, run text checks, audit the media bin, preview themes, write songs, checks and comparisons to a folder, and change lines once you confirm them.",
-  "long_description": "Reads ProPresenter 7 files from disk, through the same decoding and checks as the Presenter Garage browser app. List and search presentations, read their slides line by line with each slide's group and macros, read ProPresenter's configured groups and macros, run the Presentations text checks, read or audit the media bin, read the presentation playlists, and list themes and preview giving a presentation one of their looks. It can also edit slide text: you are shown every line as it is and as it would read, and can untick any, before anything is written; each file is backed up outside your workspace first. The tools that write out a whole workspace, check it or compare it with another put the songs in a new folder inside one you name, never inside, nor holding, a workspace the call reads, and never over a file, and answer only with counts and paths, so the lyrics stay on your computer. Turn on Read only and it never writes a file. It works in one workspace at a time: the ProPresenter workspace among the folders you work in, or else the one ProPresenter has open (from ProPresenter 22) or Documents/ProPresenter. It opens another, or reads a second one to compare, only once you approve. A ProPresenter 22 workspace's slide text is edited only while ProPresenter is closed.",
+  "description": "Read a ProPresenter workspace and edit its slide text: search, read presentations and playlists, read the configured groups and macros, run text checks, check the media bin, preview themes, write songs, checks and comparisons to a folder, and change lines once you confirm them.",
+  "long_description": "Reads ProPresenter 7 files from disk, through the same decoding and checks as the Presenter Garage browser app. List and search presentations, read their slides line by line with each slide's group and macros, read ProPresenter's configured groups and macros, run the Presentations text checks, read or check the media bin, read the presentation playlists, and list themes and preview giving a presentation one of their looks. It can also edit slide text: you are shown every line as it is and as it would read, and can untick any, before anything is written; each file is backed up outside your workspace first. The tools that write out a whole workspace, check it or compare it with another put the songs in a new folder inside one you name, never inside, nor holding, a workspace the call reads, and never over a file, and answer only with counts and paths, so the lyrics stay on your computer. Turn on Read only and it never writes a file. It works in one workspace at a time: the ProPresenter workspace among the folders you work in, or else the one ProPresenter has open (from ProPresenter 22) or Documents/ProPresenter. It opens another, or reads a second one to compare, only once you approve. A ProPresenter 22 workspace's slide text is edited only while ProPresenter is closed.",
   "author": {
     "name": "Eusebius Ngemera",
     "url": "https://github.com/eugenius1"
@@ -24,7 +24,8 @@
       "command": "node",
       "args": [
         "${__dirname}/server/presenter-garage-mcp.mjs",
-        "--read-only=${user_config.read_only}"
+        "--read-only=${user_config.read_only}",
+        "--rules-dir=${user_config.rules_dir}"
       ]
     }
   },
@@ -32,38 +33,41 @@
     "read_only": {
       "type": "boolean",
       "title": "Read only",
-      "description": "Never write a file. The tools that edit slide text, save the rules or write results to a folder are then not offered; check_presentations stays, answering with its findings.",
+      "description": "Never write a file. The tools that edit slide text, save the rules or write results to a folder are then not offered, nor is any tool's `out`; check_presentations stays, answering with its findings.",
       "default": false
+    },
+    "rules_dir": {
+      "type": "directory",
+      "title": "Rules folder",
+      "description": "Where your team keeps its RULES.md and rules.json. They are looked for here first, then in the folder the server starts in; save_rules writes here when there is no RULES.md.",
+      "required": false,
+      "default": "${HOME}/Documents/PresenterGarage"
     }
   },
   "tools": [
-    { "name": "list_presentations", "description": "List presentation files, by name or by when they were last shown." },
-    { "name": "current_library", "description": "Say which workspace is open, whether it can be edited, and what to know before trusting it." },
-    { "name": "use_library", "description": "Open another ProPresenter workspace in place of this one, once you approve the switch." },
-    { "name": "read_presentation", "description": "Read a presentation's slides line by line, with each slide's group and macros, and its dates, notes, CCLI details and arrangements." },
-    { "name": "list_revisions", "description": "List a ProPresenter 22 presentation's revisions: when, on which computer, and by whom, to put it back as it read at one." },
-    { "name": "read_groups_and_macros", "description": "Read ProPresenter's configured groups and macros, with names exactly as stored." },
-    { "name": "search_text", "description": "Find a phrase in the slide text of every presentation." },
-    { "name": "check_presentations", "description": "Run the team's rules, or the text checks, on a file, a folder or the whole workspace, answering with the findings or writing them to a folder." },
-    { "name": "check_rules", "description": "Load the team's rules as the checks run them, write them to a folder, and say whether they are out of date." },
-    { "name": "find_libraries", "description": "Find the ProPresenter workspaces on this computer, and write the list to a folder." },
-    { "name": "dump_library", "description": "Write every song in the workspace to a folder, as JSON and as text, answering only with counts and paths." },
-    { "name": "find_duplicate_songs", "description": "Find songs saved more than once, by their words, exact copies and variants apart, with the playlists using each, and write the list to a folder." },
-    { "name": "compare_libraries", "description": "Compare the workspace with another, once you approve reading it, and write a side-by-side report to a folder." },
-    { "name": "read_rules", "description": "Read the team's RULES.md and the rules.json compiled from it, with every check a rule can use." },
-    { "name": "save_rules", "description": "Check and save the team's rules, compiled from RULES.md, as rules.json beside it." },
-    { "name": "read_media_bin", "description": "Read every playlist in the media bin and the items in it." },
-    { "name": "audit_media_bin", "description": "Find duplicates, empty playlists, hidden items and other media bin problems." },
-    { "name": "read_playlists", "description": "Read the presentation playlists: every service and the songs, headers and media in it." },
+    { "name": "read_workspace", "description": "Say which workspace is open, whether it can be edited, the team's rules or where they were looked for, and what to know before trusting it." },
+    { "name": "switch_workspace", "description": "Open another ProPresenter workspace in place of this one, once you approve the switch." },
+    { "name": "find_workspaces", "description": "Find the ProPresenter workspaces on this computer." },
+    { "name": "list_presentations", "description": "List presentation files, by name or by when they were last shown, or find a phrase in their slide text." },
+    { "name": "read_presentation", "description": "Read a presentation's slides line by line, with each slide's group and macros, and its dates, notes, CCLI details and arrangements; or a ProPresenter 22 presentation's revisions." },
+    { "name": "read_configuration", "description": "Read ProPresenter's configured groups and macros, with names exactly as stored." },
     { "name": "list_themes", "description": "List the themes and the slide styles each offers." },
-    { "name": "open_app", "description": "Open the Presenter Garage app in your browser on the workspace open, to look through it yourself. It reads only." },
+    { "name": "read_playlists", "description": "Read the presentation playlists, every service and the songs, headers and media in it, or the media bin." },
+    { "name": "check_media_bin", "description": "Find duplicates, empty playlists, hidden items and other media bin problems." },
     { "name": "preview_style", "description": "Preview giving a presentation the look of a theme slide or another slide, without changing it." },
-    { "name": "plan_slide_edits", "description": "Work out changes to slides without writing anything: lines changed, removed or added, a group renamed or dropped, a macro swapped or added, a slide moved, copied, added with its own words or removed; or those that put a ProPresenter 22 presentation back as it read at an earlier revision." },
-    { "name": "plan_sync_edits", "description": "Plan the changes your decisions on a comparison's report take from the other workspace, for you to tick on a review page." },
-    { "name": "apply_slide_edits", "description": "Apply planned slide changes once you confirm each one, or what you chose on a review page, backing up every file first." },
+    { "name": "check_presentations", "description": "Run the team's rules, or the text checks, on a file, a folder or the whole workspace, answering with the findings or writing them to a folder." },
+    { "name": "read_rules", "description": "Read the team's RULES.md and the rules.json compiled from it, with every check a rule can use." },
+    { "name": "save_rules", "description": "Check and save the team's rules as rules.json, beside RULES.md or in the rules folder." },
+    { "name": "plan_edits", "description": "Work out changes to slides without writing anything: lines changed, removed or added, a group renamed or dropped, a macro swapped or added, a slide moved, copied, added with its own words or removed." },
+    { "name": "plan_revert", "description": "Work out the changes that put a ProPresenter 22 presentation back as it read at an earlier revision, without writing anything." },
+    { "name": "plan_sync", "description": "Plan the changes your decisions on a comparison's report take from the other workspace, for you to tick on a review page." },
     { "name": "open_review", "description": "Open a review page again, with your choices and notes on each change as you left them." },
-    { "name": "export_review", "description": "Save a read-only copy of a review page to its folder, to look at later or send to someone." },
-    { "name": "read_review", "description": "Read how many changes you chose on a review page, what was written, and your notes." }
+    { "name": "read_review", "description": "Read how many changes you chose on a review page, what was written, and your notes." },
+    { "name": "apply_edits", "description": "Apply planned slide changes once you confirm each one, or what you chose on a review page, backing up every file first." },
+    { "name": "export_workspace", "description": "Write every song in the workspace to a folder, as JSON and as text, answering only with counts and paths." },
+    { "name": "compare_workspaces", "description": "Compare the workspace with another, once you approve reading it, and write a side-by-side report to a folder." },
+    { "name": "find_duplicates", "description": "Find songs saved more than once, by their words, exact copies and variants apart, with the playlists using each, and write the list to a folder." },
+    { "name": "open_app", "description": "Open the Presenter Garage app in your browser on the workspace open, to look through it yourself. It reads only." }
   ],
   "compatibility": {
     "platforms": ["darwin", "win32", "linux"],

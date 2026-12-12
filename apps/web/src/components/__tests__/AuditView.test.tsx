@@ -4,14 +4,14 @@ import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { AuditView } from "../AuditView";
 import { I18nProvider } from "../../i18n";
-import { auditMediaBin } from "@presenter-garage/core/lib/audit";
+import { checkMediaBin } from "@presenter-garage/core/lib/audit";
 import { buildMediaBin, decodeMediaDocument } from "@presenter-garage/core/lib/model";
 import { syntheticMediaFile } from "@presenter-garage/core/lib/__tests__/synthetic";
 
 describe("AuditView", () => {
   it("shows each finding the media bin has, with its count, and none it does not", () => {
     const lib = buildMediaBin(decodeMediaDocument(syntheticMediaFile()));
-    const audit = auditMediaBin(lib);
+    const audit = checkMediaBin(lib);
     const { container } = render(
       <I18nProvider>
         <AuditView audit={audit} lib={lib} />

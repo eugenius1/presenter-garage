@@ -11,7 +11,7 @@ import { connect } from "./connect";
 
 /**
  * One workspace at a time, the session's: the default the server starts on,
- * the client's roots, and a switch the person approves through `use_library`.
+ * the client's roots, and a switch the person approves through `switch_workspace`.
  */
 
 let tmp: string;
@@ -59,7 +59,7 @@ async function withRoots(roots: () => string[]) {
 describe("the workspace open", () => {
   it("is the default workspace, with a client that has no roots", async () => {
     const { client, call } = await connect(first, { backupDir: backups });
-    const open = (await call("current_library")).json();
+    const open = (await call("read_workspace")).json();
     expect(open).toMatchObject({ path: first, name: "First", source: "default", kind: "folder", cloud: false, editing: true, backupDir: backups });
     expect((await call("list_presentations")).json().presentations.map((p: { name: string }) => p.name)).toEqual(["First Song"]);
     expect(client.getInstructions()).toContain(`It starts on ${first}`);
@@ -68,7 +68,7 @@ describe("the workspace open", () => {
 
   it("is the client's root when that is a ProPresenter workspace", async () => {
     const { client, call } = await withRoots(() => [second]);
-    expect((await call("current_library")).json()).toMatchObject({ path: second, source: "client", notes: [] });
+    expect((await call("read_workspace")).json()).toMatchObject({ path: second, source: "client", notes: [] });
     expect((await call("list_presentations")).json().presentations.map((p: { name: string }) => p.name)).toEqual(["Second Song"]);
     // The folder it was started on is no longer read at all.
     expect((await call("read_presentation", { path: songFile(first) })).isError).toBe(true);
@@ -77,7 +77,7 @@ describe("the workspace open", () => {
 
   it("stays the default workspace when no client root is a workspace, and says so", async () => {
     const { client, call } = await withRoots(() => [project]);
-    const open = (await call("current_library")).json();
+    const open = (await call("read_workspace")).json();
     expect(open).toMatchObject({ path: first, source: "default" });
     expect(open.notes.join(" ")).toContain(`None of the client's folders (${project}) is a ProPresenter workspace`);
     await client.close();
@@ -85,7 +85,7 @@ describe("the workspace open", () => {
 
   it("is the first of several client roots that is a workspace, and says that it is the only one read", async () => {
     const { client, call } = await withRoots(() => [project, second, third]);
-    const open = (await call("current_library")).json();
+    const open = (await call("read_workspace")).json();
     expect(open.path).toBe(second);
     expect(open.notes.join(" ")).toContain(`The client offered 3 folders; ${second} is the first that is a ProPresenter workspace`);
     // A song of the other workspace is outside the one open.
@@ -96,29 +96,29 @@ describe("the workspace open", () => {
   it("follows the client's roots when they change, and comes back to the start when they name no workspace", async () => {
     let roots = [second];
     const { client, call } = await withRoots(() => roots);
-    expect((await call("current_library")).json().path).toBe(second);
+    expect((await call("read_workspace")).json().path).toBe(second);
 
     roots = [third];
     await client.sendRootsListChanged();
-    expect((await call("current_library")).json().path).toBe(third);
+    expect((await call("read_workspace")).json().path).toBe(third);
 
     roots = [project];
     await client.sendRootsListChanged();
-    expect((await call("current_library")).json()).toMatchObject({ path: first, source: "default" });
+    expect((await call("read_workspace")).json()).toMatchObject({ path: first, source: "default" });
     await client.close();
   });
 
-  it("ignores a client root that only holds a workspace, and says to open the workspace inside with use_library", async () => {
+  it("ignores a client root that only holds a workspace, and says to open the workspace inside with switch_workspace", async () => {
     // As ~/Documents holds ProPresenter: read whole, it would make everything in it the workspace.
     const documents = path.join(tmp, "Documents");
     fs.mkdirSync(path.join(documents, "ProPresenter", "Libraries", "Default"), { recursive: true });
     const inside = path.join(documents, "ProPresenter");
     const { client, call } = await withRoots(() => [documents]);
-    const open = (await call("current_library")).json();
+    const open = (await call("read_workspace")).json();
     expect(open).toMatchObject({ path: first, source: "default" });
     expect(open.notes.join(" ")).toContain(`None of the client's folders (${documents}) is a ProPresenter workspace`);
     expect(open.notes.join(" ")).toContain(`${documents} holds the ProPresenter workspace ${inside} but is not one itself`);
-    expect(open.notes.join(" ")).toContain(`use_library with ${inside}`);
+    expect(open.notes.join(" ")).toContain(`switch_workspace with ${inside}`);
     await client.close();
   });
 
@@ -135,7 +135,7 @@ describe("the workspace open", () => {
   });
 });
 
-describe("use_library", () => {
+describe("switch_workspace", () => {
   let asked: ElicitRequest[];
   /** What the person answers when asked; set per test. */
   let reply: (request: ElicitRequest) => ElicitResult;
@@ -167,7 +167,7 @@ describe("use_library", () => {
 
   it("opens the workspace the person approves, having shown them both paths", async () => {
     const { client, call } = await asking();
-    const switched = (await call("use_library", { path: second })).json();
+    const switched = (await call("switch_workspace", { path: second })).json();
     // It names the workspace it opened.
     expect(switched).toMatchObject({ answer: "accept", workspace: { path: second, name: "Second", source: "approved", editing: true } });
     expect(asked).toHaveLength(1);
@@ -187,7 +187,7 @@ describe("use_library", () => {
     ];
     const { client, call } = await connect(first, { backupDir: backups, registered }, { elicitation: { form: {} } });
     client.setRequestHandler(ElicitRequestSchema, (request) => (asked.push(request), { action: "decline" }));
-    await call("use_library", { path: second });
+    await call("switch_workspace", { path: second });
     expect((asked[0].params as { message: string }).message).toContain(
       `Open the ProPresenter 22 workspace "ProPresenter" (Cloud) at ${second} in place of ` +
         `the ProPresenter 22 workspace "ProPresenter" at ${first}?`
@@ -197,34 +197,34 @@ describe("use_library", () => {
 
   it("takes a file: URI as well as a path", async () => {
     const { client, call } = await asking();
-    expect((await call("use_library", { path: uri(second) })).json().workspace.path).toBe(second);
+    expect((await call("switch_workspace", { path: uri(second) })).json().workspace.path).toBe(second);
     await client.close();
   });
 
   it("changes nothing when the person declines", async () => {
     const { client, call } = await asking();
     reply = () => ({ action: "decline" });
-    const declined = (await call("use_library", { path: second })).json();
+    const declined = (await call("switch_workspace", { path: second })).json();
     expect(declined).toMatchObject({ answer: "decline", workspace: { path: first } });
-    expect((await call("current_library")).json().path).toBe(first);
+    expect((await call("read_workspace")).json().path).toBe(first);
     await client.close();
   });
 
   it("changes nothing, and asks nobody, with a client that cannot ask its person", async () => {
     const { client, call } = await connect(first, { backupDir: backups });
-    const refused = await call("use_library", { path: second });
+    const refused = await call("switch_workspace", { path: second });
     expect(refused.isError).toBe(true);
     expect(refused.text).toMatch(/cannot ask its user to approve/);
     expect(refused.text).toContain(first);
-    expect((await call("current_library")).json().path).toBe(first);
+    expect((await call("read_workspace")).json().path).toBe(first);
     await client.close();
   });
 
   it("asks nothing to reopen the workspace already open, and refuses a relative path or a folder that is not there", async () => {
     const { client, call } = await asking();
-    expect((await call("use_library", { path: first })).json()).toMatchObject({ unchanged: true, workspace: { path: first } });
-    expect((await call("use_library", { path: "Second" })).text).toMatch(/absolute path/);
-    expect((await call("use_library", { path: path.join(tmp, "missing") })).text).toMatch(/not found/);
+    expect((await call("switch_workspace", { path: first })).json()).toMatchObject({ unchanged: true, workspace: { path: first } });
+    expect((await call("switch_workspace", { path: "Second" })).text).toMatch(/absolute path/);
+    expect((await call("switch_workspace", { path: path.join(tmp, "missing") })).text).toMatch(/not found/);
     expect(asked).toHaveLength(0);
     await client.close();
   });
@@ -235,11 +235,11 @@ describe("use_library", () => {
       asked.push(request);
       return { action: "decline" };
     });
-    const declined = await call("use_library", { path: second });
+    const declined = await call("switch_workspace", { path: second });
     expect(declined.isError).toBe(false);
     expect(declined.json()).toEqual({ answer: "decline" });
     expect((asked[0].params as { message: string }).message).toContain("in place of no workspace");
-    expect((await call("current_library")).text).toContain("No ProPresenter folder here.");
+    expect((await call("read_workspace")).text).toContain("No ProPresenter folder here.");
     await client.close();
   });
 
@@ -247,12 +247,12 @@ describe("use_library", () => {
     const { client, call } = await asking();
     const before = fs.readFileSync(songFile(first));
     const { planId } = (
-      await call("plan_slide_edits", { edits: [{ path: songFile(first), boxIndex: 0, lineIndex: 0, text: "Planned in the first" }] })
+      await call("plan_edits", { edits: [{ path: songFile(first), boxIndex: 0, lineIndex: 0, text: "Planned in the first" }] })
     ).json();
-    await call("use_library", { path: second });
+    await call("switch_workspace", { path: second });
     expect(asked).toHaveLength(1);
 
-    const refused = await call("apply_slide_edits", { planId });
+    const refused = await call("apply_edits", { planId });
     expect(refused.isError).toBe(true);
     expect(refused.text).toContain(`This plan was made in ${first}, and the workspace open now is ${second}`);
     // The person was asked only about the switch, never to confirm the stale plan.
@@ -260,20 +260,20 @@ describe("use_library", () => {
     expect(fs.readFileSync(songFile(first))).toEqual(before);
     expect(fs.readdirSync(backups)).toEqual([]);
     // Switching back does not revive it: a plan is used once.
-    await call("use_library", { path: first });
-    expect((await call("apply_slide_edits", { planId })).text).toMatch(/No such plan/);
+    await call("switch_workspace", { path: first });
+    expect((await call("apply_edits", { planId })).text).toMatch(/No such plan/);
     await client.close();
   });
 
   it("remembers the workspace of the newest plan however many were made before it", async () => {
     const { client, call } = await asking();
     const plan = async (k: number) =>
-      (await call("plan_slide_edits", { edits: [{ path: songFile(first), boxIndex: 0, lineIndex: 0, text: `Plan ${k}` }] })).json().planId as string;
+      (await call("plan_edits", { edits: [{ path: songFile(first), boxIndex: 0, lineIndex: 0, text: `Plan ${k}` }] })).json().planId as string;
     const oldest = await plan(0);
     for (let k = 1; k < 51; k++) await plan(k);
     const newest = await plan(51);
-    expect((await call("apply_slide_edits", { planId: oldest })).text).toMatch(/No such plan/);
-    expect((await call("apply_slide_edits", { planId: newest })).json().files[0].written).toBe(true);
+    expect((await call("apply_edits", { planId: oldest })).text).toMatch(/No such plan/);
+    expect((await call("apply_edits", { planId: newest })).json().files[0].written).toBe(true);
     await client.close();
   });
 
@@ -285,7 +285,7 @@ describe("use_library", () => {
     const { client, call } = connected;
     const before = fs.readFileSync(songFile(first));
     const { planId } = (
-      await call("plan_slide_edits", { edits: [{ path: songFile(first), boxIndex: 0, lineIndex: 0, text: "Planned in the first" }] })
+      await call("plan_edits", { edits: [{ path: songFile(first), boxIndex: 0, lineIndex: 0, text: "Planned in the first" }] })
     ).json();
     // The client's roots change while the confirmation is on screen.
     client.setRequestHandler(ElicitRequestSchema, async (request) => {
@@ -293,7 +293,7 @@ describe("use_library", () => {
       await client.sendRootsListChanged();
       return acceptAll(request);
     });
-    const refused = await call("apply_slide_edits", { planId });
+    const refused = await call("apply_edits", { planId });
     expect(refused.isError).toBe(true);
     expect(refused.text).toContain(`the workspace open now is ${second}`);
     expect(fs.readFileSync(songFile(first))).toEqual(before);
@@ -305,18 +305,18 @@ describe("use_library", () => {
     const { client, call } = await connect(first, { backupDir: inside }, { elicitation: { form: {} } });
     client.setRequestHandler(ElicitRequestSchema, acceptAll);
     const offered = async () => (await client.listTools()).tools.map((t) => t.name);
-    expect(await offered()).toContain("plan_slide_edits");
+    expect(await offered()).toContain("plan_edits");
 
-    await call("use_library", { path: second });
-    const open = (await call("current_library")).json();
+    await call("switch_workspace", { path: second });
+    const open = (await call("read_workspace")).json();
     expect(open).toMatchObject({ path: second, editing: false });
     expect(open.notes.join(" ")).toMatch(/Editing is off for this workspace: .*inside a workspace/);
-    expect(await offered()).not.toContain("plan_slide_edits");
-    expect(await offered()).not.toContain("apply_slide_edits");
+    expect(await offered()).not.toContain("plan_edits");
+    expect(await offered()).not.toContain("apply_edits");
     expect(await offered()).not.toContain("save_rules");
 
-    await call("use_library", { path: first });
-    expect(await offered()).toContain("apply_slide_edits");
+    await call("switch_workspace", { path: first });
+    expect(await offered()).toContain("apply_edits");
     await client.close();
   });
 
@@ -324,16 +324,16 @@ describe("use_library", () => {
     const { client } = await connect(second, { backupDir: path.join(second, "Backups") });
     const instructions = client.getInstructions() ?? "";
     expect(instructions).toContain("Slide text cannot be edited in this workspace");
-    expect(instructions).not.toContain("plan_slide_edits");
-    expect((await client.listTools()).tools.map((t) => t.name)).not.toContain("plan_slide_edits");
+    expect(instructions).not.toContain("plan_edits");
+    expect((await client.listTools()).tools.map((t) => t.name)).not.toContain("plan_edits");
     await client.close();
   });
 
   it("is offered by a read-only server too, which reads the workspace it opens and still writes nothing", async () => {
     const { client, call } = await connect(first, { readOnly: true }, { elicitation: { form: {} } });
     client.setRequestHandler(ElicitRequestSchema, acceptAll);
-    expect((await call("use_library", { path: second })).json().workspace).toMatchObject({ path: second, editing: false });
-    expect((await client.listTools()).tools.map((t) => t.name)).not.toContain("plan_slide_edits");
+    expect((await call("switch_workspace", { path: second })).json().workspace).toMatchObject({ path: second, editing: false });
+    expect((await client.listTools()).tools.map((t) => t.name)).not.toContain("plan_edits");
     await client.close();
   });
 });

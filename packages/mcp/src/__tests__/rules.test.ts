@@ -137,6 +137,26 @@ describe("the team's rules", () => {
     await client.close();
   });
 
+  it("say where they were looked for when there are none, and are saved into the rules folder, made for them", async () => {
+    const folder = path.join(tmp, "PresenterGarage");
+    const nowhere = path.join(tmp, "nowhere");
+    fs.mkdirSync(nowhere);
+    const { client, call } = await connect(church, { backupDir: path.join(tmp, "backups"), rulesDirs: [folder, nowhere], rulesDir: folder });
+    expect((await call("read_workspace")).json().rules).toEqual({ searched: [folder, nowhere] });
+    const checked = (await call("check_presentations")).json();
+    expect(checked.rules).toMatchObject({ defaulted: true, searched: [folder, nowhere] });
+    expect(checked.notes.join(" ")).toContain(folder);
+
+    // With no RULES.md, there is nothing for compiledFrom to name.
+    expect((await call("save_rules", { rules: RULES, compiledFrom: "0".repeat(64) })).text).toMatch(/No RULES\.md found/);
+    expect(fs.existsSync(folder)).toBe(false);
+    const saved = (await call("save_rules", { rules: RULES })).json();
+    expect(saved).toEqual({ path: path.join(folder, "rules.json"), rules: 3, exceptions: 1 });
+    expect((await call("read_workspace")).json().rules).toEqual({ json: path.join(folder, "rules.json") });
+    expect((await call("check_presentations")).json().rules).toMatchObject({ json: path.join(folder, "rules.json"), rules: 3, defaulted: false });
+    await client.close();
+  });
+
   it("cannot be saved by a read-only server", async () => {
     const { client } = await connect(church, { readOnly: true, rulesDirs: [team] });
     const { tools } = await client.listTools();

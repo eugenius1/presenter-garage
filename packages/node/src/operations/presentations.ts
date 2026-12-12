@@ -18,14 +18,15 @@ import {
   readWorkspaceFile,
   resolveFolder,
   statFoundFile,
-} from "@presenter-garage/node/workspace";
-import { open, presentationName } from "@presenter-garage/node/presentations";
-import { isInDatabase } from "@presenter-garage/node/database";
+} from "../workspace";
+import { open, presentationName } from "../presentations";
+import { isInDatabase } from "../database";
 import { fidelityOf } from "./fidelity";
 
 /**
- * Listing, reading and searching presentations: `list_presentations`,
- * `read_presentation` and `search_text`.
+ * Listing, searching and reading presentations: `list_presentations`, by
+ * name or with `text` by their words, and `read_presentation`. Every list is
+ * answered whole: a surface pages it (see `catalogue.ts`).
  */
 
 /**
@@ -47,6 +48,7 @@ export interface ListedPresentation {
 
 export interface PresentationListing {
   total: number;
+  /** The walk stopped at its limit: not every presentation was listed. */
   truncated: boolean;
   /** Files that could not be decoded when dates were needed, so they are not silently dropped. */
   unreadable?: string[];
@@ -55,7 +57,6 @@ export interface PresentationListing {
 
 export interface ListOptions {
   query?: string;
-  limit?: number;
   /** ISO date: only presentations not shown since then, including never shown. */
   notUsedSince?: string;
   /** ISO date: only presentations shown on or after it. */
@@ -135,7 +136,7 @@ async function readDates(files: readonly string[]): Promise<{ dated: Dated[]; un
  */
 export async function listPresentations(
   root: string,
-  { query, limit = 200, notUsedSince, usedSince, sort = "name" }: ListOptions = {}
+  { query, notUsedSince, usedSince, sort = "name" }: ListOptions = {}
 ): Promise<PresentationListing> {
   const before = parseDate(notUsedSince, "notUsedSince");
   const since = parseDate(usedSince, "usedSince");
@@ -145,15 +146,13 @@ export async function listPresentations(
   const named = files.filter((file) => !wanted || fold(presentationName(file)).includes(wanted));
 
   if (before === undefined && since === undefined && sort !== "lastUsed") {
-    const presentations = await Promise.all(
-      named.slice(0, limit).map(async (file) => {
-        const stat = await statFoundFile(file);
-        return stat && listed(file, stat.size, stat.modified);
-      })
-    );
+    const presentations = await mapLimit(named, READ_CONCURRENCY, async (file) => {
+      const stat = await statFoundFile(file);
+      return stat && listed(file, stat.size, stat.modified);
+    });
     return {
       total: named.length,
-      truncated: truncated || named.length > limit,
+      truncated,
       presentations: presentations.filter((entry) => entry !== undefined),
     };
   }
@@ -179,9 +178,9 @@ export async function listPresentations(
 
   return {
     total: matching.length,
-    truncated: truncated || matching.length > limit,
+    truncated,
     unreadable,
-    presentations: matching.slice(0, limit).map(({ usedAt: _sortKey, ...entry }) => entry),
+    presentations: matching.map(({ usedAt: _sortKey, ...entry }) => entry),
   };
 }
 
@@ -279,6 +278,7 @@ export interface SearchResult {
   filesSearched: number;
   /** Files that could not be read as presentations, so a miss is not mistaken for absence. */
   unreadable: string[];
+  /** The walk stopped at its limit: not every presentation was searched. */
   truncated: boolean;
   matches: TextMatch[];
 }
@@ -291,7 +291,7 @@ export interface SearchResult {
  */
 export async function searchText(
   root: string,
-  { query, folder, limit = 50 }: { query: string; folder?: string; limit?: number }
+  { query, folder }: { query: string; folder?: string }
 ): Promise<SearchResult> {
   const wanted = fold(query.trim());
   if (!wanted) throw new UserError("Search for at least one visible character.");
@@ -314,7 +314,6 @@ export async function searchText(
     for (const box of doc.textBoxes) {
       for (const line of box.lines) {
         if (!fold(line.text).includes(wanted)) continue;
-        if (matches.length === limit) return { filesSearched: searched, unreadable, truncated: true, matches };
         matches.push({
           path: file,
           name: doc.name || presentationName(file),

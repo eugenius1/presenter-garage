@@ -1,19 +1,22 @@
 /**
- * The command line: two options, and no workspace.
+ * The command line: three options, and no workspace.
  *
  * No workspace, because the person names it where they work: as one of the
- * client's folders, or by approving `use_library`. With neither, the server
+ * client's folders, or by approving `switch_workspace`. With neither, the server
  * opens ProPresenter's own (`defaultWorkspace`). A folder named here could
  * only ever be a guess at that one, as the extension's setting once forced
  * `~/Documents/ProPresenter` on a ProPresenter 22 user.
  *
  * `--read-only` also takes `=true` or `=false`, because the Claude Desktop
  * extension can only pass a setting's value inside a fixed argument, and an
- * unticked box arrives as `--read-only=false`.
+ * unticked box arrives as `--read-only=false`, and an empty folder setting
+ * as `--rules-dir=`, which leaves the default.
  */
 export interface Args {
   readOnly: boolean;
   backupDir?: string;
+  /** Where the team keeps its rules: `~/Documents/PresenterGarage` unless named. */
+  rulesDir?: string;
 }
 
 export function parseArgs(argv: readonly string[]): Args {
@@ -22,7 +25,7 @@ export function parseArgs(argv: readonly string[]): Args {
     if (!arg.startsWith("--")) {
       throw new Error(
         `The server is started on no workspace, so ${arg} is not taken. It reads the client's folder that is a ` +
-          "ProPresenter workspace, or ProPresenter's own; use_library opens another once the person approves."
+          "ProPresenter workspace, or ProPresenter's own; switch_workspace opens another once the person approves."
       );
     }
     const eq = arg.indexOf("=");
@@ -36,6 +39,10 @@ export function parseArgs(argv: readonly string[]): Args {
     } else if (flag === "--backup-dir") {
       if (!value) throw new Error("--backup-dir needs a folder: --backup-dir=<folder>");
       args.backupDir = value;
+    } else if (flag === "--rules-dir") {
+      if (value === undefined) throw new Error("--rules-dir needs a folder: --rules-dir=<folder>");
+      // The extension's setting left empty: the default folder.
+      if (value) args.rulesDir = value;
     } else {
       throw new Error(`Unknown option ${arg}`);
     }

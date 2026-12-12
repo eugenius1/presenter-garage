@@ -7,7 +7,7 @@ import { type Fidelity } from "@presenter-garage/core/lib/decode";
  * gate says of the bytes: they are a conversion of the document, made here,
  * so of course they round-trip. What the answer is for is whether the thing
  * can be written back as a file, and that one cannot. Its slide text is
- * written another way, into the document itself, and `plan_slide_edits`
+ * written another way, into the document itself, and `plan_edits`
  * makes its own check of the document for that. `converted` is the read's
  * own word for it, on the `FoundFile` the bytes came in.
  */

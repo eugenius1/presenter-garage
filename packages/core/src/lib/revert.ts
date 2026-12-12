@@ -9,7 +9,7 @@ import { keyOf } from "./structure-diff";
  * A revert worked out as ordinary edits: what makes a presentation read
  * again as an earlier version of itself -- a ProPresenter 22 document at
  * one of its revisions -- said as the line edits and structural changes a
- * person can already plan and choose one by one (`plan_slide_edits`).
+ * person can already plan and choose one by one (`plan_edits`).
  *
  * Nothing here writes, and nothing is written around the edits: they are
  * planned, chosen, written and read back as any others are (AGENTS.md).

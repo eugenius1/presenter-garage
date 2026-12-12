@@ -75,21 +75,69 @@ export async function resolveInRoots(roots: readonly string[], p: string): Promi
   const candidates = path.isAbsolute(p) ? [p] : roots.map((root) => path.join(root, p));
   let outside = false;
   for (const candidate of candidates) {
-    const inDatabase = await resolveInDatabase(roots, path.resolve(candidate));
-    if (inDatabase) return inDatabase;
-    let real: string;
-    try {
-      real = await fs.realpath(candidate);
-    } catch {
+    const found = await resolveCandidate(roots, candidate);
+    if (found === OUTSIDE) {
+      // Another root may still hold the same relative path legitimately.
+      outside = true;
       continue;
     }
-    if (roots.some((root) => isInside(root, real))) return real;
-    // Another root may still hold the same relative path legitimately.
-    outside = true;
+    if (found !== undefined) return found;
+  }
+  if (!outside && !path.isAbsolute(p)) {
+    const inLibraries = await resolveInLibraries(roots, p);
+    if (inLibraries) return inLibraries;
   }
   throw new UserError(
     outside ? `Outside the configured workspaces: ${p}` : `Not found in the configured workspaces: ${p}`
   );
+}
+
+const OUTSIDE = Symbol("outside");
+
+/** One candidate path, as its real path inside a root; `OUTSIDE` for one that leads out of every root. */
+async function resolveCandidate(roots: readonly string[], candidate: string): Promise<string | typeof OUTSIDE | undefined> {
+  const inDatabase = await resolveInDatabase(roots, path.resolve(candidate));
+  if (inDatabase) return inDatabase;
+  let real: string;
+  try {
+    real = await fs.realpath(candidate);
+  } catch {
+    return undefined;
+  }
+  return roots.some((root) => isInside(root, real)) ? real : OUTSIDE;
+}
+
+/**
+ * A relative path that names nothing, found under `Libraries` instead: as a
+ * person says `Prédication/Song.pro` for `Libraries/Prédication/Song.pro`,
+ * or `Song.pro` for the one library holding it. Several holding it are
+ * named, for the caller to choose; a path leading out is never taken.
+ */
+async function resolveInLibraries(roots: readonly string[], p: string): Promise<string | undefined> {
+  if (p.split(/[\\/]/)[0] === "Libraries") return undefined;
+  const found = new Set<string>();
+  for (const root of roots) {
+    const libraries = path.join(root, "Libraries");
+    for (const dir of [libraries, ...(await libraryFolders(libraries))]) {
+      const real = await resolveCandidate(roots, path.join(dir, p));
+      if (typeof real === "string") found.add(real);
+    }
+  }
+  if (found.size <= 1) return [...found][0];
+  throw new UserError(
+    `${p} is in more than one library: ${[...found].sort((a, b) => a.localeCompare(b)).join(", ")}. Give the one meant, with its library.`
+  );
+}
+
+/** The libraries under a workspace's `Libraries` folder, from its database where it has one. */
+async function libraryFolders(libraries: string): Promise<string[]> {
+  const database = await databaseOf(libraries);
+  if (database) {
+    const names = (await database.list("Presentation", libraries)).map((file) => path.relative(libraries, file).split(path.sep)[0]);
+    return [...new Set(names)].filter((name) => name && !name.endsWith(".pro")).map((name) => path.join(libraries, name));
+  }
+  const entries = await fs.readdir(libraries, { withFileTypes: true }).catch(() => []);
+  return entries.filter((entry) => entry.isDirectory()).map((entry) => path.join(libraries, entry.name));
 }
 
 /**
