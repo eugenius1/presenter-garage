@@ -399,7 +399,7 @@ function structureOp(doc: LoroDoc, op: StructureOp): void {
       const map = containerAt(doc, op.path);
       const list = map instanceof LoroMap ? track(map.get(op.key)) : undefined;
       if (!(list instanceof LoroList || list instanceof LoroMovableList) || list.length !== op.count) throw new FixError("documentShape");
-      if (op.count > 0) list.delete(0, op.count);
+      list.delete(0, op.count);
       return;
     }
     case "deleteEntry": {

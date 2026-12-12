@@ -152,6 +152,17 @@ describe.skipIf(!sqlite)("giving slides a theme style in a ProPresenter 22 works
     doc.free();
   });
 
+  it("takes a look from a slide of another presentation of the same workspace, as its document holds it", async () => {
+    const restyle = async (request: Record<string, unknown>) => {
+      const planned = (await call("plan_edits", { applyStyles: [request] })).json();
+      return (await call("apply_edits", { planId: planned.planId })).json();
+    };
+    expect((await restyle({ path: SONG, theme: "Louanges" })).files[0].written).toBe(true);
+    putPresentation(root, "Other", workspacePresentation(syntheticMacroSong()));
+    const result = await restyle({ path: "Libraries/Default/Other.pro", fromPresentation: SONG, style: 1 });
+    expect(result.files).toEqual([expect.objectContaining({ written: true, structural: 7 })]);
+  });
+
   it("carries the style's document through a review folder, every double still a double", async () => {
     // A client that cannot ask: the person chooses on the review page, and the plan goes through its plan.json.
     const { client: reviewer, call: review } = await connect(root, { backupDir: path.join(dir, "Backups"), reviewsDir: path.join(dir, "Reviews"), openUrl: async () => true });

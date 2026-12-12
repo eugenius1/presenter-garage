@@ -7,7 +7,7 @@ import { checkRules, parseRules, styleKey, unknownMacros, type Rule, type RuleSe
 import { slideOf, type SlideStyle } from "../style";
 import { applyStyle } from "./restyle";
 import { rtfLook } from "../rtf-look";
-import { compareLook, fontNames } from "../style-look";
+import { compareLook, fontNames, lookChanges } from "../style-look";
 import { MACROS, syntheticMacroSong } from "./synthetic";
 
 const Slide = messageType("rv.data.Slide");
@@ -264,6 +264,36 @@ describe("a slide's look", () => {
     // With the text set otherwise as well, the font is one more difference, not a note.
     lyricBox(slide).text.rtf_data = encode(STYLE_RTF.replace("\\qc", "\\ql"));
     expect(compareLook(slide, style())).toEqual({ differences: ["rtf.alignment", "text.attributes.font"], boxFont: false });
+  });
+});
+
+describe("a look as a person chooses by", () => {
+  const change = (slide: any) => Object.fromEntries(lookChanges(slide, style()).map(({ property, was, now }) => [property, `${was} → ${now}`]));
+
+  it("says nothing of a slide with the style's look", () => {
+    expect(lookChanges(slidesOf(restyled())[1], style())).toEqual([]);
+  });
+
+  it("says each field as it is and as it would be: numbers rounded, a colour as rgb(), a switch as a tick", () => {
+    const slide = slidesOf(restyled())[1];
+    lyricBox(slide).bounds.origin.x = 85.4567;
+    lyricBox(slide).text.scale_behavior = 0;
+    lyricBox(slide).text.rtf_data = encode(STYLE_RTF.replace("\\fs200", "\\fs150"));
+    slide.base_slide.draws_background_color = true;
+    slide.base_slide.background_color = messageType("rv.data.Color").fromObject({ alpha: 1 });
+    expect(change(slide)).toMatchObject({
+      bounds: expect.stringMatching(/^origin \(x 85\.46, y 43\), .* → origin \(x 43, y 43\), /),
+      "text.scale_behavior": "— → 2",
+      "rtf.sizes": "75 → 100",
+      "slide.draws_background_color": "✓ → —",
+      "slide.background_color": expect.stringMatching(/^rgb\(0, ?0, ?0\) → —$/),
+    });
+  });
+
+  it("says a box font that is another font among the changes, by its family and face", () => {
+    const slide = slidesOf(restyled())[1];
+    lyricBox(slide).text.attributes.font = messageType("rv.data.Font").fromObject({ name: "Helvetica", family: "Helvetica", face: "Regular", size: 72.5 });
+    expect(change(slide)).toEqual({ "text.attributes.font": "Helvetica 72.5 → CMG Sans ExtraBold 100" });
   });
 });
 

@@ -248,7 +248,9 @@ const valueAt = (value: any, path: readonly string[]): unknown => path.reduce((a
 /** A font as said: its family and face, or its name, and its size. */
 function fontSaid(font: any): string {
   if (!font) return "—";
-  const name = [font.family, font.face].filter((part) => part && !PLAIN_FACES.has(String(part).toLowerCase())).join(" ") || font.name || "—";
+  // A face the family already names, as "CMG Sans ExtraBold" names ExtraBold, is said once.
+  const face = font.face && !PLAIN_FACES.has(String(font.face).toLowerCase()) && !String(font.family ?? "").endsWith(font.face) ? font.face : undefined;
+  const name = [font.family, face].filter(Boolean).join(" ") || font.name || "—";
   return typeof font.size === "number" ? `${name} ${round(font.size)}` : name;
 }
 

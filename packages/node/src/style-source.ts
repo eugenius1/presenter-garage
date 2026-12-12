@@ -126,13 +126,13 @@ export async function readStyle(roots: readonly string[], { theme, fromPresentat
   }
   let loro: StyleLook["loro"];
   if (stored) {
+    // The slide `presentationStyle()` read, found in the same snapshot's document.
     const cue = slidesInOrder(raw)[style]!.cue;
-    const actionIndex = (cue.actions ?? []).findIndex((a: any) => a?.slide?.presentation);
+    const actionIndex = cue.actions.findIndex((a: any) => a.slide?.presentation);
     const toSlide = (root: any): LoroKey[] | undefined => {
-      const key = cueKey(root, uuidOf(cue.uuid) ?? "");
-      const action = key === undefined ? undefined : root.cues[key]?.actions?.[actionIndex];
-      const at = action && locate(action, ["slide", "presentation"]);
-      return at ? ["cues", key!, "actions", actionIndex, ...at] : undefined;
+      const key = cueKey(root, uuidOf(cue.uuid)!);
+      const at = key === undefined ? undefined : locate(root.cues[key].actions[actionIndex], ["slide", "presentation"]);
+      return at && ["cues", key!, "actions", actionIndex, ...at];
     };
     loro = loroStyle(
       stored.snapshot,

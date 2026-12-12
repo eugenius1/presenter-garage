@@ -546,7 +546,7 @@ export function lookFrom(bytes: Uint8Array, name: string): SlideStyle {
  */
 export function restyledLines(style: SlideStyle, words: readonly (readonly string[])[]): string[][] {
   const prepared = prepareStyle(style);
-  return (style.baseSlide.elements ?? []).flatMap((wrapper: any, i: number) => {
+  return style.baseSlide.elements.flatMap((wrapper: any, i: number) => {
     if (!hasRtf(wrapper)) return [];
     const box = prepared.boxes.get(i);
     const rtf = box ? restyleRtf(box.rtf, words[box.slot] ?? []) : decodeRtf(wrapper.element.text.rtf_data);
@@ -601,14 +601,14 @@ export function styleUuids(target: any, style: SlideStyle): [string, string][] {
   const prepared = prepareStyle(style);
   const sources = wordSources(target);
   const out = new Map<string, [string, string]>();
-  (style.baseSlide.elements ?? []).forEach((wrapper: any, i: number) => {
+  style.baseSlide.elements.forEach((wrapper: any, i: number) => {
     const box = prepared.boxes.get(i);
     const own: string | undefined = wrapper.element?.uuid?.string || undefined;
     const kept = box && sources[box.slot]?.uuid;
     if (own && kept) out.set(own.toLowerCase(), [own, kept]);
   });
   const guides: string[] = prepared.guidelines.flatMap((guide: any) => (guide.uuid?.string ? [guide.uuid.string] : []));
-  for (const uuid of [...ownUuids({ elements: style.baseSlide.elements ?? [] }), ...guides]) {
+  for (const uuid of [...ownUuids({ elements: style.baseSlide.elements }), ...guides]) {
     if (!out.has(uuid.toLowerCase())) out.set(uuid.toLowerCase(), [uuid, caseLike(uuid, crypto.randomUUID())]);
   }
   return [...out.values()];
@@ -635,7 +635,7 @@ export function styleBoxText(box: StyleBox, lines: readonly string[]): { rtf: st
 export function restyle(target: any, style: PreparedStyle, renamed: ReadonlyMap<string, string>): void {
   const copy = Slide.decode(style.bytes) as any;
   const sources = wordSources(target);
-  (copy.elements ?? []).forEach((wrapper: any, i: number) => {
+  copy.elements.forEach((wrapper: any, i: number) => {
     const box = style.boxes.get(i);
     if (!box) return;
     const { rtf, attributes } = styleBoxText(box, sources[box.slot]?.lines ?? []);

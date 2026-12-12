@@ -59,7 +59,7 @@ const REPLACED = ["elements", "element_build_order", "draws_background_color", "
 const styleOf = (change: StyleApply): SlideStyle => lookFrom(change.style.look, change.style.name);
 
 /** The uuid of each element of a slide, in order: what a change was planned against. */
-const elementUuids = (slide: any): string[] => (slide?.base_slide?.elements ?? []).map((wrapper: any) => uuidOf(wrapper?.element?.uuid) ?? "");
+const elementUuids = (slide: any): string[] => (slide.base_slide?.elements ?? []).map((wrapper: any) => uuidOf(wrapper.element?.uuid) ?? "");
 
 /** Whether a slide holds what a change was planned against: the same elements, its words the same. */
 const plannedOn = (slide: any, change: StyleApply) =>
@@ -105,7 +105,7 @@ export function restyledBoxes(raw: RawDoc, before: PresentationDoc, changes: rea
   let boxIndex = 0;
   // The walk `readPresentation()` makes: every slide in order, every action of its cue, every element with RTF.
   for (const { cue } of slidesInOrder(raw)) {
-    for (const [actionIndex, action] of ((cue.actions ?? []) as any[]).entries()) {
+    for (const [actionIndex, action] of (cue.actions as any[]).entries()) {
       const elements: any[] = action?.slide?.presentation?.base_slide?.elements ?? [];
       const boxes = elements.filter((wrapper) => ArrayBuffer.isView(wrapper?.element?.text?.rtf_data)).length;
       const change = restyles.get(`${uuidOf(cue.uuid)}\u0000${actionIndex}`);
@@ -139,7 +139,7 @@ export const applyStyle: StructureKind<StyleApply> = {
     const slide = slideOf(request);
     once(`applyStyle:${slide.cueUuid}`, request);
     const cue = cueOf(slide.cueUuid);
-    const actionIndex: number = (cue?.actions ?? []).findIndex((action: any) => action?.slide?.presentation);
+    const actionIndex: number = cue.actions.findIndex((action: any) => action?.slide?.presentation);
     if (actionIndex < 0) throw new StructureError("notASlide", request);
     const target = cue.actions[actionIndex].slide.presentation;
     const style = lookFrom(request.style.look, request.style.name);
@@ -218,14 +218,8 @@ function renamedNode(node: TypedNode, renames: readonly [string, string][]): Typ
   return { type: node.type, value: (node.value as TypedNode[]).map((v) => renamedNode(v, renames)) };
 }
 
-/** The node under `field` of a map node, a oneof's member found by its tag as `locate()` finds one. */
-function child(node: TypedNode | undefined, field: string): TypedNode | undefined {
-  if (node?.type !== "Map") return undefined;
-  const fields = node.value as Record<string, TypedNode>;
-  if (field in fields) return fields[field];
-  const oneof = Object.values(fields).find((v) => v.type === "Map" && v.value.__tag?.type === "Value" && v.value.__tag.value === field);
-  return oneof?.type === "Map" ? oneof.value[field] : undefined;
-}
+/** The node under `field` of a map node: none of the fields a restyle reads is a oneof's member. */
+const child = (node: TypedNode | undefined, field: string): TypedNode | undefined => (node?.type === "Map" ? node.value[field] : undefined);
 
 /** A list node's items; none for a list that is not there. */
 function items(node: TypedNode | undefined): TypedNode[] {
@@ -303,9 +297,9 @@ function withWords(elements: TypedNode[], style: SlideStyle, change: StyleApply)
  */
 function restyleOps(root: any, message: RawDoc, change: StyleApply): StructureOp[] {
   const key = cueKey(root, change.cueUuid);
-  const action = key === undefined ? undefined : root.cues[key]?.actions?.[change.actionIndex];
-  const toSlide = action !== undefined ? locate(action, ["slide", "presentation"]) : undefined;
-  if (key === undefined || !toSlide) throw new FixError("documentShape");
+  const action = key === undefined ? undefined : root.cues[key].actions?.[change.actionIndex];
+  const toSlide = action && locate(action, ["slide", "presentation"]);
+  if (!toSlide) throw new FixError("documentShape");
   const slidePath: LoroKey[] = ["cues", key, "actions", change.actionIndex, ...toSlide];
   const slide = valueAt(root, slidePath);
   const read = slideIn(message, change);
@@ -326,9 +320,9 @@ function restyleOps(root: any, message: RawDoc, change: StyleApply): StructureOp
   const elementList = child(loro.slide, "elements");
   const elements = items(elementList);
   const order = child(loro.slide, "element_build_order");
-  if (elements.length !== (style.baseSlide.elements ?? []).length) throw new FixError("documentShape");
+  if (elements.length !== style.baseSlide.elements.length) throw new FixError("documentShape");
   checkOwned(
-    { elements: style.baseSlide.elements ?? [], order: style.baseSlide.element_build_order ?? [], guides: style.guidelines ?? [] },
+    { elements: style.baseSlide.elements, order: style.baseSlide.element_build_order, guides: style.guidelines ?? [] },
     change.uuids,
     { elements: elements.map(plainOf), order: order ? plainOf(order) : [], guides: loro.guides ? plainOf(loro.guides) : [] }
   );

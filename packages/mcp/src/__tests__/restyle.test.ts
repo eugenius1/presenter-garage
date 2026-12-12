@@ -197,5 +197,8 @@ describe("giving a song's slides a theme style through the MCP server", () => {
     expect(await error({ fromPresentation: STYLED, style: "Lyrics" })).toMatch(/`style` is the slideIndex/);
     expect(await error({ theme: "Louanges", style: 0, slides: [42] })).toMatch(/has no slide 42/);
     expect(await error({ theme: "Louanges", style: 0, slides: [0] })).toMatch(/no slide would be given Pour importation \(slide 0: distinctMacro\)/);
+    expect(await error({ theme: "Louanges", style: 7 })).toMatch(/No style 7 in theme "Louanges"/);
+    // Only slides outside those asked for: nothing to say of why.
+    expect(await error({ theme: "Louanges", style: 0, slides: [], skipSlides: [] })).toMatch(/no slide would be given Pour importation\. Nothing was planned/);
   });
 });
