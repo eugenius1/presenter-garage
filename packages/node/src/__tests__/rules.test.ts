@@ -183,6 +183,7 @@ describe("the theme styles slide-style rules name", () => {
     const read = await readSource({ label: "other", path: dir }, { rules, unusableStyles: "note" });
     expect(read.songs).toHaveLength(1);
     expect(read.ruleNotes).toContainEqual(expect.stringMatching(/^navy: No style "Navy".* The rule was not run on this workspace\.$/));
+    expect(read.notRun).toEqual(["navy"]);
   });
 
   it("noted rather than run, ask nothing of the macro list, which a rule that runs still does", async () => {

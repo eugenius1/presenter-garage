@@ -39,7 +39,7 @@ is refused rather than guessed at, and so is one there is none of, since a
 rule with nothing to compare with would read as every slide having the look.
 A comparison of two workspaces leaves the rule out of one that lacks the
 theme, and says so, rather than refuse to compare, and asks nothing of that
-workspace's macros on the rule's behalf.
+workspace's macros on the rule's behalf; neither workspace is ranked by it.
 
 Each slide is compared with the style the way ProPresenter applies one: its
 text boxes and other elements, each one's position and size, rotation,
@@ -47,9 +47,11 @@ opacity, fill, outline, shadow and text settings, and what its text is set
 in (font, size, colour, capitals, alignment and the rest), the words
 themselves aside. What the text is set in is read as it is in effect on the
 text shown, line by line in order, so bold switched off before any text, or
-written after the last word, is no bold, and bold on the first line is not
-bold on the second; and text a shape carries of its own, which applying a
-style copies as it is, is compared too. A song is reported once, listing what differs on which
+written after the last word, is no bold, and bold on the first line of three
+is not bold on the first two; a character written as a control word (an em
+dash, a bullet, curly quotes) is text, not formatting. Text a shape carries
+of its own, which applying a style copies as it is, is compared too, and so
+is how each element scrolls, reveals and builds. A song is reported once, listing what differs on which
 slides. A text box whose own font differs from the style's while its text is
 set exactly as the style's is a tier-3 note of its own: the slide looks the
 same, and the box's font only matters for text typed into it later. The

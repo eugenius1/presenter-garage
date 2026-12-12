@@ -27,6 +27,7 @@ import { isTextElement, restyleRtf, slideOf, type SlideStyle } from "./style";
  */
 
 const Element = messageType("rv.data.Graphics.Element");
+const SlideElement = messageType("rv.data.Slide.Element");
 const Slide = messageType("rv.data.Slide");
 
 /** How far apart two numbers may be and still be one value. */
@@ -79,13 +80,13 @@ function prepare(style: SlideStyle): PreparedLook {
     look = {
       slide: plainSlide(style.baseSlide),
       text: elements.filter(isTextElement).map((w) => ({
-        plain: plainElement(w.element),
+        plain: plainElement(w),
         font: w.element.text.attributes?.font,
         rtf: decodeRtf(w.element.text.rtf_data),
         looks: new Map(),
       })),
       other: elements.filter((w) => !isTextElement(w)).map((w) => ({
-        plain: plainElement(w.element),
+        plain: plainElement(w),
         font: w.element?.text?.attributes?.font,
         look: rtfLook(elementRtf(w.element)),
       })),
@@ -104,12 +105,11 @@ function prepare(style: SlideStyle): PreparedLook {
  * with only what the style puts between its first two lines
  * (`restyleRtf()`), so a style whose sample is two lines, or holds a bold
  * word, leaves something else on a slide of one line. What the words are
- * matters only as far as which lines show any text, the first and any
- * after it, since what is set is read on the text shown (`rtfLook()`).
+ * matters only as far as which lines show any text, since what is set is
+ * read line by line on the text shown (`rtfLook()`).
  */
 function styleRtfLook(box: PreparedLook["text"][number], lines: readonly string[]): RtfLook {
-  const shows = (line: string) => /\S/.test(line);
-  const words = lines.length === 0 ? [] : [shows(lines[0]) ? "x" : "", ...(lines.length > 1 ? [lines.slice(1).some(shows) ? "x" : ""] : [])];
+  const words = lines.map((line) => (/\S/.test(line) ? "x" : ""));
   const key = words.join("|") + `#${words.length}`;
   let look = box.looks.get(key);
   if (!look) {
@@ -147,7 +147,7 @@ export function compareLook(slide: any, style: SlideStyle): LookComparison {
   mine.text.forEach((wrapper, i) => {
     const other = theirs.text[i];
     if (!other) return;
-    diff(plainElement(wrapper.element), other.plain, [], differences);
+    diff(plainElement(wrapper), other.plain, [], differences);
     const text = decodeRtf(wrapper.element.text.rtf_data);
     const rtf = rtfLook(text);
     const styleRtf = styleRtfLook(other, shownLines(text));
@@ -169,7 +169,7 @@ export function compareLook(slide: any, style: SlideStyle): LookComparison {
   mine.other.forEach((wrapper, i) => {
     const other = theirs.other[i];
     if (!other) return;
-    diff(plainElement(wrapper.element), other.plain, [], differences);
+    diff(plainElement(wrapper), other.plain, [], differences);
     // Text a shape carries of its own, which restyling copies with it, words and all: its look is the style's own.
     const rtf = rtfLook(elementRtf(wrapper.element));
     for (const kind of RTF_KINDS) if (!sameList(rtf[kind], other.look[kind])) differences.add(`rtf.${kind}`);
@@ -222,7 +222,7 @@ export function lookChanges(slide: any, style: SlideStyle): LookChange[] {
     };
     if (property.startsWith("rtf.")) {
       const kind = property.slice(4) as RtfKind;
-      const listed = (look: RtfLook | undefined) => look?.[kind].join(", ") || "—";
+      const listed = (look: RtfLook | undefined) => runs(look?.[kind] ?? []).join(", ") || "—";
       mine.text.forEach((wrapper, i) => {
         const text = decodeRtf(wrapper.element.text.rtf_data);
         const other = theirs.text[i];
@@ -237,10 +237,21 @@ export function lookChanges(slide: any, style: SlideStyle): LookChange[] {
       return { property, ...pairs(was, now) };
     }
     const at = property.split(".");
-    mine.text.forEach((wrapper, i) => each(said(valueAt(plainElement(wrapper.element), at)), said(valueAt(theirs.text[i]?.plain, at))));
-    mine.other.forEach((wrapper, i) => each(said(valueAt(plainElement(wrapper.element), at)), said(valueAt(theirs.other[i]?.plain, at))));
+    mine.text.forEach((wrapper, i) => each(said(valueAt(plainElement(wrapper), at)), said(valueAt(theirs.text[i]?.plain, at))));
+    mine.other.forEach((wrapper, i) => each(said(valueAt(plainElement(wrapper), at)), said(valueAt(theirs.other[i]?.plain, at))));
     return { property, ...pairs(was, now) };
   });
+}
+
+/** A look's list as said: a value the lines after it repeat said once, with how many (`75 ×3`). */
+function runs(values: readonly string[]): string[] {
+  const out: { value: string; count: number }[] = [];
+  for (const value of values) {
+    const last = out.at(-1);
+    if (last?.value === value) last.count++;
+    else out.push({ value, count: 1 });
+  }
+  return out.map(({ value, count }) => (count > 1 ? `${value} ×${count}` : value));
 }
 
 const valueAt = (value: any, path: readonly string[]): unknown => path.reduce((at, key) => (at && typeof at === "object" ? at[key] : undefined), value);
@@ -277,20 +288,30 @@ function sayValue(value: unknown): string {
     .join(", ");
 }
 
-const PLAIN = { defaults: false, arrays: true, objects: true, enums: Number, longs: String, bytes: String } as const;
+/**
+ * Plain data as protobuf.js gives it, each oneof's choice named beside it
+ * (`EffectType: "backgroundInvert"`), so a choice of a message with nothing
+ * in it, which says something, is not taken for nothing chosen.
+ */
+const PLAIN = { defaults: false, arrays: true, objects: true, enums: Number, longs: String, bytes: String, oneofs: true } as const;
 
 /**
  * An element as plain data, without what follows the words or names it:
  * uuids at any depth, the name, the RTF, the per-range attributes, and the
  * box's font, which {@link compareFonts} compares by what it is called.
+ * What the slide keeps of the element beside it (`rv.data.Slide.Element`:
+ * how it scrolls, reveals and builds, which restyling copies with it) is
+ * one with it, its fields at the top beside the element's.
  */
-function plainElement(element: any): any {
-  const plain = Element.toObject(Element.fromObject(element ?? {}), PLAIN);
+function plainElement(wrapper: any): any {
+  const slide = SlideElement.toObject(SlideElement.fromObject(wrapper ?? {}), PLAIN);
+  delete slide.element;
+  const plain = Element.toObject(Element.fromObject(wrapper?.element ?? {}), PLAIN);
   delete plain.name;
   delete plain.text?.rtf_data;
   delete plain.text?.attributes?.custom_attributes;
   delete plain.text?.attributes?.font;
-  return withoutUuids(plain);
+  return withoutUuids({ ...slide, ...plain });
 }
 
 /**
@@ -306,11 +327,12 @@ function plainSlide(slide: any): any {
   return withoutUuids(plain);
 }
 
+/** `value` without the uuids it names, at any depth: its own, and another's, as a build names its element's (`elementUUID`). */
 function withoutUuids(value: any): any {
   if (Array.isArray(value)) return value.map(withoutUuids);
   if (!value || typeof value !== "object") return value;
   const out: Record<string, unknown> = {};
-  for (const [key, v] of Object.entries(value)) if (key !== "uuid") out[key] = withoutUuids(v);
+  for (const [key, v] of Object.entries(value)) if (!/uuid$/i.test(key)) out[key] = withoutUuids(v);
   return out;
 }
 

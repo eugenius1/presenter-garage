@@ -66,6 +66,12 @@ export interface Source {
   legacy?: string;
   /** What kept the rules from being checked in full here: a configured list that could not be read. */
   ruleNotes: string[];
+  /**
+   * The rules noted rather than run here, by id: a `slide-style` rule whose
+   * theme style this workspace lacks. Each finds nothing here, so a
+   * comparison ranks neither side by it.
+   */
+  notRun?: string[];
 }
 
 /** Rules naming a macro ProPresenter's list lacks: the whole read's problem, not one song's. */
@@ -215,7 +221,14 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
     upgradedAt,
     legacy,
     ruleNotes,
+    ...(options.rules && options.unusableStyles === "note" && { notRun: notRunHere(options.rules, styleProblems) }),
   };
+}
+
+/** The `slide-style` rules of `set` a workspace with these style problems notes rather than runs, by id. */
+function notRunHere(set: RuleSet, styleProblems: ReadonlyMap<string, string>): string[] {
+  const runs = new Set(runnableRules(set, styleProblems).rules);
+  return set.rules.filter((rule) => !runs.has(rule)).map((rule) => rule.id);
 }
 
 /**

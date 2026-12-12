@@ -9,7 +9,8 @@ import { duplicatesText, findDuplicates, markersOf, MIN_SIMILARITY, type Duplica
 import { dice, shinglesOf, songWords } from "./words";
 import { writeOut } from "./out-folder";
 import { reportHtml } from "./report";
-import { songMeta, songText } from "./song";
+import { songMeta, songText, type Song } from "./song";
+import { countByTier } from "@presenter-garage/core/lib/rules";
 import { failuresText, sourceCounts, sourceMeta, type Source, type SourceCounts } from "./source";
 
 /**
@@ -101,7 +102,10 @@ export async function writeCompare(
     throw new UserError(`The sources are labelled ${a.label} and ${b.label}, one folder to the file system: give them different labels.`);
   }
   const markers = markersOf(options.rules.set);
-  const pairs = compareSongs(a.songs, b.songs, { labels: { a: a.label, b: b.label }, prefer: options.prefer, markers });
+  // A rule one side could not run finds nothing there: ranked on the other side alone, it would favour the side that never ran it.
+  const leftOut = new Set([...(a.notRun ?? []), ...(b.notRun ?? [])]);
+  const ranked = (source: Source) => (leftOut.size ? source.songs.map((song) => withoutRules(song, leftOut)) : source.songs);
+  const pairs = compareSongs(ranked(a), ranked(b), { labels: { a: a.label, b: b.label }, prefer: options.prefer, markers });
   const count = (s: Source) => ({ label: s.label, songs: s.songs.length, failures: s.failures.length });
   const labels = { a: a.label, b: b.label };
   const base = baseOf({ labels, prefer: options.prefer });
@@ -169,9 +173,19 @@ export async function writeCompare(
       rules: rulesMeta(options.rules),
       a: sourceCounts(a),
       b: sourceCounts(b),
-      notes: [...notes(a, options.rules), ...b.ruleNotes.map((note) => `${b.label}: ${note}`)],
+      notes: [
+        ...notes(a, options.rules),
+        ...b.ruleNotes.map((note) => `${b.label}: ${note}`),
+        ...[...leftOut].map((id) => `${id}: one workspace could not run it, so neither is ranked by it.`),
+      ],
     };
   });
+}
+
+/** A song as ranked without the findings of `rules`, its breaks counted again. */
+function withoutRules(song: Song, rules: ReadonlySet<string>): Song {
+  const findings = song.findings.filter((finding) => !rules.has(finding.rule));
+  return { ...song, findings, breaks: countByTier(findings) };
 }
 
 /**

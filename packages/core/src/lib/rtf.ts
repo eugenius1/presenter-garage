@@ -39,7 +39,7 @@ const DESTINATIONS = new Set([
 ]);
 
 /** Control words that produce a character rather than affecting appearance. */
-const LITERAL: Record<string, string> = {
+export const LITERAL: Record<string, string> = {
   tab: "\t",
   emdash: "—",
   endash: "–",
@@ -73,7 +73,7 @@ function fromCodePage(byte: number): string {
 }
 
 /** Control words that end the current line. */
-const BREAKS = new Set(["par", "line", "sect", "page", "column"]);
+export const BREAKS = new Set(["par", "line", "sect", "page", "column"]);
 
 /**
  * A control word with an optional signed numeric parameter, matched in place.

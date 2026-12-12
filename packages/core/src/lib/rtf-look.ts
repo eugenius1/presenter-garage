@@ -2,12 +2,13 @@
  * What an RTF document sets on the text it shows, apart from the text
  * itself: what the `slide-style` rule compares a text box's formatting by
  * (`style-look.ts`). Formatting is read as a reader applies it, in effect
- * on each character shown and in the order the text shows it, so two
- * documents that set the same things on different lines, or switch one off
- * before any text, are told apart, and two that write the same control words
- * in another order, or number their font and colour tables differently, are
- * not.
+ * on each character shown, line by line in the order the text shows it, so
+ * two documents that set the same things on different lines, or switch one
+ * off before any text, are told apart, and two that write the same control
+ * words in another order, or number their font and colour tables
+ * differently, are not.
  */
+import { BREAKS, LITERAL } from "./rtf";
 
 /** The kinds of thing an RTF sets that are compared. */
 export const RTF_KINDS = ["fonts", "sizes", "colours", "caps", "alignment", "other"] as const;
@@ -15,10 +16,11 @@ export type RtfKind = (typeof RTF_KINDS)[number];
 
 /**
  * What an RTF sets, by kind: each a list of what it uses, in the order the
- * text it shows uses it, a value listed again only where another comes
- * between. Where some of that text has a setting of a kind and some has
- * none, `none` stands where it has none; where none of it has one, the list
- * is empty.
+ * text it shows uses it, once for each line that shows text and again
+ * wherever it changes within a line, so bold on the first line of three
+ * reads `b, none, none` and on the first two `b, b, none`. Where some of
+ * that text has a setting of a kind and some has none, `none` stands where
+ * it has none; where none of it has one, the list is empty.
  */
 export type RtfLook = Record<RtfKind, string[]>;
 
@@ -85,8 +87,10 @@ export function rtfLook(rtf: string): RtfLook {
   const seen: Record<RtfKind, string[]> = { fonts: [], sizes: [], colours: [], caps: [], alignment: [], other: [] };
   let state = new Map<string, Setting>();
   const groups: Map<string, Setting>[] = [];
-  // What the text shown so far was set in, said once each time the settings change rather than for every character.
+  // What the text shown so far was set in, said once each time the settings change rather than for every character,
+  // and once more at the start of each line.
   let said = false;
+  let lineStarts = true;
   const set = (slot: string, setting: Setting | undefined) => {
     said = false;
     if (setting) state.set(slot, setting);
@@ -99,17 +103,22 @@ export function rtfLook(rtf: string): RtfLook {
 
   for (const token of rtfTokens(withoutDestinations(rtf))) {
     if (token.kind === "open") groups.push(new Map(state));
-    else if (token.kind === "close") {
+    else if (token.kind === "break") {
+      said = false;
+      lineStarts = true;
+    } else if (token.kind === "close") {
       state = groups.pop() ?? state;
       said = false;
     } else if (token.kind === "text") {
       if (said || /^\s$/.test(token.char)) continue;
       said = true;
+      const fresh = lineStarts;
+      lineStarts = false;
       const byKind: Record<RtfKind, string[]> = { fonts: [], sizes: [], colours: [], caps: [], alignment: [], other: [] };
       for (const { kind, value } of state.values()) byKind[kind].push(value);
       for (const kind of RTF_KINDS) {
         const value = byKind[kind].sort().join(" ");
-        if (seen[kind].at(-1) !== value) seen[kind].push(value);
+        if (fresh || seen[kind].at(-1) !== value) seen[kind].push(value);
       }
     } else {
       const { word, param } = token;
@@ -134,7 +143,7 @@ export function rtfLook(rtf: string): RtfLook {
   }
   const listed = (kind: RtfKind) => {
     const values = seen[kind];
-    if (values.length === 1 && values[0] === "") return [];
+    if (values.every((v) => v === "")) return [];
     return values.map((v) => v || "none");
   };
   return {
@@ -188,13 +197,15 @@ function withoutDestinations(rtf: string): string {
   return out;
 }
 
-type RtfToken = { kind: "open" } | { kind: "close" } | { kind: "text"; char: string } | { kind: "word"; word: string; param?: string };
+type RtfToken = { kind: "open" } | { kind: "close" } | { kind: "break" } | { kind: "text"; char: string } | { kind: "word"; word: string; param?: string };
 
 /**
  * An RTF document as a reader meets it: groups opening and closing, control
  * words with their parameter, and the characters of its text, an escaped
- * one (`\\`, `\'e9`, `\u233`) as one character. A line break written as a
- * backslash before a newline is no character, nor is the newline itself.
+ * one (`\\`, `\'e9`, `\u233`, and a word that is a character, as `\emdash`
+ * is, as `extractLines()` reads them) as one character, and each line break:
+ * a paragraph or line break, or a backslash before a newline. A newline on
+ * its own is no character.
  */
 function* rtfTokens(rtf: string): Generator<RtfToken> {
   const word = /\\([a-zA-Z]+)(-?\d+)? ?/y;
@@ -210,12 +221,15 @@ function* rtfTokens(rtf: string): Generator<RtfToken> {
         i += match[0].length;
         // A Unicode escape is a character of the text.
         if (match[1] === "u" && match[2] !== undefined) yield { kind: "text", char: String.fromCharCode(Number(match[2]) & 0xffff) };
+        else if (match[1] in LITERAL) yield { kind: "text", char: LITERAL[match[1]] };
+        else if (BREAKS.has(match[1])) yield { kind: "break" };
         else yield { kind: "word", word: match[1], ...(match[2] !== undefined ? { param: match[2] } : {}) };
       } else if (rtf[i + 1] === "'") {
         yield { kind: "text", char: String.fromCharCode(parseInt(rtf.slice(i + 2, i + 4), 16) || 0x3f) };
         i += 4;
       } else {
         if (rtf[i + 1] === "\\" || rtf[i + 1] === "{" || rtf[i + 1] === "}") yield { kind: "text", char: rtf[i + 1] };
+        else if (rtf[i + 1] === "\n" || rtf[i + 1] === "\r") yield { kind: "break" };
         i += 2;
       }
     } else {

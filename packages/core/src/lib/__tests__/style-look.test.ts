@@ -63,7 +63,8 @@ const check = (doc: any, rule: Rule = RULE) =>
 describe("what an RTF sets", () => {
   it("names fonts and colours from the document's own tables, and ignores the words", () => {
     const look = rtfLook(STYLE_RTF);
-    expect(look).toMatchObject({ fonts: ["CMGSans-ExtraBold"], sizes: ["100"], colours: ["cf rgb(255,255,255)"], alignment: ["qc"], caps: [] });
+    // Once for each of its two lines.
+    expect(look).toMatchObject({ fonts: ["CMGSans-ExtraBold", "CMGSans-ExtraBold"], sizes: ["100", "100"], colours: ["cf rgb(255,255,255)", "cf rgb(255,255,255)"], alignment: ["qc", "qc"], caps: [] });
     const renumbered = STYLE_RTF.replace("\\f0\\fnil", "\\f3\\fnil").replace("\\f0\\fs200", "\\f3\\fs200").replace("Your words here", "Autre {\\\\} chose");
     expect(rtfLook(renumbered)).toEqual(look);
   });
@@ -91,7 +92,7 @@ describe("what an RTF sets", () => {
     expect(rtfLook("{\\rtf1{\\b Bold} plain}").other).toEqual(["b", "none"]);
     expect(rtfLook("{\\rtf1\\b Bold\\par\\plain plain}").other).toEqual(["b", "none"]);
     // A paragraph keeps its alignment and tab stops until \\pard; \\plain leaves them.
-    expect(rtfLook("{\\rtf1\\qc\\tx720\\b One\\par\\plain Two}")).toMatchObject({ alignment: ["qc"], other: ["b tx720", "tx720"] });
+    expect(rtfLook("{\\rtf1\\qc\\tx720\\b One\\par\\plain Two}")).toMatchObject({ alignment: ["qc", "qc"], other: ["b tx720", "tx720"] });
     expect(rtfLook("{\\rtf1\\qc One\\par\\pard Two}").alignment).toEqual(["qc", "none"]);
     // Underlining, raised text and the automatic colour, each switched off as RTF has it.
     expect(rtfLook("{\\rtf1\\uldb\\super One\\ulnone\\nosupersub Two}").other).toEqual(["super uldb", "none"]);
@@ -99,7 +100,14 @@ describe("what an RTF sets", () => {
     // In the order the text has it: bold on the first line is not bold on the second.
     expect(rtfLook("{\\rtf1\\b First\\par\\b0 Second}").other).toEqual(["b", "none"]);
     expect(rtfLook("{\\rtf1\\b0 First\\par\\b Second}").other).toEqual(["none", "b"]);
-    expect(rtfLook("{\\rtf1\\b One\\par\\b0 Two\\par\\b Three\\par Four}").other).toEqual(["b", "none", "b"]);
+    expect(rtfLook("{\\rtf1\\b One\\par\\b0 Two\\par\\b Three\\par Four}").other).toEqual(["b", "none", "b", "b"]);
+    // Line by line, so bold on the first of three lines is not bold on the first two.
+    expect(rtfLook("{\\rtf1\\b One\\par\\b0 Two\\par Three}").other).toEqual(["b", "none", "none"]);
+    expect(rtfLook("{\\rtf1\\b One\\par Two\\par\\b0 Three}").other).toEqual(["b", "b", "none"]);
+    // Within a line, each change, and a line break written as a backslash before a newline.
+    expect(rtfLook("{\\rtf1\\b One\\b0  two\\\nThree}").other).toEqual(["b", "none", "none"]);
+    // A word that is a character is text, as extractLines() reads it, not formatting.
+    expect(rtfLook("{\\rtf1\\b Praise\\emdash God\\bullet  \\ldblquote Amen\\rdblquote}").other).toEqual(["b"]);
     // Escaped characters are text; a font named nowhere in the table keeps its number.
     expect(rtfLook("{\\rtf1\\f2\\caps \\'e9\\u233 ?\\{\\caps0\\~}")).toMatchObject({ fonts: ["f2"], caps: ["caps"] });
   });
@@ -107,9 +115,9 @@ describe("what an RTF sets", () => {
   it("tells a size, a colour and capitals apart", () => {
     const other = STYLE_RTF.replace("\\fs200", "\\fs150\\caps").replace("\\red255", "\\red128");
     const look = rtfLook(other);
-    expect(look.sizes).toEqual(["75"]);
-    expect(look.caps).toEqual(["caps"]);
-    expect(look.colours).toEqual(["cf rgb(128,255,255)"]);
+    expect(look.sizes).toEqual(["75", "75"]);
+    expect(look.caps).toEqual(["caps", "caps"]);
+    expect(look.colours).toEqual(["cf rgb(128,255,255)", "cf rgb(128,255,255)"]);
   });
 });
 
@@ -156,6 +164,27 @@ describe("a slide's look", () => {
     lyricBox(slide).text.scale_behavior = 0;
     lyricBox(slide).text.rtf_data = encode(STYLE_RTF.replace("\\fs200", "\\fs150"));
     expect(compareLook(slide, style()).differences.sort()).toEqual(["rtf.sizes", "text.scale_behavior"]);
+  });
+
+  it("compares how an element scrolls and builds, which restyling copies with it, the element it names aside", () => {
+    const slide = slidesOf(restyled())[1];
+    slide.base_slide.elements[0].text_scroller = { should_scroll: true, scroll_rate: 0.5 };
+    expect(compareLook(slide, style()).differences).toEqual(["text_scroller"]);
+    // A build names its element by uuid, which restyling renames: the same build on both is no difference.
+    const built = (s: any) => (s.elements[0].build_in = { uuid: { string: crypto.randomUUID() }, elementUUID: { string: s.elements[0].element.uuid.string }, duration: 1 });
+    const theirs = style();
+    built(theirs.baseSlide);
+    const mine = slidesOf(restyled())[1];
+    built(mine.base_slide);
+    expect(compareLook(mine, theirs).differences).toEqual([]);
+  });
+
+  it("tells a choice of a message with nothing in it from no choice", () => {
+    const slide = slidesOf(restyled())[1];
+    lyricBox(slide).fill = { enable: true, backgroundEffect: { backgroundInvert: {} } };
+    const theirs = style();
+    theirs.baseSlide.elements[0].element.fill = messageType("rv.data.Graphics.Fill").fromObject({ enable: true, backgroundEffect: {} });
+    expect(compareLook(slide, theirs).differences).toEqual(["fill"]);
   });
 
   it("compares the slide itself, which brings the style's background with it", () => {
@@ -284,7 +313,8 @@ describe("a look as a person chooses by", () => {
     expect(change(slide)).toMatchObject({
       bounds: expect.stringMatching(/^origin \(x 85\.46, y 43\), .* → origin \(x 43, y 43\), /),
       "text.scale_behavior": "— → 2",
-      "rtf.sizes": "75 → 100",
+      // Once a line: the box's two lines.
+      "rtf.sizes": "75 ×2 → 100 ×2",
       "slide.draws_background_color": "✓ → —",
       "slide.background_color": expect.stringMatching(/^rgb\(0, ?0, ?0\) → —$/),
     });
