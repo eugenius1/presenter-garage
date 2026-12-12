@@ -37,6 +37,8 @@ has the look of the style *Heavy Zoom* of the theme *Louanges*". It names
 the theme and the style as ProPresenter lists them; a name two styles share
 is refused rather than guessed at, and so is one there is none of, since a
 rule with nothing to compare with would read as every slide having the look.
+A comparison of two workspaces leaves the rule out of one that lacks the
+theme, and says so, rather than refuse to compare.
 
 Each slide is compared with the style the way ProPresenter applies one: its
 text boxes and other elements, each one's position and size, rotation,

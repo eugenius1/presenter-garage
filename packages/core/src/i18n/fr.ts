@@ -863,6 +863,8 @@ export const fr: Dictionary = {
       textFill: "la couleur du texte",
       textGradient: "le dégradé du texte",
       textStroke: "le contour du texte",
+      background: "l’arrière-plan",
+      slideSize: "la taille de la diapositive",
     },
   },
 

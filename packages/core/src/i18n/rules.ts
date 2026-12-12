@@ -50,12 +50,16 @@ export function describeFinding(i18n: I18n, finding: Finding): string {
     case "macroAlone":
       return f(r.macroAlone, { macro: quote(d.macro), others: names(d.others) });
     case "slideStyle": {
-      const slides = (indexes: number[]) => plural(r.slides, indexes.length, { list: slideList(indexes) });
+      const slides = (indexes: number[]) => plural(r.slides, new Set(indexes).size, { list: slideList(indexes) });
       if (d.boxFontOnly) return f(r.slideStyleBoxFont, { style: quote(d.style), slides: slides(d.differences.flatMap((x) => x.slides)) });
-      const differences = d.differences.map(({ property, slides: on }) => {
+      // Two fields a person knows by one name, a background's colour and whether it shows, are said once, on every slide either is.
+      const said = new Map<string, number[]>();
+      for (const { property, slides: on } of d.differences) {
         const key = LOOK_PROPERTIES[property];
-        return f(r.slideStyleOn, { property: key ? r.lookProperties[key] : property, slides: slides(on) });
-      });
+        const name = key ? r.lookProperties[key] : property;
+        said.set(name, [...(said.get(name) ?? []), ...on]);
+      }
+      const differences = [...said].map(([property, on]) => f(r.slideStyleOn, { property, slides: slides(on) }));
       return f(r.slideStyle, { style: quote(d.style), differences: differences.join(r.separator) });
     }
   }
@@ -89,6 +93,9 @@ const LOOK_PROPERTIES: Partial<Record<string, keyof I18n["t"]["rules"]["lookProp
   "text.attributes.text_solid_fill": "textFill",
   "text.attributes.text_gradient_fill": "textGradient",
   "text.attributes.stroke_color": "textStroke",
+  "slide.background_color": "background",
+  "slide.draws_background_color": "background",
+  "slide.size": "slideSize",
 };
 
 /** Slide numbers as a person reads them, runs shortened: 2–5, 7. */

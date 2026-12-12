@@ -621,10 +621,9 @@ export function checkRules(doc: PresentationDoc, set: RuleSet, target: RuleTarge
       case "slide-style": {
         const style = config.styles?.get(styleKey(rule.theme, rule.style));
         if (!style || !target.raw) break;
+        // A slide carrying the macro keeps its own look, switched on or not, as restyling (`planStyle()`) leaves it.
         const skip = new Set((rule.skipMacros ?? []).map((name) => macroKey.byName(name)));
-        const look = songLook(slidesInOrder(target.raw), style, (i) =>
-          (doc.slides[i]?.macros ?? []).some((m) => m.enabled && skip.has(macroKey.of(m)))
-        );
+        const look = songLook(slidesInOrder(target.raw), style, (i) => (doc.slides[i]?.macros ?? []).some((m) => skip.has(macroKey.of(m))));
         const about = { theme: rule.theme, style: rule.style };
         // One finding a song, at the first slide it names: a song is usually all one look, so a finding a slide would bury the rest.
         const first = Math.min(...look.differences.flatMap((d) => d.slides));

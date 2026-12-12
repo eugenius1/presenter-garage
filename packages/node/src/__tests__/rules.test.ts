@@ -6,6 +6,8 @@ import { messageType } from "@presenter-garage/core/lib/decode";
 import { DEFAULT_RULES, styleKey, type RuleSet } from "@presenter-garage/core/lib/rules";
 import { findRules, libraryOf, loadRules, rulesConfiguration, rulesSearchDirs, saveRules, saveRulesInto, unusableStyles } from "../rules";
 import { openRoots } from "../workspace";
+import { readSource } from "../commands/source";
+import { syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
 import { sha256 } from "../write";
 
 const RULES = { version: 1, rules: [{ id: "ends", check: "last-group", tier: 2, group: "Pause" }], exceptions: [] };
@@ -160,6 +162,16 @@ describe("the theme styles slide-style rules name", () => {
     expect(unusableStyles(set, styleProblems)).toEqual([]);
     expect(unusableStyles(set, styleProblems, { library: "DPS" })).toEqual([]);
     expect(unusableStyles(set, styleProblems, { library: "Chants" })).toHaveLength(1);
+  });
+
+  it("refuse a check, and are said and left out of a comparison's read", async () => {
+    fs.mkdirSync(path.join(dir, "Libraries", "Chants"));
+    fs.writeFileSync(path.join(dir, "Libraries", "Chants", "Song.pro"), syntheticTextPresentation());
+    const rules: RuleSet = { version: 1, rules: [rule("navy", "Navy")], exceptions: [] };
+    await expect(readSource({ label: "here", path: dir }, { rules })).rejects.toThrow(/here: the rules name theme styles .*navy: No style "Navy"/);
+    const read = await readSource({ label: "other", path: dir }, { rules, unusableStyles: "note" });
+    expect(read.songs).toHaveLength(1);
+    expect(read.ruleNotes).toContainEqual(expect.stringMatching(/^navy: No style "Navy".* The rule was not run on this workspace\.$/));
   });
 });
 

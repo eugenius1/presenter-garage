@@ -13,7 +13,9 @@ export function styleProblem(e: unknown, source: string): unknown {
   if (!(e instanceof StyleError)) return e;
   switch (e.code) {
     case "lossy":
-      return new UserError(`${source}: would not survive being written back, so its look is not copied.`);
+      return new UserError(
+        `${source}: carries something the schema does not declare, so it cannot be read whole: its look is neither copied nor compared with.`
+      );
     case "noSuchSlide":
       return new UserError(`${source} has no slide ${e.params.slide} (slideIndex ${Number(e.params.slide) - 1}).`);
     case "noTextBox":

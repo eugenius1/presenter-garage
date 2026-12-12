@@ -82,6 +82,13 @@ export interface ReadOptions {
   /** The folder of `.pro` files a workspace was made from, for edit dates before the upgrade. */
   legacy?: string;
   /**
+   * What a `slide-style` rule naming a style this workspace has none of
+   * does: `refuse` the read, for a check, where a rule left out would read
+   * as every slide having the look; or `note` it and leave the rule out,
+   * for a comparison, whose other workspace need not hold the team's themes.
+   */
+  unusableStyles?: "refuse" | "note";
+  /**
    * Leave the songs nobody has edited since the upgrade undated rather than
    * read that folder for their dates: for a caller that needs the words
    * alone, which would otherwise read a whole workspace more.
@@ -130,7 +137,14 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
       throw new RulesUnusable(`${spec.label}: the rules name macros ProPresenter's list does not have: ${unknown.join(", ")}`);
     }
     const styles = unusableStyles(options.rules, styleProblems, { library });
-    if (styles.length) throw new RulesUnusable(`${spec.label}: the rules name theme styles that cannot be compared with: ${styles.join("; ")}`);
+    if (!styles.length) return;
+    if (options.unusableStyles !== "note") {
+      throw new RulesUnusable(`${spec.label}: the rules name theme styles that cannot be compared with: ${styles.join("; ")}`);
+    }
+    for (const problem of styles) {
+      const note = `${problem} The rule was not run on this workspace.`;
+      if (!ruleNotes.includes(note)) ruleNotes.push(note);
+    }
   };
   const songs: Song[] = [];
   const failures: SongFailure[] = [];

@@ -1,6 +1,7 @@
 import { messageType } from "./decode";
-import { decodeRtf } from "./rtf";
-import { isTextElement, slideOf, type SlideStyle } from "./style";
+import { shownBounds } from "./presentation";
+import { decodeRtf, extractLines } from "./rtf";
+import { isTextElement, restyleRtf, slideOf, type SlideStyle } from "./style";
 
 /**
  * Whether a slide has a style's look: what the `slide-style` rule reports,
@@ -23,6 +24,7 @@ import { isTextElement, slideOf, type SlideStyle } from "./style";
  */
 
 const Element = messageType("rv.data.Graphics.Element");
+const Slide = messageType("rv.data.Slide");
 
 /** How far apart two numbers may be and still be one value. */
 export const TOLERANCE = 0.01;
@@ -53,19 +55,80 @@ export interface LookComparison {
 }
 
 /**
+ * A style made ready to compare slides with, once rather than for every slide:
+ * each element as plain data, and what each text box's RTF sets once a
+ * slide's words are poured in, by how many lines the slide gives it.
+ */
+interface PreparedLook {
+  /** The slide apart from its elements, as {@link plainSlide} has it. */
+  slide: any;
+  text: { plain: any; font: any; rtf: string; looks: Map<number, RtfLook> }[];
+  other: any[];
+}
+
+const prepared = new WeakMap<SlideStyle, PreparedLook>();
+
+function prepare(style: SlideStyle): PreparedLook {
+  let look = prepared.get(style);
+  if (!look) {
+    const elements: any[] = style.baseSlide?.elements ?? [];
+    look = {
+      slide: plainSlide(style.baseSlide),
+      text: elements.filter(isTextElement).map((w) => ({
+        plain: plainElement(w.element),
+        font: w.element.text.attributes?.font,
+        rtf: decodeRtf(w.element.text.rtf_data),
+        looks: new Map(),
+      })),
+      other: elements.filter((w) => !isTextElement(w)).map((w) => plainElement(w.element)),
+    };
+    prepared.set(style, look);
+  }
+  return look;
+}
+
+/**
+ * What a style box's RTF sets once a box of `lines` lines is poured into it.
+ *
+ * Not what the style's own RTF sets: restyling cuts out the style's sample
+ * words with whatever formatting lies among them, and puts the words back
+ * with only what the style puts between its first two lines
+ * (`restyleRtf()`), so a style whose sample is two lines, or holds a bold
+ * word, leaves something else on a slide of one line. Only how many lines
+ * matters, none, one or more, since the words themselves add only escapes
+ * and tabs, which set nothing.
+ */
+function styleRtfLook(box: PreparedLook["text"][number], lines: number): RtfLook {
+  const bucket = Math.min(lines, 2);
+  let look = box.looks.get(bucket);
+  if (!look) {
+    look = rtfLook(restyleRtf(box.rtf, Array.from({ length: bucket }, () => "x")));
+    box.looks.set(bucket, look);
+  }
+  return look;
+}
+
+/** How many lines a box shows, the blank padding above and below aside, as restyling counts them. */
+function shownLines(rtf: string): number {
+  const lines = extractLines(rtf).map((l) => l.text);
+  const [first, last] = shownBounds(lines);
+  return Math.max(0, last - first + 1);
+}
+
+/**
  * How `slide` (an `rv.data.PresentationSlide`) differs from `style`.
  *
  * Text boxes are paired in order, as restyling pours a slide's words into the
- * style's boxes in order, and so are the other elements.
+ * style's boxes in order, and so are the other elements. The slide itself is
+ * compared too, apart from its elements: applying a style brings the style's
+ * background and size with it.
  */
 export function compareLook(slide: any, style: SlideStyle): LookComparison {
-  const split = (elements: any[] = []) => ({
-    text: elements.filter(isTextElement),
-    other: elements.filter((e) => !isTextElement(e)),
-  });
-  const mine = split(slide?.base_slide?.elements);
-  const theirs = split(style.baseSlide?.elements);
+  const theirs = prepare(style);
+  const elements: any[] = slide?.base_slide?.elements ?? [];
+  const mine = { text: elements.filter(isTextElement), other: elements.filter((e) => !isTextElement(e)) };
   const differences = new Set<LookProperty>();
+  diff(plainSlide(slide?.base_slide), theirs.slide, ["slide"], differences);
   if (mine.text.length !== theirs.text.length) differences.add("textBoxes");
   if (mine.other.length !== theirs.other.length) differences.add("otherElements");
 
@@ -73,12 +136,13 @@ export function compareLook(slide: any, style: SlideStyle): LookComparison {
   mine.text.forEach((wrapper, i) => {
     const other = theirs.text[i];
     if (!other) return;
-    for (const path of elementDifferences(wrapper.element, other.element)) differences.add(path);
-    const rtf = rtfLook(decodeRtf(wrapper.element.text.rtf_data));
-    const styleRtf = rtfLook(decodeRtf(other.element.text.rtf_data));
+    diff(plainElement(wrapper.element), other.plain, [], differences);
+    const text = decodeRtf(wrapper.element.text.rtf_data);
+    const rtf = rtfLook(text);
+    const styleRtf = styleRtfLook(other, shownLines(text));
     const rtfDiffers = RTF_KINDS.filter((kind) => !sameList(rtf[kind], styleRtf[kind]));
     for (const kind of rtfDiffers) differences.add(`rtf.${kind}`);
-    switch (compareFonts(wrapper.element.text.attributes?.font, other.element.text.attributes?.font, rtf.fonts)) {
+    switch (compareFonts(wrapper.element.text.attributes?.font, other.font, rtf.fonts)) {
       case "differs":
         differences.add("text.attributes.font");
         break;
@@ -93,16 +157,12 @@ export function compareLook(slide: any, style: SlideStyle): LookComparison {
   });
   mine.other.forEach((wrapper, i) => {
     const other = theirs.other[i];
-    if (other) for (const path of elementDifferences(wrapper.element, other.element)) differences.add(path);
+    if (other) diff(plainElement(wrapper.element), other, [], differences);
   });
   return { differences: [...differences], boxFont };
 }
 
-/** Whether the slide has the style's look, the box's own font included. */
-export function hasLook(slide: any, style: SlideStyle): boolean {
-  const { differences, boxFont } = compareLook(slide, style);
-  return differences.length === 0 && !boxFont;
-}
+const PLAIN = { defaults: false, arrays: true, objects: true, enums: Number, longs: String, bytes: String } as const;
 
 /**
  * An element as plain data, without what follows the words or names it:
@@ -110,18 +170,24 @@ export function hasLook(slide: any, style: SlideStyle): boolean {
  * box's font, which {@link compareFonts} compares by what it is called.
  */
 function plainElement(element: any): any {
-  const plain = Element.toObject(Element.fromObject(element ?? {}), {
-    defaults: false,
-    arrays: true,
-    objects: true,
-    enums: Number,
-    longs: String,
-    bytes: String,
-  });
+  const plain = Element.toObject(Element.fromObject(element ?? {}), PLAIN);
   delete plain.name;
   delete plain.text?.rtf_data;
   delete plain.text?.attributes?.custom_attributes;
   delete plain.text?.attributes?.font;
+  return withoutUuids(plain);
+}
+
+/**
+ * A slide as plain data apart from its elements, which are compared one by
+ * one, the order they build in, which names them, and its guides, which a
+ * style brings as the theme's (`template_guidelines`) and which show nothing.
+ */
+function plainSlide(slide: any): any {
+  const plain = Slide.toObject(Slide.fromObject(slide ?? {}), PLAIN);
+  delete plain.elements;
+  delete plain.element_build_order;
+  delete plain.guidelines;
   return withoutUuids(plain);
 }
 
@@ -134,18 +200,17 @@ function withoutUuids(value: any): any {
 }
 
 /**
- * Where two elements differ, each place named by its path down to two
- * levels inside the text (`text.attributes.paragraph_style`) and one
- * elsewhere (`fill`), which is as far as a person needs telling.
+ * Where two elements, or two slides, differ: each place named by its path,
+ * down to two levels inside the text (`text.attributes.paragraph_style`) or
+ * the slide (`slide.background_color`) and one elsewhere (`fill`), which is
+ * as far as a person needs telling.
  */
-function elementDifferences(a: any, b: any): string[] {
-  const found = new Set<string>();
-  diff(plainElement(a), plainElement(b), [], found);
-  return [...found];
-}
-
 function diff(a: unknown, b: unknown, path: string[], found: Set<string>): void {
   if (isEmpty(a) && isEmpty(b)) return;
+  // A number protobuf left out is 0: a frame at 0 on one side may read back
+  // as 2.8e-14 on the other.
+  if (typeof a === "number" && b === undefined) b = 0;
+  if (typeof b === "number" && a === undefined) a = 0;
   if (typeof a === "number" && typeof b === "number") {
     if (Math.abs(a - b) > TOLERANCE || Number.isNaN(a) !== Number.isNaN(b)) found.add(name(path));
     return;
@@ -179,7 +244,7 @@ function isEmpty(v: unknown): boolean {
 }
 
 function name(path: readonly string[]): string {
-  return path.slice(0, path[0] === "text" ? 3 : 1).join(".");
+  return path.slice(0, path[0] === "text" ? 3 : path[0] === "slide" ? 2 : 1).join(".");
 }
 
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -217,14 +282,26 @@ export function fontNames(font: any): Set<string> {
 function compareFonts(mine: any, theirs: any, rtfFonts: readonly string[]): "same" | "otherFont" | "differs" {
   if (!mine && !theirs) return "same";
   if (Math.abs((mine?.size ?? 0) - (theirs?.size ?? 0)) > TOLERANCE) return "differs";
-  const names = fontNames(mine);
-  const styleNames = fontNames(theirs);
-  if ([...names].some((n) => styleNames.has(n))) return "same";
+  const names = [...fontNames(mine)];
+  const styleNames = [...fontNames(theirs)];
+  if (names.some((n) => styleNames.some((m) => sameFontName(n, m)))) return "same";
   // Named for the font its own text is set in, the box is the style's box
   // with its font named another way, as a slide ProPresenter restyled can be.
-  if (rtfFonts.length > 0 && rtfFonts.every((f) => names.has(compact(f)))) return "same";
+  if (rtfFonts.length > 0 && rtfFonts.every((f) => names.some((n) => sameFontName(n, compact(f))))) return "same";
   return "otherFont";
 }
+
+/**
+ * Two compacted font names for one font: the same, or one the other with the
+ * suffix a PostScript name can carry and a family and face never do, as
+ * `Arial-BoldMT` is Arial with face Bold.
+ */
+function sameFontName(a: string, b: string): boolean {
+  if (a === b) return true;
+  const [short, long] = a.length < b.length ? [a, b] : [b, a];
+  return short.length > 0 && long.startsWith(short) && POSTSCRIPT_SUFFIXES.has(long.slice(short.length));
+}
+const POSTSCRIPT_SUFFIXES = new Set(["mt", "ps", "psmt", "std"]);
 
 /** The kinds of thing an RTF sets that are compared. */
 export const RTF_KINDS = ["fonts", "sizes", "colours", "caps", "alignment", "other"] as const;
@@ -239,8 +316,13 @@ export type RtfLook = Record<RtfKind, string[]>;
  * the reset before each paragraph's settings.
  */
 const NOT_LOOK = new Set([
-  "rtf", "ansi", "mac", "pc", "pca", "ansicpg", "deff", "deflang", "uc", "u", "par", "line", "tab", "pard", "plain",
-  "cocoartf", "cocoatextscaling", "cocoaplatform", "cocoasubrtf", "fonttbl", "colortbl", "expandedcolortbl",
+  "rtf", "ansi", "mac", "pc", "pca", "ansicpg", "deff", "deflang", "deflangfe", "uc", "u", "par", "line", "tab", "pard", "plain",
+  "cocoartf", "cocoatextscaling", "cocoaplatform", "cocoasubrtf", "cocoascreenfonts", "fonttbl", "colortbl", "expandedcolortbl",
+  // The page and window a word processor would show the document in, and
+  // its default tab stops and paragraph direction: what an editor writes
+  // into the header, which one version or editor writes and another does
+  // not, and which a text box does not show.
+  "paperw", "paperh", "margl", "margr", "margt", "margb", "vieww", "viewh", "viewkind", "viewscale", "deftab", "pardirnatural",
 ]);
 const ALIGNMENT = new Set(["ql", "qr", "qc", "qj", "qd", "qn"]);
 const CAPS = new Set(["caps", "scaps"]);
@@ -257,9 +339,13 @@ const COLOUR_WORDS = new Set(["cf", "cb", "highlight", "strokec", "ulc", "chcbpa
 export function rtfLook(rtf: string): RtfLook {
   const fonts = tableGroup(rtf, "fonttbl");
   const colours = tableGroup(rtf, "colortbl");
-  const fontNames = new Map<string, string>();
-  for (const match of (fonts?.body ?? "").matchAll(/\\f(\d+)((?:\\[a-zA-Z]+-?\d* ?)*)([^;{}\\]*);/g)) {
-    fontNames.set(match[1], match[3].trim());
+  const fontByIndex = new Map<string, string>();
+  // A font's name can carry a `{\*\panose ...}` group, and accents as `\'e9`.
+  const table = withoutDestinations((fonts?.body ?? "").replace(/^\\fonttbl/, "")).replace(/\\'([0-9a-fA-F]{2})/g, (_, hex: string) =>
+    String.fromCharCode(parseInt(hex, 16))
+  );
+  for (const match of table.replace(/[{}]/g, "").matchAll(/\\f(\d+)((?:\\[a-zA-Z]+-?\d* ?)*)([^;\\]*);/g)) {
+    fontByIndex.set(match[1], match[3].trim());
   }
   const colourValues = (colours?.body.replace(/^\\colortbl\s*/, "") ?? "").split(";").map((entry) => {
     const part = (word: string) => entry.match(new RegExp(`\\\\${word}(\\d+)`))?.[1];
@@ -277,7 +363,7 @@ export function rtfLook(rtf: string): RtfLook {
   };
   for (const { word, param } of controlWords(withoutDestinations(rtf))) {
     if (NOT_LOOK.has(word)) continue;
-    if (word === "f") look.fonts.add(fontNames.get(param ?? "") ?? `f${param ?? ""}`);
+    if (word === "f") look.fonts.add(fontByIndex.get(param ?? "") ?? `f${param ?? ""}`);
     else if (word === "fs") look.sizes.add(String(Number(param ?? 24) / 2));
     else if (COLOUR_WORDS.has(word)) look.colours.add(`${word} ${colourValues[Number(param ?? 0)] ?? `#${param}`}`);
     else if (CAPS.has(word)) look.caps.add(`${word}${param ?? ""}`);

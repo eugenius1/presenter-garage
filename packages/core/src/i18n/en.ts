@@ -852,6 +852,8 @@ export const en = {
       textFill: "text colour",
       textGradient: "text gradient",
       textStroke: "text outline",
+      background: "background",
+      slideSize: "slide size",
     },
   },
 

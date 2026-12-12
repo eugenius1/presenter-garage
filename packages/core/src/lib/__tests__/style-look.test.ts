@@ -66,6 +66,16 @@ describe("what an RTF sets", () => {
     expect(rtfLook(renumbered)).toEqual(look);
   });
 
+  it("leaves out what an editor writes into the header, which the box does not show", () => {
+    const header = STYLE_RTF.replace("\\pard", "\\paperw11900\\paperh16840\\margl1440\\vieww10800\\viewh8400\\viewkind0\\deftab720\n\\pard\\pardirnatural");
+    expect(rtfLook(header)).toEqual(rtfLook(STYLE_RTF));
+  });
+
+  it("reads a font's name past its panose group and its accents", () => {
+    const table = "{\\rtf1{\\fonttbl{\\f0\\fnil\\fcharset0{\\*\\panose 02000000000000000000}Fran\\'e7ois One;}}\\f0 Mot}";
+    expect(rtfLook(table).fonts).toEqual(["François One"]);
+  });
+
   it("tells a size, a colour and capitals apart", () => {
     const other = STYLE_RTF.replace("\\fs200", "\\fs150\\caps").replace("\\red255", "\\red128");
     const look = rtfLook(other);
@@ -85,6 +95,17 @@ describe("a font named two ways", () => {
       expect(fontNames(font)).toContain("cmgsansextrabold");
     }
   });
+
+  it("is still that font with the suffix a PostScript name carries", () => {
+    const slide = slidesOf(restyled())[1];
+    const arial = STYLE_RTF.replace("CMGSans-ExtraBold", "Arial-BoldMT");
+    const withArial: SlideStyle = { ...style(), baseSlide: Slide.fromObject(Slide.toObject(style().baseSlide)) };
+    withArial.baseSlide.elements[0].element.text.rtf_data = encode(arial);
+    withArial.baseSlide.elements[0].element.text.attributes.font = messageType("rv.data.Font").fromObject({ name: "Arial-BoldMT", size: 100 });
+    lyricBox(slide).text.rtf_data = encode(arial.replace("Your words here\\\nand here", "Gloire"));
+    lyricBox(slide).text.attributes.font = messageType("rv.data.Font").fromObject({ family: "Arial", face: "Bold", size: 100 });
+    expect(compareLook(slide, withArial)).toEqual({ differences: [], boxFont: false });
+  });
 });
 
 describe("a slide's look", () => {
@@ -95,6 +116,8 @@ describe("a slide's look", () => {
   it("allows a frame read back a hair off", () => {
     const slide = slidesOf(restyled())[1];
     lyricBox(slide).bounds.origin.x = 43.00000000000006;
+    // A number left out is 0, whatever the other side reads back as.
+    lyricBox(slide).rotation = 2.842170943040401e-14;
     expect(compareLook(slide, style()).differences).toEqual([]);
     lyricBox(slide).bounds.origin.x = 85;
     expect(compareLook(slide, style()).differences).toEqual(["bounds"]);
@@ -105,6 +128,21 @@ describe("a slide's look", () => {
     lyricBox(slide).text.scale_behavior = 0;
     lyricBox(slide).text.rtf_data = encode(STYLE_RTF.replace("\\fs200", "\\fs150"));
     expect(compareLook(slide, style()).differences.sort()).toEqual(["rtf.sizes", "text.scale_behavior"]);
+  });
+
+  it("compares the slide itself, which brings the style's background with it", () => {
+    const slide = slidesOf(restyled())[1];
+    slide.base_slide.draws_background_color = true;
+    slide.base_slide.background_color = messageType("rv.data.Color").fromObject({ blue: 1, alpha: 1 });
+    expect(compareLook(slide, style()).differences.sort()).toEqual(["slide.background_color", "slide.draws_background_color"]);
+  });
+
+  it("is what restyling leaves, whatever formatting lies among the style's own sample words", () => {
+    // A sample with a word in italics: restyling cuts the italics out with the sample.
+    const sampled: SlideStyle = { ...style(), baseSlide: Slide.fromObject(Slide.toObject(style().baseSlide)) };
+    sampled.baseSlide.elements[0].element.text.rtf_data = encode(STYLE_RTF.replace("Your words here", "Your {\\i words} here"));
+    const { bytes } = applyStyle(syntheticMacroSong(), sampled, { skipMacros: ["Bienvenue"], replaceOtherElements: true });
+    for (const slide of slidesOf(decodePresentation(bytes)).slice(1)) expect(compareLook(slide, sampled).differences).toEqual([]);
   });
 
   it("counts the text boxes and the other elements", () => {
@@ -170,6 +208,21 @@ describe("the slide-style rule", () => {
       'Not the look of the style "Pour importation": position and size on slides 3–5; shrink to fit on slide 6'
     );
     expect(describeFinding(createI18n("fr"), findings[0])).toContain("la position et la taille sur les diapositives 3–5");
+  });
+
+  it("leaves a slide carrying the macro alone even when it is switched off, as restyling does", () => {
+    const doc = restyled();
+    const title = slidesInOrder(doc)[0].cue.actions.find((a: any) => a.macro);
+    title.isEnabled = false;
+    expect(check(doc)).toEqual([]);
+  });
+
+  it("says a background colour and whether it shows as one difference", () => {
+    const doc = restyled();
+    const slide = slidesOf(doc)[2];
+    slide.base_slide.draws_background_color = true;
+    slide.base_slide.background_color = messageType("rv.data.Color").fromObject({ blue: 1, alpha: 1 });
+    expect(describeFinding(createI18n("en"), check(doc)[0])).toBe('Not the look of the style "Pour importation": background on slide 3');
   });
 
   it("compares the title slide too when the rule names no macro to skip", () => {

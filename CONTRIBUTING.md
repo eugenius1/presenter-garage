@@ -347,8 +347,10 @@ too). It needs the style itself, which `rulesConfiguration()` in
 `packages/node/src/rules.ts` reads from the workspace by name
 (`themeStyle()` in `themes.ts`) and passes in `RuleConfiguration.styles`,
 and the decoded song (`RuleTarget.raw`). A style that cannot be found, or
-that a name gives two of, refuses the rules (`unusableStyles()`), since a
-rule with nothing to compare with would read as a clean workspace. The
+that a name gives two of, refuses a check (`unusableStyles()`), since a
+rule with nothing to compare with would read as a clean workspace; a
+comparison leaves it out of a workspace lacking the style, and says so
+(`unusableStyles: "note"` in `readSource()`). The
 browser and the desktop app read no themes, and say which rules that leaves
 out.
 
