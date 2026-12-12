@@ -8,7 +8,7 @@ import { createServer } from "./server";
 /**
  * Start the server on stdio.
  *
- *   node packages/mcp/dist/presenter-garage-mcp.mjs [--read-only] [--backup-dir=<folder>] [--rules-dir=<folder>]
+ *   node packages/mcp/dist/presenter-garage-mcp.mjs [--workspace-read-only] [--backup-dir=<folder>] [--rules-dir=<folder>]
  *
  * No workspace is named here. The client's roots name it, when one of them
  * is a ProPresenter workspace; otherwise it is the one ProPresenter 22 has
@@ -22,10 +22,10 @@ import { createServer } from "./server";
  */
 
 async function main() {
-  const { readOnly, backupDir, rulesDir: given } = parseArgs(process.argv.slice(2));
+  const { workspaceReadOnly, backupDir, rulesDir: given } = parseArgs(process.argv.slice(2));
   const rulesDir = path.resolve(given ?? defaultRulesDir());
   const rulesDirs = rulesSearchDirs(process.cwd(), undefined, rulesDir);
-  const session = new WorkspaceSession({ readOnly, backupDir });
+  const session = new WorkspaceSession({ workspaceReadOnly, backupDir });
   // Where there is none, not a reason to stop: the client's roots or `switch_workspace` can still name one, and every
   // tool says why it cannot read until then.
   const start = await session.openDefault();

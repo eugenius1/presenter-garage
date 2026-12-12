@@ -290,7 +290,7 @@ async function prepare(command: Command, args: readonly string[], values: Values
   const legacy = legacyFolders(values.legacy);
 
   const backupDir = values["backup-dir"];
-  const session = new WorkspaceSession({ readOnly: !command.editing, ...(typeof backupDir === "string" && { backupDir: path.resolve(backupDir) }) });
+  const session = new WorkspaceSession({ workspaceReadOnly: !command.editing, ...(typeof backupDir === "string" && { backupDir: path.resolve(backupDir) }) });
   const reads = named.length ? named.map((n) => n.dir) : ((await command.opens?.(checked)) ?? []);
   // Refused before the session makes it, inside the other workspace a plan reads as much as the one it opens.
   if (command.editing && reads.length) {

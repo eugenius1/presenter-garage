@@ -79,6 +79,5 @@ export const saveRulesOp = defineOperation({
       .describe("The sha256 read_rules gave with RULES.md, when there is one: the rules are refused if the file has changed since."),
   },
   touches: "writes",
-  editing: true,
   run: async ({ rules, compiledFrom }, ctx) => saveRulesFile(ctx, rules, (await ctx.session.get()).root, compiledFrom),
 });

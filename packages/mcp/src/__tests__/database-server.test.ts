@@ -254,7 +254,7 @@ suite("a ProPresenter 22 workspace through the server", () => {
     const registered = async () => [
       { root: "/elsewhere/v22", name: "Church", active: true, cloud: false, schemaVersion: "22.9.0", copiedFrom: workspace },
     ];
-    const { client: noted, call: ask } = await connect(workspace, { readOnly: true, registered });
+    const { client: noted, call: ask } = await connect(workspace, { workspaceReadOnly: true, registered });
     expect(noted.getInstructions()).toMatch(/Important: .* no longer reads or updates it/);
     expect((await ask("read_workspace")).json().notes[0]).toContain("/elsewhere/v22");
     await noted.close();

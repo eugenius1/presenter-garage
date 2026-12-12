@@ -22,9 +22,11 @@ export { toJson } from "./answer";
  * them; this works on the files instead, through the same decoding, checks
  * and write path the browser app uses. Its tools are the catalogue's
  * operations (`packages/node/src/operations/`, registered by `tools.ts`).
- * Started with `readOnly`, the tools that write or plan are not offered at
- * all, so a model never sees them; nor are the editing tools while the
- * workspace open has no usable backup folder.
+ * Started with `workspaceReadOnly`, nothing that may write into a workspace
+ * -- planning or applying edits -- is offered at all, so a model never sees
+ * it; nor are the editing tools while the workspace open has no usable
+ * backup folder. What writes only outside every workspace (`out`, the rules
+ * folder) is offered either way.
  *
  * Which workspace is open is the session's (`packages/node/src/session.ts`):
  * the client's roots when one of them is a workspace, ProPresenter's own
@@ -51,10 +53,10 @@ export interface ServerOptions extends ReviewOptions {
  * A team writes them for a person or a model to read, not for the tools, so
  * the model is the one that compiles them for the tools to run.
  */
-function rulesInstruction(rules: ServerOptions["rules"], readOnly: boolean): string {
+function rulesInstruction(rules: ServerOptions["rules"]): string {
   if (!rules?.markdown && !rules?.json) return "";
   if (!rules.markdown) return ` The team's compiled rules are in ${rules.json}; check_presentations runs them.`;
-  const compile = readOnly ? "" : rules.json ? " If it has changed since rules.json was compiled, compile it again with save_rules." : " It has not been compiled yet: compile it with save_rules so the checks can run it.";
+  const compile = rules.json ? " If it has changed since rules.json was compiled, compile it again with save_rules." : " It has not been compiled yet: compile it with save_rules so the checks can run it.";
   return ` The team's rules are in ${rules.markdown}: read them with read_rules before checking songs or proposing edits.${compile}`;
 }
 
@@ -77,22 +79,20 @@ function workspaceInstruction(start: OpenedWorkspace | undefined, problem: strin
 export function createServer(session: WorkspaceSession, options: ServerOptions = {}): McpServer {
   const start = session.peek();
   const roots = new ClientRoots(session);
-  // Read only is the session's: it makes no backup folder, so the tools that write are not offered either.
-  const readOnly = session.readOnly;
+  // The session's: it makes no backup folder, so nothing that may write into a workspace is offered either.
+  const workspaceReadOnly = session.workspaceReadOnly;
   // The editing tools are offered only while the workspace open can be backed up, so the instructions say so too.
-  const canEdit = !readOnly && start?.backupDir !== undefined;
+  const canEdit = !workspaceReadOnly && start?.backupDir !== undefined;
   const server = new McpServer(
     { name: "presenter-garage", version },
     {
       instructions:
         workspaceInstruction(start, session.whyNone()) +
-        (readOnly
-          ? "Nothing is written."
-          : "For a whole workspace, prefer the tools that write to a folder (export_workspace, compare_workspaces, find_duplicates, " +
-            "and any list with `out`): they answer with counts and paths, and leave the lyrics on disk " +
-            "until the person asks for one to be read. ") +
-        (readOnly
-          ? ""
+        "For a whole workspace, prefer the tools that write to a folder (export_workspace, compare_workspaces, find_duplicates, " +
+        "and any list with `out`): they answer with counts and paths, and leave the lyrics on disk " +
+        "until the person asks for one to be read. Nothing is ever written inside a workspace that way. " +
+        (workspaceReadOnly
+          ? "No workspace is ever written: nothing that edits slides is offered."
           : canEdit
             ? "Slide text can be edited, and the slides arranged -- a group renamed or dropped, a macro swapped or added, a slide moved, copied or removed -- with plan_edits then " +
               "apply_edits; the person is asked to confirm every change before anything is written, and each " +
@@ -101,7 +101,7 @@ export function createServer(session: WorkspaceSession, options: ServerOptions =
               "compare_workspaces' report become such a review with plan_sync. Their choices and notes are theirs: never " +
               "tick, untick or note anything for them, and never edit a review folder's files."
             : "Slide text cannot be edited in this workspace, since it cannot be backed up; the notes say why.") +
-        rulesInstruction(options.rules, !canEdit) +
+        rulesInstruction(options.rules) +
         (start?.notes.length ? ` Important: ${start.notes.join(" ")}` : ""),
     }
   );

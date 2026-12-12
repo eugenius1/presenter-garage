@@ -136,10 +136,10 @@ const READING_TOOLS = [
   "switch_workspace",
 ];
 
-/** The tools that write their results to an `out` folder, offered only when the server may write. */
+/** The tools that write their results to an `out` folder, outside every workspace: offered even when no workspace may be written. */
 const OUT_TOOLS = ["compare_workspaces", "export_workspace", "find_duplicates"];
 
-/** The reading tools whose answer can grow, offered `out` to write it whole when the server may write. */
+/** The reading tools whose answer can grow, offered `out` to write it whole. */
 const GROWING = ["check_presentations", "list_presentations", "read_playlists"];
 
 describe("the tools offered", () => {
@@ -161,18 +161,34 @@ describe("the tools offered", () => {
     }
   });
 
-  it("are all read-only, with nothing that edits even offered, when started read-only", async () => {
-    const { client: readOnly } = await connect(library, { readOnly: true });
-    const { tools } = await readOnly.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(READING_TOOLS);
-    for (const tool of tools) expect(tool.annotations?.readOnlyHint).toBe(true);
-    // Nor is the folder a growing answer would be written to: it is paged instead.
+  it("leave out everything that may write into a workspace when it is never to be changed, and keep what writes outside", async () => {
+    const { client: workspaceReadOnly } = await connect(library, { workspaceReadOnly: true });
+    const { tools } = await workspaceReadOnly.listTools();
+    expect(tools.map((t) => t.name).sort()).toEqual([...READING_TOOLS, ...OUT_TOOLS, "save_rules"].sort());
+    const outside = new Set([...OUT_TOOLS, ...GROWING, "save_rules"]);
+    for (const tool of tools) {
+      expect(tool.annotations?.readOnlyHint, tool.name).toBe(!outside.has(tool.name));
+      expect(tool.annotations?.destructiveHint ?? false, tool.name).toBe(false);
+    }
+    // A growing answer can still be written whole to a folder outside the workspace, or paged.
     for (const name of GROWING) {
       const properties = tools.find((t) => t.name === name)?.inputSchema.properties;
-      expect(properties, name).not.toHaveProperty("out");
+      expect(properties, name).toHaveProperty("out");
       expect(properties, name).toHaveProperty("offset");
     }
-    await readOnly.close();
+    await workspaceReadOnly.close();
+  });
+
+  it("refuse `out` inside the workspace when it is never to be changed", async () => {
+    const { client: workspaceReadOnly, call: ask } = await connect(library, { workspaceReadOnly: true });
+    const inside = path.join(library, "Results");
+    const written = await ask("list_presentations", { out: inside });
+    expect(written.isError).toBe(true);
+    expect(written.text).toContain("is inside the workspace");
+    expect(fs.existsSync(inside)).toBe(false);
+    const outside = (await ask("list_presentations", { out: path.join(tmp, "results") })).json();
+    expect(fs.existsSync(outside.file)).toBe(true);
+    await workspaceReadOnly.close();
   });
 
   it("are the ones the Claude Desktop extension says it has", async () => {
@@ -1401,30 +1417,32 @@ describe("editing slide text", () => {
 });
 
 describe("the command line", () => {
-  it("takes --read-only, --backup-dir and --rules-dir", () => {
-    expect(parseArgs([])).toEqual({ readOnly: false });
-    expect(parseArgs(["--read-only"])).toEqual({ readOnly: true });
+  it("takes --workspace-read-only, --backup-dir and --rules-dir", () => {
+    expect(parseArgs([])).toEqual({ workspaceReadOnly: false });
+    expect(parseArgs(["--workspace-read-only"])).toEqual({ workspaceReadOnly: true });
     expect(parseArgs(["--backup-dir=/x=y"])).toMatchObject({ backupDir: "/x=y" });
     expect(parseArgs(["--rules-dir=/rules"])).toMatchObject({ rulesDir: "/rules" });
     // The extension's Rules folder left empty, or its `${HOME}` left unexpanded by the host: the default.
-    expect(parseArgs(["--rules-dir="])).toEqual({ readOnly: false });
-    expect(parseArgs(["--rules-dir=${HOME}/Documents/PresenterGarage"])).toEqual({ readOnly: false });
+    expect(parseArgs(["--rules-dir="])).toEqual({ workspaceReadOnly: false });
+    expect(parseArgs(["--rules-dir=${HOME}/Documents/PresenterGarage"])).toEqual({ workspaceReadOnly: false });
     expect(() => parseArgs(["--rules-dir"])).toThrow(/needs a folder/);
   });
 
   it("refuses a workspace folder: the client's folders or ProPresenter's own name it", () => {
     expect(() => parseArgs(["/a"])).toThrow(/started on no workspace, so \/a is not taken.*switch_workspace/);
-    expect(() => parseArgs(["--read-only", "/a"])).toThrow(/not taken/);
+    expect(() => parseArgs(["--workspace-read-only", "/a"])).toThrow(/not taken/);
   });
 
-  it("takes the Claude Desktop extension's --read-only=true|false", () => {
-    expect(parseArgs(["--read-only=true"]).readOnly).toBe(true);
-    expect(parseArgs(["--read-only=false"]).readOnly).toBe(false);
-    expect(() => parseArgs(["--read-only=yes"])).toThrow();
+  it("takes the Claude Desktop extension's --workspace-read-only=true|false", () => {
+    expect(parseArgs(["--workspace-read-only=true"]).workspaceReadOnly).toBe(true);
+    expect(parseArgs(["--workspace-read-only=false"]).workspaceReadOnly).toBe(false);
+    expect(() => parseArgs(["--workspace-read-only=yes"])).toThrow();
   });
 
   it("refuses an option it does not know rather than reading it as a folder", () => {
     expect(() => parseArgs(["--readonly"])).toThrow(/Unknown option/);
+    // The old name is gone, not kept as another.
+    expect(() => parseArgs(["--read-only"])).toThrow(/Unknown option/);
     expect(() => parseArgs(["--backup-dir"])).toThrow(/needs a folder/);
   });
 });

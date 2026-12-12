@@ -192,11 +192,27 @@ describe("the team's rules", () => {
     }
   });
 
-  it("cannot be saved by a read-only server", async () => {
-    const { client } = await connect(church, { readOnly: true, rulesDirs: [team] });
+  it("are never saved into the workspace, though a RULES.md is found there", async () => {
+    // The server started in the workspace's own folder, as a client working there starts it.
+    const inside = path.join(church, "RULES.md");
+    fs.writeFileSync(inside, "# Rules\n");
+    try {
+      const { client, call } = await connect(church, { workspaceReadOnly: true, rulesDirs: [path.join(tmp, "no rules folder"), church] });
+      const { sha256 } = (await call("read_rules")).json().markdown;
+      const refused = await call("save_rules", { rules: RULES, compiledFrom: sha256 });
+      expect(refused.isError).toBe(true);
+      expect(refused.text).toContain(`${church} is inside the workspace ${church}, and rules.json is never written into a workspace`);
+      expect(fs.existsSync(path.join(church, "rules.json"))).toBe(false);
+      await client.close();
+    } finally {
+      fs.rmSync(inside);
+    }
+  });
+
+  it("can be saved by a server that never changes the workspace, since the rules folder is outside it", async () => {
+    const { client } = await connect(church, { workspaceReadOnly: true, rulesDirs: [team] });
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toContain("read_rules");
-    expect(tools.map((t) => t.name)).not.toContain("save_rules");
+    expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(["read_rules", "save_rules"]));
     await client.close();
   });
 });

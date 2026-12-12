@@ -59,18 +59,21 @@ Besides the slide text you confirm, it writes only:
 - a review of slide edits, in a new folder inside the one a plan is given as
   `review`, for you to choose on a page
 
-Editing slide text and `save_rules` are offered only while the workspace open
-can be backed up.
+Editing slide text is offered only while the workspace open can be backed
+up.
 
-### Asking you, and read-only
+### Asking you, and never changing the workspace
 
 Whatever needs your approval is asked through MCP elicitation. In a client
 that does not support it, no slide text is changed, `switch_workspace` opens no
 other workspace, and `compare_workspaces` reads no second one. The other tools
 that write to a folder ask nothing, so they work as in any client.
 
-`--read-only` offers nothing that writes: neither editing, reviews nor
-`save_rules`, and no `out` anywhere; a long answer comes 100 at a time.
+`--workspace-read-only` never writes into a workspace: nothing that edits
+slides is offered, neither planning, reviews nor applying. What writes only
+outside every workspace stays: `export_workspace`, `compare_workspaces`,
+`find_duplicates`, `out` on any long answer, and `save_rules` into the rules
+folder, each refused inside a workspace.
 
 ## Use
 
@@ -88,6 +91,23 @@ Node 22.13 or later to read a ProPresenter 22 workspace. Slide text in a
 ProPresenter 22 workspace is edited only while ProPresenter is closed, and in
 a Cloud workspace only a presentation whose changes Cloud has all confirmed. The package is one file with no
 dependencies.
+
+### Registered with a folder before
+
+Earlier versions took the workspace's folder after the command
+(`npx -y presenter-garage-mcp ~/Documents/ProPresenter`). This one is started
+on none and refuses a folder, so a registration made that way no longer
+starts. Remove it and add it again without the folder:
+
+```bash
+claude mcp remove presenter-garage
+claude mcp add presenter-garage -- npx -y presenter-garage-mcp
+```
+
+In another client, take the folder out of the server's arguments. To read a
+workspace other than the one it finds, start the client in that workspace's
+folder, so it is the client's folder, or ask the assistant to open it with
+`switch_workspace`, which you approve.
 
 For Claude Desktop there is also a one-click extension (`.mcpb`): see the
 [main README](https://github.com/eugenius1/presenter-garage#claude-desktop).

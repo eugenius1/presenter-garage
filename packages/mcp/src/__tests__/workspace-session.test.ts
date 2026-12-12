@@ -4,7 +4,9 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ElicitRequestSchema, ListRootsRequestSchema, type ElicitRequest, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
+import { messageType } from "@presenter-garage/core/lib/decode";
 import { syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
+import { describeFolder } from "@presenter-garage/node/folder-reads";
 import { isProPresenterWorkspace, WorkspaceSession, type SessionOptions } from "@presenter-garage/node/session";
 import { ClientRoots } from "../client-roots";
 import { connect } from "./connect";
@@ -178,6 +180,31 @@ describe("switch_workspace", () => {
     await client.close();
   });
 
+  it("reads themes, and previews a style, from the workspace it switched to", async () => {
+    // A theme of the same name in each, whose one style is named after its workspace.
+    const Theme = messageType("rv.data.Template.Document");
+    const rtf = "{\\rtf1\\ansi\\ansicpg1252\\cocoartf2709\n{\\fonttbl\\f0\\fswiss\\fcharset0 Helvetica;}\n\\pard\\f0\\fs100 \\cf2 Words}";
+    const themes = [first, second].map((root) => path.join(root, "Themes", "Ours"));
+    for (const dir of themes) {
+      const style = `${path.basename(path.dirname(path.dirname(dir)))} look`;
+      const text = { info: 3, element: { uuid: { string: `${style}-text` }, name: "Lyrics", text: { rtf_data: new TextEncoder().encode(rtf) } } };
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "Theme"), Theme.encode(Theme.fromObject({ slides: [{ name: style, base_slide: { elements: [text] } }] })).finish());
+    }
+    try {
+      const { client, call } = await asking();
+      await call("switch_workspace", { path: second });
+      const listed = (await call("list_themes")).json();
+      expect(listed).toMatchObject({ themes: [{ name: "Ours", path: path.join(themes[1], "Theme"), styles: [{ name: "Second look" }] }], unreadable: [] });
+      const preview = await call("preview_style", { path: songFile(second), theme: "Ours" });
+      expect(preview.isError, preview.text).toBe(false);
+      expect(preview.json().style).toBe("Second look");
+      await client.close();
+    } finally {
+      for (const dir of themes) fs.rmSync(path.dirname(dir), { recursive: true, force: true });
+    }
+  });
+
   it("names a ProPresenter 22 workspace the registry knows, beside its path", async () => {
     const registered = async () => [
       // A row whose folder has gone, as the registry keeps: matched by nothing, and no reason to fail.
@@ -313,7 +340,8 @@ describe("switch_workspace", () => {
     expect(open.notes.join(" ")).toMatch(/Editing is off for this workspace: .*inside a workspace/);
     expect(await offered()).not.toContain("plan_edits");
     expect(await offered()).not.toContain("apply_edits");
-    expect(await offered()).not.toContain("save_rules");
+    // The rules folder is outside every workspace, so saving the rules needs no backup.
+    expect(await offered()).toContain("save_rules");
 
     await call("switch_workspace", { path: first });
     expect(await offered()).toContain("apply_edits");
@@ -329,8 +357,8 @@ describe("switch_workspace", () => {
     await client.close();
   });
 
-  it("is offered by a read-only server too, which reads the workspace it opens and still writes nothing", async () => {
-    const { client, call } = await connect(first, { readOnly: true }, { elicitation: { form: {} } });
+  it("is offered by a server that never changes a workspace too, which reads the one it opens and still never edits it", async () => {
+    const { client, call } = await connect(first, { workspaceReadOnly: true }, { elicitation: { form: {} } });
     client.setRequestHandler(ElicitRequestSchema, acceptAll);
     expect((await call("switch_workspace", { path: second })).json().workspace).toMatchObject({ path: second, editing: false });
     expect((await client.listTools()).tools.map((t) => t.name)).not.toContain("plan_edits");
@@ -400,6 +428,31 @@ describe("the session", () => {
     expect(listed?.folder.files.map((f) => f.name)).toEqual(["First Song.pro"]);
     // A page that shows them as soon as it opens has them walked as it opens.
     expect((await session({ listOnOpen: true }).open(first, "chosen")).folder.files.map((f) => f.name)).toEqual(["First Song.pro"]);
+  });
+
+  it("keeps a newer walk of the workspace when an older one finishes after it", async () => {
+    const held = gate();
+    let holdNext = false;
+    const workspace = session({
+      describe: async (root, list) => {
+        // Taken as the walk begins: the disk finishes the two walks in either order.
+        const hold = holdNext;
+        holdNext = false;
+        const found = await describeFolder(root, list);
+        if (!hold) return found;
+        // The older walk saw the workspace before the song was there, and finishes last.
+        await held.wait;
+        return { ...found, folder: { ...found.folder, files: [] } };
+      },
+    });
+    await workspace.open(first, "default");
+    holdNext = true;
+    const older = workspace.relist();
+    const newer = workspace.relist();
+    expect((await newer)?.folder.files.map((f) => f.name)).toEqual(["First Song.pro"]);
+    held.open();
+    expect((await older)?.folder.files.map((f) => f.name)).toEqual(["First Song.pro"]);
+    expect((await workspace.get()).folder.files.map((f) => f.name)).toEqual(["First Song.pro"]);
   });
 
   it("leaves a switch under way alone when the client's roots name no workspace", async () => {

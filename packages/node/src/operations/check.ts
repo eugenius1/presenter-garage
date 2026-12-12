@@ -5,7 +5,8 @@ import { describeFinding, findingTags } from "@presenter-garage/core/i18n/rules"
 import { isPresentationFile } from "@presenter-garage/core/lib/folder";
 import { CHECK_GUIDE, parseRules, RulesError, unknownMacros, type RuleSet } from "@presenter-garage/core/lib/rules";
 import { contextWindows, shownGroupName, slideHeading } from "@presenter-garage/core/lib/slide-context";
-import { isFile, UserError, resolveInRoots } from "../workspace";
+import { isFile, isInside, UserError, resolveInRoots } from "../workspace";
+import { realPath } from "../commands/out-folder";
 import { sha256 } from "../write";
 import { findRules, loadRules, RULES_JSON, RULES_MD, rulesConfiguration, saveRules, saveRulesInto, type LoadedRules } from "../rules";
 import { songPath, sourceMeta, type Source } from "../commands/source";
@@ -244,6 +245,15 @@ export async function saveRulesFile(
   compiledFrom?: string
 ) {
   const found = await findRules(undefined, rulesDirs);
+  // Where it would go, refused inside the workspace open, as every file the tools make outside one is: rules found
+  // in the folder the server was started in can be in it.
+  const into = found?.markdown ? path.dirname(found.markdown) : found?.json ? path.dirname(found.json) : rulesDir;
+  if (isInside(await realPath(root), await realPath(into))) {
+    throw new UserError(
+      `${into} is inside the workspace ${root}, and rules.json is never written into a workspace. Keep the team's ` +
+        `rules in the rules folder, ${rulesDir}. Nothing was written.`
+    );
+  }
   let set: RuleSet;
   try {
     set = parseRules(rules);

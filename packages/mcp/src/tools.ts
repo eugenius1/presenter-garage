@@ -5,7 +5,7 @@ import {
   OUT,
   outFolder,
   PAGE,
-  offeredReadOnly,
+  writesWorkspace,
   writeWhole,
   type AnyOperation,
   type OperationContext,
@@ -21,8 +21,9 @@ import { answer } from "./answer";
  * and, for the operations that ask the person or show them a page, the
  * server's own run (`own`).
  *
- * Read only offers only what reads and is no part of editing, and never
- * `out`: no file at all.
+ * With `workspaceReadOnly`, nothing that may write into a workspace is
+ * offered (`writesWorkspace()`); what writes only outside every workspace,
+ * `out` included, still is.
  */
 
 /** The server's own run of an operation, by name: it asks the person, or shows them a page. */
@@ -44,17 +45,15 @@ const OFFSET = z.number().int().min(0).optional().describe("Where in the list to
 const PAGES_KEPT_MS = 10 * 60 * 1000;
 
 /** What a growing answer's description adds: how it is paged, and with `out`, written whole. */
-function growing(operation: AnyOperation, out: boolean): string {
+function growing(operation: AnyOperation): string {
   const { keys, page = PAGE } = operation.grows!;
   const lists = keys.map((key) => `\`${key}\``).join(" or ");
   return (
     ` Answers ${page} of ${lists} at a time, from \`offset\`; \`page\` says how many there are, and its \`next\`, ` +
     "when there are more, is the offset to read on from. The first page is read afresh; the ones after it, asked with the " +
-    "same arguments, come from that same reading for a few minutes." +
-    (out
-      ? " With `out` instead, nothing is paged: the whole answer is written to a new folder inside it, and the answer " +
-        "says where, with counts. Prefer it for a whole workspace: the lyrics stay on disk."
-      : "")
+    "same arguments, come from that same reading for a few minutes. With `out` instead, nothing is paged: the whole " +
+    "answer is written to a new folder inside it, and the answer says where, with counts. Prefer it for a whole " +
+    "workspace: the lyrics stay on disk."
   );
 }
 
@@ -82,27 +81,26 @@ export function registerOperations(
   context: (signal: AbortSignal) => OperationContext,
   own: Record<string, OwnRun>
 ): RegisteredTool[] {
-  const readOnly = session.readOnly;
+  const workspaceReadOnly = session.workspaceReadOnly;
   const editing: RegisteredTool[] = [];
   /** Each growing operation's last whole answer, by what it was asked and of which workspace, for the pages after the first. */
   const kept = new Map<string, { key: string; at: number; result: unknown }>();
   for (const operation of CATALOGUE) {
-    if (readOnly && !offeredReadOnly(operation)) continue;
+    if (workspaceReadOnly && writesWorkspace(operation)) continue;
     const run: OwnRun | undefined =
       own[operation.name] ?? (operation.run && ((args, signal) => operation.run!(args, context(signal))));
     if (!run) throw new Error(`${operation.name} has no run on this server.`);
-    const out = operation.grows !== undefined && !readOnly;
     const tool = server.registerTool(
       operation.name,
       {
         title: operation.title,
-        description: operation.description + (operation.grows ? growing(operation, out) : ""),
+        description: operation.description + (operation.grows ? growing(operation) : ""),
         inputSchema: {
           ...operation.input,
-          ...(operation.grows && { offset: OFFSET }),
-          ...(out && { out: OUT.optional() }),
+          ...(operation.grows && { offset: OFFSET, out: OUT.optional() }),
         },
-        annotations: operation.touches === "applies" ? APPLIES : operation.touches === "reads" && !out ? READS : WRITES,
+        // A growing answer can be written to `out`, so its tool is said to write, outside the workspace.
+        annotations: operation.touches === "applies" ? APPLIES : operation.touches === "reads" && !operation.grows ? READS : WRITES,
       },
       (args: Record<string, unknown>, { signal }: { signal: AbortSignal }) =>
         answer(async () => {

@@ -41,8 +41,8 @@ export function openApp(
       ...(!now && { warning: "No workspace is open now: the page reads nothing until one is." }),
       next: nextAfter(
         opened,
-        workspace.readOnly
-          ? "The app is open for the person. It reads only, as this server does."
+        workspace.workspaceReadOnly
+          ? "The app is open for the person. It reads only, and this server never changes the workspace."
           : "The app is open for the person. It reads only: to change anything, plan it for review with `review`."
       ),
     };

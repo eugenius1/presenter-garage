@@ -187,8 +187,8 @@ opens it as `open_review` opens a review (`showPage()` in `show-page.ts`,
 shared by both): through URL elicitation where the client declares
 `elicitation.url`, in the system's browser where it does not
 (`openInBrowser()`, which refuses any URL but the server's own `/r/` and
-`/a/` pages), and with the URL in the answer in case nothing opened. It is offered in
-read-only mode too, and added to `manifest.json`'s tool list.
+`/a/` pages), and with the URL in the answer in case nothing opened. It is offered with
+`--workspace-read-only` too, and added to `manifest.json`'s tool list.
 
 ## Writing
 
