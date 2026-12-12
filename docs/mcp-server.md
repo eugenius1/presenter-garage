@@ -26,14 +26,15 @@ editing on if it is off, ask the assistant to plan the changes for review,
 and choose them on the review page it opens.
 
 A plan the assistant makes in the conversation is written only where your
-client can ask you a question mid-task (MCP *elicitation*): it asks you,
-change by change, which to make. With any client, a plan made for review,
+client can show you a form mid-task (MCP form *elicitation*; URL elicitation
+alone is not enough): it asks you, change by change, which to make. With any client, a plan made for review,
 `plan_sync`'s and `plan-sync`'s included, is chosen on the review page the
 assistant opens: every change starts ticked there, so untick what you do not
-want, and tell the assistant when you are done. The server writes nothing
-before that page has loaded the review. Where your client can ask, it then
-asks you only to confirm the set left ticked; where it cannot, that set is
-written as it stands. To have it never change your workspace, start it with
+want, wait until the page says *All choices saved* (it saves each choice a
+moment after you make it), and then tell the assistant you are done. The
+server writes nothing before that page has loaded the review. Where your
+client can show a form, it then asks you only to confirm the set left
+ticked; where it cannot, that set is written as it stands. To have it never change your workspace, start it with
 `--workspace-read-only`. The tools that
 write a whole workspace to a folder ([below](#a-whole-workspace)) still make their new folder there,
 never inside, nor holding, a workspace they read, and never over a file. Close a song in
