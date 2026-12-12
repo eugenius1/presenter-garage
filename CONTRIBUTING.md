@@ -540,11 +540,12 @@ eyeballing a new colour.
 
 ## Claude review on PRs
 
-`.github/workflows/claude-review.yml` runs Claude's `/code-review` and
-`/security-review`, from the shared actions in
+`.github/workflows/claude-review.yml` runs Claude's `/security-review`, from
+the shared actions in
 [eugenius1/actions](https://github.com/eugenius1/actions), on every non-draft
 PR from this repo and posts findings as
-inline comments. It runs on the owner's Claude plan through the
+inline comments. Code review is not run in CI: it is run locally before each
+push (see `AGENTS.md`), and CodeRabbit reviews every PR. It runs on the owner's Claude plan through the
 `CLAUDE_CODE_OAUTH_TOKEN` secret (made with `claude setup-token`; renew it when
 it expires), so fork and Dependabot PRs, which can't read it, are skipped. It
 reports but isn't a required check.
