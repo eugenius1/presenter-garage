@@ -30,29 +30,35 @@ first. What it reads goes into your conversation with the assistant.
 It opens the client's folder when that is a ProPresenter workspace, else the
 one ProPresenter has open; the assistant opens another once you approve.
 
-- `read_workspace`: say which workspace is open, whether it can be edited, and what to know before trusting it.
-- `switch_workspace`: open another workspace in place of this one, once you approve.
-- `find_workspaces`: find the ProPresenter workspaces on this computer.
-- `list_presentations`: list presentations by name or by when they were last shown, or find a phrase in their text.
-- `read_presentation`: read a presentation's slides line by line, with groups, macros, dates, notes and arrangements, or its revisions.
-- `read_configuration`: read ProPresenter's configured groups and macros, names exactly as stored.
-- `list_themes`: list the themes and the slide styles each offers.
-- `read_playlists`: read the presentation playlists, or the media bin.
-- `check_media_bin`: find duplicates, empty playlists, hidden items and other media bin problems.
-- `preview_style`: preview giving a presentation a theme slide's look, without changing it.
-- `check_presentations`: run the team's rules, or the text checks, on a file, a folder or the whole workspace.
-- `read_rules`: read the team's `RULES.md` and the `rules.json` compiled from it.
-- `save_rules`: check and save the team's rules as `rules.json`.
-- `plan_edits`: work out changes to slides, text or structure, without writing anything.
-- `plan_revert`: work out the changes that put a ProPresenter 22 presentation back as it read at a revision.
-- `plan_sync`: plan what your decisions on a comparison take from the other workspace.
-- `open_review`: open a review page again, your choices and notes as you left them.
-- `read_review`: read what you chose on a review page, what was written, and your notes.
-- `apply_edits`: write the changes you confirmed, or chose on a review page, backing up every file first.
-- `export_workspace`: write every song to a folder, as JSON and text.
-- `compare_workspaces`: compare the workspace with another, once you approve, into a side-by-side report.
-- `find_duplicates`: find songs saved more than once, exact copies and variants apart.
-- `open_app`: open the web app in your browser on the workspace open.
+- **Workspaces:**
+  - `read_workspace`: say which workspace is open, whether it can be edited, and what to know before trusting it.
+  - `switch_workspace`: open another workspace in place of this one, once you approve.
+  - `find_workspaces`: find the ProPresenter workspaces on this computer.
+  - `export_workspace`: write every song to a folder, as JSON and text.
+  - `compare_workspaces`: compare the workspace with another, once you approve, into a side-by-side report.
+- **Presentations:**
+  - `list_presentations`: list presentations by name or by when they were last shown, or find a phrase in their text.
+  - `read_presentation`: read a presentation's slides line by line, with groups, macros, dates, notes and arrangements, or its revisions.
+  - `read_configuration`: read ProPresenter's configured groups and macros, names exactly as stored.
+  - `list_themes`: list the themes and the slide styles each offers.
+  - `preview_style`: preview giving a presentation a theme slide's look, without changing it.
+  - `find_duplicates`: find songs saved more than once, exact copies and variants apart.
+- **Playlists and media bin:**
+  - `read_playlists`: read the presentation playlists, or the media bin.
+  - `check_media_bin`: find duplicates, empty playlists, hidden items and other media bin problems.
+- **Checks and rules:**
+  - `check_presentations`: run the team's rules, or the text checks, on a file, a folder or the whole workspace.
+  - `read_rules`: read the team's `RULES.md` and the `rules.json` compiled from it.
+  - `save_rules`: check and save the team's rules as `rules.json`.
+- **Editing:**
+  - `plan_edits`: work out changes to slides, text or structure, without writing anything.
+  - `plan_revert`: work out the changes that put a ProPresenter 22 presentation back as it read at a revision.
+  - `plan_sync`: plan what your decisions on a comparison take from the other workspace.
+  - `open_review`: open a review page again, your choices and notes as you left them.
+  - `read_review`: read what you chose on a review page, what was written, and your notes.
+  - `apply_edits`: write the changes you confirmed, or chose on a review page, backing up every file first.
+- **App:**
+  - `open_app`: open the web app in your browser on the workspace open.
 
 ## Command line
 
@@ -64,15 +70,19 @@ Needs Node 22.13 or later. It reads, and writes only into a folder you give
 it; it never writes to a workspace. `pgarage <command> --help` says what each
 takes. [More](docs/command-line.md).
 
-- `pgarage sources`: find the workspaces on this computer.
-- `pgarage ls <source>`: list or search presentations.
-- `pgarage show <source> <presentation>`: read a presentation, or its revisions.
-- `pgarage check <source> [<path>]`: check presentation text against the team's rules.
-- `pgarage rules`: read the team's rules, and whether they need compiling again.
-- `pgarage dump <source>`: write out every song as JSON and text.
-- `pgarage compare <a> <b>`: compare two workspaces song by song, into a report to choose from.
-- `pgarage duplicates <source>`: find songs saved more than once.
-- `pgarage plan-sync <compare> <decisions>`: plan what a comparison's decisions take, as a review for the MCP server to apply.
+- **Workspaces:**
+  - `pgarage sources`: find the workspaces on this computer.
+  - `pgarage dump <source>`: write out every song as JSON and text.
+  - `pgarage compare <a> <b>`: compare two workspaces song by song, into a report to choose from.
+- **Presentations:**
+  - `pgarage ls <source>`: list or search presentations.
+  - `pgarage show <source> <presentation>`: read a presentation, or its revisions.
+  - `pgarage duplicates <source>`: find songs saved more than once.
+- **Checks and rules:**
+  - `pgarage check <source> [<path>]`: check presentation text against the team's rules.
+  - `pgarage rules`: read the team's rules, and whether they need compiling again.
+- **Editing:**
+  - `pgarage plan-sync <compare> <decisions>`: plan what a comparison's decisions take, as a review for the MCP server to apply.
 
 ## Web app
 
