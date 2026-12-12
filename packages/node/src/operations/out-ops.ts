@@ -3,11 +3,11 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { MIN_SIMILARITY } from "../commands/duplicates";
 import { labelKey, writeCompare, writeDump, writeDuplicates } from "../commands/output";
-import { isLabel, labelOf, readSource, type Source } from "../commands/source";
+import { isLabel, labelOf } from "../commands/source";
 import { findRules, loadRules } from "../rules";
 import { isProPresenterWorkspace } from "../session";
 import { UserError, openRoots } from "../workspace";
-import { defineOperation, OUT, outFolder, writing } from "./operation";
+import { defineOperation, OUT, outFolder, readWhole, writing } from "./operation";
 
 /**
  * The operations that write what they find to a new folder inside `out`,
@@ -46,7 +46,7 @@ export const exportWorkspace = defineOperation({
   async run({ out }, ctx) {
     const dir = outFolder(out);
     const { root } = await ctx.session.get();
-    const source = await readSource({ label: labelOf(root), path: root });
+    const source = await readWhole(ctx, root);
     return writing(() => writeDump(dir, source));
   },
 });
@@ -76,9 +76,10 @@ export const compareWorkspaces = defineOperation({
       .optional()
       .describe("What to call each workspace in the report and its text folders: a word of letters, digits, '-', '_' or '.'."),
     prefer: z.enum(["open", "other"]).optional().describe("The main workspace, kept where nothing else decides (default the open one)."),
+    offers: z.boolean().optional().describe("Open report.html on its Offers filter: the songs offers.txt lists."),
   },
   touches: "writes",
-  async run({ other, out, labels = {}, prefer = "open" }, ctx) {
+  async run({ other, out, labels = {}, prefer = "open", offers }, ctx) {
     const dir = outFolder(out);
     const opened = await ctx.session.get();
     const [root] = await openRoots([absolutePath(other, "the other workspace")]);
@@ -101,10 +102,9 @@ export const compareWorkspaces = defineOperation({
     if (answer !== "accept") return { answer };
     if (ctx.signal.aborted) throw new UserError("The call was cancelled before the answer came back, so nothing was compared.");
     const rules = await loadRules(await findRules(undefined, ctx.rulesDirs));
-    const read = (label: string, at: string): Promise<Source> => readSource({ label, path: at }, { rules: rules.set });
-    const a = await read(names.open, opened.root);
-    const b = await read(names.other, root);
-    return { answer, ...(await writing(() => writeCompare(dir, a, b, { prefer: names[prefer], rules }))) };
+    const a = await readWhole(ctx, opened.root, { rules: rules.set }, names.open);
+    const b = await readWhole(ctx, root, { rules: rules.set }, names.other);
+    return { answer, ...(await writing(() => writeCompare(dir, a, b, { prefer: names[prefer], rules, offers }))) };
   },
 });
 
@@ -133,7 +133,7 @@ export const findDuplicates = defineOperation({
     const dir = outFolder(out);
     const { root } = await ctx.session.get();
     const rules = await loadRules(await findRules(undefined, ctx.rulesDirs));
-    const source = await readSource({ label: labelOf(root), path: root });
+    const source = await readWhole(ctx, root);
     return writing(() => writeDuplicates(dir, source, { rules, minSimilarity }));
   },
 });

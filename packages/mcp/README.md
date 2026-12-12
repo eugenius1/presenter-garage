@@ -110,7 +110,7 @@ folder, so it is the client's folder, or ask the assistant to open it with
 `switch_workspace`, which you approve.
 
 For Claude Desktop there is also a one-click extension (`.mcpb`): see the
-[main README](https://github.com/eugenius1/presenter-garage#claude-desktop).
+[MCP server docs](https://github.com/eugenius1/presenter-garage/blob/main/docs/mcp-server.md#claude-desktop).
 
 ## Licence
 

@@ -4,8 +4,8 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { putDocument } from "@presenter-garage/node/__tests__/database-db";
 import { run, type Io } from "../cli";
+import { COMMANDS } from "../commands";
 import { discover, foundText } from "@presenter-garage/node/commands/discover";
-import { writeSources } from "@presenter-garage/node/commands/output";
 import { activeWorkspace } from "@presenter-garage/node/commands/source";
 import { sqlite, writeLibrary, writeRegistry, writeWorkspace, type SongSpec } from "@presenter-garage/node/__tests__/songs";
 
@@ -13,6 +13,8 @@ import { sqlite, writeLibrary, writeRegistry, writeWorkspace, type SongSpec } fr
  * The command end to end, over a folder of `.pro` files ("bas") and a
  * ProPresenter 22 workspace ("haut") built for the test, with the folder of
  * files the workspace was made from beside it for its older edit dates.
+ * Home is a temporary folder, so no run reads the rules a developer keeps in
+ * Documents/PresenterGarage.
  */
 
 const VERSE = { name: "Couplet 1", slides: [["Que ton nom soit glorifié"], ["Pour toujours"]] };
@@ -31,6 +33,7 @@ let bas: string;
 let haut: string;
 let registry: string;
 let legacy: string;
+const saved = { HOME: process.env.HOME, XDG_DATA_HOME: process.env.XDG_DATA_HOME, APPDATA: process.env.APPDATA };
 
 function capture(): Io & { stdout: string; stderr: string } {
   const io = {
@@ -55,6 +58,7 @@ function runFolder(out: string): string {
 describe.skipIf(!sqlite)("presenter-garage", () => {
   beforeAll(() => {
     tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pg-cli-")));
+    for (const key of ["HOME", "XDG_DATA_HOME", "APPDATA"] as const) process.env[key] = path.join(tmp, "home");
     bas = path.join(tmp, "bas");
     registry = path.join(tmp, "Workspaces");
     haut = path.join(registry, "ebcb5c83-0000-4000-8000-000000000000");
@@ -95,7 +99,13 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
     writeRegistry(registry, haut, legacy);
   });
 
-  afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  afterAll(() => {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
 
   describe("compare", () => {
     /** The folder the run made inside `--out`. */
@@ -106,7 +116,7 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
     beforeAll(async () => {
       store = listing(path.join(haut, "DocumentStore"));
       io = capture();
-      expect(await run(["compare", `bas=${bas}`, `haut=${haut}`, "--out", path.join(tmp, "out")], io)).toBe(0);
+      expect(await run(["compare", `bas=${bas}`, `haut=${haut}`, "--out", path.join(tmp, "out"), "--prefer", "haut"], io)).toBe(0);
       out = runFolder(path.join(tmp, "out"));
     });
 
@@ -114,8 +124,12 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
       expect(io.stdout).toContain("bas: 4 songs, 1 unreadable · haut: 4 songs, 1 unreadable");
       expect(io.stdout).toContain("Matched 3 songs (by ID 2, by name 1, by words 0)");
       expect(io.stdout).toContain("Only in bas: 1 · only in haut: 1");
-      expect(io.stdout).toContain("Chants/Chords.pro: This is a text file");
-      expect(io.stdout).toContain("not downloaded to this computer yet");
+      // What could not be read is said, and where the list of it is, with why.
+      expect(io.stdout).toContain(`bas: 1 not read; ${path.join(out, "compare.json")} says which, and why`);
+      expect(io.stdout).toContain(`haut: 1 not read; ${path.join(out, "compare.json")} says which, and why`);
+      const json = JSON.parse(fs.readFileSync(path.join(out, "compare.json"), "utf8"));
+      expect(json.a.failures).toEqual([{ file: "Chants/Chords.pro", reason: expect.stringContaining("This is a text file") }]);
+      expect(json.b.failures).toEqual([expect.objectContaining({ reason: expect.stringContaining("not downloaded to this computer yet") })]);
       expect(io.stdout).not.toMatch(/Digne|Seulement|ligne/);
       expect(io.stdout).toContain(`Folder: ${out}`);
       expect(path.basename(out)).toMatch(/^compare-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ$/);
@@ -179,7 +193,7 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
       fs.writeFileSync(path.join(out, "text", "bas", "notes.txt"), "mine too");
       const before = tree(parent);
       const again = capture();
-      expect(await run(["compare", `bas=${bas}`, `haut=${haut}`, "--out", parent, "--json"], again)).toBe(0);
+      expect(await run(["compare", `bas=${bas}`, `haut=${haut}`, "--out", parent, "--prefer", "haut", "--json"], again)).toBe(0);
       const next = JSON.parse(again.stdout).out;
       expect(path.dirname(next)).toBe(parent);
       expect(next).not.toBe(out);
@@ -202,11 +216,55 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
 
     it("answers in JSON for an agent", async () => {
       const json = capture();
-      expect(await run(["compare", `bas=${bas}`, `haut=${haut}`, "--out", path.join(tmp, "out-json"), "--json"], json)).toBe(0);
+      expect(await run(["compare", `bas=${bas}`, `haut=${haut}`, "--out", path.join(tmp, "out-json"), "--prefer", "haut", "--json"], json)).toBe(0);
       const parsed = JSON.parse(json.stdout);
       expect(parsed.summary.buckets).toMatchObject({ identical: 1, different: 2, renamed: 0, onlyA: 1, onlyB: 1 });
       expect(parsed.files.report).toBe(path.join(runFolder(path.join(tmp, "out-json")), "report.html"));
       expect(json.stdout).not.toMatch(/Digne|Seulement|ligne/);
+    });
+  });
+
+  describe("ls and show", () => {
+    it("lists the presentations, finds their words, and with --out writes the list whole", async () => {
+      const io = capture();
+      expect(await run(["ls", `bas=${bas}`], io)).toBe(0);
+      expect(io.stdout).toBe(
+        ["Chants/Chords.pro", "Chants/Edited.pro", "Chants/Gloire a l_Agneau.pro", "Chants/Only bas.pro", "Chants/Same.pro", "5 presentations", ""].join("\n")
+      );
+
+      const found = capture();
+      expect(await run(["ls", `bas=${bas}`, "--text", "agneau"], found)).toBe(0);
+      expect(found.stdout).toContain("Chants/Gloire a l_Agneau.pro: slide 1 [Refrain]: Digne est l'Agneau\n1 match in 5 presentations searched");
+      expect(found.stdout).toContain("Not read: Chants/Chords.pro");
+
+      // Every one, never a page of them: the command line pages nothing.
+      const json = capture();
+      expect(await run(["ls", `haut=${haut}`, "--json"], json)).toBe(0);
+      const listed = JSON.parse(json.stdout);
+      expect(listed.presentations).toHaveLength(5);
+      expect(listed).not.toHaveProperty("page");
+
+      const whole = capture();
+      expect(await run(["ls", `bas=${bas}`, "--out", path.join(tmp, "ls")], whole)).toBe(0);
+      const file = path.join(runFolder(path.join(tmp, "ls")), "list_presentations.json");
+      expect(whole.stdout).toBe(`5 presentations written to ${file}\n`);
+      expect(JSON.parse(fs.readFileSync(file, "utf8")).presentations).toHaveLength(5);
+    });
+
+    it("reads a presentation's slides, and a ProPresenter 22 one's revisions", async () => {
+      const io = capture();
+      expect(await run(["show", `bas=${bas}`, "Chants/Edited.pro"], io)).toBe(0);
+      expect(io.stdout).toBe(["=== Chants/Edited.pro", "last edited 2026-10-01T00:00:00.000Z · last shown never", "1 [Refrain]", "    Ancienne ligne", "1 slide", ""].join("\n"));
+
+      const revisions = capture();
+      expect(await run(["show", `haut=${haut}`, "Chants/Edited.pro", "--revisions"], revisions)).toBe(0);
+      expect(revisions.stdout).toMatch(/^=== Libraries\/Chants\/Edited\.pro\n/);
+      expect(revisions.stdout).toMatch(/by otherComputer, \d+ changes?/);
+      expect(revisions.stdout).not.toContain("Nouvelle");
+
+      const missing = capture();
+      expect(await run(["show", `bas=${bas}`], missing)).toBe(2);
+      expect(missing.stderr).toContain("show takes <source> <presentation>.");
     });
   });
 
@@ -232,29 +290,36 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
       expect(fs.readdirSync(legacy, { recursive: true })).toEqual(before);
     });
 
-    it("prints the songs only when asked", async () => {
-      const text = capture();
-      expect(await run(["dump", `bas=${bas}`, "--lyrics"], text)).toBe(0);
-      expect(text.stdout).toContain("=== Chants/Edited.pro\n[Refrain]\nAncienne ligne\n");
-      // What could not be read is said beside the songs, not among them.
-      expect(text.stderr).toContain("Chants/Chords.pro: This is a text file");
-      expect(text.stdout).not.toContain("Chords.pro");
-
-      const json = capture();
-      expect(await run(["dump", `bas=${bas}`, "--lyrics", "--json"], json)).toBe(0);
-      expect(JSON.parse(json.stdout).songs.map((s: any) => s.name)).toContain("Only bas");
-
+    it("needs --out, and says what it could not read and where that is listed", async () => {
       const neither = capture();
       expect(await run(["dump", `bas=${bas}`], neither)).toBe(2);
-      expect(neither.stderr).toContain("dump needs --out <dir>, or --lyrics");
+      expect(neither.stderr).toContain("dump needs --out.");
+
+      const io = capture();
+      expect(await run(["dump", `bas=${bas}`, "--out", path.join(tmp, "dump-bas")], io)).toBe(0);
+      const index = path.join(runFolder(path.join(tmp, "dump-bas")), "index.json");
+      expect(io.stdout).toContain(`bas: 1 not read; ${index} says which, and why`);
+      expect(io.stdout).not.toContain("Ancienne");
+      expect(JSON.parse(fs.readFileSync(index, "utf8")).source.failures).toEqual([{ file: "Chants/Chords.pro", reason: expect.stringContaining("This is a text file") }]);
+    });
+
+    it("dates a ProPresenter 22 workspace from the folder --legacy names for it, and shows its progress at a terminal", async () => {
+      const io = capture();
+      io.interactive = true;
+      expect(await run(["dump", `haut=${haut}`, "--legacy", `haut=${bas}`, "--out", path.join(tmp, "dump-legacy")], io)).toBe(0);
+      const index = JSON.parse(fs.readFileSync(path.join(runFolder(path.join(tmp, "dump-legacy")), "index.json"), "utf8"));
+      expect(index.source.legacy).toBe(bas);
+      // Redrawn in place under the workspace's label, and cleared once it is read.
+      expect(io.stderr).toContain("\rReading haut: 0 of 5");
+      expect(io.stderr.endsWith("\r\x1b[K\n")).toBe(true);
     });
 
     it("keeps Libraries/ in a song's path where not every song is under it", async () => {
       const mixed = path.join(tmp, "mixed");
       writeLibrary(mixed, { "Chants/S.pro": spec("S", ["Ici"]), "Libraries/Chants/S.pro": spec("S", ["Là"]) });
-      const json = capture();
-      expect(await run(["dump", `mixed=${mixed}`, "--lyrics", "--json"], json)).toBe(0);
-      expect(JSON.parse(json.stdout).songs.map((s: any) => s.file).sort()).toEqual(["Chants/S.pro", "Libraries/Chants/S.pro"]);
+      expect(await run(["dump", `mixed=${mixed}`, "--out", path.join(tmp, "dump-mixed")], capture())).toBe(0);
+      const index = JSON.parse(fs.readFileSync(path.join(runFolder(path.join(tmp, "dump-mixed")), "index.json"), "utf8"));
+      expect(index.songs.map((s: any) => s.file).sort()).toEqual(["Chants/S.pro", "Libraries/Chants/S.pro"]);
     });
   });
 
@@ -267,11 +332,12 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
         "Chants/Ton nom (2).pro": { name: "Ton nom (2)", groups: [{ name: "Couplet", slides: [...words, ["Sur la terre comme au ciel"]] }] },
         "Chants/Autre.pro": spec("Autre", ["Rien à voir avec les autres chants"]),
       });
-      const rules = path.join(tmp, "dupes-rules.json");
-      fs.writeFileSync(rules, JSON.stringify({ version: 1, rules: [], exceptions: [] }));
+      const rules = path.join(tmp, "dupes-rules");
+      fs.mkdirSync(rules);
+      fs.writeFileSync(path.join(rules, "rules.json"), JSON.stringify({ version: 1, rules: [], exceptions: [] }));
       const out = path.join(tmp, "duplicates");
       const io = capture();
-      expect(await run(["duplicates", `dupes=${dupes}`, "--out", out, "--rules", rules], io)).toBe(0);
+      expect(await run(["duplicates", `dupes=${dupes}`, "--out", out, "--rules-dir", rules], io)).toBe(0);
       const folder = runFolder(out);
       expect(io.stdout).toContain("dupes: 3 songs: 1 song saved more than once (0 exact, 1 with variants; 2 copies in all)");
       expect(io.stdout).toContain(`Text: ${path.join(folder, "duplicates.txt")}`);
@@ -281,7 +347,7 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
       expect(fs.readFileSync(path.join(folder, "duplicates.txt"), "utf8")).toContain("reworded: Couplet");
 
       const strict = capture();
-      expect(await run(["duplicates", `dupes=${dupes}`, "--out", out, "--rules", rules, "--min-similarity", "0.95", "--json"], strict)).toBe(0);
+      expect(await run(["duplicates", `dupes=${dupes}`, "--out", out, "--rules-dir", rules, "--min-similarity", "0.95", "--json"], strict)).toBe(0);
       expect(JSON.parse(strict.stdout).summary).toMatchObject({ sets: 0 });
       for (const argv of [["duplicates", `dupes=${dupes}`], ["duplicates", `dupes=${dupes}`, "--out", out, "--min-similarity", "2"], ["duplicates", "--out", out]]) {
         expect(await run(argv, capture()), argv.join(" ")).toBe(2);
@@ -301,16 +367,11 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
       expect(text).toContain(`* ProPresenter: ${haut} (Cloud, schema 22.9.0, active)`);
       expect(text).toContain(`made from ${legacy}`);
       expect(await activeWorkspace(registry)).toBe(haut);
-
-      // With --out, the same list is written, and the terminal gets counts and the folder.
-      const written = await writeSources(path.join(tmp, "sources"), found);
-      const out = runFolder(path.join(tmp, "sources"));
-      expect(written).toMatchObject({ out, workspaces: 1, folderWorkspaces: 1, documents: false, active: true });
-      expect(fs.readFileSync(path.join(out, "sources.txt"), "utf8")).toBe(`${text}\n`);
-      expect(JSON.parse(fs.readFileSync(path.join(out, "sources.json"), "utf8"))).toEqual(JSON.parse(JSON.stringify(found)));
-      // Not into a folder inside a workspace it found.
-      await expect(writeSources(path.join(haut, "results"), found)).rejects.toThrow("is inside the workspace");
       await expect(activeWorkspace(path.join(tmp, "nowhere"))).rejects.toThrow("no active workspace");
+      // It only reads: there is nothing to write to `--out`.
+      const out = capture();
+      expect(await run(["sources", "--out", tmp], out)).toBe(2);
+      expect(out.stderr).toContain("sources takes no --out.");
     });
   });
 
@@ -319,12 +380,39 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
       const help = capture();
       expect(await run(["--help"], help)).toBe(0);
       expect(help.stdout).toContain("Usage: presenter-garage");
-      for (const argv of [[], ["frobnicate"], ["compare", bas], ["compare", bas, haut], ["compare", `x=${bas}`, `x=${haut}`, "--out", tmp], ["compare", `bas=${bas}`, `Bas=${haut}`, "--out", tmp], ["--nope"]]) {
+      const one = capture();
+      expect(await run(["ls", "--help"], one)).toBe(0);
+      // Made from the operation: its description, and an option for each of its fields.
+      expect(one.stdout).toContain("Usage: presenter-garage ls <source> [options]");
+      expect(one.stdout).toMatch(/--not-used-since <text> +ISO date/);
+      expect(one.stdout).toMatch(/--sort <name\|lastUsed>/);
+      for (const argv of [
+        [],
+        ["frobnicate"],
+        ["compare", bas],
+        ["compare", bas, haut],
+        ["compare", `x=${bas}`, `x=${haut}`, "--out", tmp],
+        ["compare", `bas=${bas}`, `Bas=${haut}`, "--out", tmp],
+        ["compare", `bas=${bas}`, `haut=${haut}`, "--out", tmp, "--prefer", "neither"],
+        ["ls", `bas=${bas}`, "--sort", "size"],
+        ["show", `bas=${bas}`, "Chants/Same.pro", "--query", "x"],
+        ["--nope"],
+      ]) {
         const io = capture();
         expect(await run(argv, io), argv.join(" ")).toBe(2);
       }
+      // Each refusal says what to put right, by the names the person wrote.
+      const said = async (argv: string[]) => {
+        const io = capture();
+        await run(argv, io);
+        return io.stderr.split("\n")[0];
+      };
+      expect(await said(["compare", `bas=${bas}`, `haut=${haut}`, "--out", tmp, "--prefer", "neither"])).toBe("--prefer takes bas or haut, the labels given, not neither.");
+      expect(await said(["ls", `bas=${bas}`, "--sort", "size"])).toMatch(/^--sort: /);
+      expect(await said(["show", `bas=${bas}`, "Chants/Same.pro", "--query", "x"])).toBe("show takes no --query.");
+      expect(await said(["duplicates", `bas=${bas}`])).toBe("duplicates needs --out.");
       const missing = capture();
-      expect(await run(["dump", `x=${path.join(tmp, "missing")}`, "--lyrics", "--json"], missing)).toBe(1);
+      expect(await run(["dump", `x=${path.join(tmp, "missing")}`, "--out", tmp, "--json"], missing)).toBe(1);
       expect(JSON.parse(missing.stderr)).toEqual({ error: `Workspace not found: ${path.join(tmp, "missing")}` });
       const file = path.join(tmp, "a-file");
       fs.writeFileSync(file, "");
@@ -335,8 +423,13 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
       expect(await run(["dump", `bas=${bas}`, "--out", path.join(file, "results")], underFile)).toBe(1);
       expect(underFile.stderr).toContain("is not a folder");
       const unlabelled = capture();
-      expect(await run(["dump", path.parse(tmp).root, "--lyrics"], unlabelled)).toBe(1);
+      expect(await run(["dump", path.parse(tmp).root, "--out", tmp], unlabelled)).toBe(1);
       expect(unlabelled.stderr).toContain("a label");
+    });
+
+    it("has no command that applies a plan: guard 3 is never a flag", () => {
+      for (const command of COMMANDS) expect(command.operation.touches, command.name).not.toBe("applies");
+      expect(COMMANDS.filter((c) => c.operation.touches === "plans").map((c) => c.name)).toEqual(["plan-sync"]);
     });
   });
 });

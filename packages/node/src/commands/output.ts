@@ -3,9 +3,8 @@ import type { I18n } from "@presenter-garage/core/i18n/core";
 import { UserError } from "../workspace";
 import { playlistUses, readPresentationPlaylists } from "../playlists";
 import type { LoadedRules } from "../rules";
-import { checkJson, checkText, notes, rulesMeta, rulesText } from "../operations/check";
+import { checkJson, checkText, notes, rulesMeta } from "../operations/check";
 import { baseOf, compareSongs, offersText, summarise, type OtherCopy, type Pair, type Summary } from "./compare";
-import { foundText, type Found } from "./discover";
 import { duplicatesText, findDuplicates, markersOf, MIN_SIMILARITY, type DuplicatesSummary } from "./duplicates";
 import { dice, shinglesOf, songWords } from "./words";
 import { writeOut } from "./out-folder";
@@ -310,53 +309,4 @@ export async function writeDuplicates(
       notes,
     };
   });
-}
-
-export interface SourcesWritten {
-  out: string;
-  files: { json: string; text: string };
-  /** How many of each kind of workspace were found. */
-  workspaces: number;
-  folderWorkspaces: number;
-  documents: boolean;
-  active: boolean;
-}
-
-/** Every workspace found on this computer, whose folders a run that reads none of them is still kept out of. */
-export const knownWorkspaces = (found: Found) => [
-  ...found.workspaces.filter((w) => w.present).map((w) => w.root),
-  ...found.folders,
-  ...(found.documents ? [found.documents] : []),
-];
-
-/** The workspaces on this computer: `sources.json`, and `sources.txt` as the command line prints it. */
-export async function writeSources(out: string, found: Found, workspaces: readonly string[] = []): Promise<SourcesWritten> {
-  return writeOut(out, "sources", [...knownWorkspaces(found), ...workspaces], async (folder) => ({
-    out: folder.dir,
-    files: { json: await folder.put("sources.json", json(found)), text: await folder.put("sources.txt", `${foundText(found)}\n`) },
-    workspaces: found.workspaces.length,
-    folderWorkspaces: found.folders.length,
-    documents: found.documents !== undefined,
-    active: found.active !== undefined,
-  }));
-}
-
-export interface RulesCheckWritten {
-  out: string;
-  files: { json: string; text: string };
-  rules: ReturnType<typeof rulesMeta>;
-  notes: string[];
-}
-
-/** The rules as loaded: `rules-check.json` with every rule and exception, and `rules-check.txt`. */
-export async function writeRulesCheck(out: string, rules: LoadedRules, workspaces: readonly string[] = []): Promise<RulesCheckWritten> {
-  return writeOut(out, "rules-check", workspaces, async (folder) => ({
-    out: folder.dir,
-    files: {
-      json: await folder.put("rules-check.json", json({ ...rulesMeta(rules), set: rules.set })),
-      text: await folder.put("rules-check.txt", `${rulesText(rules)}\n`),
-    },
-    rules: rulesMeta(rules),
-    notes: notes(undefined, rules),
-  }));
 }

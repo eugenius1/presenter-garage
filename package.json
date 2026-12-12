@@ -1,5 +1,5 @@
 {
-  "name": "presenter-garage",
+  "name": "presenter-garage-monorepo",
   "private": true,
   "version": "0.0.0",
   "description": "A suite of utilities for ProPresenter 7 files. Runs entirely in your browser.",
@@ -28,9 +28,9 @@
     "typecheck": "npm run typecheck --workspaces --if-present && tsc --noEmit -p tsconfig.node.json",
     "mcp:build": "npm run protos && npm run build -w presenter-garage-mcp",
     "mcp:pack": "npm run mcp:build && npm run pack:mcpb -w presenter-garage-mcp",
-    "check": "npm run protos && npm run lint && npm run typecheck && npm test && npm run mcp:pack && npm run build -w @presenter-garage/cli",
+    "check": "npm run protos && npm run lint && npm run typecheck && npm test && npm run mcp:pack && npm run build -w presenter-garage",
     "cli": "tsx packages/cli/src/main.ts",
-    "cli:build": "npm run protos && npm run build -w @presenter-garage/cli"
+    "cli:build": "npm run protos && npm run build -w presenter-garage"
   },
   "devDependencies": {
     "@types/node": "^24.13.4",

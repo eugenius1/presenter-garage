@@ -44,11 +44,21 @@ describe("the workspace", () => {
     expect(manifest(".").version).toBe(process.env.RELEASE_VERSION ?? "0.0.0");
   });
 
-  it("ships the repository's own licence with the npm package", () => {
+  it("ships the repository's own licence with each npm package", () => {
     // npm packs only what is inside the package, so the licence is a copy.
-    expect(fs.readFileSync(path.join(REPO, "packages/mcp/LICENSE"), "utf8")).toBe(
-      fs.readFileSync(path.join(REPO, "LICENSE"), "utf8")
-    );
+    for (const dir of ["packages/mcp", "packages/cli"]) {
+      expect(fs.readFileSync(path.join(REPO, dir, "LICENSE"), "utf8"), dir).toBe(fs.readFileSync(path.join(REPO, "LICENSE"), "utf8"));
+    }
+  });
+
+  it("publishes the command line under both its names, and only its bundle", () => {
+    const cli = manifest("packages/cli") as Manifest & { bin: Record<string, string>; files: string[]; private?: boolean };
+    expect(cli.name).toBe("presenter-garage");
+    expect(cli.private).toBeUndefined();
+    expect(cli.bin).toEqual({ "presenter-garage": "dist/presenter-garage.mjs", pgarage: "dist/presenter-garage.mjs" });
+    expect(cli.files).toEqual(["dist/presenter-garage.mjs"]);
+    // Bundled, like the server: nothing is installed beside it.
+    expect(cli.dependencies).toBeUndefined();
   });
 
   // npm hoists every package to the root, so an import of something a package

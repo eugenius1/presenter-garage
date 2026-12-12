@@ -42,8 +42,8 @@ a library.
 One thing the tools do, such as `list_presentations` or `plan_edits`,
 defined once with what it takes and what it may touch -- it reads, writes
 into a folder of results, plans, or applies a plan -- and offered by every
-surface as its own: an MCP tool, a command. _Avoid_: tool, for the
-definition.
+surface as its own: an MCP tool, a command at the terminal
+(`presenter-garage ls`). _Avoid_: tool, for the definition.
 
 **Review** (of a plan)
 A plan kept in a folder of its own, for a person to choose its changes on a

@@ -292,6 +292,7 @@ nothing written.
 
 - **A command-line `apply-review <folder>`.** AGENTS.md already allows a
   command line to take guard 3 from "a plan file a person reviewed".
+  Tracked in [#137](https://github.com/eugenius1/presenter-garage/issues/137).
 - **The desktop app opening a review folder** as a second place to review.
 - **WSL2 and remote SSH.** The browser may not be on the machine running
   the server. WSL2 forwards localhost by default, but that is untried.

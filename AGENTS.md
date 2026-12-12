@@ -139,7 +139,9 @@ open, because a change made under a running ProPresenter is silently lost at
 its next save.
 Do not weaken that to a process check or a warning.
 
-A command line, when there is one, uses `packages/node` for 2 and must get 3
+The command line (`packages/cli`) writes no presentation: it reads, writes
+into `out` and makes review folders, which only `apply_edits` writes from.
+A command that applied a plan would use `packages/node` for 2 and must get 3
 from a person at a terminal, or from a plan file a person reviewed — never
 from a flag a script can pass on its own.
 
