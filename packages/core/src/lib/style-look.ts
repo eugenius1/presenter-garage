@@ -267,7 +267,8 @@ function sayValue(value: unknown): string {
   if (typeof value !== "object" || value === null) return String(value);
   if (Array.isArray(value)) return `[${value.map(sayValue).join(", ")}]`;
   const fields = value as Record<string, unknown>;
-  if (["red", "green", "blue"].some((channel) => channel in fields)) return formatColor(fields);
+  // A colour's channels at 0 are left out, so black is its alpha alone.
+  if (["red", "green", "blue", "alpha"].some((channel) => channel in fields)) return formatColor(fields);
   return Object.entries(fields)
     .filter(([, v]) => !isEmpty(v))
     .map(([k, v]) => (v && typeof v === "object" && !Array.isArray(v) && !("red" in v) ? `${k} (${sayValue(v)})` : `${k} ${sayValue(v)}`))

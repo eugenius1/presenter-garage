@@ -20,8 +20,6 @@ export function styleProblem(e: unknown, source: string): unknown {
       return new UserError(`${source} has no slide ${e.params.slide} (slideIndex ${Number(e.params.slide) - 1}).`);
     case "noTextBox":
       return new UserError(`The style "${e.params.style}" has no text box to put words in.`);
-    default:
-      return new UserError(`${source}: ${e.message}`);
   }
 }
 

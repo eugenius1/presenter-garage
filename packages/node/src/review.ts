@@ -85,9 +85,16 @@ type ReplacedFile = typeof CHOICES | typeof RUNS | typeof SNAPSHOT;
 /** Where plans' hashes are recorded when nobody says: the app's own data folder, beside its backups. */
 export const defaultReviewsDir = () => appDataDir("Reviews");
 
-/** A database's document id is bytes, which JSON has no word for. */
-const replacer = (_key: string, value: unknown) =>
-  value instanceof Uint8Array ? { $bytes: Buffer.from(value).toString("base64") } : value;
+/**
+ * A database's document id, and a style a restyle carries, are bytes, which
+ * JSON has no word for. Read from the holder rather than as handed in: a
+ * `Buffer`, which protobuf.js encodes into under Node, has said itself as
+ * `{ type, data }` by then, which nothing reads back as bytes.
+ */
+function replacer(this: Record<string, unknown>, key: string, value: unknown): unknown {
+  const raw = this[key];
+  return raw instanceof Uint8Array ? { $bytes: Buffer.from(raw).toString("base64") } : value;
+}
 const reviver = (_key: string, value: unknown) => {
   if (value && typeof value === "object" && !Array.isArray(value)) {
     const bytes = (value as { $bytes?: unknown }).$bytes;

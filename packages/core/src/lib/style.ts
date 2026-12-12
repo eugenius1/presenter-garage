@@ -64,8 +64,7 @@ export interface SlideStyle {
 export type StyleErrorCode =
   | "lossy"
   | "noSuchSlide"
-  | "noTextBox"
-  | "verifyFailed";
+  | "noTextBox";
 
 export class StyleError extends Error {
   readonly code: StyleErrorCode;

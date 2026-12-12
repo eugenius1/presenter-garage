@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { ElicitRequestSchema, type ElicitRequest } from "@modelcontextprotocol/sdk/types.js";
 import { messageType } from "@presenter-garage/core/lib/decode";
-import { decodePresentation, slidesInOrder } from "@presenter-garage/core/lib/presentation";
+import { decodePresentation, encodePresentation, slidesInOrder } from "@presenter-garage/core/lib/presentation";
 import { slideOf, themeStyles } from "@presenter-garage/core/lib/style";
 import { compareLook } from "@presenter-garage/core/lib/style-look";
 import { syntheticMacroSong } from "@presenter-garage/core/lib/__tests__/synthetic";
@@ -35,6 +35,9 @@ const THEME = {
       base_slide: {
         uuid: { string: "5e1f0000-0000-4000-8000-000000000001" },
         size: { width: 1920, height: 1080 },
+        // Black, over each slide's grey: a colour, as a size, is one value in the document, put over the slide's.
+        draws_background_color: true,
+        background_color: { alpha: 1 },
         elements: [
           {
             info: 3,
@@ -43,7 +46,11 @@ const THEME = {
               name: "Lyrics",
               bounds: { origin: { x: 43, y: 43 }, size: { width: 1835, height: 986 } },
               opacity: 1,
-              text: { rtf_data: encode(STYLE_RTF), scale_behavior: "SCALE_BEHAVIOR_SCALE_FONT_DOWN" },
+              text: {
+                rtf_data: encode(STYLE_RTF),
+                scale_behavior: "SCALE_BEHAVIOR_SCALE_FONT_DOWN",
+                attributes: { font: { name: "CMGSans-ExtraBold", family: "CMG Sans ExtraBold", face: "ExtraBold", size: 100 } },
+              },
             },
           },
           {
@@ -89,7 +96,15 @@ describe.skipIf(!sqlite)("giving slides a theme style in a ProPresenter 22 works
     const db = new sqlite!.DatabaseSync(storeOf(root));
     db.prepare("DELETE FROM workspace_streams WHERE kind = 'Presentation'").run();
     db.close();
-    putPresentation(root, "Song", workspacePresentation(syntheticMacroSong()));
+    // Every slide a size and a grey background of its own, as ProPresenter gives each.
+    const song = decodePresentation(syntheticMacroSong()) as any;
+    for (const { cue } of slidesInOrder(song)) {
+      const base = slideOf(cue)?.base_slide;
+      if (!base) continue;
+      base.size = { width: 1280, height: 720 };
+      base.background_color = { red: 0.5, green: 0.5, blue: 0.5, alpha: 1 };
+    }
+    putPresentation(root, "Song", workspacePresentation(encodePresentation(song)));
   });
 
   afterAll(async () => {
@@ -120,6 +135,8 @@ describe.skipIf(!sqlite)("giving slides a theme style in a ProPresenter 22 works
     for (const slide of restyled.slice(1)) {
       expect(compareLook(slide, theme())).toEqual({ differences: [], boxFont: false });
       expect(slide.template_guidelines.map((g: { location: number }) => g.location)).toEqual([840]);
+      expect(slide.base_slide.size).toMatchObject({ width: 1920, height: 1080 });
+      expect(slide.base_slide.background_color.red ?? 0).toBe(0);
     }
     expect(compareLook(restyled[0], theme()).differences).not.toEqual([]);
 
@@ -132,6 +149,28 @@ describe.skipIf(!sqlite)("giving slides a theme style in a ProPresenter 22 works
     expect(spelling).toContain('"x":"double:43"');
     expect(spelling).toMatch(/"location":"double:840"|"location":\{"type":"Value","value":"double:840"\}/);
     expect(spelling).not.toContain("5e1f0000-0000-4000-8000-000000000003");
+    doc.free();
+  });
+
+  it("carries the style's document through a review folder, every double still a double", async () => {
+    // A client that cannot ask: the person chooses on the review page, and the plan goes through its plan.json.
+    const { client: reviewer, call: review } = await connect(root, { backupDir: path.join(dir, "Backups"), reviewsDir: path.join(dir, "Reviews"), openUrl: async () => true });
+    try {
+      const planned = (await review("plan_edits", { applyStyles: [{ path: SONG, theme: "Louanges" }], review: path.join(dir, "out") })).json();
+      expect(planned.restyles[0].restyled).toEqual([1, 2, 3, 4, 5, 6, 7]);
+      expect((await fetch(`${planned.url}review.json`)).status).toBe(200);
+      const result = (await review("apply_edits", { review: planned.review })).json();
+      expect(result.files).toEqual([expect.objectContaining({ written: true, structural: 7 })]);
+    } finally {
+      await reviewer.close();
+    }
+    const doc = new LoroDoc();
+    doc.import(snapshot());
+    const cues = doc.getMap("root").get("cues") as LoroMap;
+    const cue = [...Object.keys(cues.toJSON())].map((key) => cues.get(key) as LoroMap).find((c) => c.get("name") === "Doubled")!;
+    const spelling = typedSpelling(readKinds(doc, [cue])[0]);
+    expect(spelling).toContain('"opacity":{"type":"Value","value":"double:1"}');
+    expect(spelling).toContain('"x":"double:43"');
     doc.free();
   });
 });

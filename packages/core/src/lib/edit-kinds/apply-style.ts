@@ -2,13 +2,25 @@ import { canonicalObject, messageType, type RawDoc } from "../decode";
 import { FixError } from "../fixes";
 import type { PresentationDoc } from "../presentation";
 import { slidesInOrder } from "../presentation";
-import { encodeRtf } from "../rtf";
+import { decodeRtf, encodeRtf } from "../rtf";
 import { inGroup } from "../planned-change";
 import { StaleChange, StructureError, canonical, renamedBy, uuidOf, type StructureChange, type StyleApply } from "../structure";
 import { isObject } from "../database";
 import { checkOwned } from "../database-copy";
 import { cueKey, locate, plainOf, renamed, valueAt, type LoroKey, type StructureOp, type TypedNode } from "../database-structure";
-import { lookFrom, prepareStyle, restyle, restyledLines, restyleRtf, styleAttributeCopies, styleUuids, wordSources, type SlideStyle } from "../style";
+import {
+  balanced,
+  isTextElement,
+  lookFrom,
+  prepareStyle,
+  restyle,
+  restyledLines,
+  restyleRtf,
+  styleAttributeCopies,
+  styleUuids,
+  wordSources,
+  type SlideStyle,
+} from "../style";
 import { compareLook, lookChanges } from "../style-look";
 import type { Edit, StructureKind } from "../edit";
 import { cueIn } from "./shared";
@@ -56,17 +68,24 @@ const plannedOn = (slide: any, change: StyleApply) =>
 /** The slide a change restyles, an `rv.data.PresentationSlide` in a decoded message, as found there; none if it is not. */
 const slideIn = (raw: RawDoc, change: StyleApply): any => cueIn(raw, change.cueUuid)?.actions?.[change.actionIndex]?.slide?.presentation;
 
+/** A box's uuid as compared: ProPresenter writes one in either case, and a database's in the case of the document it is copied from. */
+const uuidKey = (uuid: string | undefined) => uuid?.toLowerCase() ?? null;
+
 /**
  * Whether a restyled slide, as read back, has what restyling promised that
  * reads the same in a `.pro` file and through a database's conversion: its
- * words, box by box, each in the box that held them; and the style's look.
+ * words, box by box, each in the box that held them; every text box's RTF
+ * closing every group it opens, which its words can read back right
+ * without; and the style's look.
  */
 export function restyleReadsBack(slide: any, change: StyleApply): boolean {
   if (!slide) return false;
   // Read from the style's text boxes only: a shape the style brings keeps text of its own.
   const words = wordSources(slide, true);
   if (canonical(words.map((w) => w.lines)) !== canonical(change.words.map((w) => w.lines))) return false;
-  if (canonical(words.map((w) => w.uuid ?? null)) !== canonical(change.words.map((w) => w.uuid ?? null))) return false;
+  if (canonical(words.map((w) => uuidKey(w.uuid))) !== canonical(change.words.map((w) => uuidKey(w.uuid)))) return false;
+  const texts: any[] = (slide.base_slide?.elements ?? []).filter(isTextElement);
+  if (!texts.every((wrapper) => balanced(decodeRtf(wrapper.element.text.rtf_data)))) return false;
   const { differences, boxFont } = compareLook(slide, styleOf(change));
   return differences.length === 0 && !boxFont;
 }
@@ -251,6 +270,11 @@ function withWords(elements: TypedNode[], style: SlideStyle, change: StyleApply)
     if (attributes?.type !== "Map") return out;
     const list = child(attributes, "custom_attributes");
     const own = items(list);
+    // A box with no list of attributes has none to copy: no list is made for it, whose kind nothing would say.
+    if (list === undefined || list.type === "Value") {
+      if ((style.baseSlide.elements[i].element.text.attributes?.custom_attributes ?? []).length > 0) throw new FixError("documentShape");
+      return out;
+    }
     const decoded: any[] = style.baseSlide.elements[i].element.text.attributes?.custom_attributes ?? [];
     // The list as the conversion read it, one for one: an attribute found by its place is the one the plan read.
     if (own.length !== decoded.length) throw new FixError("documentShape");
@@ -261,7 +285,7 @@ function withWords(elements: TypedNode[], style: SlideStyle, change: StyleApply)
       }
       return { type: "Map", value: { ...attribute.value, range: { type: "Value", value: range } } };
     });
-    attributes.value.custom_attributes = { type: list?.type === "List" ? "List" : "MovableList", value: copies };
+    attributes.value.custom_attributes = { type: list.type, value: copies };
     return out;
   });
 }
@@ -299,7 +323,8 @@ function restyleOps(root: any, message: RawDoc, change: StyleApply): StructureOp
   const loro = change.style.loro;
   const style = styleOf(change);
   if (!loro || loro.slide.type !== "Map") throw new FixError("documentShape");
-  const elements = items(child(loro.slide, "elements"));
+  const elementList = child(loro.slide, "elements");
+  const elements = items(elementList);
   const order = child(loro.slide, "element_build_order");
   if (elements.length !== (style.baseSlide.elements ?? []).length) throw new FixError("documentShape");
   checkOwned(
@@ -310,9 +335,11 @@ function restyleOps(root: any, message: RawDoc, change: StyleApply): StructureOp
 
   const at: LoroKey[] = [...slidePath, "base_slide"];
   const ops: StructureOp[] = [
-    ...replaceList(at, "elements", base.elements, { type: "MovableList", value: withWords(elements, style, change) }),
+    // A list of the kind the style's document holds, where the slide has none to put them in.
+    ...replaceList(at, "elements", base.elements, { type: elementList!.type, value: withWords(elements, style, change) }),
     ...replaceList(at, "element_build_order", base.element_build_order, order && renamedNode(order, change.uuids)),
   ];
+  // A slide's background and size: a value, as ProPresenter keeps a colour or a size, over a value.
   for (const field of REPLACED.slice(2)) {
     const node = child(loro.slide, field) ?? { type: "Value", value: null };
     if (canonical(plainOf(node)) === canonical(base[field] ?? null)) continue;

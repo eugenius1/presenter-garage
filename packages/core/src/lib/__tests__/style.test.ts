@@ -20,6 +20,10 @@ import { examine } from "../examine";
 import { hasRealLibrary, libraryFiles, readWorkspaceFile } from "./corpus";
 import { syntheticTextPresentation } from "./synthetic";
 import { applyStyle } from "./restyle";
+import { encodeLook, slideOf } from "../style";
+import { planStructure } from "../structure-plan";
+import { restyleReadsBack } from "../edit-kinds/apply-style";
+import type { StyleApply } from "../structure";
 
 const Slide = messageType("rv.data.Slide");
 const ThemeDocument = messageType("rv.data.Template.Document");
@@ -190,6 +194,24 @@ describe("applying a style to a presentation", () => {
     for (const s of slides) {
       expect(s.elements[0].build_in.elementUUID.string).toBe(s.elements[0].element.uuid.string);
     }
+  });
+
+  it("reads a restyled slide back only with every text box's groups closed, its uuids in either case", () => {
+    const style = styleSlide();
+    const raw = decodePresentation(syntheticTextPresentation());
+    const [change] = planStructure(raw, [{ kind: "applyStyle", slideIndex: 0, style: { name: style.name, look: encodeLook(style) } }], {}) as StyleApply[];
+    const slide = slideOf(slidesInOrder(decodePresentation(applyStyle(syntheticTextPresentation(), style).bytes))[0].cue);
+    expect(restyleReadsBack(slide, change)).toBe(true);
+    // The box written as ProPresenter 22 might, in the other case: the same box.
+    const box = slide.base_slide.elements[0].element;
+    const uuid: string = box.uuid.string;
+    box.uuid.string = uuid === uuid.toUpperCase() ? uuid.toLowerCase() : uuid.toUpperCase();
+    expect(box.uuid.string).not.toBe(uuid);
+    expect(restyleReadsBack(slide, change)).toBe(true);
+    // Its words read back right from a document whose last group never closes: not the box restyling makes.
+    box.text.rtf_data = new TextEncoder().encode(decodeRtf(box.text.rtf_data).replace(/}$/, ""));
+    expect(linesOf(decodeRtf(box.text.rtf_data))).toEqual(change.words[0].lines);
+    expect(restyleReadsBack(slide, change)).toBe(false);
   });
 
   it("gives a style box with no words to take a fresh identity", () => {
