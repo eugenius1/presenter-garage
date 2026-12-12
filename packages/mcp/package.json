@@ -16,7 +16,7 @@
     "url": "git+https://github.com/eugenius1/presenter-garage.git",
     "directory": "packages/mcp"
   },
-  "homepage": "https://github.com/eugenius1/presenter-garage#for-ai-assistants-mcp",
+  "homepage": "https://github.com/eugenius1/presenter-garage#mcp-server",
   "bin": {
     "presenter-garage-mcp": "dist/presenter-garage-mcp.mjs"
   },

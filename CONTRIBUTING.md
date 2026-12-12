@@ -558,17 +558,19 @@ merged there.
 ## Releasing
 
 `.github/workflows/release.yml` makes a release from `main`: a GitHub
-release carrying `presenter-garage.mcpb`, and `presenter-garage-mcp` *staged*
-on npm. Nothing about it is committed, so there is no version to bump first.
+release carrying `presenter-garage.mcpb`, and two npm packages *staged*:
+`presenter-garage-mcp`, the MCP server, and `presenter-garage`, the command
+line. Nothing about it is committed, so there is no version to bump first.
 
 1. **Actions → Release → Run workflow**, on `main`, choosing patch, minor
    or major. It takes the next version from the latest release, stamps it
    into every package, runs `npm run check` at that version, then creates
    the release, with generated notes and the extension already attached.
-2. **Approve the staged version** with `npm stage list presenter-garage-mcp`
-   and `npm stage approve <stage-id>`, or **Approve** under *Staged
-   Packages* on npmjs.com. Both ask for two-factor authentication; until
-   then nothing reaches `npx` users. This step is manual on purpose.
+2. **Approve the staged versions**, one per package, with `npm stage list
+   presenter-garage-mcp`, `npm stage list presenter-garage` and `npm stage
+   approve <stage-id>`, or **Approve** under *Staged Packages* on
+   npmjs.com. Both ask for two-factor authentication; until then nothing
+   reaches `npx` users. This step is manual on purpose.
 
 Publishing a GitHub release by hand still works, for a pre-release say:
 tag it `vX.Y.Z` or `vX.Y.Z-beta.1` and the same run builds that commit and
@@ -594,12 +596,39 @@ of releases also suits the desktop app's updates, which look at the same
 "latest" release.
 
 npm accepts the workflow through trusted publishing (OIDC), so there is no
-npm token in the repository's secrets. Its trusted publisher on npmjs.com is
-user `eugenius1`, repository `presenter-garage`, workflow `release.yml`,
-allowed to stage only. npm checks those names at publish time, so renaming
-the workflow or the repository breaks publishing until the publisher is
-recreated to match. A trusted publisher can only be attached to a package
-that exists, which is why 0.1.0 was published by hand.
+npm token in the repository's secrets. Each package has its own trusted
+publisher on npmjs.com: user `eugenius1`, repository `presenter-garage`,
+workflow `release.yml`, allowed to stage only. npm checks those names at
+publish time, so renaming the workflow or the repository breaks publishing
+until the publishers are recreated to match. A trusted publisher can only
+be attached to a package that exists (`npm trust`: "Package must exist"),
+which is why `presenter-garage-mcp` 0.1.0 was published by hand.
+
+`presenter-garage`, the command line, is new to npm, so its first version
+is published by hand too, once:
+
+1. **Run the release** as above. The server is staged as usual; *Stage the
+   command line's npm package* then fails, since npm has no trusted
+   publisher for a package that does not exist yet. Approve the server's
+   stage as usual.
+2. **Publish the command line by hand** from that run: download its
+   `release` artifact (**Actions → the run → Artifacts**), unzip it, and,
+   logged in to npm as `eugenius1` (`npm login`), run
+   `npm publish presenter-garage-X.Y.Z.tgz --access public`. npm asks for
+   two-factor authentication. That tarball is the one the run built and
+   checked, at the release's version.
+3. **Add its trusted publisher**: on npmjs.com, **presenter-garage →
+   Settings → Trusted publishing → GitHub Actions**, with organisation or
+   user `eugenius1`, repository `presenter-garage`, workflow filename
+   `release.yml` and no environment, allowed to stage only. Or, with npm
+   11.15 or later: `npm trust github presenter-garage --file release.yml
+   --repo eugenius1/presenter-garage --allow-stage-publish`.
+4. **Close the door on tokens**: under **Settings → Publishing access**,
+   choose *Require two-factor authentication and disallow tokens*, as
+   `presenter-garage-mcp` has.
+
+From the next release on, both packages are staged by the run and approved
+as in step 2 above.
 
 ## Conventions
 
@@ -692,8 +721,11 @@ seven:
 - **`web`** (`@presenter-garage/web`, private): the browser app — React
   and the two browser-only pieces of `lib/`, persistence and routing.
 - **`mcp`** (`presenter-garage-mcp`, published to npm): the MCP server.
-- **`cli`** (`@presenter-garage/cli`, private): the `presenter-garage`
-  command, `npm run cli -- <command>` from a checkout. Each command is an
+- **`cli`** (`presenter-garage`, published to npm): the `presenter-garage`
+  command, also installed as `pgarage`, `npm run cli -- <command>` from a
+  checkout. Bundled into one file as the server is, so it ships with no
+  dependencies. The repository's root package is `presenter-garage-monorepo`,
+  so the name is the command line's alone. Each command is an
   operation of the catalogue (`commands.ts`: `sources`, `ls`, `show`,
   `check`, `rules`, `dump`, `compare`, `duplicates` and `plan-sync`), with
   only what a terminal adds: its name, which fields its arguments fill,
