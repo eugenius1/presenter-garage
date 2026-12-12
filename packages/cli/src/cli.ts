@@ -8,6 +8,7 @@ import { defaultReviewsDir } from "@presenter-garage/node/review";
 import { defaultRulesDir, rulesSearchDirs } from "@presenter-garage/node/rules";
 import { WorkspaceSession } from "@presenter-garage/node/session";
 import { UserError, openRoots } from "@presenter-garage/node/workspace";
+import { defaultBackupDir, openBackupDir } from "@presenter-garage/node/write";
 import { COMMANDS, type Command, type OwnOption, type Ran } from "./commands";
 
 /**
@@ -15,9 +16,11 @@ import { COMMANDS, type Command, type OwnOption, type Ran } from "./commands";
  * each (`./commands.ts`), with options made from what each operation takes.
  *
  * What goes to the terminal is what the operation answers, as a person
- * reads it: counts and paths for whatever writes files, never a lyric unless
- * a command is asked for one. A list that grows with the workspace is
- * printed whole, or with `--out`, written whole to a file instead.
+ * reads it: counts and paths for whatever writes files, and lyrics only
+ * where the MCP tool gives them too -- `show`, the lines `ls --text` finds,
+ * and with `--json`, the line each of `check`'s rule breaks is on. A list
+ * that grows with the workspace is printed whole, or with `--out`, written
+ * whole to a file instead.
  */
 
 export interface Io {
@@ -147,6 +150,9 @@ it takes.
 A source is a folder of .pro files, a ProPresenter 22 workspace folder, or
 "active" (the workspace ProPresenter has open), with a label in front:
   bas=private/machines/bas   haut=active
+A presentation, file or folder after a source is a path inside it, as ls
+lists it (Chants/Gloire.pro); every other path is from the folder the
+command runs in.
 
 Options every command takes:
 ${everyOption().join("\n")}
@@ -170,8 +176,21 @@ function commandHelp(command: Command): string {
     ...(command.operation.grows ? [optionLine("out", WHOLE)] : []),
     ...everyOption(),
   ];
-  // The operation names its fields as the MCP server takes them, `notUsedSince`, which the options below are made from.
-  return [`Usage: presenter-garage ${synopsis(command)} [options]`, "", wrap(command.operation.description, 0), "", "Options:", ...options].join("\n");
+  return [
+    `Usage: presenter-garage ${synopsis(command)} [options]`,
+    "",
+    wrap(command.operation.description, 0),
+    "",
+    // Said once, for every surface: it names fields and other tools as the MCP server has them.
+    wrap(
+      `Said as the MCP server's ${command.operation.name} tool says it: a field it names is an argument above or an option ` +
+        "below (notUsedSince is --not-used-since), and a tool it names is the server's.",
+      0
+    ),
+    "",
+    "Options:",
+    ...options,
+  ].join("\n");
 }
 
 class UsageError extends Error {}
@@ -272,8 +291,12 @@ async function prepare(command: Command, args: readonly string[], values: Values
 
   const backupDir = values["backup-dir"];
   const session = new WorkspaceSession({ readOnly: !command.editing, ...(typeof backupDir === "string" && { backupDir: path.resolve(backupDir) }) });
-  const opens = named[0]?.dir ?? (await command.opens?.(checked));
-  const root = opens === undefined ? undefined : (await session.open(opens, "named")).root;
+  const reads = named.length ? named.map((n) => n.dir) : ((await command.opens?.(checked)) ?? []);
+  // Refused before the session makes it, inside the other workspace a plan reads as much as the one it opens.
+  if (command.editing && reads.length) {
+    await openBackupDir(typeof backupDir === "string" ? path.resolve(backupDir) : defaultBackupDir(), await openRoots(reads));
+  }
+  const root = reads.length ? (await session.open(reads[0], "named")).root : undefined;
   // Each workspace named, by its real folder, as the operation reads it.
   const byRoot = new Map<string, string>();
   for (const [i, { label, dir }] of named.entries()) byRoot.set(i === 0 && root ? root : (await openRoots([dir]))[0], label);
@@ -284,7 +307,7 @@ async function prepare(command: Command, args: readonly string[], values: Values
     rulesDir,
     reviewsDir: defaultReviewsDir(),
     signal: new AbortController().signal,
-    // Only the workspaces named on the command line are read: naming one is the person's leave to read it.
+    // Only the workspaces named on the command line, or in a file named on it, are read: naming one is the person's leave.
     approve: async () => "accept" as const,
     reading: (at) => reading(byRoot.get(at), legacy, io),
   };
@@ -299,7 +322,7 @@ async function asField(field: Field, value: string | boolean | (string | boolean
     try {
       return JSON.parse(await fs.readFile(path.resolve(value), "utf8"));
     } catch (e) {
-      throw new UserError(`--${flag(field.name)} takes a JSON file: ${value} could not be read as one (${(e as Error).message}).`);
+      throw new InputError(`--${flag(field.name)} takes a JSON file: ${value} could not be read as one (${(e as Error).message}).`);
     }
   }
   return LOCAL.has(field.name) ? path.resolve(value) : value;
@@ -312,9 +335,9 @@ function reading(label: string | undefined, legacy: ReadonlyMap<string, string>,
     ...(label !== undefined && { label }),
     ...(folder !== undefined && { legacy: folder }),
     ...(io.interactive && {
-      progress: (done: number, total: number) => {
+      progress: (done: number, total: number, name: string) => {
         if (done === total) io.err("\r\x1b[K");
-        else if (done === 0 || done % 25 === 0) io.err(`\rReading ${label ?? "the workspace"}: ${done} of ${total}`);
+        else if (done === 0 || done % 25 === 0) io.err(`\rReading ${name}: ${done} of ${total}`);
       },
     }),
   };

@@ -291,8 +291,9 @@ a phrase, and `show <source> <presentation>` prints one presentation's slides
 or, with `--revisions`, a ProPresenter 22 one's history. Each command is one
 of the MCP server's tools at a terminal, the same code taking the same
 options, and `presenter-garage <command> --help` says what each takes. `ls`
-and `check` take `--out` too, and then write the whole answer there instead
-of printing it. Each run makes a new folder of its own inside `--out`,
+and `check` take `--out` too: `ls` then writes its whole list there instead
+of printing it, and `check` every break with the slides around it. Each run
+makes a new folder of its own inside `--out`,
 named for the command and the time (`compare-2026-11-26T10-12-02Z`), and
 prints where; never inside, nor holding, a workspace the run reads. Nothing already in `--out` is replaced
 or removed, so earlier runs, and any a failure stopped part way, stay
@@ -324,7 +325,8 @@ such file is found, it shows only that it was not edited since the
 upgrade. Edits after the upgrade are dated from the workspace's own change
 history, leaving out
 what ProPresenter saves just from opening a song. Every command takes `--json`, and
-lyrics reach the terminal only from `show` and the lines `ls --text` finds.
+lyrics reach the terminal only from `show`, the lines `ls --text` finds and,
+with `--json`, the line each of `check`'s rule breaks is on.
 It reads, writes into `--out`, and makes review folders; it never writes to
 a workspace, and has no command that applies a plan. It needs Node 22.13 or
 later.

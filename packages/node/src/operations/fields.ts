@@ -6,7 +6,8 @@ import type { AnyOperation, Input, Operation, Shape } from "./operation";
  * An operation's input as a surface other than a model asks for it: field by
  * field, each a plain value a command line takes as an option, or JSON. The
  * MCP server hands the zod schemas to its client as they are; the command
- * line makes its options from these (`packages/cli/src/commands.ts`), so
+ * line makes its options from these (`optionFields()` in
+ * `packages/cli/src/cli.ts`), so
  * what each operation takes is still said once, in the catalogue.
  */
 

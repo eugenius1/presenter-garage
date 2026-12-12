@@ -13,6 +13,8 @@ import { sqlite, writeLibrary, writeRegistry, writeWorkspace, type SongSpec } fr
  * The command end to end, over a folder of `.pro` files ("bas") and a
  * ProPresenter 22 workspace ("haut") built for the test, with the folder of
  * files the workspace was made from beside it for its older edit dates.
+ * Home is a temporary folder, so no run reads the rules a developer keeps in
+ * Documents/PresenterGarage.
  */
 
 const VERSE = { name: "Couplet 1", slides: [["Que ton nom soit glorifié"], ["Pour toujours"]] };
@@ -31,6 +33,7 @@ let bas: string;
 let haut: string;
 let registry: string;
 let legacy: string;
+const saved = { HOME: process.env.HOME, XDG_DATA_HOME: process.env.XDG_DATA_HOME, APPDATA: process.env.APPDATA };
 
 function capture(): Io & { stdout: string; stderr: string } {
   const io = {
@@ -55,6 +58,7 @@ function runFolder(out: string): string {
 describe.skipIf(!sqlite)("presenter-garage", () => {
   beforeAll(() => {
     tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pg-cli-")));
+    for (const key of ["HOME", "XDG_DATA_HOME", "APPDATA"] as const) process.env[key] = path.join(tmp, "home");
     bas = path.join(tmp, "bas");
     registry = path.join(tmp, "Workspaces");
     haut = path.join(registry, "ebcb5c83-0000-4000-8000-000000000000");
@@ -95,7 +99,13 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
     writeRegistry(registry, haut, legacy);
   });
 
-  afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  afterAll(() => {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
 
   describe("compare", () => {
     /** The folder the run made inside `--out`. */
@@ -291,6 +301,17 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
       expect(io.stdout).toContain(`bas: 1 not read; ${index} says which, and why`);
       expect(io.stdout).not.toContain("Ancienne");
       expect(JSON.parse(fs.readFileSync(index, "utf8")).source.failures).toEqual([{ file: "Chants/Chords.pro", reason: expect.stringContaining("This is a text file") }]);
+    });
+
+    it("dates a ProPresenter 22 workspace from the folder --legacy names for it, and shows its progress at a terminal", async () => {
+      const io = capture();
+      io.interactive = true;
+      expect(await run(["dump", `haut=${haut}`, "--legacy", `haut=${bas}`, "--out", path.join(tmp, "dump-legacy")], io)).toBe(0);
+      const index = JSON.parse(fs.readFileSync(path.join(runFolder(path.join(tmp, "dump-legacy")), "index.json"), "utf8"));
+      expect(index.source.legacy).toBe(bas);
+      // Redrawn in place under the workspace's label, and cleared once it is read.
+      expect(io.stderr).toContain("\rReading haut: 0 of 5");
+      expect(io.stderr.endsWith("\r\x1b[K\n")).toBe(true);
     });
 
     it("keeps Libraries/ in a song's path where not every song is under it", async () => {

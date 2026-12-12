@@ -111,7 +111,7 @@ describe("check", () => {
     expect(await run(["check", `lib=${library}`, "--rules-dir", team, "--rules", trial, "--json"], io)).toBe(0);
     expect(JSON.parse(io.stdout)).toMatchObject({ rules: { inline: true, rules: 1 }, totals: { repeats: 1 } });
     const broken = capture();
-    expect(await run(["check", `lib=${library}`, "--rules", path.join(tmp, "absent.json")], broken)).toBe(1);
+    expect(await run(["check", `lib=${library}`, "--rules", path.join(tmp, "absent.json")], broken)).toBe(2);
     expect(broken.stderr).toContain("--rules takes a JSON file");
   });
 
@@ -194,6 +194,18 @@ describe("rules", () => {
     const json = capture();
     expect(await run(["rules", "--rules-dir", team, "--json"], json)).toBe(0);
     expect(JSON.parse(json.stdout)).toMatchObject({ markdown: { text: "# Our rules\n" }, stale: true, checks: expect.any(Object) });
+  });
+
+  it("says a rules.json that cannot be used is the reason check refuses", async () => {
+    const broken = path.join(tmp, "broken-rules");
+    fs.mkdirSync(broken);
+    fs.writeFileSync(path.join(broken, "rules.json"), JSON.stringify({ version: 1, rules: [{ id: "x" }], exceptions: [] }));
+    const io = capture();
+    expect(await run(["rules", "--rules-dir", broken], io)).toBe(0);
+    expect(io.stdout).toMatch(/^Rules: rules\.json cannot be used, so check refuses to run until it is put right:\n[^]*check must be one of/);
+    expect(io.stdout).not.toContain("No RULES.md or rules.json found");
+    expect(io.stdout).not.toContain("default text checks");
+    expect(await run(["check", `lib=${library}`, "--rules-dir", broken], capture())).toBe(1);
   });
 
   it("says where it looked when there are none, and writes nothing", async () => {

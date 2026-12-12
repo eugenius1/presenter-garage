@@ -97,6 +97,17 @@ describe("plan-sync", () => {
     expect(fs.readdirSync(written.out).sort()).toEqual(["sync.json", "sync.txt"]);
   });
 
+  it("keeps the backup folder out of the other workspace as well as the base", async () => {
+    const { folder, decisions } = await decided("a");
+    const inside = path.join(bas, "Backups");
+    const io = capture();
+    expect(await run(["plan-sync", folder, decisions, "--review", path.join(tmp, "plans-c"), "--backup-dir", inside], io)).toBe(1);
+    expect(io.stderr).toContain(`The backup folder ${inside} is inside a workspace`);
+    // Refused before it was made.
+    expect(fs.existsSync(inside)).toBe(false);
+    expect(fs.existsSync(path.join(tmp, "plans-c"))).toBe(false);
+  });
+
   it("needs both files and --review", async () => {
     expect(await run(["plan-sync", "compare.json"], capture())).toBe(2);
     expect(await run(["plan-sync", "compare.json", "decisions.json"], capture())).toBe(2);

@@ -34,7 +34,8 @@ export type Answer = "accept" | "decline" | "cancel";
 /**
  * What the person is asked to approve: reading a workspace other than the one
  * open. Never the model's to answer. A command line asks nothing: it reads
- * only the workspaces named on it, and naming one is the person's leave.
+ * only the workspaces named on it, or in a file named on it (plan-sync's
+ * compare.json), and naming one is the person's leave.
  */
 export interface Approval {
   /** What the person is asked. */
@@ -72,7 +73,8 @@ export interface SourcesDirs {
 export interface Reading {
   label?: string;
   legacy?: string;
-  progress?: (done: number, total: number) => void;
+  /** Told each file as it is read, with the label the workspace is read under. */
+  progress?: (done: number, total: number, label: string) => void;
 }
 
 /** What an operation runs with: the workspace open, where things are, and what its surface can do for it. */
@@ -103,7 +105,8 @@ export interface OperationContext {
  */
 export function readWhole(ctx: Pick<OperationContext, "reading">, root: string, options: ReadOptions = {}, label?: string): Promise<Source> {
   const { label: called, legacy, progress } = ctx.reading?.(root) ?? {};
-  return readSource({ label: label ?? called ?? labelOf(root), path: root }, { ...options, ...(legacy && { legacy }), ...(progress && { progress }) });
+  const name = label ?? called ?? labelOf(root);
+  return readSource({ label: name, path: root }, { ...options, ...(legacy && { legacy }), ...(progress && { progress: (done, total) => progress(done, total, name) }) });
 }
 
 /** An operation's input, field by field, as zod schemas. */

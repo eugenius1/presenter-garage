@@ -24,6 +24,7 @@ import { planRevert } from "../database-revert";
 import { changeNumbers, chosenNow, createReview, needNewPlan, readReview, writtenIn, type Review } from "../review";
 import type { OpenedWorkspace } from "../session";
 import { UserError, openRoots } from "../workspace";
+import { openBackupDir } from "../write";
 import { defineOperation, readWhole, writeWhole, type OperationContext } from "./operation";
 import { absolutePath, doubtAbout } from "./out-ops";
 
@@ -350,6 +351,9 @@ export const planSyncOp = defineOperation({
       );
     }
     const [otherRoot] = await openRoots([input.compare[other].root]);
+    // Checked against the open workspace when it was opened, and never against this one: a review applied with its
+    // backups inside the other workspace would leave copies there that ProPresenter lists, and can edit.
+    await openBackupDir(open.backupDir, [open.root, otherRoot]);
     // The other workspace is read only once the person has let it be, as compare_workspaces asks.
     const answer = await ctx.approve({
       message:

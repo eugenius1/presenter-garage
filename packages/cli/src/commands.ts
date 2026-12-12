@@ -4,7 +4,8 @@ import { createI18n, detectLanguage, type Lang } from "@presenter-garage/core/i1
 import { shownGroupName } from "@presenter-garage/core/lib/slide-context";
 import { CATALOGUE, type AnyOperation } from "@presenter-garage/node/operations/catalogue";
 import { findingHeading, type CheckResult, type RulesAnswer } from "@presenter-garage/node/operations/check";
-import type { PresentationContent, PresentationListing, SearchResult } from "@presenter-garage/node/operations/presentations";
+import type { PresentationListing, SearchResult } from "@presenter-garage/node/operations/presentations";
+import type { readPresentationOp } from "@presenter-garage/node/operations/read-ops";
 import { InputError } from "@presenter-garage/node/operations/fields";
 import { summaryText } from "@presenter-garage/node/commands/compare";
 import { foundText, type Found } from "@presenter-garage/node/commands/discover";
@@ -24,8 +25,8 @@ import { readSyncInput } from "@presenter-garage/node/commands/sync";
  * Only what reads, writes into `--out`, or makes a review folder is here. A
  * command line never applies a plan: that asks the person to choose every
  * change (AGENTS.md's guard 3), which the MCP server's form and review page
- * do, and a terminal does not yet. The operations that ask the person or
- * show them a page are the MCP server's alone.
+ * do, and a terminal does not yet (#137). The operations that ask the person
+ * or show them a page are the MCP server's alone.
  */
 
 /** What comes before the options. */
@@ -63,8 +64,8 @@ export interface Command {
   fills?: { fields: readonly string[]; values(labels: readonly string[], options: { prefer?: string }): Record<string, unknown> };
   /** What a field is when it is not given, where the command line knows better than the operation, and that default as its help says it. */
   defaults?: Record<string, { value(): unknown; said: string }>;
-  /** The workspace it opens, where no argument names it: one its input names. */
-  opens?(input: Record<string, unknown>): Promise<string>;
+  /** The workspaces it reads, where no argument names them, from its input: the first is the one it opens. */
+  opens?(input: Record<string, unknown>): Promise<string[]>;
   /** Open with a backup folder, as the plan it makes is applied from one. */
   editing?: true;
   /** The answer, as a person reads it at a terminal. */
@@ -80,7 +81,6 @@ const operation = (name: string): AnyOperation => {
 };
 
 /** Defined with the type of answer each operation gives, which `never` above leaves to each. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const command = <R, W = never>(c: Omit<Command, "text" | "written"> & { text(result: R, ran: Ran): string | Promise<string>; written?(result: W, ran: Ran): string }) => c as Command;
 
 /** A path inside the workspace, as `show` takes it back. */
@@ -112,9 +112,10 @@ function listingText(result: PresentationListing | SearchResult, ran: Ran): stri
   return [...result.presentations.map((p) => `${inside(ran, p.path)}${shown(p)}`), plural(result.presentations.length, "presentation"), ...notes].join("\n");
 }
 
-type Revisions = { path: string; revisions: { id: string; from?: string; to?: string; by: string; message?: string; changes: number; openedOnly: boolean }[] };
+/** What read_presentation answers: the slides, or with `revisions`, the presentation's revisions. */
+type Shown = Awaited<ReturnType<NonNullable<(typeof readPresentationOp)["run"]>>>;
 
-function presentationText(result: PresentationContent | Revisions, ran: Ran): string {
+function presentationText(result: Shown, ran: Ran): string {
   const lines = [`=== ${inside(ran, result.path)}`];
   if (!("slides" in result)) {
     for (const r of result.revisions) {
@@ -173,7 +174,13 @@ function checkWritten(result: CheckWritten): string {
 function rulesText(answer: RulesAnswer): string {
   const lines: string[] = [];
   const set = answer.json?.rules;
-  lines.push(set ? `Rules: ${answer.json!.path}` : "Rules: none compiled, so a check runs the default text checks");
+  lines.push(
+    set
+      ? `Rules: ${answer.json!.path}`
+      : answer.problems
+        ? "Rules: rules.json cannot be used, so check refuses to run until it is put right:"
+        : "Rules: none compiled, so a check runs the default text checks"
+  );
   if (answer.markdown) lines.push(`From:  ${answer.markdown.path}`);
   if (set) {
     const tiers: Record<string, number> = { 1: 0, 2: 0, 3: 0, off: 0 };
@@ -188,10 +195,12 @@ function rulesText(answer: RulesAnswer): string {
     lines.push(
       set
         ? `${answer.markdown.path} has changed since ${answer.json!.path} was compiled from it: compile it again.`
-        : `${answer.markdown.path} has not been compiled into rules.json yet.`
+        : answer.problems
+          ? `Compile ${answer.markdown.path} into rules.json again to put it right.`
+          : `${answer.markdown.path} has not been compiled into rules.json yet.`
     );
   }
-  if (!answer.markdown && !answer.json) lines.push(`No RULES.md or rules.json found in ${answer.searched.join(" or ")}.`);
+  if (!answer.markdown && !answer.json && !answer.problems) lines.push(`No RULES.md or rules.json found in ${answer.searched.join(" or ")}.`);
   return lines.join("\n");
 }
 
@@ -210,7 +219,7 @@ const SOURCE: Argument = { field: "source", shown: "<source>", source: true };
 export const COMMANDS: readonly Command[] = [
   command<Found>({ name: "sources", operation: operation("find_workspaces"), args: [], text: (found) => foundText(found) }),
   command<PresentationListing | SearchResult>({ name: "ls", operation: operation("list_presentations"), args: [SOURCE], text: listingText }),
-  command<PresentationContent | Revisions>({
+  command<Shown>({
     name: "show",
     operation: operation("read_presentation"),
     args: [SOURCE, { field: "path", shown: "<presentation>" }],
@@ -269,12 +278,12 @@ export const COMMANDS: readonly Command[] = [
     ],
     own: ["backup-dir"],
     editing: true,
-    // The base, which the plan is made for and its review applied in.
+    // The base, which the plan is made for and its review applied in, then the other.
     async opens(input) {
       const given = input.compare as string;
       const file = (await fs.stat(given).catch(() => undefined))?.isDirectory() ? path.join(given, "compare.json") : given;
       const { compare } = await readSyncInput(file, input.decisions as string);
-      return compare[compare.base].root;
+      return [compare[compare.base].root, compare[compare.base === "a" ? "b" : "a"].root];
     },
     async text(r, ran) {
       const report = (await fs.readFile(r.report.text, "utf8")).trimEnd();
