@@ -184,7 +184,8 @@ export interface SlidePlan {
   textBoxes: string[][];
 }
 
-function slideOf(cue: any): any {
+/** The slide a cue shows, its `rv.data.PresentationSlide`; none for a cue that is not a slide. */
+export function slideOf(cue: any): any {
   return (cue.actions ?? []).find((a: any) => a.slide?.presentation)?.slide.presentation;
 }
 
@@ -201,7 +202,8 @@ function commonestMacro(macrosBySlide: string[][]): string | undefined {
   return ranked[0][0];
 }
 
-function isTextElement(wrapper: any): boolean {
+/** Whether an element is one of the boxes that take words: marked as a text element, with RTF. */
+export function isTextElement(wrapper: any): boolean {
   return ((wrapper.info ?? 0) & TEXT_ELEMENT) !== 0 && ArrayBuffer.isView(wrapper.element?.text?.rtf_data);
 }
 

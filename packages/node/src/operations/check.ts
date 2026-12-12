@@ -8,7 +8,17 @@ import { contextWindows, shownGroupName, slideHeading } from "@presenter-garage/
 import { isFile, isInside, UserError, resolveInRoots } from "../workspace";
 import { realPath } from "../commands/out-folder";
 import { sha256 } from "../write";
-import { findRules, loadRules, RULES_JSON, RULES_MD, rulesConfiguration, saveRules, saveRulesInto, type LoadedRules } from "../rules";
+import {
+  findRules,
+  loadRules,
+  RULES_JSON,
+  RULES_MD,
+  rulesConfiguration,
+  saveRules,
+  saveRulesInto,
+  unusableStyles,
+  type LoadedRules,
+} from "../rules";
 import { songPath, sourceMeta, type Source } from "../commands/source";
 import { readWhole, type Reading } from "./operation";
 import type { Song, SongFinding } from "../commands/song";
@@ -267,9 +277,11 @@ export async function saveRulesFile(
   // some libraries may be for another ProPresenter folder's, whose list is
   // not this one, so its macros are asked of each song it runs on, when it
   // is checked.
-  const { macros } = await rulesConfiguration([root]);
+  const { macros, styleProblems } = await rulesConfiguration([root], set);
   const unknown = unknownMacros(set, { macros: macros ?? [] }, { library: undefined });
   if (unknown.length) throw new UserError(`These macros are not in ProPresenter's list: ${unknown.join(", ")}. Nothing was written.`);
+  const styles = unusableStyles(set, styleProblems);
+  if (styles.length) throw new UserError(`These rules name theme styles that cannot be compared with: ${styles.join("; ")}. Nothing was written.`);
   let saved;
   if (found?.markdown) {
     if (compiledFrom === undefined) {

@@ -5,7 +5,7 @@ import { findPresentations, isFile, UserError, openRoots, readFoundFile } from "
 import { explain } from "../presentations";
 import { documentAt, isEdit, registeredWorkspaces, databaseAt } from "../database";
 import { unknownMacros, type RuleSet } from "@presenter-garage/core/lib/rules";
-import { libraryOf, rulesConfiguration } from "../rules";
+import { libraryOf, rulesConfiguration, runnableRules, unusableStyles } from "../rules";
 import { fileEdited, nameKey, songOf, type Edited, type Song, type SongRules } from "./song";
 
 /**
@@ -66,10 +66,16 @@ export interface Source {
   legacy?: string;
   /** What kept the rules from being checked in full here: a configured list that could not be read. */
   ruleNotes: string[];
+  /**
+   * The rules noted rather than run here, by id: a `slide-style` rule whose
+   * theme style this workspace lacks. Each finds nothing here, so a
+   * comparison ranks neither side by it.
+   */
+  notRun?: string[];
 }
 
 /** Rules naming a macro ProPresenter's list lacks: the whole read's problem, not one song's. */
-class MacrosUnknown extends UserError {}
+class RulesUnusable extends UserError {}
 
 /** The root of the workspace ProPresenter 22 has open, or an error saying there is none. */
 export async function activeWorkspace(registry?: string): Promise<string> {
@@ -81,6 +87,13 @@ export async function activeWorkspace(registry?: string): Promise<string> {
 export interface ReadOptions {
   /** The folder of `.pro` files a workspace was made from, for edit dates before the upgrade. */
   legacy?: string;
+  /**
+   * What a `slide-style` rule naming a style this workspace has none of
+   * does: `refuse` the read, for a check, where a rule left out would read
+   * as every slide having the look; or `note` it and leave the rule out,
+   * for a comparison, whose other workspace need not hold the team's themes.
+   */
+  unusableStyles?: "refuse" | "note";
   /**
    * Leave the songs nobody has edited since the upgrade undated rather than
    * read that folder for their dates: for a caller that needs the words
@@ -114,18 +127,31 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
       ? { files: [options.within], truncated: false }
       : await findPresentations([options.within])
     : await findPresentations([root]);
-  const { problems: ruleNotes, ...config } = options.rules ? await rulesConfiguration([root]) : { problems: [] };
+  const { problems: ruleNotes, styleProblems, ...config } = options.rules
+    ? await rulesConfiguration([root], options.rules)
+    : { problems: [], styleProblems: new Map<string, string>() };
   // A macro name the list does not hold would make its rule find nothing, or
-  // everything; asked of each song's library once a song there opens, since a
+  // everything, and so would a theme style that is not there; asked of each song's library once a song there opens, since a
   // rule kept to one library needs its macros only where it runs, and a file
   // that will not open is reported like any other rather than stopping the rest.
   const askedLibraries = new Set<string | undefined>();
-  const askMacros = (library: string | undefined) => {
+  const askRules = (library: string | undefined) => {
     if (!options.rules || askedLibraries.has(library)) return;
     askedLibraries.add(library);
-    const unknown = unknownMacros(options.rules, config, { library });
+    // A rule noted rather than run asks nothing of the macro list.
+    const asked = options.unusableStyles === "note" ? runnableRules(options.rules, styleProblems) : options.rules;
+    const unknown = unknownMacros(asked, config, { library });
     if (unknown.length) {
-      throw new MacrosUnknown(`${spec.label}: the rules name macros ProPresenter's list does not have: ${unknown.join(", ")}`);
+      throw new RulesUnusable(`${spec.label}: the rules name macros ProPresenter's list does not have: ${unknown.join(", ")}`);
+    }
+    const styles = unusableStyles(options.rules, styleProblems, { library });
+    if (!styles.length) return;
+    if (options.unusableStyles !== "note") {
+      throw new RulesUnusable(`${spec.label}: the rules name theme styles that cannot be compared with: ${styles.join("; ")}`);
+    }
+    for (const problem of styles) {
+      const note = `${problem} The rule was not run on this workspace.`;
+      if (!ruleNotes.includes(note)) ruleNotes.push(note);
     }
   };
   const songs: Song[] = [];
@@ -166,14 +192,14 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
         edited = fileEdited(opened.raw, found.modified);
       }
       const library = libraryOf(root, file);
-      askMacros(library);
+      askRules(library);
       const rules: SongRules | undefined = options.rules && { set: options.rules, config, library };
       const song = songOf(relative, opened.raw, opened.doc, edited, rules);
       songs.push(song);
       if (edited.source === "none") undated.push(song);
     } catch (e) {
-      // Rules that name a macro the list lacks are wrong for every song, not one: the whole read stops.
-      if (!(e instanceof UserError) || e instanceof MacrosUnknown) throw e;
+      // Rules that name a macro the list lacks, or a style there is none of, are wrong for every song, not one: the whole read stops.
+      if (!(e instanceof UserError) || e instanceof RulesUnusable) throw e;
       failures.push({ file: relative, reason: e.message });
     }
   }
@@ -195,7 +221,14 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
     upgradedAt,
     legacy,
     ruleNotes,
+    ...(options.rules && options.unusableStyles === "note" && { notRun: notRunHere(options.rules, styleProblems) }),
   };
+}
+
+/** The `slide-style` rules of `set` a workspace with these style problems notes rather than runs, by id. */
+function notRunHere(set: RuleSet, styleProblems: ReadonlyMap<string, string>): string[] {
+  const runs = new Set(runnableRules(set, styleProblems).rules);
+  return set.rules.filter((rule) => !runs.has(rule)).map((rule) => rule.id);
 }
 
 /**

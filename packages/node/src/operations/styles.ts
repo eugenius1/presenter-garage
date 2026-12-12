@@ -2,45 +2,18 @@ import { type Fidelity } from "@presenter-garage/core/lib/decode";
 import {
   planStyle,
   presentationStyle,
-  StyleError,
   styleSlots,
-  themeStyles,
   type SkipReason,
   type SlideStyle,
   type StyleOptions,
 } from "@presenter-garage/core/lib/style";
 import { checkPresentationFidelity } from "@presenter-garage/core/lib/presentation";
-import { fold } from "@presenter-garage/core/lib/search";
 import { findThemes, UserError, readFoundFile, readWorkspaceFile } from "../workspace";
+import { readThemeStyles, styleProblem, themeStyle } from "../themes";
 import { open } from "../presentations";
 import { fidelityOf } from "./fidelity";
 
 /** Themes and slide styles: `list_themes` and `preview_style`. */
-
-/** A `StyleError` in words a model can act on; anything else is not ours to explain. */
-function styleProblem(e: unknown, source: string): unknown {
-  if (!(e instanceof StyleError)) return e;
-  switch (e.code) {
-    case "lossy":
-      return new UserError(`${source}: would not survive being written back, so its look is not copied.`);
-    case "noSuchSlide":
-      return new UserError(`${source} has no slide ${e.params.slide} (slideIndex ${Number(e.params.slide) - 1}).`);
-    case "noTextBox":
-      return new UserError(`The style "${e.params.style}" has no text box to put words in.`);
-    default:
-      return new UserError(`${source}: ${e.message}`);
-  }
-}
-
-/** A theme's styles, or why they cannot be read, as a `UserError` naming `source`. */
-function readThemeStyles(bytes: Uint8Array, source: string): SlideStyle[] {
-  try {
-    return themeStyles(bytes);
-  } catch (e) {
-    if (e instanceof StyleError) throw styleProblem(e, source);
-    throw new UserError(`${source}: not a ProPresenter theme (${(e as Error).message}).`);
-  }
-}
 
 /**
  * The slide styles each theme offers, in the theme's own order.
@@ -75,31 +48,9 @@ export interface StyleSource {
   style?: string | number;
 }
 
-async function loadThemeStyle(root: string, theme: string, style: string | number | undefined) {
-  const wanted = fold(theme);
-  const named = (await findThemes([root])).find((t) => fold(t.name) === wanted);
-  let bytes: Uint8Array;
-  try {
-    ({ bytes } = await readWorkspaceFile([root], named?.file ?? theme));
-  } catch (e) {
-    if (named || !(e instanceof UserError)) throw e;
-    throw new UserError(`No theme named "${theme}". \`list_themes\` lists the themes there are.`);
-  }
-
-  const styles = readThemeStyles(bytes, theme);
-  const names = styles.map((s, i) => `${i}: ${s.name}`).join(", ");
-  if (style === undefined) {
-    if (styles.length === 1) return styles[0];
-    throw new UserError(`Theme "${theme}" has ${styles.length} styles; pass \`style\` as a name or styleIndex: ${names}.`);
-  }
-  const found = typeof style === "number" ? styles[style] : styles.find((s) => fold(s.name) === fold(style));
-  if (!found) throw new UserError(`No style ${JSON.stringify(style)} in theme "${theme}". It has: ${names}.`);
-  return found;
-}
-
 async function loadStyle(root: string, { theme, fromPresentation, style }: StyleSource): Promise<SlideStyle> {
   if (!theme === !fromPresentation) throw new UserError("Give exactly one of `theme` and `fromPresentation`.");
-  if (theme) return loadThemeStyle(root, theme, style);
+  if (theme) return themeStyle([root], theme, style);
 
   if (typeof style !== "number") {
     throw new UserError("With `fromPresentation`, `style` is the slideIndex of the slide to copy, as read_presentation gives it.");

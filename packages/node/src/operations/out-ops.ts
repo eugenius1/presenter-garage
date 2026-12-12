@@ -102,8 +102,9 @@ export const compareWorkspaces = defineOperation({
     if (answer !== "accept") return { answer };
     if (ctx.signal.aborted) throw new UserError("The call was cancelled before the answer came back, so nothing was compared.");
     const rules = await loadRules(await findRules(undefined, ctx.rulesDirs));
-    const a = await readWhole(ctx, opened.root, { rules: rules.set }, names.open);
-    const b = await readWhole(ctx, root, { rules: rules.set }, names.other);
+    // A rule comparing slides with a theme the other workspace lacks is left out there and said, not the comparison refused.
+    const a = await readWhole(ctx, opened.root, { rules: rules.set, unusableStyles: "note" }, names.open);
+    const b = await readWhole(ctx, root, { rules: rules.set, unusableStyles: "note" }, names.other);
     return { answer, ...(await writing(() => writeCompare(dir, a, b, { prefer: names[prefer], rules, offers }))) };
   },
 });

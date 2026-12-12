@@ -99,6 +99,18 @@ ProPresenter's own lists of groups and macros. A group in a song matches a
 listed one by its exact name; a macro on a slide matches a listed one by its
 uuid.
 
+**Style** (a theme's slide style)
+One of the slides a ProPresenter theme offers, by its name in the theme.
+Applying it replaces a slide's elements with the style's and pours the
+slide's words into the style's text boxes; nothing records afterwards which
+style a slide came from.
+
+**Look** (of a slide)
+Everything about a slide's elements that applying a style sets: how many
+text boxes and other elements, each one's frame, fill, shadow and text
+settings, and what its text's RTF sets. Not its words, uuids or names. A
+slide has a style's look when nothing but those differs.
+
 **Stored group order**
 The order of a song's slides as ProPresenter numbers them: its groups as
 stored, each group's slides in order. Rules read slides in this order, never

@@ -276,7 +276,8 @@ function differencesOf(a: Song, b: Song, later: Later, options: CompareOptions):
   const breaksIn = (song: Song, group: Group | undefined): [number, number, number] => {
     const index = group ? song.groups.indexOf(group) : -1;
     const counts: [number, number, number] = [0, 0, 0];
-    for (const f of song.findings) if (f.group === index && f.excepted === undefined) counts[f.tier - 1]++;
+    // A finding about several groups, as a slide style one is, counts once in each.
+    for (const f of song.findings) if (f.groups.includes(index) && f.excepted === undefined) counts[f.tier - 1]++;
     return counts;
   };
   const differences: Difference[] = [];

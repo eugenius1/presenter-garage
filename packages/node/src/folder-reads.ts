@@ -112,7 +112,10 @@ export function folderReads(current: () => OpenFolder | Promise<OpenFolder>, dep
     async readConfiguration() {
       // Read only, and only from the folder open: `rulesConfiguration` reads through the roots, as every read here does.
       const { roots } = await current();
-      return roots.length ? rulesConfiguration(roots) : { problems: [] };
+      if (!roots.length) return { problems: [] };
+      // No theme styles: the page reads none (TeamRules.tsx says which rules that leaves out).
+      const { groups, macros, problems } = await rulesConfiguration(roots);
+      return { ...(groups ? { groups } : {}), ...(macros ? { macros } : {}), problems };
     },
 
     // The history calls read the snapshot as `read` does and work on a copy

@@ -27,6 +27,8 @@ export function TeamRulesControls({
   const p = t.tools.presentations;
   const rulesInput = useRef<HTMLInputElement>(null);
   const { rules, note, problems } = team;
+  // The browser and the desktop app read no themes, so these rules run only where the MCP server or the command line reads the workspace.
+  const stylesUnread = (rules?.set.rules ?? []).filter((r) => r.check === "slide-style" && r.tier !== "off").map((r) => r.id);
 
   return (
     <>
@@ -72,6 +74,7 @@ export function TeamRulesControls({
       {note && note !== "none" && note.defaulted && (
         <p className="why warn-inline">{p.teamRules.defaulted}</p>
       )}
+      {stylesUnread.length > 0 && <p className="why warn-inline">{f(p.teamRules.stylesNotRead, { rules: stylesUnread.join(", ") })}</p>}
       {rules && listProblems.length > 0 && (
         <div className="why warn-inline">
           {p.teamRules.lists}

@@ -58,8 +58,14 @@ export interface Song {
 }
 
 export interface SongFinding extends Finding {
-  /** Which of the song's `groups` it is in. */
+  /** Which of the song's `groups` it is in: the group of the slide it is shown at. */
   group: number;
+  /**
+   * Every group of the song it is about, in order: its own, and, for a
+   * finding that names several slides (a slide style one, shown once for
+   * the song), the group of each slide it names.
+   */
+  groups: number[];
 }
 
 /** The rules a song is checked against, and what they need to know. */
@@ -134,9 +140,11 @@ export function songOf(file: string, raw: RawDoc, doc: PresentationDoc, edited: 
   const name = presentationName(file);
   const { groups, groupOfSlide } = layout(raw, doc);
 
-  const findings = checkRules(doc, rules.set, { song: name, library: rules.library }, rules.config).map((f) => ({
+  const groupOf = (slideIndex: number) => groupOfSlide[slideIndex] ?? 0;
+  const findings = checkRules(doc, rules.set, { song: name, library: rules.library, raw }, rules.config).map((f) => ({
     ...f,
-    group: groupOfSlide[f.slideIndex] ?? 0,
+    group: groupOf(f.slideIndex),
+    groups: [...new Set([f.slideIndex, ...slidesNamed(f)].map(groupOf))].sort((a, b) => a - b),
   }));
   const id = (raw as { uuid?: { string?: string } }).uuid?.string?.toLowerCase() || undefined;
   return {
@@ -148,6 +156,11 @@ export function songOf(file: string, raw: RawDoc, doc: PresentationDoc, edited: 
     findings,
     breaks: countByTier(findings),
   };
+}
+
+/** The slides a finding names beyond the one it is shown at: each a slide style finding says differs. */
+function slidesNamed(finding: Finding): number[] {
+  return finding.detail.kind === "slideStyle" ? finding.detail.differences.flatMap((d) => d.slides) : [];
 }
 
 /** The date a `.pro` file records for its last edit, or its file system date when it records none. */

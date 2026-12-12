@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { openPresentation } from "@presenter-garage/core/lib/presentation";
 import { compareSongs, contentOf, decidedByText, laterOf, looseLine, offered, offersText, summarise, summaryText, type Pair } from "../commands/compare";
 import { alignGroups, BREAK, sideBySide, type Run } from "../commands/diff";
-import type { RuleSet } from "@presenter-garage/core/lib/rules";
+import { styleKey, type RuleSet } from "@presenter-garage/core/lib/rules";
+import { messageType } from "@presenter-garage/core/lib/decode";
 import { nameKey, songOf, songText, type Edited, type Group, type Song } from "../commands/song";
 import { legacyMatcher } from "../commands/source";
 import { proFile, type SongSpec } from "./songs";
@@ -247,6 +248,28 @@ describe("comparing two workspaces", () => {
       const pair = only(run([ruled(["Louange"], at("2020-01-01T00:00:00Z"))], [ruled([], at("2026-01-01T00:00:00Z"))]));
       expect(pair.differences?.map((d) => [d.pick, d.reason, d.breaks])).toEqual([
         ["a", "fewer tier 3 rule breaks: bas has 0, haut 1", { a: [0, 0, 0], b: [0, 0, 1] }],
+      ]);
+    });
+
+    it("counts a slide style break once in each group it names", () => {
+      // A style with no text box: every slide of the song differs from it, in both groups, one finding for the song.
+      const styled: RuleSet = { version: 1, rules: [{ id: "navy", check: "slide-style", tier: 2, theme: "T", style: "S" }], exceptions: [] };
+      const styles = new Map([[styleKey("T", "S"), { name: "S", baseSlide: messageType("rv.data.Slide").fromObject({}) }]]);
+      const ruled = (spec: SongSpec, edited: Edited) => {
+        const opened = openPresentation(proFile(spec));
+        if (opened.problem) throw new Error(opened.problem);
+        return songOf("Chants/S.pro", opened.raw, opened.doc, edited, { set: styled, config: { styles } });
+      };
+      const a = ruled({ name: "S", groups: [VERSE, CHORUS] }, at("2026-01-01T00:00:00Z"));
+      expect(a.findings.map((f) => [f.rule, f.group, f.groups])).toEqual([["navy", 0, [0, 1]]]);
+      expect(a.breaks).toEqual([0, 1, 0]);
+      // Without the rule, b differs from a in both groups and was edited earlier: only the rules can pick b.
+      const b = song({ name: "S", groups: [{ ...VERSE, slides: [["Que ton nom"], ["Pour toujours"]] }, { ...CHORUS, name: "Refrain" }] }, "Chants/S.pro", at("2020-01-01T00:00:00Z"));
+      b.groups[1].slides[0].lines = ["Gloire à toi !"];
+      const pair = only(run([a], [b]));
+      expect(pair.differences?.map((d) => [d.group, d.pick, d.breaks])).toEqual([
+        ["Couplet 1", "b", { a: [0, 1, 0], b: [0, 0, 0] }],
+        ["Refrain", "b", { a: [0, 1, 0], b: [0, 0, 0] }],
       ]);
     });
 

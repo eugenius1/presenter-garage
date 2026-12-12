@@ -294,6 +294,24 @@ describe("a plan from decisions", () => {
     expect((await planSync(input, a, b)).planned).toHaveLength(5);
   });
 
+  it("ranks neither side by a rule one side could not run, and says so", async () => {
+    const ranking = async (notRun?: string[]) => {
+      const [a, b] = await read();
+      // A style rule broken in bas's first verse: haut, lacking the theme, ran nothing.
+      const [song] = a.songs;
+      song.findings.push({ rule: "navy", check: "slide-style", tier: 2, slideIndex: 0, group: 0, groups: [0], detail: {} as never });
+      song.breaks = [0, 1, 0];
+      const written = await writeCompare(path.join(tmp, "out"), a, { ...b, ...(notRun && { notRun }) }, { prefer: "bas", rules: { set: DEFAULT_RULES } as never });
+      const compare = JSON.parse(fs.readFileSync(written.files.json, "utf8"));
+      const verse = compare.pairs[0].differences.find((d: any) => d.group === "Couplet 1");
+      return { decidedBy: verse.decidedBy.by, notes: written.notes };
+    };
+    expect((await ranking()).decidedBy).toBe("rules");
+    const left = await ranking(["navy"]);
+    expect(left.decidedBy).not.toBe("rules");
+    expect(left.notes).toContain("navy: one workspace could not run it, so neither is ranked by it.");
+  });
+
   it("refuses decisions made the other way round", async () => {
     const [a, b] = await read();
     const written = await writeCompare(path.join(tmp, "out"), a, b, { prefer: "haut", rules: { set: DEFAULT_RULES } as never });
