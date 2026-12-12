@@ -134,7 +134,7 @@ export function songOf(file: string, raw: RawDoc, doc: PresentationDoc, edited: 
   const name = presentationName(file);
   const { groups, groupOfSlide } = layout(raw, doc);
 
-  const findings = checkRules(doc, rules.set, { song: name, library: rules.library }, rules.config).map((f) => ({
+  const findings = checkRules(doc, rules.set, { song: name, library: rules.library, raw }, rules.config).map((f) => ({
     ...f,
     group: groupOfSlide[f.slideIndex] ?? 0,
   }));

@@ -5,7 +5,7 @@ import { findPresentations, isFile, UserError, openRoots, readFoundFile } from "
 import { explain } from "../presentations";
 import { documentAt, isEdit, registeredWorkspaces, databaseAt } from "../database";
 import { unknownMacros, type RuleSet } from "@presenter-garage/core/lib/rules";
-import { libraryOf, rulesConfiguration } from "../rules";
+import { libraryOf, rulesConfiguration, unusableStyles } from "../rules";
 import { fileEdited, nameKey, songOf, type Edited, type Song, type SongRules } from "./song";
 
 /**
@@ -69,7 +69,7 @@ export interface Source {
 }
 
 /** Rules naming a macro ProPresenter's list lacks: the whole read's problem, not one song's. */
-class MacrosUnknown extends UserError {}
+class RulesUnusable extends UserError {}
 
 /** The root of the workspace ProPresenter 22 has open, or an error saying there is none. */
 export async function activeWorkspace(registry?: string): Promise<string> {
@@ -114,19 +114,23 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
       ? { files: [options.within], truncated: false }
       : await findPresentations([options.within])
     : await findPresentations([root]);
-  const { problems: ruleNotes, ...config } = options.rules ? await rulesConfiguration([root]) : { problems: [] };
+  const { problems: ruleNotes, styleProblems, ...config } = options.rules
+    ? await rulesConfiguration([root], options.rules)
+    : { problems: [], styleProblems: new Map<string, string>() };
   // A macro name the list does not hold would make its rule find nothing, or
-  // everything; asked of each song's library once a song there opens, since a
+  // everything, and so would a theme style that is not there; asked of each song's library once a song there opens, since a
   // rule kept to one library needs its macros only where it runs, and a file
   // that will not open is reported like any other rather than stopping the rest.
   const askedLibraries = new Set<string | undefined>();
-  const askMacros = (library: string | undefined) => {
+  const askRules = (library: string | undefined) => {
     if (!options.rules || askedLibraries.has(library)) return;
     askedLibraries.add(library);
     const unknown = unknownMacros(options.rules, config, { library });
     if (unknown.length) {
-      throw new MacrosUnknown(`${spec.label}: the rules name macros ProPresenter's list does not have: ${unknown.join(", ")}`);
+      throw new RulesUnusable(`${spec.label}: the rules name macros ProPresenter's list does not have: ${unknown.join(", ")}`);
     }
+    const styles = unusableStyles(options.rules, styleProblems, { library });
+    if (styles.length) throw new RulesUnusable(`${spec.label}: the rules name theme styles that cannot be compared with: ${styles.join("; ")}`);
   };
   const songs: Song[] = [];
   const failures: SongFailure[] = [];
@@ -166,14 +170,14 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
         edited = fileEdited(opened.raw, found.modified);
       }
       const library = libraryOf(root, file);
-      askMacros(library);
+      askRules(library);
       const rules: SongRules | undefined = options.rules && { set: options.rules, config, library };
       const song = songOf(relative, opened.raw, opened.doc, edited, rules);
       songs.push(song);
       if (edited.source === "none") undated.push(song);
     } catch (e) {
-      // Rules that name a macro the list lacks are wrong for every song, not one: the whole read stops.
-      if (!(e instanceof UserError) || e instanceof MacrosUnknown) throw e;
+      // Rules that name a macro the list lacks, or a style there is none of, are wrong for every song, not one: the whole read stops.
+      if (!(e instanceof UserError) || e instanceof RulesUnusable) throw e;
       failures.push({ file: relative, reason: e.message });
     }
   }

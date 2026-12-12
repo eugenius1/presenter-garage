@@ -982,6 +982,23 @@ describe("playlists and themes", () => {
     expect(await error({ theme: "White", fromPresentation: "Libraries/Default/Styled.pro" })).toMatch(/exactly one/);
     expect(await error({ fromPresentation: "Libraries/Default/Styled.pro", style: 99 })).toMatch(/no slide 100/);
   });
+
+  it("checks slides against a theme style named in the rules, once a song", async () => {
+    const rule = { id: "white", check: "slide-style", tier: 2, theme: "White", style: "Lyrics" };
+    const result = await json("check_presentations", { path: song(), rules: { version: 1, rules: [rule] } });
+    const findings = result.files[0].findings;
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({ rule: "white", detail: { kind: "slideStyle", theme: "White", style: "Lyrics" } });
+    expect(findings[0].message).toMatch(/^Not the look of the style "Lyrics": /);
+  });
+
+  it("refuses rules naming a theme style that is not there, rather than find nothing", async () => {
+    const check = (style: string) =>
+      server.call("check_presentations", { path: song(), rules: { version: 1, rules: [{ id: "s", check: "slide-style", tier: 2, theme: "White", style }] } });
+    const result = await check("Chorus");
+    expect(result.isError).toBe(true);
+    expect(result.text).toMatch(/theme styles that cannot be compared with: s: No style "Chorus"/);
+  });
 });
 
 describe("editing slide text", () => {

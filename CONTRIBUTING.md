@@ -341,6 +341,17 @@ To add a check: its name in `CHECKS`, its parameters in `PARAMS` and the
 and its sentence in `describeFinding()` with both dictionaries. Findings are
 structured, never sentences, for the reason in *Localisation*.
 
+`slide-style` compares slides with a theme's style (`compareLook()` in
+`packages/core/src/lib/style-look.ts`, which restyling is read back with
+too). It needs the style itself, which `rulesConfiguration()` in
+`packages/node/src/rules.ts` reads from the workspace by name
+(`themeStyle()` in `themes.ts`) and passes in `RuleConfiguration.styles`,
+and the decoded song (`RuleTarget.raw`). A style that cannot be found, or
+that a name gives two of, refuses the rules (`unusableStyles()`), since a
+rule with nothing to compare with would read as a clean workspace. The
+browser and the desktop app read no themes, and say which rules that leaves
+out.
+
 The sample in [`docs/rules/`](docs/rules/) is in English and uses no team's
 names; a test holds its `rules.json` compiled from its `RULES.md`, so change
 both together. A team's own `RULES.md` and `rules.json` stay out of the

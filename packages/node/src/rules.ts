@@ -3,7 +3,18 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { decodeGroupsDocument, decodeMacrosDocument, readGroups, readMacros } from "@presenter-garage/core/lib/configuration";
-import { DEFAULT_RULES, libraryOfSong, parseRules, RulesError, type RuleConfiguration, type RuleSet } from "@presenter-garage/core/lib/rules";
+import {
+  appliesTo,
+  DEFAULT_RULES,
+  libraryOfSong,
+  parseRules,
+  RulesError,
+  styleKey,
+  type RuleConfiguration,
+  type RuleSet,
+} from "@presenter-garage/core/lib/rules";
+import type { SlideStyle } from "@presenter-garage/core/lib/style";
+import { themeStyle } from "./themes";
 import { findGroups, findMacros, UserError, readWorkspaceFile } from "./workspace";
 import { databaseAt, isInDatabase } from "./database";
 import { sha256 } from "./write";
@@ -204,11 +215,16 @@ async function writeRulesJson(dir: string, set: RuleSet): Promise<string> {
 
 /**
  * ProPresenter's configured groups and macros under `roots`, as far as they
- * can be read. A list that is missing is left out rather than failing the
- * check: `group-names` then says it had nothing to check against, and macros
- * are matched by the names the slides record.
+ * can be read, and the theme styles `set`'s `slide-style` rules name. A list
+ * that is missing is left out rather than failing the check: `group-names`
+ * then says it had nothing to check against, and macros are matched by the
+ * names the slides record. A style that cannot be found is not: it is in
+ * `styleProblems`, for {@link unusableStyles} to refuse the rules with.
  */
-export async function rulesConfiguration(roots: readonly string[]): Promise<RuleConfiguration & { problems: string[] }> {
+export async function rulesConfiguration(
+  roots: readonly string[],
+  set?: RuleSet
+): Promise<RuleConfiguration & { problems: string[]; styleProblems: Map<string, string> }> {
   // Each list's problem kept with it, and the two said in one order: read side by side, they finish in either.
   const read = async <T>(
     find: (roots: readonly string[]) => Promise<string | undefined>,
@@ -233,7 +249,44 @@ export async function rulesConfiguration(roots: readonly string[]): Promise<Rule
   // An empty list is no list to check names against, and the check then says nothing: said here, so that is not mistaken for a clean workspace.
   if (groups?.length === 0) problems.push("The configured group list is empty, so group names were not checked against it.");
   if (macros?.length === 0) problems.push("The configured macro list is empty, so macro names were matched as slides recorded them and not checked against it.");
-  return { ...(groups ? { groups } : {}), ...(macros ? { macros } : {}), problems };
+  const { styles, styleProblems } = await ruleStyles(roots, set);
+  return { ...(groups ? { groups } : {}), ...(macros ? { macros } : {}), ...(styles.size ? { styles } : {}), problems, styleProblems };
+}
+
+/** Each theme style a running `slide-style` rule names, by `styleKey()`, or why it cannot be had. */
+async function ruleStyles(roots: readonly string[], set: RuleSet | undefined) {
+  const styles = new Map<string, SlideStyle>();
+  const styleProblems = new Map<string, string>();
+  for (const rule of set?.rules ?? []) {
+    if (rule.check !== "slide-style" || rule.tier === "off") continue;
+    const key = styleKey(rule.theme, rule.style);
+    if (styles.has(key) || styleProblems.has(key)) continue;
+    try {
+      styles.set(key, await themeStyle(roots, rule.theme, rule.style));
+    } catch (e) {
+      if (!(e instanceof UserError)) throw e;
+      styleProblems.set(key, e.message);
+    }
+  }
+  return { styles, styleProblems };
+}
+
+/**
+ * Why the running `slide-style` rules that apply to a song in `library`
+ * cannot run: a theme or style that is not there, or is named twice. Such a
+ * rule would find nothing, which reads as every slide having the look, so a
+ * caller refuses the rules rather than report that. With no song given,
+ * every rule kept to no library counts, as `unknownMacros()` has it.
+ */
+export function unusableStyles(set: RuleSet, styleProblems: ReadonlyMap<string, string>, song?: { library: string | undefined }): string[] {
+  const problems = new Set<string>();
+  for (const rule of set.rules) {
+    if (rule.check !== "slide-style" || rule.tier === "off") continue;
+    if (song ? !appliesTo(rule, song.library) : rule.libraries !== undefined) continue;
+    const problem = styleProblems.get(styleKey(rule.theme, rule.style));
+    if (problem) problems.add(`${rule.id}: ${problem}`);
+  }
+  return [...problems];
 }
 
 /**

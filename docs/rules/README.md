@@ -28,3 +28,26 @@ were compiled. `check` lists every rule break, in English or French
 `duplicates` take `--rules-dir` too. In the app, load a
 `rules.json` in the Presentations tool to see its findings beside the text
 checks. Rules a person has made an exception for are listed but not counted.
+
+## A theme's look
+
+A rule can say which theme style every slide should look like
+(`slide-style`): "every slide but the title slide with the Bienvenue macro
+has the look of the style *Heavy Zoom* of the theme *Louanges*". It names
+the theme and the style as ProPresenter lists them; a name two styles share
+is refused rather than guessed at, and so is one there is none of, since a
+rule with nothing to compare with would read as every slide having the look.
+
+Each slide is compared with the style the way ProPresenter applies one: its
+text boxes and other elements, each one's position and size, rotation,
+opacity, fill, outline, shadow and text settings, and what its text is set
+in (font, size, colour, capitals, alignment and the rest), the words
+themselves aside. A song is reported once, listing what differs on which
+slides. A text box whose own font differs from the style's while its text is
+set exactly as the style's is a tier-3 note of its own: the slide looks the
+same, and the box's font only matters for text typed into it later. The
+same font named two ways ("CMG Sans" with face ExtraBold, or
+"CMGSans-ExtraBold") is no difference at all.
+
+The MCP server and the command line read the workspace's themes and run
+these rules. The app does not read themes, and says which rules it left out.

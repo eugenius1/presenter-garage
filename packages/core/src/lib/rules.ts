@@ -3,10 +3,14 @@
 // down; apart, adding a check would mean keeping two files in step.
 
 import type { ConfiguredGroup, ConfiguredMacro } from "./configuration";
+import type { RawDoc } from "./decode";
+import type { SlideStyle } from "./style";
+import { songLook, type LookProperty } from "./style-look";
 import {
   checkPresentation,
   hasText,
   shownBounds,
+  slidesInOrder,
   SPACE_CLASS,
   type PresentationDoc,
   type SlideMacro,
@@ -44,6 +48,7 @@ export const CHECKS = [
   "repeated-group-text",
   "slide-macros",
   "macro-alone",
+  "slide-style",
 ] as const;
 export type CheckName = (typeof CHECKS)[number];
 
@@ -105,6 +110,15 @@ export type Rule = RuleBase &
         max?: number;
       }
     | { check: "macro-alone"; macro: string }
+    | {
+        check: "slide-style";
+        /** The theme, by its name as ProPresenter lists it. */
+        theme: string;
+        /** The theme's slide style, by its name, which only one of its styles may have. */
+        style: string;
+        /** Slides carrying any of these macros keep their own look, a title slide's say. */
+        skipMacros?: string[];
+      }
   );
 
 /** A finding a person has said is fine. Every field given must match. */
@@ -156,6 +170,12 @@ export const CHECK_GUIDE: Record<CheckName, string> = {
     "including rules that are off). required: every one must be there. allowed: may be there too; once required or allowed is given, any other macro " +
     "is a finding. min, max: how many macros the slide may carry. Macros are named as in ProPresenter's macro list.",
   "macro-alone": "A slide carrying macro `macro` together with any other macro.",
+  "slide-style":
+    "A slide without the look of a theme's slide style: theme and style by name, as ProPresenter lists them. Every slide is " +
+    "compared with the style, its text boxes and other elements, each one's frame, fill, stroke, shadow, text attributes and " +
+    "what its text's RTF sets, the words, uuids and names aside. skipMacros: slides carrying any of these macros keep their " +
+    "own look, e.g. a title slide. One finding per song, listing what differs on which slides; a text box whose own font " +
+    "differs while its text is set as the style's is a separate tier-3 note.",
 };
 
 /** The rules used where a team has none: the text checks, all on, as the Presentations tool has always run them. */
@@ -193,6 +213,7 @@ const PARAMS: Record<CheckName, { required: string[]; optional: string[] }> = {
   "last-group": { required: ["group"], optional: [] },
   "slide-macros": { required: ["where"], optional: ["required", "allowed", "min", "max"] },
   "macro-alone": { required: ["macro"], optional: [] },
+  "slide-style": { required: ["theme", "style"], optional: ["skipMacros"] },
 };
 
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === "string" && s !== "");
@@ -283,6 +304,12 @@ export function parseRules(value: unknown): RuleSet {
       case "macro-alone":
         if (r.macro !== undefined && (typeof r.macro !== "string" || r.macro === "")) at(name, "macro must be a macro name");
         break;
+      case "slide-style":
+        for (const key of ["theme", "style"]) {
+          if (r[key] !== undefined && (typeof r[key] !== "string" || r[key] === "")) at(name, `${key} must be a name`);
+        }
+        if (r.skipMacros !== undefined && !isStrings(r.skipMacros)) at(name, "skipMacros must be a list of macro names");
+        break;
     }
     rules.push(r as unknown as Rule);
   }
@@ -316,7 +343,16 @@ export function parseRules(value: unknown): RuleSet {
 export interface RuleConfiguration {
   groups?: readonly ConfiguredGroup[];
   macros?: readonly ConfiguredMacro[];
+  /**
+   * The slide styles `slide-style` rules name, by {@link styleKey}. A rule
+   * whose style is not here finds nothing, and the caller says why: the
+   * browser reads no themes at all.
+   */
+  styles?: ReadonlyMap<string, SlideStyle>;
 }
+
+/** How a `slide-style` rule's style is found in {@link RuleConfiguration.styles}. */
+export const styleKey = (theme: string, style: string) => JSON.stringify([theme, style]);
 
 /**
  * Every macro name a rule gives that ProPresenter's list does not have.
@@ -353,6 +389,7 @@ export function appliesTo(rule: Rule, library: string | undefined): boolean {
 function macroNames(rule: Rule): string[] {
   if (rule.check === "slide-macros") return [...(rule.required ?? []), ...(rule.allowed ?? [])];
   if (rule.check === "macro-alone") return [rule.macro];
+  if (rule.check === "slide-style") return rule.skipMacros ?? [];
   return [];
 }
 
@@ -376,7 +413,16 @@ export type FindingDetail =
       /** Macros on the slide that are switched off, which do not count. */
       disabled: string[];
     }
-  | { kind: "macroAlone"; macro: string; others: string[] };
+  | { kind: "macroAlone"; macro: string; others: string[] }
+  | {
+      kind: "slideStyle";
+      theme: string;
+      style: string;
+      /** What differs from the style, each with the slides it differs on. */
+      differences: { property: LookProperty; slides: number[] }[];
+      /** Set on the tier-3 note: only the text box's own font differs, on these slides, the text set as the style's. */
+      boxFontOnly?: true;
+    };
 
 export interface Finding {
   rule: string;
@@ -400,6 +446,8 @@ export interface RuleTarget {
   song: string;
   /** The library it is in, where that is known. */
   library?: string;
+  /** The decoded message, for a check that compares slides' look; such a check finds nothing without it. */
+  raw?: RawDoc;
 }
 
 const TEXT_ISSUES: Partial<Record<CheckName, TextIssueKind[]>> = {
@@ -567,6 +615,30 @@ export function checkRules(doc: PresentationDoc, set: RuleSet, target: RuleTarge
           if (!on.some((m) => macroKey.of(m) === key)) continue;
           const others = on.filter((m) => macroKey.of(m) !== key).map((m) => m.name);
           if (others.length) add(slide.slideIndex, { kind: "macroAlone", macro: rule.macro, others }, { value: rule.macro });
+        }
+        break;
+      }
+      case "slide-style": {
+        const style = config.styles?.get(styleKey(rule.theme, rule.style));
+        if (!style || !target.raw) break;
+        const skip = new Set((rule.skipMacros ?? []).map((name) => macroKey.byName(name)));
+        const look = songLook(slidesInOrder(target.raw), style, (i) =>
+          (doc.slides[i]?.macros ?? []).some((m) => m.enabled && skip.has(macroKey.of(m)))
+        );
+        const about = { theme: rule.theme, style: rule.style };
+        // One finding a song, at the first slide it names: a song is usually all one look, so a finding a slide would bury the rest.
+        const first = Math.min(...look.differences.flatMap((d) => d.slides));
+        if (look.differences.length) add(first, { kind: "slideStyle", ...about, differences: look.differences }, { value: rule.style });
+        if (look.boxFont.length) {
+          findings.push({
+            rule: rule.id,
+            check: rule.check,
+            tier: 3,
+            slideIndex: look.boxFont[0],
+            groupName: doc.slides[look.boxFont[0]]?.groupName,
+            detail: { kind: "slideStyle", ...about, differences: [{ property: "text.attributes.font", slides: look.boxFont }], boxFontOnly: true },
+            value: rule.style,
+          });
         }
         break;
       }

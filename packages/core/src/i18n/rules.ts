@@ -49,7 +49,59 @@ export function describeFinding(i18n: I18n, finding: Finding): string {
     }
     case "macroAlone":
       return f(r.macroAlone, { macro: quote(d.macro), others: names(d.others) });
+    case "slideStyle": {
+      const slides = (indexes: number[]) => plural(r.slides, indexes.length, { list: slideList(indexes) });
+      if (d.boxFontOnly) return f(r.slideStyleBoxFont, { style: quote(d.style), slides: slides(d.differences.flatMap((x) => x.slides)) });
+      const differences = d.differences.map(({ property, slides: on }) => {
+        const key = LOOK_PROPERTIES[property];
+        return f(r.slideStyleOn, { property: key ? r.lookProperties[key] : property, slides: slides(on) });
+      });
+      return f(r.slideStyle, { style: quote(d.style), differences: differences.join(r.separator) });
+    }
   }
+}
+
+/** The look properties a person has a name for; any other is shown by its path in the message, as ProPresenter's own vocabulary. */
+const LOOK_PROPERTIES: Partial<Record<string, keyof I18n["t"]["rules"]["lookProperties"]>> = {
+  textBoxes: "textBoxes",
+  otherElements: "otherElements",
+  "text.attributes.font": "boxFont",
+  "rtf.fonts": "rtfFonts",
+  "rtf.sizes": "rtfSizes",
+  "rtf.colours": "rtfColours",
+  "rtf.caps": "rtfCaps",
+  "rtf.alignment": "rtfAlignment",
+  "rtf.other": "rtfOther",
+  bounds: "bounds",
+  rotation: "rotation",
+  opacity: "opacity",
+  fill: "fill",
+  stroke: "stroke",
+  shadow: "shadow",
+  feather: "feather",
+  "text.scale_behavior": "scaleBehavior",
+  "text.vertical_alignment": "verticalAlignment",
+  "text.shadow": "textShadow",
+  "text.margins": "margins",
+  "text.attributes.capitalization": "capitalization",
+  "text.attributes.paragraph_style": "paragraphStyle",
+  "text.attributes.kerning": "kerning",
+  "text.attributes.text_solid_fill": "textFill",
+  "text.attributes.text_gradient_fill": "textGradient",
+  "text.attributes.stroke_color": "textStroke",
+};
+
+/** Slide numbers as a person reads them, runs shortened: 2–5, 7. */
+function slideList(indexes: readonly number[]): string {
+  const sorted = [...new Set(indexes)].sort((a, b) => a - b);
+  const runs: string[] = [];
+  for (let i = 0; i < sorted.length; i++) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j++;
+    runs.push(j > i + 1 ? `${sorted[i] + 1}–${sorted[j] + 1}` : j === i + 1 ? `${sorted[i] + 1}, ${sorted[j] + 1}` : `${sorted[i] + 1}`);
+    i = j;
+  }
+  return runs.join(", ");
 }
 
 /** The finding's tier, and whether a person excepted it, as a short label. */

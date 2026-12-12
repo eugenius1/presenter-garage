@@ -2,8 +2,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { DEFAULT_RULES } from "@presenter-garage/core/lib/rules";
-import { findRules, libraryOf, loadRules, rulesConfiguration, rulesSearchDirs, saveRules, saveRulesInto } from "../rules";
+import { messageType } from "@presenter-garage/core/lib/decode";
+import { DEFAULT_RULES, styleKey, type RuleSet } from "@presenter-garage/core/lib/rules";
+import { findRules, libraryOf, loadRules, rulesConfiguration, rulesSearchDirs, saveRules, saveRulesInto, unusableStyles } from "../rules";
 import { openRoots } from "../workspace";
 import { sha256 } from "../write";
 
@@ -119,6 +120,46 @@ describe("ProPresenter's lists", () => {
     const config = await rulesConfiguration(await openRoots([dir]));
     expect(config.groups).toEqual([]);
     expect(config.problems).toEqual([expect.stringContaining("group list is empty"), expect.stringContaining("macro list is empty")]);
+  });
+});
+
+describe("the theme styles slide-style rules name", () => {
+  const rule = (id: string, style: string, libraries?: string[]) => ({ id, check: "slide-style" as const, tier: 2 as const, theme: "Louanges", style, ...(libraries ? { libraries } : {}) });
+
+  beforeEach(() => {
+    const Theme = messageType("rv.data.Template.Document");
+    const text = { info: 3, element: { text: { rtf_data: new TextEncoder().encode("{\\rtf1 Words}") } } };
+    fs.mkdirSync(path.join(dir, "Libraries"));
+    fs.mkdirSync(path.join(dir, "Themes", "Louanges"), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "Themes", "Louanges", "Theme"),
+      Theme.encode(
+        Theme.fromObject({
+          slides: [
+            { name: "Heavy Zoom", base_slide: { elements: [text] } },
+            { name: "Titre", base_slide: { elements: [text] } },
+            { name: "Titre", base_slide: { elements: [] } },
+          ],
+        })
+      ).finish()
+    );
+  });
+
+  it("are read by name, and a name two styles share is refused, not guessed at", async () => {
+    const set: RuleSet = { version: 1, rules: [rule("zoom", "heavy zoom"), rule("titre", "Titre"), rule("none", "Navy")], exceptions: [] };
+    const config = await rulesConfiguration(await openRoots([dir]), set);
+    expect(config.styles?.get(styleKey("Louanges", "heavy zoom"))?.name).toBe("Heavy Zoom");
+    expect(config.styleProblems.get(styleKey("Louanges", "Titre"))).toMatch(/2 styles named "Titre" \(styleIndex 1, 2\)/);
+    expect(config.styleProblems.get(styleKey("Louanges", "Navy"))).toMatch(/No style "Navy"/);
+    expect(unusableStyles(set, config.styleProblems)).toEqual([expect.stringMatching(/^titre: /), expect.stringMatching(/^none: /)]);
+  });
+
+  it("stop only the songs a rule kept to some libraries runs on", async () => {
+    const set: RuleSet = { version: 1, rules: [rule("kept", "Navy", ["Chants"])], exceptions: [] };
+    const { styleProblems } = await rulesConfiguration(await openRoots([dir]), set);
+    expect(unusableStyles(set, styleProblems)).toEqual([]);
+    expect(unusableStyles(set, styleProblems, { library: "DPS" })).toEqual([]);
+    expect(unusableStyles(set, styleProblems, { library: "Chants" })).toHaveLength(1);
   });
 });
 
