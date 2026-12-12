@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { auditMediaBin, type FindingId } from "@presenter-garage/core/lib/audit";
+import { checkMediaBin, type FindingId } from "@presenter-garage/core/lib/audit";
 import { diffMediaBins } from "@presenter-garage/core/lib/diff";
 import { download } from "@presenter-garage/core/lib/download";
 import { buildMediaBin, itemLabel, itemPath, type MediaItem, type MediaBin, type PlaylistNode } from "@presenter-garage/core/lib/model";
@@ -87,7 +87,7 @@ export function ReorganiseView({
 
   // Quick fixes come from auditing the *edited* media bin, so an applied fix
   // stops being offered.
-  const audit = useMemo(() => (editedLib ? auditMediaBin(editedLib) : null), [editedLib]);
+  const audit = useMemo(() => (editedLib ? checkMediaBin(editedLib) : null), [editedLib]);
 
   const duplicateFix = useMemo<QuickFix | null>(() => {
     if (!audit || audit.withinPlaylistDuplicates.length === 0) return null;

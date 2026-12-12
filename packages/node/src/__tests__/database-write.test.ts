@@ -59,7 +59,7 @@ async function documentNamed(name: string): Promise<StoredDocument> {
   return (await ws.find(path.join(root, "Libraries", "Default", `${name}.pro`)))!;
 }
 
-/** Plan as `plan_slide_edits` does: the row read now, the lines read through the conversion. */
+/** Plan as `plan_edits` does: the row read now, the lines read through the conversion. */
 async function plan(name: string, changes: (doc: ReturnType<typeof readPresentation>) => LineChange[]): Promise<DatabaseReplacement> {
   const document = await documentNamed(name);
   const planned = await readForPlanning(ws, document);

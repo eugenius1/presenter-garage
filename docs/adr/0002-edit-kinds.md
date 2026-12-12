@@ -89,7 +89,7 @@ case for it (`changeWhere()` and `describeChange()` in
 dictionaries, the marks on a slide in `marksOn()` in
 `packages/core/src/lib/change-view.ts`, `requestSite()` in
 `packages/node/src/planning.ts`). For the model to ask for it,
-`plan_slide_edits` also needs a field for it in its input schema, mapped to
+`plan_edits` also needs a field for it in its input schema, mapped to
 its request (`packages/mcp/src/edits.ts`): nothing makes that one fail to
 compile. The four guards are untouched: every kind goes
 through the same `applyFixes()`, `stageDatabaseEdits()` and `applyPlan()`.

@@ -3,7 +3,7 @@ import { encodeDocument, messageType } from "../decode";
 import { buildMediaBin, decodeMediaDocument } from "../model";
 import { diffMediaBins } from "../diff";
 import { planPlaylistMerge } from "../merge";
-import { auditMediaBin } from "../audit";
+import { checkMediaBin } from "../audit";
 import { SOURCES } from "./fixtures";
 import { syntheticMediaFile } from "./synthetic";
 
@@ -173,7 +173,7 @@ describe.each(SOURCES)("diff against a mutated copy [$name]", (source) => {
 describe.each(SOURCES)("audit [$name]", (source) => {
   const it = source.available ? baseIt : baseIt.skip;
   it("separates within-playlist duplicates from cross-playlist ones", () => {
-    const audit = auditMediaBin(buildMediaBin(decodeMediaDocument(source.read())));
+    const audit = checkMediaBin(buildMediaBin(decodeMediaDocument(source.read())));
     for (const g of audit.withinPlaylistDuplicates) expect(g.repeatedWithin.length).toBeGreaterThan(0);
     for (const g of audit.crossPlaylistDuplicates) expect(g.repeatedWithin).toEqual([]);
     expect(audit.totals.items).toBeGreaterThan(0);
@@ -256,7 +256,7 @@ describe("audit details [synthetic]", () => {
     const [entry] = entries(doc);
     entry.name = "Sainte Cène";
     elementOf(entry).url.local.path = "Media/Assets/Sainte Cene.jpg";
-    const audit = auditMediaBin(buildMediaBin(doc));
+    const audit = checkMediaBin(buildMediaBin(doc));
     expect(audit.nameMismatches.map((m) => m.item.name)).not.toContain("Sainte Cène");
   });
 
@@ -265,7 +265,7 @@ describe("audit details [synthetic]", () => {
     const pathless = entries(doc).slice(0, 2);
     for (const entry of pathless) delete elementOf(entry).url;
     const uuids = new Set(pathless.map((e: any) => e.uuid.string));
-    const audit = auditMediaBin(buildMediaBin(doc));
+    const audit = checkMediaBin(buildMediaBin(doc));
     const grouped = [...audit.withinPlaylistDuplicates, ...audit.crossPlaylistDuplicates]
       .flatMap((g) => g.items)
       .filter((i) => uuids.has(i.uuid));

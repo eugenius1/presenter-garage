@@ -46,7 +46,7 @@ afterAll(async () => {
 });
 
 /** A server on the workspace, whose client has `capabilities` and approves whatever it is asked. */
-async function server(capabilities: ClientCapabilities = {}, options: { readOnly?: boolean } = {}) {
+async function server(capabilities: ClientCapabilities = {}, options: { workspaceReadOnly?: boolean } = {}) {
   const asked: ElicitRequest[] = [];
   const accept = (request: ElicitRequest): ElicitResult =>
     request.params.mode === "url" ? { action: "accept" } : { action: "accept", content: {} };
@@ -105,15 +105,15 @@ function tree(root: string): Record<string, string> {
 }
 
 describe("open_app", () => {
-  it("opens the app in the browser on the workspace open, read-only server or not", async () => {
-    for (const readOnly of [false, true]) {
+  it("opens the app in the browser on the workspace open, whether the server may change it or not", async () => {
+    for (const workspaceReadOnly of [false, true]) {
       opened = [];
-      const { call } = await server({}, { readOnly });
+      const { call } = await server({}, { workspaceReadOnly });
       const app = await openApp(call);
       expect(app).toMatchObject({ workspace: library, opened: "browser" });
       expect(app.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/a\/[\w-]+\/$/);
       expect(opened).toEqual([app.url]);
-      expect(app.next).toContain(readOnly ? "as this server does" : "plan it for review");
+      expect(app.next).toContain(workspaceReadOnly ? "never changes the workspace" : "plan it for review");
     }
   });
 
@@ -138,11 +138,11 @@ describe("open_app", () => {
     expect(opened).toEqual([app.url]);
   });
 
-  it("answers the workspace the page opens, one use_library opened while the person was asked included", async () => {
+  it("answers the workspace the page opens, one switch_workspace opened while the person was asked included", async () => {
     const { client, call } = await connect(library, { openUrl: async () => true }, { elicitation: { url: {}, form: {} } }, (c) =>
       c.setRequestHandler(ElicitRequestSchema, async (request) => {
         if (request.params.mode !== "url") return { action: "accept", content: {} };
-        expect((await callTool(c, "use_library", { path: second })).json()).toMatchObject({ answer: "accept" });
+        expect((await callTool(c, "switch_workspace", { path: second })).json()).toMatchObject({ answer: "accept" });
         return { action: "accept" };
       })
     );
@@ -164,7 +164,7 @@ describe("open_app", () => {
           // The client drops its roots, and with them the only workspace there was.
           roots = [];
           await c.sendRootsListChanged();
-          await vi.waitFor(async () => expect((await callTool(c, "current_library")).isError).toBe(true));
+          await vi.waitFor(async () => expect((await callTool(c, "read_workspace")).isError).toBe(true));
           return { action: "accept" };
         });
       }
@@ -252,10 +252,10 @@ describe("the calls", () => {
     expect(JSON.parse((await callBridge(url, "readConfiguration")).text)).toHaveProperty("problems");
     expect(JSON.parse((await callBridge(url, "loadTeamRules")).text)).toMatchObject({ defaulted: true });
 
-    // Another workspace is use_library's: the page lists none and opens none.
+    // Another workspace is switch_workspace's: the page lists none and opens none.
     expect(JSON.parse((await callBridge(url, "workspaces")).text)).toEqual([]);
     const other = await callBridge(url, "openWorkspace", [second]);
-    expect([other.status, other.text]).toEqual([409, "Opening another workspace is Claude's: ask it to, with use_library."]);
+    expect([other.status, other.text]).toEqual([409, "Opening another workspace is Claude's: ask it to, with switch_workspace."]);
 
     // One tab closing its folder closes none of another's: the server forgets nothing.
     expect((await callBridge(url, "forgetLast")).status).toBe(200);
@@ -306,7 +306,7 @@ describe("the calls", () => {
 
   it("refuse a workspace the server stopped having open while the page opened it", async () => {
     // The server's workspace is the first at the open, the second by the time its walk is done.
-    const session = new WorkspaceSession({ readOnly: true, registered: async () => [] });
+    const session = new WorkspaceSession({ workspaceReadOnly: true, registered: async () => [] });
     await session.open(library, "default");
     // The first walk is overtaken: the workspace is closed while it runs, and the second opened.
     const relist = session.relist.bind(session);
@@ -334,7 +334,7 @@ describe("the calls", () => {
     const { call } = await server({ elicitation: { form: {} } });
     const { url } = await openApp(call);
     await callBridge(url, "reopenLast");
-    expect((await call("use_library", { path: second })).json()).toMatchObject({ answer: "accept" });
+    expect((await call("switch_workspace", { path: second })).json()).toMatchObject({ answer: "accept" });
     const stale = await callBridge(url, "read", [song]);
     expect([stale.status, stale.text]).toEqual([409, "The workspace Claude has open has changed since this page read it. Read it again."]);
     const again = JSON.parse((await callBridge(url, "pickFolder")).text);

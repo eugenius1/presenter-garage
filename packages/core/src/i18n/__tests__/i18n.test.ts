@@ -6,7 +6,7 @@ import { describeModsInline } from "../describe";
 import { errorMessage } from "../errors";
 import { DecodeError } from "../../lib/decode";
 import { buildMediaBin, decodeMediaDocument } from "../../lib/model";
-import { auditMediaBin } from "../../lib/audit";
+import { checkMediaBin } from "../../lib/audit";
 import { SOURCES } from "../../lib/__tests__/fixtures";
 
 /** Every leaf string path in a dictionary, so locales can be compared. */
@@ -238,12 +238,12 @@ describe.each(SOURCES)("language independence of analysis [$name]", (source) => 
   });
 
   it("groups variants consistently across languages", () => {
-    const audit = auditMediaBin(buildMediaBin(decodeMediaDocument(bytes)));
+    const audit = checkMediaBin(buildMediaBin(decodeMediaDocument(bytes)));
     expect(audit.variantGroups.length).toBeGreaterThan(0);
   });
 
   it("gives every variant a path so it can be found on disk", () => {
-    const audit = auditMediaBin(buildMediaBin(decodeMediaDocument(bytes)));
+    const audit = checkMediaBin(buildMediaBin(decodeMediaDocument(bytes)));
     for (const group of audit.variantGroups) {
       expect(group.path).toBeTruthy();
       for (const variant of group.variants) {

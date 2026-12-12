@@ -5,30 +5,35 @@ import path from "node:path";
 import { decodeGroupsDocument, decodeMacrosDocument, readGroups, readMacros } from "@presenter-garage/core/lib/configuration";
 import { DEFAULT_RULES, libraryOfSong, parseRules, RulesError, type RuleConfiguration, type RuleSet } from "@presenter-garage/core/lib/rules";
 import { findGroups, findMacros, UserError, readWorkspaceFile } from "./workspace";
-import { isInDatabase } from "./database";
+import { databaseAt, isInDatabase } from "./database";
 import { sha256 } from "./write";
 
 /**
  * A team's `RULES.md`, and the `rules.json` an agent compiled from it.
  *
- * Found in the folder the agent or the command runs in, then in
- * `Documents/ProPresenter`. A path given outright wins. Read from anywhere,
- * but never written inside a ProPresenter 22 workspace: that folder is
- * ProPresenter's, and what its Cloud sync makes of a file it did not write
- * is not known.
+ * Found in the rules folder (`~/Documents/PresenterGarage` unless one is
+ * named), then in the folder the agent or the command runs in. A path given
+ * outright wins. Read from anywhere, but never written inside a
+ * ProPresenter 22 workspace: that folder is ProPresenter's, and what its
+ * Cloud sync makes of a file it did not write is not known.
  *
- * The only file written here is `rules.json`, beside the `RULES.md` it was
- * compiled from. It is not a ProPresenter file, so AGENTS.md's write guards
- * are not what protects it; what does is that it is written nowhere else, and
- * only once it parses.
+ * The only file written here is `rules.json`: beside the `RULES.md` it was
+ * compiled from, or, with no `RULES.md` anywhere, over the `rules.json`
+ * found, or into the rules folder. It
+ * is not a ProPresenter file, so AGENTS.md's write guards are not what
+ * protects it; what does is that it is written nowhere else, and only once
+ * it parses.
  */
 
 export const RULES_MD = "RULES.md";
 export const RULES_JSON = "rules.json";
 
-/** Where a team's rules are looked for when no path is given, in order. */
-export function rulesSearchDirs(cwd = process.cwd(), home = os.homedir()): string[] {
-  return [cwd, path.join(home, "Documents", "ProPresenter")];
+/** The rules folder when none is named: one of Presenter Garage's own, beside ProPresenter's in Documents. */
+export const defaultRulesDir = (home = os.homedir()) => path.join(home, "Documents", "PresenterGarage");
+
+/** Where a team's rules are looked for when no path is given, in order: the rules folder, then the folder this runs in. */
+export function rulesSearchDirs(cwd = process.cwd(), home = os.homedir(), rulesDir = defaultRulesDir(home)): string[] {
+  return [...new Set([path.resolve(rulesDir), path.resolve(cwd)])];
 }
 
 export interface FoundRules {
@@ -124,16 +129,12 @@ async function markdownHash(file: string): Promise<string> {
   return sha256(new Uint8Array(await fs.readFile(file)));
 }
 
-/**
- * Write `rules.json` beside `RULES.md`, stamped with the hash `RULES.md` has
- * now, once it parses. Written to a hidden file first and renamed over, so a
- * crash leaves the old rules or the new ones, never half of either.
- */
+/** Write `rules.json` beside `RULES.md`, stamped with the hash `RULES.md` has now, once it parses. */
 export async function saveRules(markdown: string, value: unknown, compiledFrom?: string): Promise<{ path: string; set: RuleSet }> {
   if (path.basename(markdown) !== RULES_MD || !(await exists(markdown))) {
     throw new UserError(`Rules are saved beside a ${RULES_MD}, and ${markdown} is not one.`);
   }
-  if (await isInDatabase(markdown)) throw new UserError(`${markdown} is inside a ProPresenter 22 workspace, which rules.json is never written into.`);
+  if (await inDatabase(markdown)) throw new UserError(`${markdown} is inside a ProPresenter 22 workspace, which rules.json is never written into.`);
   let set: RuleSet;
   try {
     set = parseRules(value);
@@ -149,8 +150,48 @@ export async function saveRules(markdown: string, value: unknown, compiledFrom?:
     throw new UserError(`${markdown} has changed since it was read: read it again and compile the rules from what it says now. Nothing was written.`);
   }
   set = { ...set, source: { file: RULES_MD, sha256 } };
-  const target = path.join(path.dirname(markdown), RULES_JSON);
-  const temp = path.join(path.dirname(markdown), `.${RULES_JSON}.${randomBytes(6).toString("hex")}`);
+  return { path: await writeRulesJson(path.dirname(markdown), set), set };
+}
+
+/**
+ * Write `rules.json` into a folder, the rules folder made if need be, where
+ * there is no `RULES.md` to put it beside: rules compiled from what a person
+ * said rather than from a file. Refused where that folder holds a `RULES.md`, whose
+ * rules these would then claim to be.
+ */
+export async function saveRulesInto(dir: string, value: unknown): Promise<{ path: string; set: RuleSet }> {
+  const folder = path.resolve(dir);
+  if (await exists(path.join(folder, RULES_MD))) throw new UserError(`${folder} holds a ${RULES_MD}: compile the rules from it.`);
+  if (await inDatabase(folder)) throw new UserError(`${folder} is inside a ProPresenter 22 workspace, which rules.json is never written into.`);
+  let set: RuleSet;
+  try {
+    set = parseRules(value);
+  } catch (e) {
+    if (e instanceof RulesError) throw new UserError(e.message);
+    throw e;
+  }
+  await fs.mkdir(folder, { recursive: true });
+  return { path: await writeRulesJson(folder, set), set };
+}
+
+/**
+ * Whether a path is inside a ProPresenter 22 workspace: one this run has
+ * opened, or any found by looking up from the path itself, so a workspace
+ * never opened is not written into either.
+ */
+async function inDatabase(p: string): Promise<boolean> {
+  if (await isInDatabase(p)) return true;
+  for (let dir = path.resolve(p); ; dir = path.dirname(dir)) {
+    const real = await fs.realpath(dir).catch(() => undefined);
+    if (real && (await databaseAt(real))) return true;
+    if (path.dirname(dir) === dir) return false;
+  }
+}
+
+/** Written to a hidden file first and renamed over, so a crash leaves the old rules or the new ones, never half of either. */
+async function writeRulesJson(dir: string, set: RuleSet): Promise<string> {
+  const target = path.join(dir, RULES_JSON);
+  const temp = path.join(dir, `.${RULES_JSON}.${randomBytes(6).toString("hex")}`);
   await fs.writeFile(temp, `${JSON.stringify(set, null, 2)}\n`, { flag: "wx" });
   try {
     await fs.rename(temp, target);
@@ -158,7 +199,7 @@ export async function saveRules(markdown: string, value: unknown, compiledFrom?:
     await fs.rm(temp, { force: true });
     throw e;
   }
-  return { path: target, set };
+  return target;
 }
 
 /**

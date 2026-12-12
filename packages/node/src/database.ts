@@ -515,7 +515,7 @@ export async function documentAt(p: string): Promise<{ database: Database; docum
  */
 export const DATABASE_READ_ONLY =
   "This is a ProPresenter 22 workspace, which has no files to write: its documents live in a database. " +
-  "Only slide text can be changed in it, with plan_slide_edits and apply_slide_edits; " +
+  "Only slide text can be changed in it, with plan_edits and apply_edits; " +
   "make any other change in ProPresenter itself.";
 
 /**

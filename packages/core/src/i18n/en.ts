@@ -347,7 +347,7 @@ export const en = {
         problems: "These rules cannot be used:",
         stale: "RULES.md has changed since rules.json was compiled from it, so these rules may be out of date. Ask your agent to compile it again.",
         defaulted: "RULES.md has not been compiled into a rules.json yet, so only the default text checks are used.",
-        none: "No RULES.md or rules.json was found in the folder the app was started from, or in Documents/ProPresenter.",
+        none: "No RULES.md or rules.json was found in Documents/PresenterGarage, or in the folder the app was started from.",
         error: "The team's rules could not be loaded: {message}",
         findings: ["{n} finding by the rules", "{n} findings by the rules"],
         lists: "ProPresenter's own lists of groups and macros were not all there, so some rules had less to check against:",

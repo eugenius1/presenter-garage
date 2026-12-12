@@ -6,9 +6,9 @@ import {
   type ConfiguredGroup,
   type ConfiguredMacro,
 } from "@presenter-garage/core/lib/configuration";
-import { findGroups, findMacros, UserError, readWorkspaceFile } from "@presenter-garage/node/workspace";
+import { findGroups, findMacros, UserError, readWorkspaceFile } from "../workspace";
 
-/** ProPresenter's configured groups and macros: `read_groups_and_macros`. */
+/** ProPresenter's configured groups and macros: `read_configuration`. */
 
 export interface Configuration {
   /** The groups a slide can be put in, in ProPresenter's order. */

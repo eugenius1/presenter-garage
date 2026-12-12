@@ -324,11 +324,15 @@ names; nothing in the code knows any team's names. `parseRules()` refuses an
 unknown key rather than ignoring it, since a misspelt parameter passed over in
 silence turns a rule into a different one.
 
-`packages/node/src/rules.ts` finds the files (the folder the command or agent
-runs in, then `Documents/ProPresenter`; never a workspace folder, which is
-ProPresenter's), loads them, and writes `rules.json`, the only file it writes,
-stamped with the hash of the `RULES.md` it came from so that a later change
-shows as stale. It is not a ProPresenter file, so AGENTS.md's write guards are
+`packages/node/src/rules.ts` finds the files (the rules folder,
+`~/Documents/PresenterGarage` unless the MCP server's `--rules-dir` or the
+extension's "Rules folder" names another, then the folder the command or
+agent runs in; never a workspace folder, which is ProPresenter's), loads
+them, and writes `rules.json`, the only file it writes: beside the
+`RULES.md` it came from, stamped with its hash so that a later change shows
+as stale, or with no `RULES.md` anywhere, over the `rules.json` found, or
+into the rules folder, made if need be. Where none are found, `read_workspace`, `read_rules` and
+`check_presentations` say where they looked. It is not a ProPresenter file, so AGENTS.md's write guards are
 not what protects it.
 
 To add a check: its name in `CHECKS`, its parameters in `PARAMS` and the
@@ -724,7 +728,7 @@ seven:
   together are refused, each is tried alone and those that can be made are
   added one by one while the set still plans, so one refusal or one clash
   costs only its item. The plan becomes a review folder, which only
-  `apply_slide_edits` writes from.
+  `apply_edits` writes from.
   The page builds its elements with `textContent`, never `innerHTML`: its
   data is lyrics. A plan made from decisions rebuilds each pair from the
   files compare.json names rather than matching again, which by words or
@@ -783,9 +787,22 @@ web app's tools share in `apps/web/src/components/`, and those another
 surface draws too in `packages/ui/`.
 
 `packages/mcp/` is the MCP server. It calls `core` and nothing in `core` knows
-it exists. `server.ts` describes and routes the tools; what each one answers
-is in `src/tools/`, one file per group of tools, and what writes is in
-`edits.ts`. `open_app` (`app-tool.ts`) serves the web app itself on
+it exists. Its tools are the operations of the catalogue,
+`packages/node/src/operations/catalogue.ts`: each defined once there, for
+every surface, with its name, what it takes (zod), what it may touch
+(`reads`, `writes` into `out` or the rules folder, `plans`, `applies`; the
+last two may write into a workspace, `writesWorkspace()`),
+whether it is part of editing, and the lists in its answer that grow with the
+workspace. `tools.ts` makes a tool of each, with its hints, and pages a
+growing list (100 at a time from `offset`, or with `out` the whole answer
+written to a file and answered with counts); `--workspace-read-only` offers
+nothing that may write into a workspace, and everything that writes only
+outside every workspace, `out` and `save_rules` included. What only the server can
+do is its own: `switch_workspace` (`workspace-tools.ts`), `apply_edits`
+(`edits.ts`, `review-tools.ts`) and `open_app` ask the person or show them a
+page, and every operation is given what it needs to ask or show
+(`OperationContext`). `server.ts` says what the model is told, and follows
+the client's roots. `open_app` (`app-tool.ts`) serves the web app itself on
 127.0.0.1, read-only (`app-server.ts`, built into one file through
 `packages/mcp/vite.config.ts`, `app-built.ts` standing in for it): the
 page reads the server's workspace through `httpBridge()` in
@@ -794,14 +811,17 @@ with `folderReads()` from `packages/node`, and there is no route that
 writes (docs/design/mcp-served-app.md says why, and what would have to
 hold before one could be added). Both pages are served by `loopback.ts`,
 which keeps the `Host` check, the token in the path and the headers in one
-place. A plan made with `out` is a review instead (`review-tools.ts`):
+place. A plan made with `review` is a review instead (`review-tools.ts`):
 kept in a folder of its own, shown to the person on a page the server
 serves on 127.0.0.1 (`review-server.ts`; the page is the React view in
 `packages/ui/src/review/`, built into one file and filled in by
 `review-page.ts`, drawn from what `review-view.ts` builds, and written
-beside the review as a read-only `review.html` too), and applied from
-the choices they saved there; `sync-tools.ts` makes such a review from a
-comparison's decisions. The form and the page show a change the same
+beside the review as a read-only `review.html` too, again whenever the page
+shows it, its choices are saved or it is applied), and applied from the
+choices they saved there; `plan_sync` makes such a review from a
+comparison's decisions. A client that declines to show a page is never
+taken for the person declining it: the answer says the page was not opened,
+and gives its URL. The form and the page show a change the same
 way, through `packages/core`: `change-view.ts` places it among the slides
 around it (`showChanges()`), `change-words.ts` says it in the person's
 language -- the form in the plan's `lang` or this computer's, the page in
@@ -809,21 +829,21 @@ the browser's -- and `change-text.ts` draws it as plain text for the form,
 where the page draws it in React; `wording.ts` turns a plan's edits into
 what those take. Each keeps its own number of slides either side
 (`FORM_CONTEXT_SLIDES`, `PAGE_CONTEXT_SLIDES`), which a plan's
-`contextSlides` sets for both. What the model reads stays English. `out-tools.ts` offers the command line's commands as tools
-(`find_libraries`, `dump_library`, `compare_libraries`, `find_duplicate_songs`, `check_rules`, and
+`contextSlides` sets for both. What the model reads stays English. The command line's commands are operations too
+(`export_workspace`, `compare_workspaces`, `find_duplicates`, and
 `check_presentations` given `out`), which write to a folder through
 `packages/node/src/commands/` and answer with counts and paths: an answer
 goes to the model's provider, and a workspace's lyrics have no business
-there. Read-only offers none of them (`check_presentations` only without
-`out`), and `compare_libraries` reads its
-second workspace only once the person approves, as `use_library` asks. It serves one workspace at a time, held by its
+there. They write only outside every workspace, so `--workspace-read-only`
+offers them too, and `compare_workspaces` reads its
+second workspace only once the person approves, as `switch_workspace` asks. It serves one workspace at a time, held by its
 `WorkspaceSession` (`packages/node/src/session.ts`, which the desktop app
 holds one of too): it is started on no folder, and reads the first of the
 client's roots that is itself a ProPresenter workspace, folder or database (never a
 folder above one, which no person chose; `client-roots.ts`), read again on
 `roots/list_changed`; with none, the workspace ProPresenter 22 has open,
 `~/Documents/ProPresenter` or the single ProPresenter 20 or 21 workspace
-(`defaultWorkspaceDir()`); or one the person approved through `use_library`
+(`defaultWorkspaceDir()`); or one the person approved through `switch_workspace`
 (`workspace-tools.ts`), asked by elicitation and never on the model's word.
 Each change opens the workspace afresh -- its name, kind and Cloud status,
 the notes, and the backup folder checked against it -- a later open
@@ -846,7 +866,7 @@ test holds equal. It touches the disk only through `packages/node`.
 In `workspace.ts` there, every path a tool is given is resolved with `realpath`
 before it is compared with the configured folders, and nothing opens a file
 for writing; `write.ts` is the only code that does, apart from `rules.ts`
-writing a team's `rules.json` beside its `RULES.md`, `commands/out-folder.ts`
+writing a team's `rules.json` beside its `RULES.md` or in the rules folder, `commands/out-folder.ts`
 writing a command's results into its `out` folder, `review.ts` keeping a
 review folder's choices and runs up to date (made by `out-folder.ts`, and
 the only files under `out` ever replaced, each renamed over the last), `database-write.ts` the

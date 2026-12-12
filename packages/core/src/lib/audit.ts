@@ -103,7 +103,7 @@ function unique(values: string[]): string[] {
   return [...new Set(values.filter(Boolean))];
 }
 
-export function auditMediaBin(lib: MediaBin): AuditResult {
+export function checkMediaBin(lib: MediaBin): AuditResult {
   const withinPlaylistDuplicates: DuplicateGroup[] = [];
   const crossPlaylistDuplicates: DuplicateGroup[] = [];
 

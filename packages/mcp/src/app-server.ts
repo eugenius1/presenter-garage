@@ -39,7 +39,7 @@ export function appHost(session: WorkspaceSession, options: { rulesDirs?: readon
 
   /** Open the workspace the server has open now, whichever it is: the page never names one. */
   async function openServed(): Promise<NativeFolder> {
-    // Walked again, so the page lists what the workspace holds now; refused if `use_library` opens another meanwhile.
+    // Walked again, so the page lists what the workspace holds now; refused if `switch_workspace` opens another meanwhile.
     const opened = await session.relist();
     if (!opened) throw new UserError(OTHER_WORKSPACE);
     shown = opened.serial;
@@ -48,7 +48,7 @@ export function appHost(session: WorkspaceSession, options: { rulesDirs?: readon
 
   const reads = folderReads(
     async () => {
-      // A workspace opened since, through `use_library` or the client's roots, is not the one the page shows.
+      // A workspace opened since, through `switch_workspace` or the client's roots, is not the one the page shows.
       const open = await session.get();
       if (shown !== open.serial) throw new UserError(OTHER_WORKSPACE);
       return open.listing;
@@ -63,9 +63,9 @@ export function appHost(session: WorkspaceSession, options: { rulesDirs?: readon
     // Nothing to forget: the page never names a workspace, and the next open is of the one open then. What
     // was shown stays, as every tab of the page shares it: one tab closing its folder closes none of another's.
     forgetLast: async () => {},
-    // Only the workspace open, which the page opens itself; another is `use_library`'s, asked of the person.
+    // Only the workspace open, which the page opens itself; another is `switch_workspace`'s, asked of the person.
     workspaces: async () => [],
-    openWorkspace: () => Promise.reject(new UserError("Opening another workspace is Claude's: ask it to, with use_library.")),
+    openWorkspace: () => Promise.reject(new UserError("Opening another workspace is Claude's: ask it to, with switch_workspace.")),
   };
 
   /** The built app, marked as served so it installs the HTTP bridge, its favicon left out: it would be a second file. */

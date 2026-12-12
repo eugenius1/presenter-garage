@@ -127,11 +127,13 @@ For the parser's view, use the project's MCP server when it is connected
 (see `packages/mcp/README.md`). It needs no script:
 
 - `read_presentation` numbers slides as ProPresenter does;
-- `read_media_bin` reads the media bin;
+- `read_playlists` reads the presentation playlists, and with
+  `kind: "media"` the media bin;
+- `list_themes` lists the themes, and `preview_style` plans a style;
 - `check_presentations` runs the checks.
 
-It has no tool yet for presentation playlists, themes, the dry-run plans
-(`planStyle`, `planFixes`) or anything that writes. Use a short `npx tsx`
+It has no tool for the dry-run fixes (`planFixes`), and writes only through
+a plan a person confirms. Use a short `npx tsx`
 script against `packages/core/src/lib` for those.
 
 - **Slide numbers.** Do they match `slidesInOrder()` in `presentation.ts`?

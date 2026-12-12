@@ -11,8 +11,8 @@ import {
 } from "@presenter-garage/core/lib/style";
 import { checkPresentationFidelity } from "@presenter-garage/core/lib/presentation";
 import { fold } from "@presenter-garage/core/lib/search";
-import { findThemes, UserError, readFoundFile, readWorkspaceFile } from "@presenter-garage/node/workspace";
-import { open } from "@presenter-garage/node/presentations";
+import { findThemes, UserError, readFoundFile, readWorkspaceFile } from "../workspace";
+import { open } from "../presentations";
 import { fidelityOf } from "./fidelity";
 
 /** Themes and slide styles: `list_themes` and `preview_style`. */

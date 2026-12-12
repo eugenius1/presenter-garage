@@ -8,7 +8,7 @@ The four guards and where each surface keeps them are in
 
 ## Why
 
-Today `apply_slide_edits` asks the person through MCP form elicitation, one
+Today `apply_edits` asks the person through MCP form elicitation, one
 tick box per change with the slides around it (#86), in
 `packages/mcp/src/edits.ts`. That works for a few corrections to one song.
 It does not work for a cleanup across a workspace:
@@ -20,19 +20,19 @@ It does not work for a cleanup across a workspace:
   hour at most, and die with the server.
 - **Some clients can't ask.** A client without form elicitation gets
   nothing written at all.
-- **The model reads every line.** `plan_slide_edits` returns every line as
+- **The model reads every line.** `plan_edits` returns every line as
   it is and as it would read, so a workspace's lyrics go to the model's
   provider, which is what the out tools (#83) avoid.
 - **"No" says nothing.** An unticked box tells the model nothing about why.
 
 ## The flow
 
-1. **Plan into a folder.** `plan_slide_edits` takes an optional `out`, as
-   `check_presentations` does. With `out`, it makes a new folder inside
-   `out`, named for the tool and the time. It follows #83's rules: never
+1. **Plan into a folder.** `plan_edits` and `plan_revert` take an optional
+   `review`, a folder, and `plan_sync` always plans into one. With it, the
+   plan makes a new folder inside it, named for the review and the time. It follows #83's rules: never
    inside a workspace or holding one, and never writing over or removing
    anything. The plan is written there, and the model is answered with
-   counts and the folder's path, not the lines. A plan with `out` holds up
+   counts and the folder's path, not the lines. A plan with `review` holds up
    to 2,000 changes.
 2. **Open the page.** The server serves the review page on `127.0.0.1` and
    opens it in one of two ways:
@@ -40,7 +40,10 @@ It does not work for a cleanup across a workspace:
    - in the system browser where it does not (`open`, `start`, or
      `xdg-open`)
 
-   The answer carries the URL either way, in case nothing opened.
+   The answer carries the URL either way, in case nothing opened. A
+   client that declines the URL is not taken for the person declining it,
+   since a client can decline without showing anyone: the answer says the
+   page was not opened, and to give the person the URL.
    `open_review(folder)` serves a review again later, possibly on another
    port, after a break or in a new session.
 3. **Choose.** The person ticks and unticks changes, and can leave a note on
@@ -49,7 +52,7 @@ It does not work for a cleanup across a workspace:
    notes and writes nothing. The person can untick everything, leave notes
    and ask the model to plan again with them in mind.
 5. **Apply.** When the person says they are done, the model calls
-   `apply_slide_edits` with the folder.
+   `apply_edits` with the folder.
    - **A client with form elicitation:** the server asks the person once
      to confirm the set they chose, naming each presentation with how many
      of its changes are chosen. For example: "Write 37 of the 40 changes,
@@ -60,9 +63,10 @@ It does not work for a cleanup across a workspace:
 
    The answer carries the outcome per file and the notes.
 
-Without `out`, nothing changes. The plan stays in memory, the per-change
+Without `review`, nothing changes. The plan stays in memory, the per-change
 form is asked, at most 200 changes are allowed, and a client that cannot
-ask gets nothing written. The refusal suggests planning again with `out`.
+ask gets nothing written. The refusal suggests planning again with
+`review`, and so does the answer when the person declines the form.
 
 ## The review folder
 
@@ -71,7 +75,7 @@ ask gets nothing written. The refusal suggests planning again with `out`.
 | `plan.json` | Once, at plan time | The plan as `applyPlan()` takes it. That is each `PlannedFile` with its `sha256`, its numbered edits (lines and structural changes in one list), and the slides around them. It also holds the workspace root it was made in and its backup folder, which `refuseUnlessOpen()` compares. |
 | `choices.json` | On every save, batched to about half a second, atomically (temp file, then rename) | The plan's hash. For each change: ticked or not, and its note. |
 | `runs.json` | After every apply | Each apply's outcome: which changes were written, and why each file that was not, was not. |
-| `review.html` | At plan time, after every apply, and on request (`export_review(folder)`, or the page's "Save a read-only copy") | One self-contained, read-only snapshot with the plan, choices and outcomes embedded, headed with when it was made: "Choices as of 28 Nov 2026, 14:32". |
+| `review.html` | At plan time, whenever the page shows the review or saves its choices, after every apply, and when the page's "Save a read-only copy" asks | One self-contained, read-only snapshot with the plan, choices and outcomes embedded, headed with when it was made: "Choices as of 28 Nov 2026, 14:32". |
 
 `plan.json` and `choices.json` are the source of truth. `review.html` is for
 a look during a break with no session open, or to send to someone. Opened
@@ -112,7 +116,7 @@ since. Every file that has is refused alone (see *Applying*).
   is not yet on disk and "All choices saved" once the server has written
   it. It saves at once, without waiting for the batch, when it loses focus
   or is hidden, which is what switching to the chat to say "done" does.
-  The page and `apply_slide_edits` are one server process, which writes a
+  The page and `apply_edits` are one server process, which writes a
   review's files one at a time, so apply waits for every save it has
   received for that review before it reads `choices.json`. What is left is
   a save still on its way over loopback, a millisecond or so, against the
@@ -137,7 +141,7 @@ since. Every file that has is refused alone (see *Applying*).
 
 ## Notes to the model
 
-`read_review` and `apply_slide_edits` return each note with:
+`read_review` and `apply_edits` return each note with:
 
 - its change number
 - the presentation
@@ -146,7 +150,7 @@ since. Every file that has is refused alone (see *Applying*).
 - whether the change was left ticked
 
 That leaks nothing new: the model wrote the "after" itself in
-`plan_slide_edits`, and read the "before". Unnoted changes stay on disk. A
+`plan_edits`, and read the "before". Unnoted changes stay on disk. A
 note that says a rule is wrong may lead the model to propose a change to
 the team's rules. Editing rules stays outside this flow.
 
@@ -155,10 +159,10 @@ form that is already long.
 
 ## Applying
 
-`apply_slide_edits(folder)` does the following, in order:
+`apply_edits(folder)` does the following, in order:
 
 1. Reads `plan.json` and checks its hash against the one recorded at plan
-   time in the server's own state on disk, outside `out`: a marker file
+   time in the server's own state on disk, outside the review: a marker file
    named for the hash in a `Reviews` folder beside the default `Backups`
    one (`defaultBackupDir()`), so it survives a restart as the plan does.
    The marker names the review folder the plan was written into, and a
@@ -241,7 +245,7 @@ with how many of its changes are chosen, so a swap that keeps every count
 the same would still pass. That is the price of a friendly review that does
 not block clients without elicitation, and AGENTS.md's guard 3 now says so.
 
-**Unchanged:** the per-change form without `out` keeps today's strength. The
+**Unchanged:** the per-change form without `review` keeps today's strength. The
 person's answer comes from the client, and a client that cannot ask gets
 nothing written.
 
@@ -266,7 +270,7 @@ nothing written.
   `report.html` instead, and draws a change the way the web app does.
 - **A write button in the page.** It would give two ways to start a write,
   and the outcome would not reach the model on its own. Only
-  `apply_slide_edits` writes. The page shows the outcome afterwards.
+  `apply_edits` writes. The page shows the outcome afterwards.
 - **The desktop app, or a detached helper process, serving the page.** The
   desktop app has to be installed and running, and would need a way to
   receive plans. A background daemon is more to secure and explain than it
@@ -311,5 +315,5 @@ is built (`packages/mcp/src/review.ts`, say):
 | --- | --- |
 | 1 | As the MCP server's column: `applyFixes()` run again on each file as read at apply time, or `gate()` inside the database's lock, through `applyPlan()` |
 | 2 | As the MCP server's column: `applyPlan()` makes every root's backups before it writes into any |
-| 3 | Every change shown on a page served on `127.0.0.1` from a review folder inside `out`, with a tick box (all ticked to start, select and deselect all) and a note, saved to `choices.json` as made. `apply_slide_edits` takes only the folder, refuses a review whose page never loaded it, a `plan.json` whose hash differs from plan time or was recorded for another folder, and a `choices.json` naming another plan, and writes only ticked changes in presentations no run has written. Where the client can ask, the server asks the person to confirm the chosen set. Where it cannot, the saved choices are taken as theirs, and the model is told never to edit them |
+| 3 | Every change shown on a page served on `127.0.0.1` from a review folder inside the one the plan was given as `review`, with a tick box (all ticked to start, select and deselect all) and a note, saved to `choices.json` as made. `apply_edits` takes only the folder, refuses a review whose page never loaded it, a `plan.json` whose hash differs from plan time or was recorded for another folder, and a `choices.json` naming another plan, and writes only ticked changes in presentations no run has written. Where the client can ask, the server asks the person to confirm the chosen set. Where it cannot, the saved choices are taken as theirs, and the model is told never to edit them |
 | 4 | As the MCP server's column: `applyFixes()` and `checkDatabaseEdit()` through `applyPlan()` |

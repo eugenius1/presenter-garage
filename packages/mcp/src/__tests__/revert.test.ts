@@ -14,7 +14,7 @@ import { callTool, connect } from "./connect";
 /**
  * A presentation in a ProPresenter 22 workspace put back as it read at an
  * earlier revision, through the server: its revisions listed, the revert
- * planned by `plan_slide_edits` as ordinary changes, the person asked to
+ * planned by `plan_edits` as ordinary changes, the person asked to
  * confirm each, and the presentation written and read back.
  */
 
@@ -54,58 +54,52 @@ suite("putting a presentation back through the server", () => {
   it("lists the revisions, plans the revert as changes to tick, and writes it once the person confirms", async () => {
     // A slide's words edited and a group renamed, written as a person's edit would be.
     const changed = (
-      await call("plan_slide_edits", {
+      await call("plan_edits", {
         edits: [{ path: song, boxIndex: 0, lineIndex: 0, text: "Changed" }],
         renameGroups: [{ path: song, groupIndex: 2, name: "Pont" }],
       })
     ).json();
-    expect((await call("apply_slide_edits", { planId: changed.planId })).json().files[0].written).toBe(true);
+    expect((await call("apply_edits", { planId: changed.planId })).json().files[0].written).toBe(true);
 
-    const { revisions } = (await call("list_revisions", { path: song })).json();
+    const { revisions } = (await call("read_presentation", { path: song, revisions: true })).json();
     expect(revisions.map((r: { by: string }) => r.by)).toEqual(["upgrade", "presenterGarage"]);
     expect(revisions[1]).toMatchObject({ message: expect.stringMatching(/^Presenter Garage/), changes: 1 });
     expect(revisions[0]).not.toHaveProperty("version");
     expect(revisions.map((r: { openedOnly: boolean }) => r.openedOnly)).toEqual([false, false]);
 
-    const planned = (await call("plan_slide_edits", { revert: { path: song, revision: revisions[0].id } })).json();
+    const planned = (await call("plan_revert", { path: song, revision: revisions[0].id })).json();
     expect(planned.revert).toMatchObject({ id: revisions[0].id });
     expect(planned.files[0].lines).toEqual([expect.objectContaining({ before: "Changed", after: "A tidy line" })]);
     expect(planned.files[0].changes).toEqual([expect.objectContaining({ kind: "renameGroup", after: expect.objectContaining({ name: "Bridge" }) })]);
 
-    const result = (await call("apply_slide_edits", { planId: planned.planId })).json();
+    const result = (await call("apply_edits", { planId: planned.planId })).json();
     expect(Object.keys((asked.at(-1)!.params as { requestedSchema: { properties: object } }).requestedSchema.properties)).toEqual(["line1", "change2"]);
     expect(result.files).toEqual([expect.objectContaining({ written: true })]);
 
     const read = (await call("read_presentation", { path: song })).json();
     expect(read.slides[0].textBoxes[0].lines[0]).toBe("A tidy line");
     expect(read.groups.map((g: { name: string }) => g.name)).toContain("Bridge");
-    expect((await call("list_revisions", { path: song })).json().revisions).toHaveLength(3);
+    expect((await call("read_presentation", { path: song, revisions: true })).json().revisions).toHaveLength(3);
   });
 
   it("plans a revert into a review folder for the person to choose on its page", async () => {
     // The person's edit of the first test, which has a time, unlike the upgrade.
-    const [, edited] = (await call("list_revisions", { path: song })).json().revisions;
-    const changed = (await call("plan_slide_edits", { edits: [{ path: song, boxIndex: 1, lineIndex: 0, text: "Elsewhere" }] })).json();
-    await call("apply_slide_edits", { planId: changed.planId });
+    const [, edited] = (await call("read_presentation", { path: song, revisions: true })).json().revisions;
+    const changed = (await call("plan_edits", { edits: [{ path: song, boxIndex: 1, lineIndex: 0, text: "Elsewhere" }] })).json();
+    await call("apply_edits", { planId: changed.planId });
     const out = path.join(dir, "out");
     fs.mkdirSync(out);
-    const planned = (await call("plan_slide_edits", { revert: { path: song, revision: edited.id }, out })).json();
+    const planned = (await call("plan_revert", { path: song, revision: edited.id, review: out })).json();
     expect(planned).toMatchObject({ revert: { id: edited.id, by: "presenterGarage", at: edited.to }, presentations: 1, chosen: 3 });
     expect(path.dirname(planned.review)).toBe(out);
   });
 
-  it("takes a revert alone, and says what it cannot put back", async () => {
-    const both = await call("plan_slide_edits", {
-      revert: { path: song, revision: "1@1" },
-      edits: [{ path: song, boxIndex: 0, lineIndex: 0, text: "x" }],
-    });
-    expect(both.isError).toBe(true);
-    expect(both.text).toMatch(/Give `revert` alone/);
-    expect((await call("plan_slide_edits", { revert: { path: song, revision: "1@1" } })).text).toMatch(/no revision 1@1/);
+  it("says what it cannot put back", async () => {
+    expect((await call("plan_revert", { path: song, revision: "1@1" })).text).toMatch(/no revision 1@1/);
   });
 
   it("lists no revisions outside a database's presentations", async () => {
-    const answer = await call("list_revisions", { path: "Libraries/Default/Nothing.pro" });
+    const answer = await call("read_presentation", { path: "Libraries/Default/Nothing.pro", revisions: true });
     expect(answer.isError).toBe(true);
   });
 });

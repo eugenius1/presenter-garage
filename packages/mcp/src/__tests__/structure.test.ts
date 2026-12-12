@@ -17,8 +17,8 @@ const describeChange = (change: StructureChange) => wordsFor("en").describeChang
 
 /**
  * Renaming a group and swapping a macro through the MCP server, end to end:
- * `read_presentation` gives the addresses, `plan_slide_edits` plans,
- * `apply_slide_edits` asks the person with one tick box per change and
+ * `read_presentation` gives the addresses, `plan_edits` plans,
+ * `apply_edits` asks the person with one tick box per change and
  * writes only what they left ticked. A `.pro` workspace with ProPresenter's
  * configured lists beside it, built from the synthetic fixtures.
  */
@@ -79,7 +79,7 @@ describe("changing a song's structure through the MCP server", () => {
   it("plans a rename and a swap without writing, saying each as it is and as it would be", async () => {
     const before = fs.readFileSync(file);
     const planned = (
-      await call("plan_slide_edits", {
+      await call("plan_edits", {
         renameGroups: [{ path: SONG, groupIndex: 1, name: "Refrain" }],
         swapMacros: [{ path: SONG, slideIndex: 2, from: "Louange", to: "Bienvenue" }],
       })
@@ -111,7 +111,7 @@ describe("changing a song's structure through the MCP server", () => {
 
   it("asks with one tick box per change, among the slides around it, and writes only those left ticked", async () => {
     const { planId } = (
-      await call("plan_slide_edits", {
+      await call("plan_edits", {
         edits: [{ path: SONG, boxIndex: 0, lineIndex: 0, text: "A tidier line" }],
         renameGroups: [{ path: SONG, groupIndex: 1, name: "Refrain" }],
         swapMacros: [
@@ -121,7 +121,7 @@ describe("changing a song's structure through the MCP server", () => {
       })
     ).json();
     reply = () => ({ action: "accept", content: { line1: true, change2: true, change3: false, change4: true } });
-    const result = (await call("apply_slide_edits", { planId })).json();
+    const result = (await call("apply_edits", { planId })).json();
 
     const { message, requestedSchema } = form(asked[0]);
     expect(message).toMatch(/^Make 1 line and 3 other changes in 1 presentation\?/);
@@ -246,24 +246,24 @@ describe("changing a song's structure through the MCP server", () => {
 
   it("refuses a plan of more changes than one plan takes", async () => {
     const many = Array.from({ length: 201 }, () => ({ path: SONG, groupIndex: 0, name: "x" }));
-    expect((await call("plan_slide_edits", { edits: [], renameGroups: many.slice(0, 200), swapMacros: [{ path: SONG, slideIndex: 0, from: "a", to: "b" }] })).text).toMatch(
+    expect((await call("plan_edits", { edits: [], renameGroups: many.slice(0, 200), swapMacros: [{ path: SONG, slideIndex: 0, from: "a", to: "b" }] })).text).toMatch(
       /At most 200 changes in one plan/
     );
   });
 
   it("refuses at plan time what it cannot plan, saying which", async () => {
-    const refused = await call("plan_slide_edits", { swapMacros: [{ path: SONG, slideIndex: 2, from: "Louange", to: "Nothing" }] });
+    const refused = await call("plan_edits", { swapMacros: [{ path: SONG, slideIndex: 2, from: "Louange", to: "Nothing" }] });
     expect(refused.isError).toBe(true);
     expect(refused.text).toMatch(/slide 2, macro “Louange”: no configured macro has that name or uuid\. Nothing was planned/);
-    const empty = await call("plan_slide_edits", {});
+    const empty = await call("plan_edits", {});
     expect(empty.text).toMatch(/No edits given/);
   });
 
   it("writes nothing when the person turns the plan down", async () => {
     const before = fs.readFileSync(file);
-    const { planId } = (await call("plan_slide_edits", { renameGroups: [{ path: SONG, groupIndex: 0, name: "Couplet 1" }] })).json();
+    const { planId } = (await call("plan_edits", { renameGroups: [{ path: SONG, groupIndex: 0, name: "Couplet 1" }] })).json();
     reply = () => ({ action: "decline" });
-    expect((await call("apply_slide_edits", { planId })).json()).toEqual({ answer: "decline", files: [] });
+    expect((await call("apply_edits", { planId })).json()).toEqual({ answer: "decline", files: [], next: expect.stringContaining("plan again with `review`") });
     expect(fs.readFileSync(file)).toEqual(before);
   });
 });

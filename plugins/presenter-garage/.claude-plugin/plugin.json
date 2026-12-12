@@ -12,10 +12,10 @@
   "license": "GPL-3.0-or-later",
   "keywords": ["propresenter", "church", "lyrics", "slides", "media", "mcp"],
   "userConfig": {
-    "read_only": {
+    "workspace_read_only": {
       "type": "boolean",
-      "title": "Read only",
-      "description": "Never write a file. The tools that edit slide text, save the rules or write results to a folder are then not offered; check_presentations stays, answering with its findings.",
+      "title": "Never change my ProPresenter workspace",
+      "description": "Read your ProPresenter workspace without ever changing it. Exports, comparisons and saved rules are still written, but only outside it.",
       "default": false
     }
   }

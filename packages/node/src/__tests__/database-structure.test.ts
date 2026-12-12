@@ -60,7 +60,7 @@ function chorus(doc: LoroDoc): LoroMap {
 type Planned = DatabaseReplacement & { changes: StructureChange[] };
 const withChanges = (changes: StructureChange[]) => ({ edits: changes, changes });
 
-/** Plan as `plan_slide_edits` does, from the row read now. */
+/** Plan as `plan_edits` does, from the row read now. */
 async function plan(name: string, requests: StructureRequest[]): Promise<Planned> {
   const document = (await ws.find(path.join(root, "Libraries", "Default", `${name}.pro`)))!;
   const planned = await readForPlanning(ws, document);

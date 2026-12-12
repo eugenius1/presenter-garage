@@ -3,7 +3,7 @@ import type { I18n } from "@presenter-garage/core/i18n/core";
 import { UserError } from "../workspace";
 import { playlistUses, readPresentationPlaylists } from "../playlists";
 import type { LoadedRules } from "../rules";
-import { checkJson, checkText, notes, rulesMeta, rulesText } from "./check";
+import { checkJson, checkText, notes, rulesMeta, rulesText } from "../operations/check";
 import { baseOf, compareSongs, offersText, summarise, type OtherCopy, type Pair, type Summary } from "./compare";
 import { foundText, type Found } from "./discover";
 import { duplicatesText, findDuplicates, markersOf, MIN_SIMILARITY, type DuplicatesSummary } from "./duplicates";
@@ -218,7 +218,9 @@ export async function writeCheck(
   source: Source,
   rules: LoadedRules,
   i18n: I18n,
-  workspaces: readonly string[] = []
+  workspaces: readonly string[] = [],
+  /** Where the rules were looked for, said when none were found. */
+  searched?: readonly string[]
 ): Promise<CheckWritten> {
   const { dir, ...files } = await writeOut(out, "check", [...readFrom(source), ...workspaces], async (folder) => ({
     dir: folder.dir,
@@ -235,14 +237,14 @@ export async function writeCheck(
     out: dir,
     files,
     source: sourceCounts(source),
-    rules: rulesMeta(rules),
+    rules: rulesMeta(rules, searched),
     breaks: {
       total: byTier[0] + byTier[1] + byTier[2],
       byTier,
       songs: source.songs.filter((song) => song.findings.some((f) => f.excepted === undefined)).length,
       excepted,
     },
-    notes: notes(source, rules),
+    notes: notes(source, rules, searched),
   };
 }
 

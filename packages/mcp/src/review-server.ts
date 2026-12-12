@@ -10,7 +10,9 @@ import { reviewData } from "./review-view";
  *
  * Every request reads the review from disk afresh, so the page always shows
  * what an apply would use, and a `plan.json` changed since is refused here
- * as it is there.
+ * as it is there. Whenever the page is shown or its choices are saved, the
+ * read-only copy beside the review, `review.html`, is written again, so it
+ * always says what the page does.
  */
 
 /** A review's choices, sent whole: room for 2,000 changes with a note on each. */
@@ -24,6 +26,8 @@ export interface ReviewHost {
 
 export function reviewHost(reviewsDir: string): ReviewHost {
   const tokens = new Map<string, string>();
+  /** The read-only copy, written again; one that cannot be written costs nothing but itself. */
+  const snapshot = (folder: string) => writeSnapshot(folder, reviewsDir, snapshotHtml).catch(() => undefined);
 
   const server = loopback(async ({ request, send, segments, fromPage }) => {
     const [r, token, rest = "", ...more] = segments;
@@ -33,7 +37,9 @@ export function reviewHost(reviewsDir: string): ReviewHost {
     if (request.method === "GET" && rest === "") return servePage(send, reviewPage);
     if (request.method === "GET" && rest === "review.json") {
       // The page has the review in front of the person: until it has, nothing is applied from it.
-      return send(200, JSON.stringify(reviewData(await markShown(folder, reviewsDir))), "application/json");
+      const review = await markShown(folder, reviewsDir);
+      await snapshot(folder);
+      return send(200, JSON.stringify(reviewData(review)), "application/json");
     }
     if (request.method === "POST" && rest === "snapshot") {
       if (!fromPage()) return;
@@ -45,6 +51,7 @@ export function reviewHost(reviewsDir: string): ReviewHost {
       const sent = await readJson(request, send, MAX_BODY);
       if (!sent) return;
       await saveChoices(folder, reviewsDir, sent.value);
+      await snapshot(folder);
       return send(200, JSON.stringify({ saved: true }), "application/json");
     }
     return send(405, "Not something this page does.");

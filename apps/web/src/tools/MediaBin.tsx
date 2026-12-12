@@ -5,7 +5,7 @@ import { DiffView } from "../components/DiffView";
 import { AuditView } from "../components/AuditView";
 import { TreeView } from "../components/TreeView";
 import { ReorganiseView } from "../components/ReorganiseView";
-import { auditMediaBin, type FindingId } from "@presenter-garage/core/lib/audit";
+import { checkMediaBin, type FindingId } from "@presenter-garage/core/lib/audit";
 import { diffMediaBins } from "@presenter-garage/core/lib/diff";
 import { loadMediaBytes, type LoadedFile } from "@presenter-garage/core/lib/loadFile";
 import { forget, keep, KEYS, remember, type RememberedFile } from "../lib/persistence";
@@ -38,7 +38,7 @@ export function MediaBin() {
   // Either side will do when only one is loaded: an empty baseline slot is no
   // reason to show nothing at all.
   const inspected = auditSide === "right" ? (right ?? left) : (left ?? right);
-  const audit = useMemo(() => (inspected ? auditMediaBin(inspected.mediaBin) : null), [inspected]);
+  const audit = useMemo(() => (inspected ? checkMediaBin(inspected.mediaBin) : null), [inspected]);
 
   /**
    * Restore whatever was loaded last time.

@@ -355,7 +355,7 @@ export const fr: Dictionary = {
         problems: "Ces règles sont inutilisables\u202f:",
         stale: "RULES.md a changé depuis la compilation de rules.json, ces règles sont peut-être périmées. Demandez à votre agent de le compiler de nouveau.",
         defaulted: "RULES.md n’a pas encore été compilé en rules.json\u202f: seules les vérifications de texte par défaut sont utilisées.",
-        none: "Aucun RULES.md ni rules.json n’a été trouvé dans le dossier d’où l’application a été lancée, ni dans Documents/ProPresenter.",
+        none: "Aucun RULES.md ni rules.json n’a été trouvé dans Documents/PresenterGarage, ni dans le dossier d’où l’application a été lancée.",
         error: "Les règles de l’équipe n’ont pas pu être chargées\u202f: {message}",
         findings: ["{n} constat selon les règles", "{n} constats selon les règles"],
         lists: "Les listes de groupes et de macros de ProPresenter n’étaient pas toutes là, donc certaines règles avaient moins à vérifier\u202f:",

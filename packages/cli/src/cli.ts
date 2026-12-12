@@ -4,7 +4,7 @@ import { parseArgs } from "node:util";
 import { createI18n, detectLanguage, isLang, type I18n } from "@presenter-garage/core/i18n/core";
 import { UserError } from "@presenter-garage/node/workspace";
 import { findRules, loadRules, type LoadedRules } from "@presenter-garage/node/rules";
-import { checkJson, checkText, rulesMeta, rulesText } from "@presenter-garage/node/commands/check";
+import { checkJson, checkText, rulesMeta, rulesText } from "@presenter-garage/node/operations/check";
 import { summaryText } from "@presenter-garage/node/commands/compare";
 import { discover, foundText } from "@presenter-garage/node/commands/discover";
 import { summaryLine } from "@presenter-garage/node/commands/duplicates";
@@ -61,7 +61,7 @@ Commands:
                                 Plan the changes a report's decisions.json takes from the
                                 other workspace into the base one, writing nothing to either:
                                 a review folder to open with the MCP server's open_review,
-                                where a person ticks each change before apply_slide_edits
+                                where a person ticks each change before apply_edits
                                 writes it, and sync.json and sync.txt saying what could not
                                 be planned and why
 
@@ -84,8 +84,8 @@ Options:
   --legacy <label>=<dir>  The .pro folder a ProPresenter 22 workspace was made from, for the
                           dates songs show from before the upgrade, which never decide
                           (default: what ProPresenter's registry says, if present)
-  --rules <file>          A rules.json or RULES.md, or a folder holding them (default: the
-                          current folder's, then Documents/ProPresenter's, then the text checks)
+  --rules <file>          A rules.json or RULES.md, or a folder holding them (default:
+                          Documents/PresenterGarage's, then the current folder's, then the text checks)
   --lang <en|fr>          The language rule breaks are reported in (default: the system's)
   --offers                With compare, list the songs the workspace that is not the base has a
                           difference the ranking prefers in, each with what decided it; the
@@ -370,7 +370,7 @@ async function planSyncCommand(compare: string, decisions: string, options: { ou
         syncText(result),
         written.review
           ? `Review: ${written.out}\nNothing is written yet. With ${root} open in the MCP server, ask it to open_review this folder; ` +
-            "tick there what to write, then apply_slide_edits writes it."
+            "tick there what to write, then apply_edits writes it."
           : `Nothing to review. Report: ${written.out}`,
       ].join("\n")
     );

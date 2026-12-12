@@ -15,13 +15,13 @@ import { songPath, type Source } from "./source";
 /**
  * A plan from a person's decisions on a comparison: every item they took
  * from the workspace being brought in, turned into changes to the base
- * workspace, as `plan_slide_edits` would plan them -- lines replaced, removed
+ * workspace, as `plan_edits` would plan them -- lines replaced, removed
  * or added, a group renamed or dropped, a macro swapped or added, a slide
  * removed.
  *
  * Nothing here writes a workspace. The decisions are a proposal: the plan
  * goes to a review page, where the person ticks each change as it is and as
- * it would be, and only `apply_slide_edits` writes, through `applyPlan()`
+ * it would be, and only `apply_edits` writes, through `applyPlan()`
  * and its four guards (AGENTS.md). What cannot be planned -- a slide or a
  * group only the other workspace has, a change the file refuses -- is listed
  * with the reason, never dropped in silence.
@@ -422,7 +422,7 @@ export interface SyncWritten {
 
 /**
  * Keep a sync plan for the person: a review folder inside `out`, as
- * `plan_slide_edits` makes one, with `sync.json` and `sync.txt` beside the
+ * `plan_edits` makes one, with `sync.json` and `sync.txt` beside the
  * plan saying what each choice came to; or, where nothing could be
  * planned, a folder with those two alone. `workspaces` is every workspace
  * the run read, which the folder is kept out of.
