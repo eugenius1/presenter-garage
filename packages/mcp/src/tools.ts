@@ -5,6 +5,8 @@ import {
   OUT,
   outFolder,
   PAGE,
+  readIn,
+  SWITCHED,
   writesWorkspace,
   writeWhole,
   type AnyOperation,
@@ -113,22 +115,23 @@ export function registerOperations(
           if (given === undefined) {
             const now = Date.now();
             for (const [k, { at }] of kept) if (now - at >= PAGES_KEPT_MS) kept.delete(k);
-            const key = `${operation.name}:${(await session.get()).serial}:${JSON.stringify(rest)}`;
+            const at = await session.get();
+            const key = `${operation.name}:${at.serial}:${JSON.stringify(rest)}`;
             const last = offset > 0 ? kept.get(key) : undefined;
-            const result = last ? last.result : await run(rest, signal);
-            if (!last) kept.set(key, { at: now, result });
+            if (last) return paged(last.result, operation.grows.keys, offset, operation.grows.page ?? PAGE);
+            const result = await run(rest, signal);
+            // Switched while it was read, it could be either workspace's: kept under neither, nor given.
+            if (!readIn(session, at).stillOpen()) throw new UserError(SWITCHED);
+            kept.set(key, { at: now, result });
             return paged(result, operation.grows.keys, offset, operation.grows.page ?? PAGE);
           }
           if (operation.writeOut) return operation.writeOut(rest, context(signal), given);
           // Refused before the whole workspace is read for it, and kept out of the workspace that was read: one
           // switched to while it was read could be another, so then nothing is written.
           outFolder(given);
-          const { root, serial } = await session.get();
+          const read = readIn(session, await session.get());
           const result = (await run(rest, signal)) as Record<string, unknown>;
-          if ((await session.get()).serial !== serial) {
-            throw new UserError("The workspace was switched while it was being read, so nothing was written. Ask again.");
-          }
-          return writeWhole(operation.name, operation.grows.keys, result, given, [root]);
+          return writeWhole(operation.name, operation.grows.keys, result, given, read);
         })
     );
     if (operation.editing) editing.push(tool);

@@ -1,5 +1,6 @@
+import fs from "node:fs/promises";
 import { z } from "zod";
-import type { WorkspaceSession } from "../session";
+import type { OpenedWorkspace, WorkspaceSession } from "../session";
 import type { Review } from "../review";
 import { absoluteFolder, writeOut } from "../commands/out-folder";
 import { labelOf, readSource, type ReadOptions, type Source } from "../commands/source";
@@ -178,14 +179,49 @@ export async function writing<T>(run: () => Promise<T>): Promise<T> {
 }
 
 /**
+ * The workspace open as an answer began to be read, and whether it is open
+ * still. What is read of it is kept out of it, and given to nobody once
+ * another is open: the answer could be either's, and a folder checked
+ * against the first could be inside the second.
+ */
+export interface ReadIn {
+  readonly roots: readonly string[];
+  stillOpen(): boolean;
+}
+
+/** The workspace `session` has open now, or `at`, taken before the answer is read. */
+export function readIn(session: WorkspaceSession, at: OpenedWorkspace | undefined = session.peek()): ReadIn {
+  return { roots: at ? [at.root] : [], stillOpen: () => session.peek()?.serial === at?.serial };
+}
+
+/** Why an answer read while the workspace was switched is neither kept nor given. */
+export const SWITCHED = "The workspace was switched while it was being read, so nothing was kept or written. Ask again.";
+
+/**
  * A growing answer written whole to a new folder inside `out`, as one JSON
  * file named for the operation, and answered with what it says less its
- * lists under `keys`: their counts, and where the file is.
+ * lists under `keys`: their counts, and where the file is. Kept out of the
+ * workspace it was read from and out of `also`; and written nowhere if
+ * another workspace is opened before it is written, the folder taken away
+ * again if that happens while it is.
  */
-export async function writeWhole(name: string, keys: readonly string[], result: Record<string, unknown>, out: string, workspaces: readonly string[]) {
+export async function writeWhole(
+  name: string,
+  keys: readonly string[],
+  result: Record<string, unknown>,
+  out: string,
+  read: ReadIn,
+  also: readonly string[] = []
+) {
+  if (!read.stillOpen()) throw new UserError(SWITCHED);
   return writing(() =>
-    writeOut(outFolder(out), name, workspaces, async (folder) => {
+    writeOut(outFolder(out), name, [...new Set([...read.roots, ...also])], async (folder) => {
       const file = await folder.put(`${name}.json`, `${JSON.stringify(result, null, 1)}\n`);
+      // Made a moment ago by this run, holding only that file: taken away so whatever is open now is as it was.
+      if (!read.stillOpen()) {
+        await fs.rm(folder.dir, { recursive: true, force: true });
+        throw new UserError(SWITCHED);
+      }
       const rest = Object.fromEntries(Object.entries(result).filter(([key]) => !keys.includes(key)));
       const counts = Object.fromEntries(keys.filter((key) => Array.isArray(result[key])).map((key) => [key, (result[key] as unknown[]).length]));
       return { ...rest, out: folder.dir, file, counts };

@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { parseArgs, type ParseArgsConfig } from "node:util";
-import { outFolder, writeWhole, type OperationContext, type Reading } from "@presenter-garage/node/operations/catalogue";
+import { outFolder, readIn, writeWhole, type OperationContext, type Reading } from "@presenter-garage/node/operations/catalogue";
 import { fieldsOf, InputError, parseInput, type Field } from "@presenter-garage/node/operations/fields";
 import { activeWorkspace, parseSource } from "@presenter-garage/node/commands/source";
 import { defaultReviewsDir } from "@presenter-garage/node/review";
@@ -362,7 +362,7 @@ async function perform(command: Command, ran: Prepared, values: Values): Promise
   const out = outFolder(path.resolve(values.out));
   if (operation.writeOut) return { answer: await operation.writeOut(ran.input, ran.context, out), whole: true };
   const answer = (await operation.run(ran.input, ran.context)) as Record<string, unknown>;
-  return { answer: await writeWhole(operation.name, operation.grows.keys, answer, out, ran.root ? [ran.root] : []), whole: true };
+  return { answer: await writeWhole(operation.name, operation.grows.keys, answer, out, readIn(ran.context.session)), whole: true };
 }
 
 /** A growing answer written whole: how many of each list, and where. */
