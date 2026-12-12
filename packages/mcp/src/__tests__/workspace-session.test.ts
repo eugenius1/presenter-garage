@@ -340,7 +340,8 @@ describe("switch_workspace", () => {
     expect(open.notes.join(" ")).toMatch(/Editing is off for this workspace: .*inside a workspace/);
     expect(await offered()).not.toContain("plan_edits");
     expect(await offered()).not.toContain("apply_edits");
-    expect(await offered()).not.toContain("save_rules");
+    // The rules folder is outside every workspace, so saving the rules needs no backup.
+    expect(await offered()).toContain("save_rules");
 
     await call("switch_workspace", { path: first });
     expect(await offered()).toContain("apply_edits");
@@ -356,8 +357,8 @@ describe("switch_workspace", () => {
     await client.close();
   });
 
-  it("is offered by a read-only server too, which reads the workspace it opens and still writes nothing", async () => {
-    const { client, call } = await connect(first, { readOnly: true }, { elicitation: { form: {} } });
+  it("is offered by a server that never changes a workspace too, which reads the one it opens and still never edits it", async () => {
+    const { client, call } = await connect(first, { workspaceReadOnly: true }, { elicitation: { form: {} } });
     client.setRequestHandler(ElicitRequestSchema, acceptAll);
     expect((await call("switch_workspace", { path: second })).json().workspace).toMatchObject({ path: second, editing: false });
     expect((await client.listTools()).tools.map((t) => t.name)).not.toContain("plan_edits");

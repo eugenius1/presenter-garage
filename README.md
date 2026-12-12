@@ -66,9 +66,10 @@ or drop one left empty, swap a macro on a slide for another or add one, or move,
 slide (copying a slide and adding a macro only in a ProPresenter 7 folder for now), and before anything is written your app
 shows you every change as it is and as it would be, with a tick box for each.
 Every file is backed up outside your workspace first, and the result is read
-back before it is kept. Started with `--read-only` (or the extension's *Read
-only* setting), it never writes a file and does not even offer the tools
-that would.
+back before it is kept. Started with `--workspace-read-only` (or the
+extension's *Never change my ProPresenter workspace* setting), it never
+writes into the workspace and does not even offer the tools that would;
+exports, comparisons and saved rules are still written, only outside it.
 
 Ask it to open the app, and it opens Presenter Garage in your browser on the
 workspace it has open, served from your own computer: the Presentations checks,
@@ -162,9 +163,8 @@ counts and the paths it wrote, so the lyrics stay on your computer until you
 ask the assistant to read one. They are the command line's files (below),
 written by the same code: each call makes a new folder of its own inside the
 folder you give, never inside, nor holding, a workspace the call reads, and
-nothing already there is touched. In read-only mode none of them writes: a
-long answer comes 100 at a time, and the tools that only write are not
-offered at all.
+nothing already there is touched. They write only outside every workspace,
+so they stay when the workspace is never to be changed.
 
 #### Claude Desktop
 
@@ -183,7 +183,7 @@ one click and brings its own Node; there is nothing else to install.
    lines ending in a full stop?"* or *"Find the presentation with the lyric
    'how great thou art'."*
 
-To make it read-only, or to say where your team keeps its rules, find
+To keep it from ever changing your workspace, or to say where your team keeps its rules, find
 Presenter Garage under **Settings → Extensions**. The extension is unsigned, so Claude Desktop says so when
 installing it.
 
@@ -205,11 +205,13 @@ workspace ProPresenter 22 has open, else `~/Documents/ProPresenter`, else the
 one workspace ProPresenter 20 or 21 made elsewhere, and opens any other once
 you approve the switch. A registration that still passes a folder no longer
 starts: see [packages/mcp/README.md](packages/mcp/README.md#registered-with-a-folder-before). Add
-`--read-only` to turn off everything that writes. Reading a ProPresenter 22 workspace needs
+`--workspace-read-only` to turn off everything that would write into the
+workspace. Reading a ProPresenter 22 workspace needs
 Node 22.13 or later.
 
 Claude Code can also install it as a plugin from this repository's marketplace,
-which starts the same `npx` server and offers a **Read only** option:
+which starts the same `npx` server and offers a **Never change my
+ProPresenter workspace** option:
 
 ```
 /plugin marketplace add eugenius1/presenter-garage

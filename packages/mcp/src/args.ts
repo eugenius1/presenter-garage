@@ -7,21 +7,25 @@
  * only ever be a guess at that one, as the extension's setting once forced
  * `~/Documents/ProPresenter` on a ProPresenter 22 user.
  *
- * `--read-only` also takes `=true` or `=false`, because the Claude Desktop
+ * `--workspace-read-only` never writes into a workspace: nothing that may
+ * edit one is offered. What writes only outside every workspace -- `out`,
+ * and the rules folder -- stays.
+ *
+ * It also takes `=true` or `=false`, because the Claude Desktop
  * extension can only pass a setting's value inside a fixed argument, and an
- * unticked box arrives as `--read-only=false`, and an empty folder setting
+ * unticked box arrives as `--workspace-read-only=false`, and an empty folder setting
  * as `--rules-dir=`, which leaves the default, as does a value whose
  * `${...}` the host did not fill in.
  */
 export interface Args {
-  readOnly: boolean;
+  workspaceReadOnly: boolean;
   backupDir?: string;
   /** Where the team keeps its rules: `~/Documents/PresenterGarage` unless named. */
   rulesDir?: string;
 }
 
 export function parseArgs(argv: readonly string[]): Args {
-  const args: Args = { readOnly: false };
+  const args: Args = { workspaceReadOnly: false };
   for (const arg of argv) {
     if (!arg.startsWith("--")) {
       throw new Error(
@@ -32,11 +36,11 @@ export function parseArgs(argv: readonly string[]): Args {
     const eq = arg.indexOf("=");
     const flag = eq < 0 ? arg : arg.slice(0, eq);
     const value = eq < 0 ? undefined : arg.slice(eq + 1);
-    if (flag === "--read-only") {
+    if (flag === "--workspace-read-only") {
       if (value !== undefined && value !== "true" && value !== "false") {
-        throw new Error(`--read-only takes true or false, not ${value}`);
+        throw new Error(`--workspace-read-only takes true or false, not ${value}`);
       }
-      args.readOnly = value !== "false";
+      args.workspaceReadOnly = value !== "false";
     } else if (flag === "--backup-dir") {
       if (!value) throw new Error("--backup-dir needs a folder: --backup-dir=<folder>");
       args.backupDir = value;

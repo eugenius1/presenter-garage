@@ -48,5 +48,11 @@ export const CATALOGUE: readonly AnyOperation[] = [
   openApp,
 ];
 
-/** Whether an operation is offered where nothing may be written: it only reads, and is no part of editing. */
-export const offeredReadOnly = (operation: AnyOperation) => operation.touches === "reads" && !operation.editing;
+/**
+ * Whether an operation may write into a workspace: it plans or applies edits
+ * to one, or is part of editing it. Not offered where no workspace may be
+ * written; every other operation writes, if at all, only outside every
+ * workspace, and is.
+ */
+export const writesWorkspace = (operation: AnyOperation) =>
+  operation.touches === "plans" || operation.touches === "applies" || operation.editing === true;

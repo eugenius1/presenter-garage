@@ -68,8 +68,8 @@ export interface OpenedWorkspace {
 export type MadeIn = Pick<OpenedWorkspace, "root" | "backupDir">;
 
 export interface SessionOptions {
-  /** Write nothing, so no backup folder is needed. */
-  readOnly?: boolean;
+  /** Never write into a workspace, so no backup folder is needed. */
+  workspaceReadOnly?: boolean;
   /** Where backups go, before it is checked against a workspace. Defaults to `defaultBackupDir()`. */
   backupDir?: string;
   /**
@@ -264,9 +264,9 @@ export class WorkspaceSession {
     return change;
   }
 
-  /** Whether nothing is written: no backup folder is made, and no workspace is editable. */
-  get readOnly(): boolean {
-    return this.options.readOnly === true;
+  /** Whether no workspace is ever written: no backup folder is made, and no workspace is editable. */
+  get workspaceReadOnly(): boolean {
+    return this.options.workspaceReadOnly === true;
   }
 
   /**
@@ -283,7 +283,7 @@ export class WorkspaceSession {
     const notes = staleNotes(root, await (this.options.registered ?? presentWorkspaces)());
     const { folder, open: listing } = await (this.options.describe ?? describeFolder)(root, this.options.listOnOpen === true);
     let backupDir: string | undefined;
-    if (!this.options.readOnly) {
+    if (!this.options.workspaceReadOnly) {
       try {
         backupDir = await openBackupDir(this.options.backupDir ?? defaultBackupDir(), [root]);
       } catch (e) {

@@ -4,7 +4,7 @@
   "name": "presenter-garage",
   "display_name": "Presenter Garage",
   "description": "Read a ProPresenter workspace and edit its slide text: search, read presentations and playlists, read the configured groups and macros, run text checks, check the media bin, preview themes, write songs, checks and comparisons to a folder, and change lines once you confirm them.",
-  "long_description": "Reads ProPresenter 7 files from disk, through the same decoding and checks as the Presenter Garage browser app. List and search presentations, read their slides line by line with each slide's group and macros, read ProPresenter's configured groups and macros, run the Presentations text checks, read or check the media bin, read the presentation playlists, and list themes and preview giving a presentation one of their looks. It can also edit slide text: you are shown every line as it is and as it would read, and can untick any, before anything is written; each file is backed up outside your workspace first. The tools that write out a whole workspace, check it or compare it with another put the songs in a new folder inside one you name, never inside, nor holding, a workspace the call reads, and never over a file, and answer only with counts and paths, so the lyrics stay on your computer. Turn on Read only and it never writes a file. It works in one workspace at a time: the ProPresenter workspace among the folders you work in, or else the one ProPresenter has open (from ProPresenter 22) or Documents/ProPresenter. It opens another, or reads a second one to compare, only once you approve. A ProPresenter 22 workspace's slide text is edited only while ProPresenter is closed.",
+  "long_description": "Reads ProPresenter 7 files from disk, through the same decoding and checks as the Presenter Garage browser app. List and search presentations, read their slides line by line with each slide's group and macros, read ProPresenter's configured groups and macros, run the Presentations text checks, read or check the media bin, read the presentation playlists, and list themes and preview giving a presentation one of their looks. It can also edit slide text: you are shown every line as it is and as it would read, and can untick any, before anything is written; each file is backed up outside your workspace first. The tools that write out a whole workspace, check it or compare it with another put the songs in a new folder inside one you name, never inside, nor holding, a workspace the call reads, and never over a file, and answer only with counts and paths, so the lyrics stay on your computer. Turn on \"Never change my ProPresenter workspace\" and it never writes into the workspace: nothing that edits slides is offered, while exports, comparisons and saved rules are still written outside it. It works in one workspace at a time: the ProPresenter workspace among the folders you work in, or else the one ProPresenter has open (from ProPresenter 22) or Documents/ProPresenter. It opens another, or reads a second one to compare, only once you approve. A ProPresenter 22 workspace's slide text is edited only while ProPresenter is closed.",
   "author": {
     "name": "Eusebius Ngemera",
     "url": "https://github.com/eugenius1"
@@ -24,16 +24,16 @@
       "command": "node",
       "args": [
         "${__dirname}/server/presenter-garage-mcp.mjs",
-        "--read-only=${user_config.read_only}",
+        "--workspace-read-only=${user_config.workspace_read_only}",
         "--rules-dir=${user_config.rules_dir}"
       ]
     }
   },
   "user_config": {
-    "read_only": {
+    "workspace_read_only": {
       "type": "boolean",
-      "title": "Read only",
-      "description": "Never write a file. The tools that edit slide text, save the rules or write results to a folder are then not offered, nor is any tool's `out`; check_presentations stays, answering with its findings.",
+      "title": "Never change my ProPresenter workspace",
+      "description": "Read your ProPresenter workspace without ever changing it. Exports, comparisons and saved rules are still written, but only outside it.",
       "default": false
     },
     "rules_dir": {

@@ -789,12 +789,14 @@ surface draws too in `packages/ui/`.
 it exists. Its tools are the operations of the catalogue,
 `packages/node/src/operations/catalogue.ts`: each defined once there, for
 every surface, with its name, what it takes (zod), what it may touch
-(`reads`, `writes` into `out` or the rules folder, `plans`, `applies`),
+(`reads`, `writes` into `out` or the rules folder, `plans`, `applies`; the
+last two may write into a workspace, `writesWorkspace()`),
 whether it is part of editing, and the lists in its answer that grow with the
 workspace. `tools.ts` makes a tool of each, with its hints, and pages a
 growing list (100 at a time from `offset`, or with `out` the whole answer
-written to a file and answered with counts); Read only offers only what
-reads and is no part of editing, and never `out`. What only the server can
+written to a file and answered with counts); `--workspace-read-only` offers
+nothing that may write into a workspace, and everything that writes only
+outside every workspace, `out` and `save_rules` included. What only the server can
 do is its own: `switch_workspace` (`workspace-tools.ts`), `apply_edits`
 (`edits.ts`, `review-tools.ts`) and `open_app` ask the person or show them a
 page, and every operation is given what it needs to ask or show
@@ -831,8 +833,8 @@ what those take. Each keeps its own number of slides either side
 `check_presentations` given `out`), which write to a folder through
 `packages/node/src/commands/` and answer with counts and paths: an answer
 goes to the model's provider, and a workspace's lyrics have no business
-there. Read-only offers none of them (`check_presentations` only without
-`out`), and `compare_workspaces` reads its
+there. They write only outside every workspace, so `--workspace-read-only`
+offers them too, and `compare_workspaces` reads its
 second workspace only once the person approves, as `switch_workspace` asks. It serves one workspace at a time, held by its
 `WorkspaceSession` (`packages/node/src/session.ts`, which the desktop app
 holds one of too): it is started on no folder, and reads the first of the

@@ -46,7 +46,7 @@ afterAll(async () => {
 });
 
 /** A server on the workspace, whose client has `capabilities` and approves whatever it is asked. */
-async function server(capabilities: ClientCapabilities = {}, options: { readOnly?: boolean } = {}) {
+async function server(capabilities: ClientCapabilities = {}, options: { workspaceReadOnly?: boolean } = {}) {
   const asked: ElicitRequest[] = [];
   const accept = (request: ElicitRequest): ElicitResult =>
     request.params.mode === "url" ? { action: "accept" } : { action: "accept", content: {} };
@@ -105,15 +105,15 @@ function tree(root: string): Record<string, string> {
 }
 
 describe("open_app", () => {
-  it("opens the app in the browser on the workspace open, read-only server or not", async () => {
-    for (const readOnly of [false, true]) {
+  it("opens the app in the browser on the workspace open, whether the server may change it or not", async () => {
+    for (const workspaceReadOnly of [false, true]) {
       opened = [];
-      const { call } = await server({}, { readOnly });
+      const { call } = await server({}, { workspaceReadOnly });
       const app = await openApp(call);
       expect(app).toMatchObject({ workspace: library, opened: "browser" });
       expect(app.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/a\/[\w-]+\/$/);
       expect(opened).toEqual([app.url]);
-      expect(app.next).toContain(readOnly ? "as this server does" : "plan it for review");
+      expect(app.next).toContain(workspaceReadOnly ? "never changes the workspace" : "plan it for review");
     }
   });
 
@@ -306,7 +306,7 @@ describe("the calls", () => {
 
   it("refuse a workspace the server stopped having open while the page opened it", async () => {
     // The server's workspace is the first at the open, the second by the time its walk is done.
-    const session = new WorkspaceSession({ readOnly: true, registered: async () => [] });
+    const session = new WorkspaceSession({ workspaceReadOnly: true, registered: async () => [] });
     await session.open(library, "default");
     // The first walk is overtaken: the workspace is closed while it runs, and the second opened.
     const relist = session.relist.bind(session);

@@ -16,13 +16,18 @@ import { UserError } from "../workspace";
  */
 
 /**
- * What an operation may touch, which decides where it is offered:
- * Read only offers only `reads`, and refuses `out` everywhere.
+ * What an operation may touch, which decides where it is offered. Two
+ * write only outside every workspace, and are offered even where no
+ * workspace may be written (`writesWorkspace()` in `catalogue.ts`):
  *
  * - `reads`: nothing; a result that can grow may still be written to `out`.
  * - `writes`: files of its own, only into a new folder inside `out`, or the
- *   team's `rules.json`; never a workspace.
- * - `plans`: a plan, in memory or in a review folder; never a workspace.
+ *   team's `rules.json` in the rules folder; refused inside a workspace.
+ *
+ * Two may write into a workspace, and are offered only where one may be:
+ *
+ * - `plans`: a plan of edits to the workspace, in memory or in a review
+ *   folder, which applying writes into it.
  * - `applies`: the workspace, through `applyPlan()`, once the person chose.
  */
 export type Touches = "reads" | "writes" | "plans" | "applies";
@@ -88,7 +93,11 @@ export interface Operation<S extends Shape = Shape, R = unknown> {
   description: string;
   input: S;
   touches: Touches;
-  /** Offered only while the workspace open can be edited: it has a backup folder. */
+  /**
+   * Part of editing the workspace: offered only while the workspace open can
+   * be edited (it has a backup folder), and never where no workspace may be
+   * written.
+   */
   editing?: true;
   /**
    * The lists in its answer that grow with the workspace, under these keys:

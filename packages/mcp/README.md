@@ -59,18 +59,21 @@ Besides the slide text you confirm, it writes only:
 - a review of slide edits, in a new folder inside the one a plan is given as
   `review`, for you to choose on a page
 
-Editing slide text and `save_rules` are offered only while the workspace open
-can be backed up.
+Editing slide text is offered only while the workspace open can be backed
+up.
 
-### Asking you, and read-only
+### Asking you, and never changing the workspace
 
 Whatever needs your approval is asked through MCP elicitation. In a client
 that does not support it, no slide text is changed, `switch_workspace` opens no
 other workspace, and `compare_workspaces` reads no second one. The other tools
 that write to a folder ask nothing, so they work as in any client.
 
-`--read-only` offers nothing that writes: neither editing, reviews nor
-`save_rules`, and no `out` anywhere; a long answer comes 100 at a time.
+`--workspace-read-only` never writes into a workspace: nothing that edits
+slides is offered, neither planning, reviews nor applying. What writes only
+outside every workspace stays: `export_workspace`, `compare_workspaces`,
+`find_duplicates`, `out` on any long answer, and `save_rules` into the rules
+folder, each refused inside a workspace.
 
 ## Use
 
