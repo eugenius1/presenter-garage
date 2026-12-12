@@ -15,7 +15,7 @@ export const MCPB_URL =
 export const CLI_COMMAND =
   "claude mcp add presenter-garage -- npx -y presenter-garage-mcp";
 
-const GUIDE_URL = "https://github.com/eugenius1/presenter-garage#for-ai-assistants-mcp";
+const GUIDE_URL = "https://github.com/eugenius1/presenter-garage#mcp-server";
 
 type CopyState = "idle" | "copied" | "failed";
 

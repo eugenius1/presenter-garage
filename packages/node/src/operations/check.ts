@@ -9,7 +9,8 @@ import { isFile, isInside, UserError, resolveInRoots } from "../workspace";
 import { realPath } from "../commands/out-folder";
 import { sha256 } from "../write";
 import { findRules, loadRules, RULES_JSON, RULES_MD, rulesConfiguration, saveRules, saveRulesInto, type LoadedRules } from "../rules";
-import { labelOf, readSource, songPath, sourceMeta, type Source } from "../commands/source";
+import { songPath, sourceMeta, type Source } from "../commands/source";
+import { readWhole, type Reading } from "./operation";
 import type { Song, SongFinding } from "../commands/song";
 
 /**
@@ -123,13 +124,13 @@ export interface CheckOptions {
  * macros. A single file that will not read is the call's error, not a
  * finding.
  */
-export async function readForCheck(root: string, { path: target, rules: inline }: CheckOptions, rulesDirs: readonly string[]) {
+export async function readForCheck(root: string, { path: target, rules: inline }: CheckOptions, rulesDirs: readonly string[], reading?: Reading) {
   const within = target ? await resolveInRoots([root], target) : undefined;
   const single = within !== undefined && (await isFile(within));
   if (single && !isPresentationFile(path.basename(within))) throw new UserError(`Not a presentation (.pro) file: ${target}`);
   const loaded = await rulesFor(inline, rulesDirs);
   // No dates: a check says nothing of when a song was edited.
-  const source = await readSource({ label: labelOf(root), path: root }, { rules: loaded.set, within, undated: true, history: false });
+  const source = await readWhole({ reading: () => reading ?? {} }, root, { rules: loaded.set, within, undated: true, history: false });
   if (single && source.failures.length > 0) throw new UserError(source.failures[0].reason);
   return { source, loaded };
 }
@@ -138,8 +139,13 @@ export async function readForCheck(root: string, { path: target, rules: inline }
  * The team's rules, run on one file or a whole folder. Only files with
  * something to say are listed; a clean workspace comes back short.
  */
-export async function checkPresentations(root: string, options: CheckOptions = {}, rulesDirs: readonly string[] = []): Promise<CheckResult> {
-  const { source, loaded } = await readForCheck(root, options, rulesDirs);
+export async function checkPresentations(
+  root: string,
+  options: CheckOptions = {},
+  rulesDirs: readonly string[] = [],
+  reading?: Reading
+): Promise<CheckResult> {
+  const { source, loaded } = await readForCheck(root, options, rulesDirs, reading);
   const i18n = createI18n(options.lang ?? "en");
   // No inherited keys: a rule may be called `constructor`.
   const totals = Object.create(null) as Record<string, number>;
@@ -306,7 +312,7 @@ export function checkText(source: Source, rules: LoadedRules, i18n: I18n): strin
     for (const finding of song.findings) {
       total++;
       if (finding.excepted !== undefined) excepted++;
-      out.push(`  ${heading(finding, i18n)}`);
+      out.push(`  ${findingHeading(finding, i18n)}`);
       out.push(...context(slides, finding).map((line) => `    ${line}`));
     }
     out.push("");
@@ -316,7 +322,8 @@ export function checkText(source: Source, rules: LoadedRules, i18n: I18n): strin
   return out.join("\n");
 }
 
-function heading(finding: SongFinding, i18n: I18n): string {
+/** A break as a person reads it: the slide and group it is on, what it says, and its rule and tier. */
+export function findingHeading(finding: SongFinding, i18n: I18n): string {
   const where = `${i18n.f(i18n.t.tools.presentations.slide, { n: finding.slideIndex + 1 })}${finding.groupName ? ` [${shownGroupName(finding.groupName)}]` : ""}`;
   return `${where}: ${describeFinding(i18n, finding)} (${finding.rule}, ${findingTags(i18n, finding)})`;
 }
@@ -353,18 +360,4 @@ export function checkJson(source: Source, rules: LoadedRules, i18n: I18n, lyrics
         })),
       })),
   };
-}
-
-/** The rules as loaded, as a person reads them at a terminal. */
-export function rulesText(rules: LoadedRules): string {
-  const tiers = { 1: 0, 2: 0, 3: 0, off: 0 } as Record<string, number>;
-  for (const rule of rules.set.rules) tiers[String(rule.tier)]++;
-  const lines = [
-    rules.defaulted ? "Rules: the default text checks" : `Rules: ${rules.json}`,
-    ...(rules.markdown ? [`From:  ${rules.markdown}`] : []),
-    `${rules.set.rules.length} rules (tier 1: ${tiers[1]}, tier 2: ${tiers[2]}, tier 3: ${tiers[3]}, off: ${tiers.off}), ${rules.set.exceptions.length} exceptions`,
-    ...rules.set.rules.map((r) => `  ${r.id}: ${r.check}, tier ${r.tier}${r.libraries ? `, only in ${r.libraries.join(", ")}` : ""}`),
-    ...notes(undefined, rules),
-  ];
-  return lines.join("\n");
 }

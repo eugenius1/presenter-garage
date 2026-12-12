@@ -1,7 +1,8 @@
 name: Release
 
 # Makes a release from a commit on main: the Claude Desktop extension attached
-# to a GitHub release, and presenter-garage-mcp staged on npm. Two ways in:
+# to a GitHub release, and presenter-garage-mcp (the MCP server) and
+# presenter-garage (the command line) staged on npm. Two ways in:
 #
 # - The "Run workflow" button (workflow_dispatch) with patch, minor or major.
 #   It works out the next version from the latest release, builds and checks
@@ -14,19 +15,19 @@ name: Release
 # The tag is the only place a version lives. Every package.json in the
 # repository says 0.0.0, and the build stamps the tag's version into all of
 # them before anything is built, so the server bundle, the extension's
-# manifest and the npm tarball cannot disagree. Nothing is committed back.
+# manifest and the npm tarballs cannot disagree. Nothing is committed back.
 #
 # Every release gets the extension, whatever it is for: the app links to
 # releases/latest/download/presenter-garage.mcpb, and "latest" is the newest
 # release in the whole repository, so one release without the file would
 # break that link for everyone.
 #
-# npm gets the version staged, not published: it waits on npmjs.com until a
+# npm gets each version staged, not published: it waits on npmjs.com until a
 # maintainer approves it with two-factor authentication (`npm stage
 # approve`), so nothing reaches `npx` users on CI's word alone. npm
 # authenticates this workflow through trusted publishing (OIDC), not a stored
-# token; the trusted publisher names this file, so renaming it breaks
-# publishing. See "Releasing" in CONTRIBUTING.md.
+# token; each package's trusted publisher names this file, so renaming it
+# breaks publishing. See "Releasing" in CONTRIBUTING.md.
 #
 # Only the job that needs a permission holds it: `build` installs dependencies
 # and runs their scripts with a read-only token, and the jobs that can write
@@ -142,15 +143,18 @@ jobs:
         env:
           RELEASE_VERSION: ${{ needs.version.outputs.version }}
 
-      # Both files the other jobs need, gathered outside dist/: npm pack
-      # rebuilds the server first, and the build empties dist/ as it starts.
-      # The npm package is packed here so the publish job uploads exactly this
-      # tarball rather than building its own.
+      # Every file the other jobs need, gathered outside dist/: npm pack
+      # rebuilds the bundle first, and the build empties dist/ as it starts.
+      # The npm packages are packed here so the publish job uploads exactly
+      # these tarballs rather than building its own.
       - working-directory: packages/mcp
         run: |
           mkdir -p "$RUNNER_TEMP/release"
           cp dist/presenter-garage.mcpb "$RUNNER_TEMP/release/"
           npm pack --pack-destination "$RUNNER_TEMP/release"
+
+      - working-directory: packages/cli
+        run: npm pack --pack-destination "$RUNNER_TEMP/release"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -244,4 +248,18 @@ jobs:
           else
             npm stage publish "./presenter-garage-mcp-$VERSION.tgz" --tag "$DIST_TAG"
             echo "::notice::presenter-garage-mcp@$VERSION is staged as $DIST_TAG. Approve it with 'npm stage approve' or on npmjs.com."
+          fi
+
+      # The command line, staged the same way beside the server. Its own
+      # trusted publisher on npmjs.com names this workflow too.
+      - name: Stage the command line's npm package
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          DIST_TAG: ${{ needs.version.outputs.prerelease == 'true' && 'next' || 'latest' }}
+        run: |
+          if npm view "presenter-garage@$VERSION" version > /dev/null 2>&1; then
+            echo "::notice::presenter-garage@$VERSION is already on npm, so nothing is staged."
+          else
+            npm stage publish "./presenter-garage-$VERSION.tgz" --tag "$DIST_TAG"
+            echo "::notice::presenter-garage@$VERSION is staged as $DIST_TAG. Approve it with 'npm stage approve' or on npmjs.com."
           fi

@@ -1,21 +1,37 @@
 {
-  "name": "@presenter-garage/cli",
+  "name": "presenter-garage",
   "version": "0.0.0",
-  "private": true,
-  "description": "The presenter-garage command: compare two ProPresenter workspaces song by song, and dump one as text. Read-only.",
+  "description": "The presenter-garage command: list, read and check ProPresenter presentations, compare two workspaces song by song and plan a sync for review. Never writes to a workspace.",
   "license": "GPL-3.0-or-later",
   "type": "module",
-  "bin": {
-    "presenter-garage": "dist/presenter-garage.mjs"
+  "keywords": [
+    "propresenter",
+    "church",
+    "lyrics",
+    "cli"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eugenius1/presenter-garage.git",
+    "directory": "packages/cli"
   },
+  "homepage": "https://github.com/eugenius1/presenter-garage#command-line",
+  "bin": {
+    "presenter-garage": "dist/presenter-garage.mjs",
+    "pgarage": "dist/presenter-garage.mjs"
+  },
+  "files": [
+    "dist/presenter-garage.mjs"
+  ],
   "engines": {
     "node": ">=22.13"
   },
   "scripts": {
     "build": "vite build --logLevel warn",
+    "prepack": "npm run protos -w @presenter-garage/core && npm run build",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
-  "dependencies": {
+  "devDependencies": {
     "@presenter-garage/core": "*",
     "@presenter-garage/node": "*"
   }

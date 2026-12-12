@@ -34,10 +34,14 @@ export const checkPresentationsOp = defineOperation({
   },
   touches: "reads",
   grows: { keys: ["files"] },
-  run: async (args, ctx) => checkPresentations((await ctx.session.get()).root, args, ctx.rulesDirs),
+  async run(args, ctx) {
+    const { root } = await ctx.session.get();
+    return checkPresentations(root, args, ctx.rulesDirs, ctx.reading?.(root));
+  },
   async writeOut(args, ctx, out) {
     const dir = outFolder(out);
-    const { source, loaded } = await readForCheck((await ctx.session.get()).root, args, ctx.rulesDirs);
+    const { root } = await ctx.session.get();
+    const { source, loaded } = await readForCheck(root, args, ctx.rulesDirs, ctx.reading?.(root));
     return writing(() => writeCheck(dir, source, loaded, createI18n(args.lang ?? "en"), [], ctx.rulesDirs));
   },
 });

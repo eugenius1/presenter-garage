@@ -18,14 +18,14 @@ import {
   type RequestedChange,
 } from "../edits";
 import { absoluteFolder } from "../commands/out-folder";
-import { readSource } from "../commands/source";
 import { planSync, readSyncInput, writeSync } from "../commands/sync";
 import { thisComputerPeer } from "../database-peer";
 import { planRevert } from "../database-revert";
 import { changeNumbers, chosenNow, createReview, needNewPlan, readReview, writtenIn, type Review } from "../review";
 import type { OpenedWorkspace } from "../session";
 import { UserError, openRoots } from "../workspace";
-import { defineOperation, readIn, writeWhole, type OperationContext } from "./operation";
+import { openBackupDir } from "../write";
+import { defineOperation, readIn, readWhole, writeWhole, type OperationContext } from "./operation";
 import { absolutePath, doubtAbout } from "./out-ops";
 
 /**
@@ -351,6 +351,9 @@ export const planSyncOp = defineOperation({
       );
     }
     const [otherRoot] = await openRoots([input.compare[other].root]);
+    // Checked against the open workspace when it was opened, and never against this one: a review applied with its
+    // backups inside the other workspace would leave copies there that ProPresenter lists, and can edit.
+    await openBackupDir(open.backupDir, [open.root, otherRoot]);
     // The other workspace is read only once the person has let it be, as compare_workspaces asks.
     const answer = await ctx.approve({
       message:
@@ -364,8 +367,8 @@ export const planSyncOp = defineOperation({
     if (ctx.signal.aborted) throw new UserError("The call was cancelled before the answer came back, so nothing was planned.");
     const roots = { [base]: open.root, [other]: otherRoot } as Record<"a" | "b", string>;
     // The words alone: no edit dates, so no older workspace read for them.
-    const a = await readSource({ label: input.compare.a.label, path: roots.a }, { undated: true });
-    const b = await readSource({ label: input.compare.b.label, path: roots.b }, { undated: true });
+    const a = await readWhole(ctx, roots.a, { undated: true }, input.compare.a.label);
+    const b = await readWhole(ctx, roots.b, { undated: true }, input.compare.b.label);
     const result = await planSync(input, a, b);
     const workspaces = [a.root, b.root, ...[a.legacy, b.legacy].filter((l) => l !== undefined)];
     const written = await writeSync(dir, result, workspaces, { root: open.root, backupDir: open.backupDir }, ctx.reviewsDir);
