@@ -216,7 +216,7 @@ type RtfToken = { kind: "open" } | { kind: "close" } | { kind: "break" } | { kin
 /**
  * An RTF document as a reader meets it: groups opening and closing, control
  * words with their parameter, and the characters of its text, an escaped
- * one (`\\`, `\'e9`, `\u233`, and a word that is a character, as `\emdash`
+ * one (`\\`, `\'e9`, `\u233`, `\~`, and a word that is a character, as `\emdash`
  * is, as `extractLines()` reads them) as one character, and each line break:
  * a paragraph or line break, or a backslash before a newline. A newline on
  * its own is no character.
@@ -243,6 +243,9 @@ function* rtfTokens(rtf: string): Generator<RtfToken> {
         i += 4;
       } else {
         if (rtf[i + 1] === "\\" || rtf[i + 1] === "{" || rtf[i + 1] === "}") yield { kind: "text", char: rtf[i + 1] };
+        // A non-breaking space and hyphen are characters too, and so take a \u escape's fallback count, as extractLines() reads them.
+        else if (rtf[i + 1] === "~") yield { kind: "text", char: "\u00a0" };
+        else if (rtf[i + 1] === "_") yield { kind: "text", char: "\u2011" };
         else if (rtf[i + 1] === "\n" || rtf[i + 1] === "\r") yield { kind: "break" };
         i += 2;
       }
