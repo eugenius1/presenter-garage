@@ -9,7 +9,6 @@ import {
 } from "../presentation";
 import { decodeRtf, extractLines } from "../rtf";
 import {
-  applyStyle,
   planStyle,
   presentationStyle,
   restyleRtf,
@@ -20,6 +19,7 @@ import {
 import { examine } from "../examine";
 import { hasRealLibrary, libraryFiles, readWorkspaceFile } from "./corpus";
 import { syntheticTextPresentation } from "./synthetic";
+import { applyStyle } from "./restyle";
 
 const Slide = messageType("rv.data.Slide");
 const ThemeDocument = messageType("rv.data.Template.Document");

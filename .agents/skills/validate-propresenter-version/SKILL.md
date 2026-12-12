@@ -129,7 +129,8 @@ For the parser's view, use the project's MCP server when it is connected
 - `read_presentation` numbers slides as ProPresenter does;
 - `read_playlists` reads the presentation playlists, and with
   `kind: "media"` the media bin;
-- `list_themes` lists the themes, and `preview_style` plans a style;
+- `list_themes` lists the themes, and `plan_edits`' `applyStyles` plans a
+  style, slide by slide, saying which it leaves alone and why;
 - `check_presentations` runs the checks.
 
 It has no tool for the dry-run fixes (`planFixes`), and writes only through
@@ -164,9 +165,12 @@ The round-trips:
   The Presentations tool is what writes them back in place, under the
   conditions in AGENTS.md. Here, save them as a copy. The lines should read
   as promised, and the plan's slide numbers should match the app's.
-- **Restyle.** `applyStyle` (`style.ts`) returns `{ bytes, plan }`. Run it
-  once with a theme from `themeStyles()` and once with another song's slide
-  from `presentationStyle()`. Check the plan before opening the file. The
+- **Restyle.** Plan it with `planStyle()` (`style.ts`), then give each
+  slide it does not skip to `planStructure()` as an `applyStyle` request and
+  the changes to `applyFixes()`, which returns the bytes, as
+  `src/lib/__tests__/restyle.ts` does. Run it once with a theme from
+  `themeStyles()` and once with another song's slide from
+  `presentationStyle()`. Check the plan before opening the file. The
   title slide is skipped only when it carries a macro the lyric slides do
   not. One with no macro needs its number in `skipSlides`. The title slide
   and macros should come out unchanged.

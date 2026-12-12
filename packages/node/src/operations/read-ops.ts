@@ -5,7 +5,7 @@ import { revisionHistory } from "../database-revisions";
 import { defineOperation, type OperationContext } from "./operation";
 import { listPresentations, readPresentationFile, searchText } from "./presentations";
 import { readConfiguration } from "./configuration";
-import { listThemes, previewStyle } from "./styles";
+import { listThemes } from "./styles";
 import { checkMediaBin, readMediaBin, readPlaylists } from "./playlists";
 
 /** The operations that read the workspace open, and write nothing. */
@@ -171,36 +171,4 @@ export const checkMediaBinOp = defineOperation({
   input: { path: z.string().optional().describe("The media bin file. Defaults to Playlists/Media in the workspace folder.") },
   touches: "reads",
   run: async ({ path: file }, ctx) => checkMediaBin(await rootOf(ctx), file),
-});
-
-export const previewStyleOp = defineOperation({
-  name: "preview_style",
-  title: "Preview applying a style",
-  description:
-    "Preview giving a presentation's slides the look of a theme's slide style or of another " +
-    "presentation's slide, as ProPresenter's 'apply theme slide' does, without changing anything: " +
-    "nothing is written. For each slide: whether it would be restyled, and the lines each text box would " +
-    "carry afterwards; or `skip`, why it would be left alone. `listed`: in skipSlides. `macro`: " +
-    "triggers a macro in skipMacros. `distinctMacro`: carries a different macro from most slides, " +
-    "usually a title slide. `otherElements`: holds an image or shape restyling would remove (set " +
-    "replaceOtherElements to include it). `moreTextThanStyle`: has more text boxes than the style. " +
-    "`notASlide`: not a slide. `fidelity` 'lossy' means applying would be refused.",
-  input: {
-    path: z.string().describe("The presentation to restyle."),
-    theme: z.string().optional().describe("Take the style from this theme, by name as list_themes gives it."),
-    fromPresentation: z.string().optional().describe("Or take it from a slide of this presentation."),
-    style: z
-      .union([z.string(), z.number().int().min(0)])
-      .optional()
-      .describe(
-        "With theme: the style's name or styleIndex (optional when the theme has one). With " +
-          "fromPresentation: the slideIndex of the slide to copy, as read_presentation gives it."
-      ),
-    skipSlides: z.array(z.number().int().min(0)).optional().describe("slideIndexes to leave alone."),
-    skipMacros: z.array(z.string()).optional().describe("Leave alone any slide triggering one of these macros."),
-    skipDistinctMacro: z.boolean().optional().describe("Leave alone slides carrying a different macro from most (default true)."),
-    replaceOtherElements: z.boolean().optional().describe("Restyle slides holding images or shapes too, which removes them (default false)."),
-  },
-  touches: "reads",
-  run: async (args, ctx) => previewStyle(await rootOf(ctx), args),
 });

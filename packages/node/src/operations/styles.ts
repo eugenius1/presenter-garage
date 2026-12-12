@@ -1,19 +1,10 @@
-import { type Fidelity } from "@presenter-garage/core/lib/decode";
-import {
-  planStyle,
-  presentationStyle,
-  styleSlots,
-  type SkipReason,
-  type SlideStyle,
-  type StyleOptions,
-} from "@presenter-garage/core/lib/style";
-import { checkPresentationFidelity } from "@presenter-garage/core/lib/presentation";
-import { findThemes, UserError, readFoundFile, readWorkspaceFile } from "../workspace";
-import { readThemeStyles, styleProblem, themeStyle } from "../themes";
-import { open } from "../presentations";
-import { fidelityOf } from "./fidelity";
+import { z } from "zod";
+import { styleSlots } from "@presenter-garage/core/lib/style";
+import { findThemes, readFoundFile } from "../workspace";
+import { readThemeStyles } from "../themes";
+import { MAX_REVIEW_LINES } from "../edits";
 
-/** Themes and slide styles: `list_themes` and `preview_style`. */
+/** Themes and slide styles: `list_themes`, and `plan_edits`' `applyStyles`. */
 
 /**
  * The slide styles each theme offers, in the theme's own order.
@@ -39,90 +30,40 @@ export async function listThemes(root: string) {
   return { themes, unreadable };
 }
 
-export interface StyleSource {
-  /** A theme's name, as `list_themes` gives it, or the path of its `Theme` file. */
-  theme?: string;
-  /** A presentation whose slide's look is copied. */
-  fromPresentation?: string;
-  /** With `theme`: the style's name or `styleIndex`. With `fromPresentation`: the slide's `slideIndex`. */
-  style?: string | number;
-}
+/** What `plan_edits` says of `applyStyles`, in its description. */
+export const APPLY_STYLES_SAID =
+  "`applyStyles` gives a presentation's slides a look, as ProPresenter's 'apply theme slide' does: from a theme's " +
+  "style (`theme`, and `style` by name or styleIndex as list_themes gives them) or from a slide of another " +
+  "presentation (`fromPresentation`, and `style` its slideIndex). Every element of each slide is replaced by the " +
+  "style's, and its words go into the style's text boxes, so a slide holding an image or shape is left alone unless " +
+  "`replaceOtherElements`. Each slide restyled is a change of its own, shown with its look as it is and as it would " +
+  "be; `restyles` says, for each presentation, which slides are left alone and why: `listed` (in `skipSlides`), " +
+  "`macro` (triggers one of `skipMacros`), `distinctMacro` (carries another macro than most slides, usually a title " +
+  "slide), `otherElements`, `moreTextThanStyle` (more text boxes than the style), `notASlide`, `hasLook` (has the " +
+  "look already), `notChosen` (outside `slides`). A presentation restyled has no other change in the same plan. ";
 
-async function loadStyle(root: string, { theme, fromPresentation, style }: StyleSource): Promise<SlideStyle> {
-  if (!theme === !fromPresentation) throw new UserError("Give exactly one of `theme` and `fromPresentation`.");
-  if (theme) return themeStyle([root], theme, style);
+const slideIndex = z.number().int().min(0);
 
-  if (typeof style !== "number") {
-    throw new UserError("With `fromPresentation`, `style` is the slideIndex of the slide to copy, as read_presentation gives it.");
-  }
-  const { bytes } = await readWorkspaceFile([root], fromPresentation!);
-  open(fromPresentation!, bytes);
-  try {
-    return presentationStyle(bytes, style);
-  } catch (e) {
-    throw styleProblem(e, fromPresentation!);
-  }
-}
-
-export interface StylePreview {
-  path: string;
-  style: string;
-  /** Whether the presentation would survive being written back. Applying is refused when it would not. */
-  fidelity: Fidelity;
-  restyled: number;
-  leftAlone: number;
-  slides: {
-    slideIndex: number;
-    label: string;
-    group?: string;
-    macros?: string[];
-    /** Why the slide would be left alone, when it would. */
-    skip?: SkipReason;
-    /**
-     * The text each of the style's boxes would carry afterwards, filled in
-     * order. No `boxIndex`: the boxes are the style's, not the slide's own.
-     */
-    textBoxes: { lines: string[] }[];
-  }[];
-}
-
-/**
- * What giving a presentation's slides another slide's look would do, without
- * doing it: which slides would change, which would be left alone and why, and
- * the text each would carry.
- *
- * The plan `applyStyle` itself follows and then checks its result against, so
- * the preview and a later write cannot disagree. There is no write here: that
- * would be a fifth write path, and AGENTS.md says what one has to keep.
- */
-export async function previewStyle(
-  root: string,
-  { path: file, theme, fromPresentation, style, ...options }: StyleSource & StyleOptions & { path: string }
-): Promise<StylePreview> {
-  const { path: real, bytes, converted } = await readWorkspaceFile([root], file);
-  const { raw } = open(file, bytes);
-  const slideStyle = await loadStyle(root, { theme, fromPresentation, style });
-
-  let plan;
-  try {
-    plan = planStyle(raw, slideStyle, options);
-  } catch (e) {
-    throw styleProblem(e, file);
-  }
-  const restyled = plan.filter((slide) => !slide.skip).length;
-  return {
-    path: real,
-    style: slideStyle.name,
-    fidelity: fidelityOf(converted, checkPresentationFidelity(bytes).fidelity),
-    restyled,
-    leftAlone: plan.length - restyled,
-    slides: plan.map((slide) => ({
-      slideIndex: slide.slideIndex,
-      label: slide.cueName,
-      group: slide.groupName,
-      macros: slide.macros.length ? slide.macros : undefined,
-      skip: slide.skip,
-      textBoxes: slide.textBoxes.map((lines) => ({ lines })),
-    })),
-  };
-}
+/** `plan_edits`' `applyStyles`: the presentations to restyle, and how. */
+export const APPLY_STYLES = z
+  .array(
+    z.object({
+      path: z.string().describe("The presentation to restyle."),
+      theme: z.string().optional().describe("Take the style from this theme, by name as list_themes gives it."),
+      fromPresentation: z.string().optional().describe("Or take it from a slide of this presentation."),
+      style: z
+        .union([z.string(), slideIndex])
+        .optional()
+        .describe(
+          "With theme: the style's name or styleIndex (optional when the theme has one). With " +
+            "fromPresentation: the slideIndex of the slide to copy, as read_presentation gives it."
+        ),
+      slides: z.array(slideIndex).optional().describe("Only these slideIndexes; by default every slide not left alone."),
+      skipSlides: z.array(slideIndex).optional().describe("slideIndexes to leave alone."),
+      skipMacros: z.array(z.string()).optional().describe("Leave alone any slide triggering one of these macros."),
+      skipDistinctMacro: z.boolean().optional().describe("Leave alone slides carrying a different macro from most (default true)."),
+      replaceOtherElements: z.boolean().optional().describe("Restyle slides holding images or shapes too, which removes them (default false)."),
+    })
+  )
+  .max(MAX_REVIEW_LINES)
+  .optional();

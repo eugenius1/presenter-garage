@@ -180,7 +180,7 @@ describe("switch_workspace", () => {
     await client.close();
   });
 
-  it("reads themes, and previews a style, from the workspace it switched to", async () => {
+  it("reads themes, and plans a style, from the workspace it switched to", async () => {
     // A theme of the same name in each, whose one style is named after its workspace.
     const Theme = messageType("rv.data.Template.Document");
     const rtf = "{\\rtf1\\ansi\\ansicpg1252\\cocoartf2709\n{\\fonttbl\\f0\\fswiss\\fcharset0 Helvetica;}\n\\pard\\f0\\fs100 \\cf2 Words}";
@@ -196,9 +196,9 @@ describe("switch_workspace", () => {
       await call("switch_workspace", { path: second });
       const listed = (await call("list_themes")).json();
       expect(listed).toMatchObject({ themes: [{ name: "Ours", path: path.join(themes[1], "Theme"), styles: [{ name: "Second look" }] }], unreadable: [] });
-      const preview = await call("preview_style", { path: songFile(second), theme: "Ours" });
-      expect(preview.isError, preview.text).toBe(false);
-      expect(preview.json().style).toBe("Second look");
+      const planned = await call("plan_edits", { applyStyles: [{ path: songFile(second), theme: "Ours" }] });
+      expect(planned.isError, planned.text).toBe(false);
+      expect(planned.json().restyles[0].style).toBe("Second look");
       await client.close();
     } finally {
       for (const dir of themes) fs.rmSync(path.dirname(dir), { recursive: true, force: true });

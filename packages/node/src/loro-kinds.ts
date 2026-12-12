@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { isContainer, LoroDoc, LoroList, LoroMap, LoroMovableList, type Container, type JsonSchema } from "loro-crdt/base64";
 import { FixError } from "@presenter-garage/core/lib/fixes";
 import { isObject } from "@presenter-garage/core/lib/database";
+import { DOUBLE, unmarked, type TypedNode } from "@presenter-garage/core/lib/database-structure";
 
 /**
  * Telling a double from an integer in a ProPresenter 22 document, which
@@ -52,17 +53,7 @@ export function scoped<T>(fn: () => T): T {
   }
 }
 
-/** How a double is held where it has to be told from an integer: `{ [DOUBLE]: n }`. A key ProPresenter never writes. */
-export const DOUBLE = "\u0000double";
-
-/** A container, or a value, with every whole double in it marked `{ [DOUBLE]: n }`. */
-export interface TypedNode {
-  type: "Map" | "List" | "MovableList" | "Value";
-  /** The container's id, for a container. */
-  cid?: string;
-  /** A map's nodes by key, a list's in order, or the value. */
-  value: Json;
-}
+export { DOUBLE, type TypedNode } from "@presenter-garage/core/lib/database-structure";
 
 const isDouble = (v: unknown): v is Record<string, number> => isObject(v) && Object.keys(v).length === 1 && typeof v[DOUBLE] === "number";
 
@@ -74,9 +65,7 @@ const holdsWhole = (v: unknown): boolean =>
 const allDoubles = (v: Json): Json =>
   typeof v === "number" && Number.isInteger(v) ? { [DOUBLE]: v } : Array.isArray(v) ? v.map(allDoubles) : isObject(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, allDoubles(x)])) : v;
 
-/** A value with its doubles unmarked, as JavaScript gives Loro one. */
-export const unmarked = (v: Json): Json =>
-  isDouble(v) ? v[DOUBLE] : Array.isArray(v) ? v.map(unmarked) : isObject(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, unmarked(x)])) : v;
+export { unmarked };
 
 /** A double as JSON text: a whole one with its `.0`, which is what makes it one to Loro's JSON reader. */
 function doubleText(n: number): string {

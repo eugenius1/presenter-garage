@@ -54,7 +54,6 @@
     { "name": "list_themes", "description": "List the themes and the slide styles each offers." },
     { "name": "read_playlists", "description": "Read the presentation playlists, every service and the songs, headers and media in it, or the media bin." },
     { "name": "check_media_bin", "description": "Find duplicates, empty playlists, hidden items and other media bin problems." },
-    { "name": "preview_style", "description": "Preview giving a presentation the look of a theme slide or another slide, without changing it." },
     { "name": "check_presentations", "description": "Run the team's rules, or the text checks, on a file, a folder or the whole workspace, answering with the findings or writing them to a folder." },
     { "name": "read_rules", "description": "Read the team's RULES.md and the rules.json compiled from it, with every check a rule can use." },
     { "name": "save_rules", "description": "Check and save the team's rules as rules.json, beside RULES.md or in the rules folder." },

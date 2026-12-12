@@ -607,6 +607,51 @@ at plan time then, saying why: both were written later
 ([#110](https://github.com/eugenius1/presenter-garage/issues/110)), and have
 not been opened in ProPresenter yet.
 
+### A slide given a style's look
+
+[#134](https://github.com/eugenius1/presenter-garage/issues/134). As
+ProPresenter's *apply theme slide* does, a slide's elements are replaced by
+a style's -- a theme's slide, or another presentation's -- and the slide's
+words poured into the style's text boxes; the slide keeps its own uuid and
+its own guides, and the style's guides come with it as the theme's
+(`template_guidelines`). Each slide is a change of its own, and a
+presentation restyled has no other change in the same plan
+(`restyleAlone`), since the boxes a line edit names are the ones a style
+replaces.
+
+The style is read from the workspace's own document -- the theme's, or the
+other presentation's -- as it holds it: every container and every number of
+its own kind (`readKinds()`), carried in the plan beside the decoded style.
+A style from a `.pro` file is refused for a slide of a database, since
+nothing would say which of its numbers are doubles. The write takes two new
+operations, both through the JSON form, as a copy is:
+
+- `emptyList`: a list the slide holds, its `elements` or
+  `element_build_order`, emptied, refused unless it holds exactly as many
+  entries as planned.
+- `put`: a typed node -- the style's elements one by one, its build order,
+  its guides -- put at the end of a list or under a key holding nothing, or
+  a plain value over a plain value, never over a container.
+
+Every uuid the style's elements own is told by the conversion and given a
+new one, as a copy's are (`checkOwned()`), but the box taking a slide's
+words, which keeps the uuid of the box that held them. That box's RTF is the
+style's with the words in place of its sample (`restyleRtf()`), and its
+`custom_attributes` are copies of the style box's own, given the words'
+ranges. An `original_font` attribute is copied only where the style's box
+carries one: none was found in the real workspace, all 474 of its
+presentations and 17 themes, so its shape in a document is unknown, and
+none is built.
+
+Guard 4 reads every put back from the new snapshot as it reads a copy
+(`checkPuts()`), and every restyled slide through the conversion: its words
+in the style's boxes, each box with words keeping its uuid, and the style's
+look by `compareLook()`, the check the `slide-style` rule runs
+(`restyleReadsBack()`).
+
+**Not in ProPresenter yet.** A restyled slide has not been opened in
+ProPresenter, nor synced to another computer through Cloud.
+
 ### A presentation put back as it read at a revision
 
 [#95](https://github.com/eugenius1/presenter-garage/issues/95). A snapshot
@@ -853,8 +898,8 @@ Windows.
 - Write a Cloud document with changes Cloud has not confirmed, or one not
   downloaded.
 - Anything but a presentation's text, its groups' names, colours and ties,
-  the order of its slides, which slides and groups it has, and the macros
-  on its slides: playlists, the media bin, restyling.
+  the order of its slides, which slides and groups it has, the macros on
+  its slides, and their look: playlists, the media bin.
 - Restore from a backup on request. Putting a row back is a write, and wants
   the same lock and the same person choosing it.
 - Write from the web app, which cannot read a ProPresenter 22 workspace yet

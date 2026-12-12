@@ -486,6 +486,8 @@ export const fr: Dictionary = {
           "cette présentation Cloud a des modifications que ProPresenter n’a pas encore envoyées à Cloud. Ouvrez ProPresenter, reprenez la synchronisation Cloud si elle est en pause, laissez-le synchroniser, quittez-le, puis réessayez",
         needsChange:
           "une modification choisie en demande une autre qui n’a pas été choisie : un groupe n’est supprimé qu’une fois toutes ses diapositives déplacées ou supprimées, donc rien n’a été écrit",
+        restyleAlone:
+          "une diapositive qui prend l’apparence d’un style est modifiée seule, sans autre modification de la même présentation, donc rien n’a été écrit",
       },
       rangeRefusals: {
         malformed: "une plage de mise en forme y finit avant de commencer",
@@ -539,6 +541,10 @@ export const fr: Dictionary = {
         conflict: "une autre modification du plan déplace, supprime ou retire ce dont celle-ci a besoin ; planifiez-les séparément",
         notEmpty: "le groupe contient encore des diapositives une fois les autres modifications du plan faites",
         referenced: "autre chose dans la présentation y renvoie, et renverrait alors à rien",
+        notASlide: "ce n’est pas une diapositive : elle n’a pas d’apparence à changer",
+        noStyleBox: "le style n’a pas de zone de texte où mettre les mots",
+        moreText: "elle a plus de zones de texte que le style n’a de place, et les mots des autres seraient perdus",
+        restyleAlone: "une diapositive qui prend l’apparence d’un style est modifiée seule : ne planifiez aucune autre modification de la même présentation avec elle",
       },
     },
     mediaBin: {
@@ -761,6 +767,12 @@ export const fr: Dictionary = {
     retied: "Lié au groupe configuré {will} au lieu de {was}.",
     retiedRestored: "Lié au groupe configuré {will} au lieu de {was}, comme dans la révision.",
     arrangementsKeep: "Les arrangements désignent les groupes par leur uuid, qui ne change pas : chacun garde donc le groupe où il était.",
+    themeStyle: "le style {style} du thème {theme}",
+    slideStyle: "l’apparence de {style}",
+    slideRestyled:
+      "Diapositive mise à {style} : chacun de ses éléments remplacé par ceux du style, avec leurs propres uuid, et ses mots, {lines}, mis dans les zones de texte du style, chaque zone qui les reçoit gardant l’uuid de celle qui les contenait. Les repères du style viennent avec, comme ceux du thème ; ceux de la diapositive restent.",
+    lookChanges: "Son apparence : {list}.",
+    lookChanged: "{property} : {was} → {now}",
     quitFirst: "Quittez d'abord ProPresenter : tant qu'il a l'espace de travail ouvert, rien n'est écrit.",
     closeFirst: "Si ProPresenter a l'une de ces présentations ouverte, fermez-la d'abord : ProPresenter pourrait enregistrer sa propre copie par-dessus la modification.",
     lines: ["{n} ligne", "{n} lignes"],
@@ -808,6 +820,7 @@ export const fr: Dictionary = {
     movedHere: "la diapositive {n}",
     copyHere: "une copie de la diapositive {n}",
     newHere: "une nouvelle diapositive : {lines}",
+    restyled: "mise à {style}",
   },
 
   rules: {

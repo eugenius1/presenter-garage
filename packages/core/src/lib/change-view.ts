@@ -65,6 +65,7 @@ export type SlideMark =
   | { n: number; kind: "moves"; group: string }
   | { n: number; kind: "copied" }
   | { n: number; kind: "removed" }
+  | { n: number; kind: "restyled"; style: string }
   | {
       n: number;
       kind: "lands";
@@ -158,5 +159,7 @@ function marksOn(at: number, change: PlannedChange): SlideMark[] {
       return lands({ kind: "new", lines: change.lines }, change.to);
     case "removeSlide":
       return change.slideIndex === at ? [{ n, kind: "removed" }] : [];
+    case "applyStyle":
+      return change.slideIndex === at ? [{ n, kind: "restyled", style: change.style }] : [];
   }
 }

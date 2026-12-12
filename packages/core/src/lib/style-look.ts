@@ -1,4 +1,5 @@
 import { messageType } from "./decode";
+import { formatColor } from "./model";
 import { shownBounds } from "./presentation";
 import { decodeRtf, extractLines } from "./rtf";
 import { RTF_KINDS, rtfLook, type RtfKind, type RtfLook } from "./rtf-look";
@@ -181,6 +182,96 @@ export function compareLook(slide: any, style: SlideStyle): LookComparison {
 function elementRtf(element: any): string {
   const data = element?.text?.rtf_data;
   return data?.length ? decodeRtf(data) : "";
+}
+
+/** One property of a slide's look that restyling changes, as it is and as it would be, each in a few words. */
+export interface LookChange {
+  property: LookProperty;
+  was: string;
+  now: string;
+}
+
+/**
+ * What restyling `slide` (an `rv.data.PresentationSlide`) with `style`
+ * changes of its look, each property {@link compareLook} finds, as it is
+ * and as it would be: what a person is shown to choose by. A box font that
+ * is another font is among them, though the rule only notes it: restyling
+ * changes it all the same. Values are said as the file holds them, numbers
+ * rounded, a colour as `rgb()`; where several elements differ in one
+ * property, each pair is said, apart by " | ".
+ */
+export function lookChanges(slide: any, style: SlideStyle): LookChange[] {
+  const { differences, boxFont } = compareLook(slide, style);
+  const properties = boxFont ? [...differences, "text.attributes.font"] : differences;
+  if (properties.length === 0) return [];
+  const theirs = prepare(style);
+  const elements: any[] = slide?.base_slide?.elements ?? [];
+  const mine = { text: elements.filter(isTextElement), other: elements.filter((e) => !isTextElement(e)) };
+  const pairs = (was: string[], now: string[]) => ({ was: was.join(" | ") || "—", now: now.join(" | ") || "—" });
+  return properties.map((property): LookChange => {
+    if (property === "textBoxes") return { property, was: String(mine.text.length), now: String(theirs.text.length) };
+    if (property === "otherElements") return { property, was: String(mine.other.length), now: String(theirs.other.length) };
+    if (property.startsWith("slide.")) {
+      const at = property.split(".").slice(1);
+      return { property, was: said(valueAt(plainSlide(slide?.base_slide), at)), now: said(valueAt(theirs.slide, at)) };
+    }
+    const was: string[] = [];
+    const now: string[] = [];
+    const each = (a: string, b: string) => {
+      if (a !== b) was.push(a), now.push(b);
+    };
+    if (property.startsWith("rtf.")) {
+      const kind = property.slice(4) as RtfKind;
+      const listed = (look: RtfLook | undefined) => look?.[kind].join(", ") || "—";
+      mine.text.forEach((wrapper, i) => {
+        const text = decodeRtf(wrapper.element.text.rtf_data);
+        const other = theirs.text[i];
+        each(listed(rtfLook(text)), listed(other && styleRtfLook(other, shownLines(text))));
+      });
+      mine.other.forEach((wrapper, i) => each(listed(rtfLook(elementRtf(wrapper.element))), listed(theirs.other[i]?.look)));
+      return { property, ...pairs(was, now) };
+    }
+    if (property === "text.attributes.font") {
+      mine.text.forEach((wrapper, i) => each(fontSaid(wrapper.element.text.attributes?.font), fontSaid(theirs.text[i]?.font)));
+      mine.other.forEach((wrapper, i) => each(fontSaid(wrapper.element?.text?.attributes?.font), fontSaid(theirs.other[i]?.font)));
+      return { property, ...pairs(was, now) };
+    }
+    const at = property.split(".");
+    mine.text.forEach((wrapper, i) => each(said(valueAt(plainElement(wrapper.element), at)), said(valueAt(theirs.text[i]?.plain, at))));
+    mine.other.forEach((wrapper, i) => each(said(valueAt(plainElement(wrapper.element), at)), said(valueAt(theirs.other[i]?.plain, at))));
+    return { property, ...pairs(was, now) };
+  });
+}
+
+const valueAt = (value: any, path: readonly string[]): unknown => path.reduce((at, key) => (at && typeof at === "object" ? at[key] : undefined), value);
+
+/** A font as said: its family and face, or its name, and its size. */
+function fontSaid(font: any): string {
+  if (!font) return "—";
+  const name = [font.family, font.face].filter((part) => part && !PLAIN_FACES.has(String(part).toLowerCase())).join(" ") || font.name || "—";
+  return typeof font.size === "number" ? `${name} ${round(font.size)}` : name;
+}
+
+const round = (n: number) => String(Math.round(n * 100) / 100);
+
+/** A value of the look in a few words: a colour as `rgb()`, a number rounded, a message as its fields. */
+function said(value: unknown): string {
+  const text = sayValue(value);
+  return text.length > 160 ? `${text.slice(0, 159)}…` : text;
+}
+
+function sayValue(value: unknown): string {
+  if (isEmpty(value)) return "—";
+  if (typeof value === "number") return round(value);
+  if (typeof value === "boolean") return value ? "✓" : "✗";
+  if (typeof value !== "object" || value === null) return String(value);
+  if (Array.isArray(value)) return `[${value.map(sayValue).join(", ")}]`;
+  const fields = value as Record<string, unknown>;
+  if (["red", "green", "blue"].some((channel) => channel in fields)) return formatColor(fields);
+  return Object.entries(fields)
+    .filter(([, v]) => !isEmpty(v))
+    .map(([k, v]) => (v && typeof v === "object" && !Array.isArray(v) && !("red" in v) ? `${k} (${sayValue(v)})` : `${k} ${sayValue(v)}`))
+    .join(", ");
 }
 
 const PLAIN = { defaults: false, arrays: true, objects: true, enums: Number, longs: String, bytes: String } as const;

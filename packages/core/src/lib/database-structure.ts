@@ -80,7 +80,56 @@ export type StructureOp =
    * `after`, or after the last. Its id is Loro's to give; `newNodeId()` is
    * what it is compared as.
    */
-  | { op: "copyNode"; node: string; parent: string; before?: string; after?: string; renames: [string, string][] };
+  | { op: "copyNode"; node: string; parent: string; before?: string; after?: string; renames: [string, string][] }
+  /**
+   * Take every item out of the list under `key` in the map at `path`, a
+   * container holding `count` items: a slide's elements, before a style's
+   * are put in their place.
+   */
+  | { op: "emptyList"; path: LoroKey[]; key: string; count: number }
+  /**
+   * Put what `node` holds under `key` in the map at `path`, or at position
+   * `key` of the list at `path`, its end: a new container of the node's
+   * kind, under a key holding nothing, or a plain value, over nothing or a
+   * plain value, never a container. Every number of the kind the node says,
+   * as a copy's are: a style's elements are put in so, from the document
+   * the style is read from.
+   */
+  | { op: "put"; path: LoroKey[]; key: string | number; node: TypedNode };
+
+/** How a double is held where it has to be told from an integer: `{ [DOUBLE]: n }`. A key ProPresenter never writes. */
+export const DOUBLE = "\u0000double";
+
+/**
+ * A container, or a value, as a document holds it, every whole double in it
+ * marked `{ [DOUBLE]: n }`: what `readKinds()` in
+ * `packages/node/src/loro-kinds.ts` reads, and what a `put` writes.
+ */
+export interface TypedNode {
+  type: "Map" | "List" | "MovableList" | "Value";
+  /** The container's id, for a container read from a document. */
+  cid?: string;
+  /** A map's nodes by key, a list's in order, or the value. */
+  value: Json;
+}
+
+const isDouble = (v: unknown): v is Record<string, number> => isObject(v) && Object.keys(v).length === 1 && typeof v[DOUBLE] === "number";
+
+/** A value with its doubles unmarked, as JavaScript gives Loro one. */
+export const unmarked = (v: Json): Json =>
+  isDouble(v) ? v[DOUBLE] : Array.isArray(v) ? v.map(unmarked) : isObject(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, unmarked(x)])) : v;
+
+/** What a typed node reads as in `toJSON()`: every container its plain JSON, every double unmarked. */
+export function plainOf(node: TypedNode): Json {
+  switch (node.type) {
+    case "Value":
+      return unmarked(node.value);
+    case "Map":
+      return Object.fromEntries(Object.entries(node.value as Record<string, TypedNode>).map(([k, v]) => [k, plainOf(v)]));
+    default:
+      return (node.value as TypedNode[]).map(plainOf);
+  }
+}
 
 /** A value set in a copy, by the keys from the copy's own map: a macro added takes its macro's name and uuid so, a new slide its words. */
 export interface CopySet {
@@ -277,6 +326,15 @@ export function applyOps(root: Json, ops: readonly StructureOp[]): void {
         const into = valueAt(root, op.to);
         if (Array.isArray(into)) into.splice(Number(op.key), 0, copy);
         else into[op.key] = copy;
+        break;
+      }
+      case "emptyList":
+        valueAt(root, op.path)[op.key] = [];
+        break;
+      case "put": {
+        const into = valueAt(root, op.path);
+        if (Array.isArray(into)) into.splice(Number(op.key), 0, plainOf(op.node));
+        else into[op.key] = plainOf(op.node);
         break;
       }
       case "copyNode": {

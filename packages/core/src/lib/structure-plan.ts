@@ -170,6 +170,9 @@ export function planStructure(
     if (change.kind === "addMacro" && macrosChanged.filter((c) => c === change.cueUuid).length > 1) throw conflict();
     if (change.kind === "renameGroup" && dropped.has(change.groupIndex)) throw conflict();
   }
+  // A restyle is made alone: it replaces the boxes the others' words and checks are addressed by.
+  const restyles = requests.filter((r) => r.kind === "applyStyle").length;
+  if (restyles > 0 && restyles < requests.length) throw new StructureError("restyleAlone", requests.find((r) => r.kind !== "applyStyle")!);
 
   // A group dropped must be left empty by the rest; planned against the structure they leave.
   const rest = planned.filter((c): c is StructureChange => c !== undefined);

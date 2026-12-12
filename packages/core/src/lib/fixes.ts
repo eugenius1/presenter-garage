@@ -38,6 +38,7 @@ import { AttributeRangeError, rangesAfter, type LineStyling } from "./ranges";
 import { readStructure, sameStructure, type SlideAdd } from "./structure";
 import { countEdits, split, type Edit } from "./edit";
 import { asRead, readsBackWhole } from "./read-back";
+import { restyledAlone, restyledBoxes } from "./edit-kinds/apply-style";
 import { addedBoxes, applyStructure, boxSources, expectStructure, reordered, structural } from "./structure-apply";
 import { newSlideWords, writeNewSlides } from "./new-slide";
 
@@ -447,7 +448,9 @@ export type FixRefusal =
   | "newContainer"
   | "documentShape"
   | "unsynced"
-  | "needsChange";
+  | "needsChange"
+  /** A slide restyled with another edit in the same file: a restyle is written on its own (`applyStyle` in `edit-kinds/`). */
+  | "restyleAlone";
 
 export class FixError extends Error {
   readonly reason: FixRefusal;
@@ -488,6 +491,7 @@ export class FixError extends Error {
  */
 export function applyFixes(bytes: Uint8Array, edits: readonly Edit[]): Uint8Array {
   if (edits.length === 0) throw new FixError("unchanged");
+  restyledAlone(edits);
   const { lines: fixes, changes } = split(edits);
 
   let doc;
@@ -514,6 +518,7 @@ export function applyFixes(bytes: Uint8Array, edits: readonly Edit[]): Uint8Arra
   const whole = asRead(doc, edits);
   const expectedStructure = structural(() => expectStructure(structure, changes));
   const words = newSlideWords(doc, before, changes);
+  const restyled = restyledBoxes(doc, before, changes);
 
   writeTextBoxes(doc, replacements, planned.moved);
   structural(() => applyStructure(doc, changes));
@@ -525,9 +530,15 @@ export function applyFixes(bytes: Uint8Array, edits: readonly Edit[]): Uint8Arra
   const reread = decodePresentation(written);
   const slides = reordered(structure, expectedStructure, changes);
   const added = addedBoxes(before, expectedStructure, slides, changes);
-  verifyLines(readPresentation(reread), before, fixes, slides, added);
-  const addedRanges = new Map([...added].map(([boxIndex, add]) => [boxIndex, words.get(add)!.ranges]));
-  verifyRanges(textBoxRanges(reread), planned, boxSources(before, slides), addedRanges);
+  if (restyled) {
+    // Box by box where the restyled slides' boxes are the style's: each read as its words leave it, their ranges the kind's to check.
+    verifyRestyled(readPresentation(reread), restyled.lines);
+    verifyRanges(textBoxRanges(reread), planned, restyled.sources);
+  } else {
+    verifyLines(readPresentation(reread), before, fixes, slides, added);
+    const addedRanges = new Map([...added].map(([boxIndex, add]) => [boxIndex, words.get(add)!.ranges]));
+    verifyRanges(textBoxRanges(reread), planned, boxSources(before, slides), addedRanges);
+  }
   if (!sameStructure(readStructure(reread), expectedStructure)) throw new FixError("verifyFailed");
   if (!readsBackWhole(whole, reread, changes, () => decodePresentation(bytes))) throw new FixError("verifyFailed");
   return written;
@@ -573,9 +584,11 @@ export function presentationRanges(raw: RawDoc, before: PresentationDoc, fixes: 
  * was planned, the same styling it was: moved in the edited boxes, exactly
  * where it was in the rest.
  */
-export function verifyRanges(after: ReadonlyMap<number, readonly AttributeRange[]>, planned: PlannedRanges, sources: readonly number[] = [...planned.before.keys()], added: ReadonlyMap<number, readonly AttributeRange[]> = new Map()): void {
+export function verifyRanges(after: ReadonlyMap<number, readonly AttributeRange[]>, planned: PlannedRanges, sources: readonly (number | undefined)[] = [...planned.before.keys()], added: ReadonlyMap<number, readonly AttributeRange[]> = new Map()): void {
   if (after.size !== sources.length) throw new FixError("verifyFailed");
   for (const [boxIndex, source] of sources.entries()) {
+    // A box of a restyled slide, whose ranges are the style's: read back whole by its kind's `check()`.
+    if (source === undefined) continue;
     const want = added.get(boxIndex) ?? planned.moved.get(source) ?? planned.before.get(source) ?? [];
     const got = after.get(boxIndex);
     const same = (a: AttributeRange, b: AttributeRange) =>
@@ -658,6 +671,15 @@ export function verifyLines(after: PresentationDoc, before: PresentationDoc, fix
     // Untouched boxes are checked too: an edit must not reach past its own.
     if (got.lines.length !== want.length) throw new FixError("verifyFailed");
     if (got.lines.some((line, i) => line.text !== want[i])) throw new FixError("verifyFailed");
+  }
+}
+
+/** Throws `verifyFailed` unless every box reads back exactly as `expected` says, box for box: where slides are restyled (`restyledBoxes()`). */
+export function verifyRestyled(after: PresentationDoc, expected: readonly (readonly string[])[]): void {
+  if (after.textBoxes.length !== expected.length) throw new FixError("verifyFailed");
+  for (const [i, want] of expected.entries()) {
+    const got = after.textBoxes[i].lines;
+    if (got.length !== want.length || got.some((line, j) => line.text !== want[j])) throw new FixError("verifyFailed");
   }
 }
 

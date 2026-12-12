@@ -22,6 +22,7 @@ import { duplicateSlide } from "./edit-kinds/duplicate-slide";
 import { addSlide } from "./edit-kinds/add-slide";
 import { removeSlide } from "./edit-kinds/remove-slide";
 import { dropGroup } from "./edit-kinds/drop-group";
+import { applyStyle } from "./edit-kinds/apply-style";
 import { line } from "./edit-kinds/line";
 
 /**
@@ -155,7 +156,7 @@ let registry: Kinds | undefined;
  * an object built on load could meet a kind module still loading.
  */
 export function kinds(): Kinds {
-  return (registry ??= { renameGroup, swapMacro, addMacro, moveSlide, duplicateSlide, addSlide, removeSlide, dropGroup });
+  return (registry ??= { renameGroup, swapMacro, addMacro, moveSlide, duplicateSlide, addSlide, removeSlide, dropGroup, applyStyle });
 }
 
 /** A structural change's kind. */

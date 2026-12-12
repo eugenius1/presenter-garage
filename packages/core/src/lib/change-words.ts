@@ -2,6 +2,7 @@ import { createI18n, type I18n, type Lang } from "../i18n/core";
 import type { LineChange, StylingNote } from "./change-view";
 import type { PlannedChange, PlannedPlace, PlannedRef, PlannedTie } from "./planned-change";
 import type { SlideMacro } from "./presentation";
+import { lookPropertyName } from "../i18n/rules";
 
 /**
  * How a planned change is said to whoever reads it, in their language:
@@ -79,6 +80,7 @@ export function changeWords({ t, f, plural, list }: I18n) {
       case "addMacro":
       case "swapMacro":
       case "duplicateSlide":
+      case "applyStyle":
         return on(change.slideIndex, change.group);
     }
   };
@@ -124,6 +126,11 @@ export function changeWords({ t, f, plural, list }: I18n) {
         }
         if (change.actionName) said.push(f(c.actionRenamed, { before: q(change.actionName.before), after: q(change.actionName.after) }));
         return said.join(" ");
+      }
+      case "applyStyle": {
+        const style = change.theme !== undefined ? f(c.themeStyle, { style: q(change.style), theme: q(change.theme) }) : f(c.slideStyle, { style: q(change.style) });
+        const looks = change.look.map(({ property, was, now }) => f(c.lookChanged, { property: lookPropertyName(t, property), was, now }));
+        return [f(c.slideRestyled, { style, lines: lines(change.lines) }), f(c.lookChanges, { list: looks.join("; ") })].join(" ");
       }
       case "renameGroup": {
         const { before, after } = change;
