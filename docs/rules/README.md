@@ -40,6 +40,8 @@ rule with nothing to compare with would read as every slide having the look.
 A comparison of two workspaces leaves the rule out of one that lacks the
 theme, and says so, rather than refuse to compare, and asks nothing of that
 workspace's macros on the rule's behalf; neither workspace is ranked by it.
+A song breaks the rule once, however many of its slides differ, and a
+comparison counts that break in every group with a slide that differs.
 
 Each slide is compared with the style the way ProPresenter applies one: its
 text boxes and other elements, each one's position and size, rotation,

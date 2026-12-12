@@ -108,6 +108,13 @@ describe("what an RTF sets", () => {
     expect(rtfLook("{\\rtf1\\b One\\b0  two\\\nThree}").other).toEqual(["b", "none", "none"]);
     // A word that is a character is text, as extractLines() reads it, not formatting.
     expect(rtfLook("{\\rtf1\\b Praise\\emdash God\\bullet  \\ldblquote Amen\\rdblquote}").other).toEqual(["b"]);
+    // What stands in for a \\u escape on a reader without Unicode is not shown, so it starts no line: \\ucN of them,
+    // kept to the group that sets it, as extractLines() reads them.
+    expect(rtfLook("{\\rtf1\\uc1\\fs24 A\\par\\u160 ?\\par B}").sizes).toEqual(["12", "12"]);
+    expect(rtfLook("{\\rtf1 A\\par{\\uc0\\u160 \\b ?}\\par B}").other).toEqual(["none", "b", "none"]);
+    expect(rtfLook("{\\rtf1 A\\par{\\uc0}\\u160 \\b ?\\par\\b0 B}").other).toEqual([]);
+    expect(rtfLook("{\\rtf1\\uc2\\u233 \\'65\\b ?}").other).toEqual([]);
+    expect(rtfLook("{\\rtf1\\uc1\\u233 \\'65\\b ?}").other).toEqual(["none", "b"]);
     // Escaped characters are text; a font named nowhere in the table keeps its number.
     expect(rtfLook("{\\rtf1\\f2\\caps \\'e9\\u233 ?\\{\\caps0\\~}")).toMatchObject({ fonts: ["f2"], caps: ["caps"] });
   });

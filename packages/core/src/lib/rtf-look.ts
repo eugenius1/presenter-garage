@@ -91,6 +91,11 @@ export function rtfLook(rtf: string): RtfLook {
   // and once more at the start of each line.
   let said = false;
   let lineStarts = true;
+  // The characters after a \u escape that stand in for it on a reader without Unicode, \ucN of them, scoped to the
+  // group as extractLines() reads them: they are not shown, so they set nothing.
+  let unicodeSkip = 1;
+  const ucStack: number[] = [];
+  let skipChars = 0;
   const set = (slot: string, setting: Setting | undefined) => {
     said = false;
     if (setting) state.set(slot, setting);
@@ -102,14 +107,22 @@ export function rtfLook(rtf: string): RtfLook {
   };
 
   for (const token of rtfTokens(withoutDestinations(rtf))) {
-    if (token.kind === "open") groups.push(new Map(state));
-    else if (token.kind === "break") {
+    if (token.kind === "open") {
+      groups.push(new Map(state));
+      ucStack.push(unicodeSkip);
+    } else if (token.kind === "break") {
       said = false;
       lineStarts = true;
     } else if (token.kind === "close") {
       state = groups.pop() ?? state;
+      unicodeSkip = ucStack.pop() ?? 1;
       said = false;
     } else if (token.kind === "text") {
+      if (token.unicode) skipChars = unicodeSkip;
+      else if (skipChars > 0) {
+        skipChars--;
+        continue;
+      }
       if (said || /^\s$/.test(token.char)) continue;
       said = true;
       const fresh = lineStarts;
@@ -123,7 +136,8 @@ export function rtfLook(rtf: string): RtfLook {
     } else {
       const { word, param } = token;
       const written = `${word}${param ?? ""}`;
-      if (word === "pard") reset(true);
+      if (word === "uc") unicodeSkip = Number(param ?? 1);
+      else if (word === "pard") reset(true);
       else if (word === "plain") reset(false);
       else if (NOT_LOOK.has(word)) continue;
       else if (word === "f") set("f", { kind: "fonts", value: fontByIndex.get(param ?? "") ?? `f${param ?? ""}`, paragraph: false });
@@ -197,7 +211,7 @@ function withoutDestinations(rtf: string): string {
   return out;
 }
 
-type RtfToken = { kind: "open" } | { kind: "close" } | { kind: "break" } | { kind: "text"; char: string } | { kind: "word"; word: string; param?: string };
+type RtfToken = { kind: "open" } | { kind: "close" } | { kind: "break" } | { kind: "text"; char: string; unicode?: true } | { kind: "word"; word: string; param?: string };
 
 /**
  * An RTF document as a reader meets it: groups opening and closing, control
@@ -220,7 +234,7 @@ function* rtfTokens(rtf: string): Generator<RtfToken> {
       if (match) {
         i += match[0].length;
         // A Unicode escape is a character of the text.
-        if (match[1] === "u" && match[2] !== undefined) yield { kind: "text", char: String.fromCharCode(Number(match[2]) & 0xffff) };
+        if (match[1] === "u" && match[2] !== undefined) yield { kind: "text", char: String.fromCharCode(Number(match[2]) & 0xffff), unicode: true };
         else if (match[1] in LITERAL) yield { kind: "text", char: LITERAL[match[1]] };
         else if (BREAKS.has(match[1])) yield { kind: "break" };
         else yield { kind: "word", word: match[1], ...(match[2] !== undefined ? { param: match[2] } : {}) };

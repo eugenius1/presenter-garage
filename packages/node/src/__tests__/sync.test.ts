@@ -299,7 +299,7 @@ describe("a plan from decisions", () => {
       const [a, b] = await read();
       // A style rule broken in bas's first verse: haut, lacking the theme, ran nothing.
       const [song] = a.songs;
-      song.findings.push({ rule: "navy", check: "slide-style", tier: 2, slideIndex: 0, group: 0, detail: {} as never });
+      song.findings.push({ rule: "navy", check: "slide-style", tier: 2, slideIndex: 0, group: 0, groups: [0], detail: {} as never });
       song.breaks = [0, 1, 0];
       const written = await writeCompare(path.join(tmp, "out"), a, { ...b, ...(notRun && { notRun }) }, { prefer: "bas", rules: { set: DEFAULT_RULES } as never });
       const compare = JSON.parse(fs.readFileSync(written.files.json, "utf8"));
