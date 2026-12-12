@@ -25,7 +25,7 @@ import { planRevert } from "../database-revert";
 import { changeNumbers, chosenNow, createReview, needNewPlan, readReview, writtenIn, type Review } from "../review";
 import type { OpenedWorkspace } from "../session";
 import { UserError, openRoots } from "../workspace";
-import { defineOperation, writeWhole, type OperationContext } from "./operation";
+import { defineOperation, readIn, writeWhole, type OperationContext } from "./operation";
 import { absolutePath, doubtAbout } from "./out-ops";
 
 /**
@@ -437,6 +437,8 @@ export const readReviewOp = defineOperation({
   },
   // Everything, for the person or a later look: every run, and every change that needs a new plan.
   async writeOut({ folder }, ctx, out) {
+    // Taken before the review is read: one switched to meanwhile is refused, not missed.
+    const read = readIn(ctx.session);
     const review = await readReview(folder, ctx.reviewsDir);
     const whole = {
       ...reviewSummary(review),
@@ -445,8 +447,7 @@ export const readReviewOp = defineOperation({
       notes: reviewNotes(review),
     };
     // Kept out of the workspace open as well as the review's own, which can be another.
-    const open = ctx.session.peek()?.root;
-    return writeWhole("read_review", ["needNewPlan", "runs", "notes"], whole, out, open && open !== review.root ? [review.root, open] : [review.root]);
+    return writeWhole("read_review", ["needNewPlan", "runs", "notes"], whole, out, read, [review.root]);
   },
 });
 
