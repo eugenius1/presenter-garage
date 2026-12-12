@@ -6,7 +6,8 @@ import { answer, READ_ONLY } from "./answer";
 import { registerEditTools } from "./edits";
 import type { ReviewOptions } from "./review-tools";
 import { registerAppTool } from "./app-tool";
-import { WorkspaceHolder, type WorkspaceOptions, type OpenWorkspace } from "./workspace-holder";
+import type { OpenedWorkspace, WorkspaceSession } from "@presenter-garage/node/session";
+import { ClientRoots } from "./client-roots";
 import { registerWorkspaceTools } from "./workspace-tools";
 import { checkToOut, OUT, registerOutTools, type SourcesDirs } from "./out-tools";
 import { resolveInRoots } from "@presenter-garage/node/workspace";
@@ -40,15 +41,15 @@ import {
  * tools are not offered at all, so a model never sees them; nor are they
  * while the workspace open has no usable backup folder.
  *
- * Which workspace is open is `workspace-holder.ts`: the folder it was started on, the
- * client's roots when it has any, or one the person approved through
- * `use_library`.
+ * Which workspace is open is the session's (`packages/node/src/session.ts`):
+ * the client's roots when one of them is a workspace, ProPresenter's own
+ * otherwise, or one the person approved through `use_library`.
  */
 
 /** How long the client has to say what its roots are; every tool waits for the answer. */
 const ROOTS_TIMEOUT_MS = 10 * 1000;
 
-export interface ServerOptions extends WorkspaceOptions, ReviewOptions {
+export interface ServerOptions extends ReviewOptions {
   /** Where the team's `RULES.md` and `rules.json` are looked for. Defaults to nowhere: a test names its own. */
   rulesDirs?: readonly string[];
   /** The team's rules as found at start-up, for the instructions to point a model at. */
@@ -76,7 +77,7 @@ const MEDIA_BIN_INPUT = {
  * A team writes them for a person or a model to read, not for the tools, so
  * the model is the one that compiles them for the tools to run.
  */
-function rulesInstruction({ rules, readOnly }: ServerOptions): string {
+function rulesInstruction(rules: ServerOptions["rules"], readOnly: boolean): string {
   if (!rules?.markdown && !rules?.json) return "";
   if (!rules.markdown) return ` The team's compiled rules are in ${rules.json}; check_presentations runs them.`;
   const compile = readOnly ? "" : rules.json ? " If it has changed since rules.json was compiled, compile it again with save_rules." : " It has not been compiled yet: compile it with save_rules so the checks can run it.";
@@ -84,10 +85,10 @@ function rulesInstruction({ rules, readOnly }: ServerOptions): string {
 }
 
 /** Which workspace the server starts on, and that it can change. */
-function workspaceInstruction(start: OpenWorkspace | { problem: string }): string {
+function workspaceInstruction(start: OpenedWorkspace | undefined, problem: string | undefined): string {
   return (
     "Reads one ProPresenter workspace at a time: a ProPresenter 7 folder or a ProPresenter 22 workspace. " +
-    ("root" in start ? `It starts on ${start.root}` : `No workspace is open yet (${start.problem})`) +
+    (start ? `It starts on ${start.root}` : `No workspace is open yet (${problem})`) +
     "; the client's roots, or use_library once the person approves, can open another (compare_libraries reads a " +
     "second beside it, once the person approves, without opening it), and current_library says " +
     "which is open and what to know before trusting it. Paths may be absolute or relative to the workspace folder. "
@@ -95,24 +96,28 @@ function workspaceInstruction(start: OpenWorkspace | { problem: string }): strin
 }
 
 /**
- * The server, starting on `start`: the workspace opened from the command line
- * or by default, or why none could be. See `WorkspaceHolder` for what can change it.
+ * The server, on the session's workspace: the one open by default when it
+ * starts, or why none could be. The client's roots, and `use_library`, can
+ * open another.
  */
-export function createServer(start: OpenWorkspace | { problem: string }, options: ServerOptions = {}): McpServer {
-  const workspace = new WorkspaceHolder(start, options);
+export function createServer(session: WorkspaceSession, options: ServerOptions = {}): McpServer {
+  const start = session.peek();
+  const roots = new ClientRoots(session);
+  // Read only is the session's: it makes no backup folder, so the tools that write are not offered either.
+  const readOnly = session.readOnly;
   // The editing tools are offered only while the workspace open can be backed up, so the instructions say so too.
-  const editing = !options.readOnly && "root" in start && start.backupDir !== undefined;
+  const editing = !readOnly && start?.backupDir !== undefined;
   const server = new McpServer(
     { name: "presenter-garage", version },
     {
       instructions:
-        workspaceInstruction(start) +
-        (options.readOnly
+        workspaceInstruction(start, session.whyNone()) +
+        (readOnly
           ? "Nothing is written."
           : "For a whole workspace, prefer the tools that write to a folder (dump_library, compare_libraries, find_duplicate_songs, " +
             "check_presentations with `out`): they answer with counts and paths, and leave the lyrics on disk " +
             "until the person asks for one to be read. ") +
-        (options.readOnly
+        (readOnly
           ? ""
           : editing
             ? "Slide text can be edited, and the slides arranged -- a group renamed or dropped, a macro swapped or added, a slide moved, copied or removed -- with plan_slide_edits then " +
@@ -122,18 +127,18 @@ export function createServer(start: OpenWorkspace | { problem: string }, options
               "compare_libraries' report become such a review with plan_sync_edits. Their choices and notes are theirs: never " +
               "tick, untick or note anything for them, and never edit a review folder's files."
             : "Slide text cannot be edited in this workspace, since it cannot be backed up; the notes say why.") +
-        rulesInstruction({ ...options, readOnly: !editing }) +
-        ("root" in start && start.notes.length ? ` Important: ${start.notes.join(" ")}` : ""),
+        rulesInstruction(options.rules, !editing) +
+        (start?.notes.length ? ` Important: ${start.notes.join(" ")}` : ""),
     }
   );
   /** A tool's answer, from the workspace open once any change under way is made. */
-  const inWorkspace = (run: (root: string) => Promise<unknown>) => answer(async () => run((await workspace.get()).root));
+  const inWorkspace = (run: (root: string) => Promise<unknown>) => answer(async () => run((await session.get()).root));
 
   // The client's roots, when it has them, name the workspace; read again whenever they change.
   const readClientRoots = () => {
     if (!server.server.getClientCapabilities()?.roots) return;
-    workspace
-      .useClientRoots(async () => (await server.server.listRoots(undefined, { timeout: ROOTS_TIMEOUT_MS })).roots)
+    roots
+      .use(async () => (await server.server.listRoots(undefined, { timeout: ROOTS_TIMEOUT_MS })).roots)
       .catch((e) => console.error(`The client's roots could not be used: ${e instanceof Error ? e.message : e}`));
   };
   server.server.oninitialized = readClientRoots;
@@ -274,7 +279,7 @@ export function createServer(start: OpenWorkspace | { problem: string }, options
         "on the whole workspace. With no rules.json, runs the default text checks: leading/trailing/repeated spaces, blank " +
         "lines inside a slide or around its text, and lines ending in a comma, semicolon or full stop. Each finding gives its rule, tier, " +
         "slide, group and line, and a message. Lists only files with findings; `notes` says what to know before trusting them." +
-        (options.readOnly
+        (readOnly
           ? ""
           : " With `out`, nothing of the songs is answered: every break, with its line and two slides either side, is " +
             "written to check.json and check.txt in a new folder inside it, and the answer is counts and paths. Prefer it for a whole workspace."),
@@ -287,9 +292,9 @@ export function createServer(start: OpenWorkspace | { problem: string }, options
           .describe("Rules to run instead of the team's rules.json, in the same shape: to try a rule before saving it."),
         lang: z.enum(["en", "fr"]).optional().describe("The language of each finding's message (default en)."),
         // Read only writes nothing, so it is not even offered.
-        ...(options.readOnly ? {} : { out: OUT.optional() }),
+        ...(readOnly ? {} : { out: OUT.optional() }),
       },
-      annotations: options.readOnly ? READ_ONLY : { ...READ_ONLY, readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+      annotations: readOnly ? READ_ONLY : { ...READ_ONLY, readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },
     ({ out, ...args }: { out?: string } & Parameters<typeof checkPresentations>[1]) =>
       inWorkspace((root) => (out === undefined ? checkPresentations(root, args, options.rulesDirs) : checkToOut(root, { ...args, out }, options.rulesDirs)))
@@ -414,13 +419,13 @@ export function createServer(start: OpenWorkspace | { problem: string }, options
     (args) => inWorkspace((root) => previewStyle(root, args))
   );
 
-  registerWorkspaceTools(server, workspace);
-  registerAppTool(server, workspace, options);
+  registerWorkspaceTools(server, session, roots, options.rulesDirs ?? []);
+  registerAppTool(server, session, options);
 
-  if (!options.readOnly) {
-    registerOutTools(server, workspace, options);
+  if (!readOnly) {
+    registerOutTools(server, session, options);
     const editing = [
-      ...registerEditTools(server, workspace, options),
+      ...registerEditTools(server, session, options),
       server.registerTool(
         "save_rules",
         {
@@ -441,14 +446,14 @@ export function createServer(start: OpenWorkspace | { problem: string }, options
       ),
     ];
     // Offered only while the workspace open can be backed up: no backup, no write.
-    const offer = (open: OpenWorkspace | undefined) => {
+    const offer = (open: OpenedWorkspace | undefined) => {
       for (const tool of editing) {
         if (open?.backupDir) tool.enable();
         else tool.disable();
       }
     };
-    offer(workspace.peek());
-    workspace.onChange(offer);
+    offer(session.peek());
+    session.onChange(offer);
   }
 
   return server;

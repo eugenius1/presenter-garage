@@ -1,17 +1,17 @@
 /**
- * The command line: at most one workspace folder, and two options.
+ * The command line: two options, and no workspace.
  *
- * One folder, because the server serves one workspace at a time: a song is
- * checked against its own workspace's configured groups and macros, and a
- * second folder's songs would be checked against the wrong lists. Another
- * workspace is opened with `use_library`, or by the client's roots.
+ * No workspace, because the person names it where they work: as one of the
+ * client's folders, or by approving `use_library`. With neither, the server
+ * opens ProPresenter's own (`defaultWorkspace`). A folder named here could
+ * only ever be a guess at that one, as the extension's setting once forced
+ * `~/Documents/ProPresenter` on a ProPresenter 22 user.
  *
  * `--read-only` also takes `=true` or `=false`, because the Claude Desktop
  * extension can only pass a setting's value inside a fixed argument, and an
  * unticked box arrives as `--read-only=false`.
  */
 export interface Args {
-  folder?: string;
   readOnly: boolean;
   backupDir?: string;
 }
@@ -20,14 +20,10 @@ export function parseArgs(argv: readonly string[]): Args {
   const args: Args = { readOnly: false };
   for (const arg of argv) {
     if (!arg.startsWith("--")) {
-      if (args.folder !== undefined) {
-        throw new Error(
-          `One workspace folder at a time: ${args.folder} and ${arg} were both given. ` +
-            "Start the server on one; another can be opened with use_library."
-        );
-      }
-      args.folder = arg;
-      continue;
+      throw new Error(
+        `The server is started on no workspace, so ${arg} is not taken. It reads the client's folder that is a ` +
+          "ProPresenter workspace, or ProPresenter's own; use_library opens another once the person approves."
+      );
     }
     const eq = arg.indexOf("=");
     const flag = eq < 0 ? arg : arg.slice(0, eq);

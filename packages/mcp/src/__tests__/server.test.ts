@@ -31,7 +31,8 @@ import { syntheticPresentationFile } from "@presenter-garage/core/lib/__tests__/
 import { findPresentations, openRoots, readFoundFile, readWorkspaceFile, resolveInRoots } from "@presenter-garage/node/workspace";
 import { parseArgs } from "../args";
 import { connect } from "./connect";
-import { applyPlan, planSlideEdits, PlanStore } from "../edits";
+import { planSlideEdits, PlanStore } from "../edits";
+import { applyPlan } from "@presenter-garage/node/edits";
 import { auditMediaBin } from "../tools";
 import { toJson } from "../server";
 
@@ -1286,7 +1287,7 @@ describe("editing slide text", () => {
     const plan = store.take(planId)!;
     const controller = new AbortController();
     controller.abort();
-    await expect(applyPlan(roots[0], plan, new Set([1]), backups, controller.signal)).rejects.toThrow(/cancelled/);
+    await expect(applyPlan(roots, plan, new Set([1]), backups, controller.signal)).rejects.toThrow(/cancelled/);
     expect(fs.readFileSync(file)).toEqual(before);
     expect(fs.existsSync(backups)).toBe(false);
   });
@@ -1339,16 +1340,15 @@ describe("editing slide text", () => {
 });
 
 describe("the command line", () => {
-  it("takes one folder, --read-only and --backup-dir", () => {
-    expect(parseArgs(["/a"])).toEqual({ folder: "/a", readOnly: false });
+  it("takes --read-only and --backup-dir", () => {
     expect(parseArgs([])).toEqual({ readOnly: false });
-    expect(parseArgs(["--read-only", "/a"])).toMatchObject({ folder: "/a", readOnly: true });
-    expect(parseArgs(["--backup-dir=/x=y", "/a"])).toMatchObject({ backupDir: "/x=y" });
+    expect(parseArgs(["--read-only"])).toEqual({ readOnly: true });
+    expect(parseArgs(["--backup-dir=/x=y"])).toMatchObject({ backupDir: "/x=y" });
   });
 
-  it("refuses a second folder rather than reading two workspaces", () => {
-    expect(() => parseArgs(["/a", "/b"])).toThrow(/One workspace folder at a time: \/a and \/b/);
-    expect(() => parseArgs(["/a", "--read-only", "/b"])).toThrow(/use_library/);
+  it("refuses a workspace folder: the client's folders or ProPresenter's own name it", () => {
+    expect(() => parseArgs(["/a"])).toThrow(/started on no workspace, so \/a is not taken.*use_library/);
+    expect(() => parseArgs(["--read-only", "/a"])).toThrow(/not taken/);
   });
 
   it("takes the Claude Desktop extension's --read-only=true|false", () => {

@@ -12,7 +12,7 @@ import { isLabel, readSource, type Source } from "@presenter-garage/node/command
 import { isFile, UserError, openRoots, resolveInRoots } from "@presenter-garage/node/workspace";
 import { findRules, loadRules } from "@presenter-garage/node/rules";
 import { answer } from "./answer";
-import type { WorkspaceHolder } from "./workspace-holder";
+import type { WorkspaceSession } from "@presenter-garage/node/session";
 import { approve, doubtAbout } from "./workspace-tools";
 import { rulesFor } from "./tools/rules";
 
@@ -87,7 +87,7 @@ export async function checkToOut(
 
 export function registerOutTools(
   server: McpServer,
-  workspace: WorkspaceHolder,
+  workspace: WorkspaceSession,
   options: { rulesDirs?: readonly string[]; sources?: SourcesDirs }
 ): void {
   const rulesDirs = options.rulesDirs ?? [];

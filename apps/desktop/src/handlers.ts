@@ -8,9 +8,9 @@ import type {
   NativeFolder,
   NativeWorkspace,
 } from "@presenter-garage/core/lib/desktop";
-import { applyPlan, everyLine, planChosenFixes } from "@presenter-garage/node/edits";
-import { describeFolder, folderReads, NOTHING_OPEN, type OpenFolder } from "@presenter-garage/node/folder-reads";
+import { folderReads, NOTHING_OPEN } from "@presenter-garage/node/folder-reads";
 import { UserError } from "@presenter-garage/node/workspace";
+import { Overtaken, WorkspaceSession } from "@presenter-garage/node/session";
 import { DatabaseRefused } from "@presenter-garage/node/paths";
 import { registeredWorkspaces, workspacesDir } from "@presenter-garage/node/database";
 
@@ -21,8 +21,10 @@ import { registeredWorkspaces, workspacesDir } from "@presenter-garage/node/data
  * The calls that only read are `folderReads()` in `packages/node`, which the
  * MCP server's served app answers with too: the page names files only by
  * the paths it was handed, each resolved again inside the folder that is
- * open before anything is read. Writing is `applyFixes` alone, through `packages/node/src/edits.ts`, which the MCP
- * server uses too -- see AGENTS.md for the four guards.
+ * open before anything is read. Which folder is open, and writing, are the
+ * workspace session's (`packages/node/src/session.ts`), which the MCP server
+ * holds one of too: writing is `applyPlan()` alone, the shared write path --
+ * see AGENTS.md for the four guards.
  */
 
 export interface ShellDeps {
@@ -46,13 +48,17 @@ export interface ShellDeps {
 
 export function createHandlers(deps: ShellDeps): DesktopBridge {
   const registryDir = deps.workspacesDir ?? workspacesDir();
-  /** The folder open now, set only once an open has finished every wait, as the page is told of it. */
-  let open: OpenFolder = NOTHING_OPEN;
   /**
-   * Bumped by every open and every forget. An open that finds it moved on
-   * while it walked the folder was overtaken, and leaves the state alone.
+   * The folder open now, made the open one only once an open has finished
+   * every wait, as the page is told of it; an open overtaken by a later one,
+   * or by a forget, leaves it alone.
    */
-  let generation = 0;
+  const session = new WorkspaceSession({
+    backupDir: deps.backupDir,
+    registered: () => registeredWorkspaces(registryDir),
+    // The page lists the presentations as soon as a folder opens.
+    listOnOpen: true,
+  });
   /**
    * Bumped by every open as it is asked for, before any wait: a folder dialog
    * answered after a later open began was overtaken by it. A forget does not
@@ -64,21 +70,19 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
   /** Backup folders this session's runs made, which are the only folders `showBackups` opens. */
   const backupFolders = new Set<string>();
   /** Read against the folder open now, as the page was told of it; one opened meanwhile is not the one it asked about. */
-  const reads = folderReads(() => open, deps);
+  const reads = folderReads(() => session.peek()?.listing ?? NOTHING_OPEN, deps);
 
   /** `mine` is taken by the caller before its own first wait, so a forget during that wait overtakes it too. */
-  async function openFolder(dir: string, mine = ++generation): Promise<NativeFolder> {
-    const { folder, open: opened } = await describeFolder(dir);
-    const overtaken = () => new UserError(`${folder.root} was closed or replaced while it was opening.`);
-    if (mine !== generation) throw overtaken();
+  async function openFolder(dir: string, mine = session.begin()): Promise<NativeFolder> {
+    const pending = await session.prepare(dir, "chosen", mine);
+    // Not remembered once overtaken: a forget meanwhile is final.
+    if (!session.isCurrent(mine)) throw new Overtaken(pending.workspace.root);
     // Remembering is a convenience: a folder that opened is open, whether or not it could be noted.
-    await remember(folder.root).catch(() => undefined);
+    await remember(pending.workspace.root).catch(() => undefined);
     // Made the open folder only now, after the last wait, and only if nothing
     // overtook it during that wait either: until this returns, the page shows
     // the folder before, and a save meanwhile is a save of that one.
-    if (mine !== generation) throw overtaken();
-    open = opened;
-    return folder;
+    return (await pending.commit()).folder;
   }
 
   function remember(root: string | undefined): Promise<void> {
@@ -109,7 +113,7 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
       const mine = ++asked;
       // And an open already under way is over: the page has moved on to the
       // dialog, and keeps what it shows if the dialog is dismissed.
-      generation++;
+      session.begin();
       const dir = await deps.chooseFolder();
       if (dir === undefined) return null;
       if (mine !== asked) throw new UserError(`${dir} was not opened: another folder was opened while the dialog was up.`);
@@ -118,7 +122,7 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
 
     async reopenLast() {
       asked++;
-      const mine = ++generation;
+      const mine = session.begin();
       const dir = await lastFolder();
       if (dir === undefined) return null;
       // Moved, renamed or on a drive not plugged in: nothing to reopen, and
@@ -127,8 +131,7 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
     },
 
     async forgetLast() {
-      generation++;
-      open = NOTHING_OPEN;
+      session.close("No folder is open.");
       await remember(undefined);
     },
 
@@ -143,7 +146,7 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
       // Only one the registry lists: the page cannot open any folder by
       // naming it, only through the dialog a person answers.
       asked++;
-      const mine = ++generation;
+      const mine = session.begin();
       const listed = await registeredWorkspaces(registryDir);
       if (typeof root !== "string" || !listed.some((w) => w.root === root)) {
         throw new UserError(`ProPresenter does not list a workspace at ${String(root)}.`);
@@ -155,31 +158,15 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
 
     async applyFixes(files: ChosenFile[]): Promise<NativeApplyResult> {
       if (!isChosenFiles(files)) throw new UserError("The lines to fix were not sent in a shape this understands.");
-      // The folder the save was asked of, and what the page was told of it,
-      // for planning and applying alike: one opened meanwhile would pair this
-      // plan with another folder's roots, or another folder's Cloud warning.
-      const { roots: asked, cloud: askedCloud } = open;
-      if (asked.length === 0) throw new UserError("No folder is open.");
       try {
-        // A Cloud workspace is written as the MCP server writes it: the page
-        // shows the Cloud warning beside the button, and the shared write
-        // path refuses a document Cloud has not caught up with. Planned now,
-        // but the person chose with the warning the page showed when the
-        // folder opened: a workspace that has turned Cloud since, or stopped
-        // being, would be written to by nobody's choice, so it is stale.
-        const planned = await planChosenFixes(asked, files);
-        const changed = planned.plan.files.filter((file) => file.database && (file.database.cloud === true) !== askedCloud);
-        const plan = { ...planned.plan, files: planned.plan.files.filter((file) => !changed.includes(file)) };
-        const refused: typeof planned.refused = [
-          ...planned.refused,
-          ...changed.map((file) => ({ path: file.path, lines: file.edits.length, written: false, reason: "stale" as const })),
-        ];
-        const run = plan.files.length > 0 ? await applyPlan(asked, plan, everyLine(plan), deps.backupDir) : { files: [] };
+        // Of the folder the save was asked of, as the page was told of it: a
+        // workspace whose Cloud status changed since is refused as stale.
+        const run = await session.applyChosen(files);
         if (run.backupFolder) backupFolders.add(run.backupFolder);
         // The page words each refusal itself, so the English the MCP server gives a model stays here.
         return {
           backupFolder: run.backupFolder,
-          files: [...refused, ...run.files].map(({ path: p, lines, written, backup, reason, rangeReason }) => ({
+          files: run.files.map(({ path: p, lines, written, backup, reason, rangeReason }) => ({
             path: p,
             lines,
             written,

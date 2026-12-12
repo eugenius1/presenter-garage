@@ -8,7 +8,8 @@ import { readSource } from "@presenter-garage/node/commands/source";
 import { planSync, readSyncInput, writeSync } from "@presenter-garage/node/commands/sync";
 import { UserError, openRoots } from "@presenter-garage/node/workspace";
 import { answer } from "./answer";
-import type { WorkspaceHolder, OpenWorkspace } from "./workspace-holder";
+import type { WorkspaceSession } from "@presenter-garage/node/session";
+import type { EditableWorkspace } from "./edits";
 import { approve, doubtAbout } from "./workspace-tools";
 import type { ReviewTools } from "./review-tools";
 
@@ -31,8 +32,8 @@ function absolute(given: string, what: string): string {
 export function registerSyncTool(
   server: McpServer,
   reviews: ReviewTools,
-  editable: () => Promise<OpenWorkspace & { backupDir: string }>,
-  workspace: Pick<WorkspaceHolder, "label">
+  editable: () => Promise<EditableWorkspace>,
+  workspace: Pick<WorkspaceSession, "label">
 ): RegisteredTool {
   return server.registerTool(
     "plan_sync_edits",

@@ -38,7 +38,7 @@ export const en = {
       "Unlike this page, it does not keep what it reads on your computer: slide text, notes and file names go into your conversation with the assistant.",
     desktopHeading: "Claude Desktop",
     desktopDownload: "Download the extension (.mcpb)",
-    desktopHelp: "Open it with Claude Desktop, then choose your ProPresenter folder.",
+    desktopHelp: "Open it with Claude Desktop. It reads the workspace ProPresenter uses, and opens another once you approve.",
     cliHeading: "Claude Code and other MCP clients",
     cliHelp: "Run this in a terminal. Needs Node 20 or later.",
     copy: "Copy",

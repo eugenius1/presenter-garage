@@ -161,7 +161,7 @@ last folder, writing -- stays in the shell.
 
 | Call | Served | How |
 | --- | --- | --- |
-| `pickFolder` | Stand-in | No dialog: there is no person at the server's end to answer one, and a page that could name any folder would read whatever the model asked it to. It answers the workspace the MCP server has open: the folder it was started on, a client root, or one the person approved through `use_library`. Opening another is `use_library`'s, asked by elicitation. |
+| `pickFolder` | Stand-in | No dialog: there is no person at the server's end to answer one, and a page that could name any folder would read whatever the model asked it to. It answers the workspace the MCP server's session has open, its presentations walked again: a client root, ProPresenter's own, or one the person approved through `use_library`. Opening another is `use_library`'s, asked by elicitation. |
 | `reopenLast` | Stand-in | The same workspace, so the page opens on it. |
 | `forgetLast` | Stand-in | Forgets nothing on the server; the page closes the folder. |
 | `workspaces` | Stand-in | None: the page opens the server's workspace itself, and a list would offer what only `use_library` can open. |

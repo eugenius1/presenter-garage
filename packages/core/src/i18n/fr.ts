@@ -42,7 +42,7 @@ export const fr: Dictionary = {
       "Contrairement à cette page, ce qu'il lit ne reste pas sur votre ordinateur : texte des diapositives, notes et noms de fichiers partent dans votre conversation avec l'assistant.",
     desktopHeading: "Claude Desktop",
     desktopDownload: "Télécharger l'extension (.mcpb)",
-    desktopHelp: "Ouvrez-la avec Claude Desktop, puis choisissez votre dossier ProPresenter.",
+    desktopHelp: "Ouvrez-la avec Claude Desktop. Elle lit l’espace de travail qu’utilise ProPresenter, et en ouvre un autre une fois que vous l’approuvez.",
     cliHeading: "Claude Code et autres clients MCP",
     cliHelp: "À lancer dans un terminal. Nécessite Node 20 ou plus récent.",
     copy: "Copier",

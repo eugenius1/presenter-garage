@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { answer, READ_ONLY } from "./answer";
 import { appHost } from "./app-server";
 import { UserError } from "@presenter-garage/node/workspace";
-import type { WorkspaceHolder } from "./workspace-holder";
+import type { WorkspaceSession } from "@presenter-garage/node/session";
 import { openInBrowser } from "./loopback";
 import type { ServerOptions } from "./server";
 import { showPage } from "./show-page";
@@ -12,7 +12,7 @@ import { showPage } from "./show-page";
  * server has open, and writing nothing (`app-server.ts`). Offered whether
  * or not the server may write.
  */
-export function registerAppTool(server: McpServer, workspace: WorkspaceHolder, options: ServerOptions): void {
+export function registerAppTool(server: McpServer, workspace: WorkspaceSession, options: ServerOptions): void {
   const host = appHost(workspace, options);
   const openUrl = options.openUrl ?? openInBrowser;
   const closed = server.server.onclose;
@@ -55,7 +55,7 @@ export function registerAppTool(server: McpServer, workspace: WorkspaceHolder, o
               ? "The person declined to open the app; it is at `url` whenever they want it."
               : opened === "notOpened"
                 ? "The app could not be opened here: give the person `url` to open in their browser."
-                : options.readOnly
+                : workspace.readOnly
                   ? "The app is open for the person. It reads only, as this server does."
                   : "The app is open for the person. It reads only: to change anything, plan it for review with `out`.",
         };
