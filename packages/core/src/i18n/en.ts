@@ -761,8 +761,8 @@ export const en = {
     lookChanges: "Its look: {list}.",
     lookChanged: "{property} {was} → {now}",
     // An element of an order that has no name, said by its kind.
-    textBox: "(text box)",
-    otherElement: "(other element)",
+    textBox: "(text box {n})",
+    otherElement: "(other element {n})",
     // Said before anything is written.
     quitFirst: "Quit ProPresenter first: while it has the workspace open, nothing is written.",
     closeFirst: "If ProPresenter has one of these open, close it first: ProPresenter may save its own copy over the change.",

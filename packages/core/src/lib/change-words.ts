@@ -131,7 +131,7 @@ export function changeWords({ t, f, plural, list }: I18n) {
       case "applyStyle": {
         const style = change.theme !== undefined ? f(c.themeStyle, { style: q(change.style), theme: q(change.theme) }) : f(c.slideStyle, { style: q(change.style) });
         // An order's elements without a name are said by their kind, in the reader's language.
-        const order = (names: OrderName[]) => names.map((n) => ("name" in n ? n.name : n.kind === "none" ? "—" : c[n.kind])).join(", ") || "—";
+        const order = (names: OrderName[]) => names.map((e) => ("name" in e ? e.name : e.kind === "none" ? "—" : f(c[e.kind], { n: e.n }))).join(", ") || "—";
         const looks = change.look.map(({ property, was, now, order: names }) =>
           f(c.lookChanged, { property: lookPropertyName(t, property), ...(names ? { was: order(names.was), now: order(names.now) } : { was, now }) })
         );

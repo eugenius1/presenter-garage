@@ -359,16 +359,32 @@ describe("a look as a person chooses by", () => {
         property: "elementOrder",
         was: "—, —",
         now: "—, —",
-        order: { was: [{ kind: "otherElement" }, { kind: "textBox" }], now: [{ kind: "textBox" }, { kind: "otherElement" }] },
+        order: { was: [{ kind: "otherElement", n: 1 }, { kind: "textBox", n: 1 }], now: [{ kind: "textBox", n: 1 }, { kind: "otherElement", n: 1 }] },
       },
     ]);
     // Said in the reader's language, a name kept as it is.
     const said = (lang: "en" | "fr", look: ReturnType<typeof lookChanges>) =>
       wordsFor(lang).describeChange({ n: 1, kind: "applyStyle", slideIndex: 1, style: "Pour importation", lines: [], look });
-    expect(said("en", lookChanges(slide, shaped))).toContain("(other element), (text box) → (text box), (other element)");
-    expect(said("fr", lookChanges(slide, shaped))).toContain("(autre élément), (zone de texte) → (zone de texte), (autre élément)");
+    expect(said("en", lookChanges(slide, shaped))).toContain("(other element 1), (text box 1) → (text box 1), (other element 1)");
+    expect(said("fr", lookChanges(slide, shaped))).toContain("(autre élément 1), (zone de texte 1) → (zone de texte 1), (autre élément 1)");
     slide.base_slide.elements[0].element.name = "Badge";
-    expect(said("fr", lookChanges(slide, shaped))).toContain("Badge, (zone de texte) → (zone de texte), (autre élément)");
+    expect(said("fr", lookChanges(slide, shaped))).toContain("Badge, (zone de texte 1) → (zone de texte 1), (autre élément 1)");
+  });
+
+  it("tells unnamed text boxes apart by their place when they build the other way round", () => {
+    const two: SlideStyle = { ...style(), baseSlide: Slide.fromObject(Slide.toObject(style().baseSlide)) };
+    const second = Slide.toObject(two.baseSlide).elements[0];
+    second.element.uuid = { string: "STYLE-LYRICS-2" };
+    two.baseSlide.elements.push(messageType("rv.data.Slide.Element").fromObject(second));
+    for (const wrapper of two.baseSlide.elements) wrapper.element.name = "";
+    two.baseSlide.element_build_order = ["STYLE-LYRICS", "STYLE-LYRICS-2"].map((string) => messageType("rv.data.UUID").fromObject({ string }));
+    const { bytes } = applyStyle(syntheticMacroSong(), two, { skipMacros: ["Bienvenue"], replaceOtherElements: true });
+    const slide = slidesOf(decodePresentation(bytes))[1];
+    slide.base_slide.element_build_order.reverse();
+    const [build] = lookChanges(slide, two);
+    expect(wordsFor("en").describeChange({ n: 1, kind: "applyStyle", slideIndex: 1, style: "Pour importation", lines: [], look: [build] })).toContain(
+      "(text box 2), (text box 1) → (text box 1), (text box 2)"
+    );
   });
 
   it("says the order the elements build in, each by the element it builds", () => {
