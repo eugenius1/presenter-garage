@@ -87,6 +87,12 @@ export interface ReadOptions {
    * alone, which would otherwise read a whole workspace more.
    */
   undated?: boolean;
+  /**
+   * In a database, read no song's history either, so every song is left
+   * undated: for a check, which says nothing of when a song was edited and
+   * would otherwise decode every song's history for nothing.
+   */
+  history?: false;
   /** Told each file as it is read, for a progress line. */
   progress?: (done: number, total: number) => void;
   /** The rules to check each song against; the default text checks when absent. */
@@ -137,7 +143,11 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
     try {
       // In a database the song and its history come from one read of its snapshot.
       const stored = database ? await documentAt(file) : undefined;
-      const found = stored ? await stored.database.readWithHistory(stored.document) : { ...(await readFoundFile(file)), history: [] };
+      const found = stored
+        ? options.history === false
+          ? { ...(await stored.database.read(stored.document)), history: [] }
+          : await stored.database.readWithHistory(stored.document)
+        : { ...(await readFoundFile(file)), history: [] };
       const opened = openPresentation(found.bytes);
       if (opened.problem) {
         failures.push({ file: relative, reason: explain(opened.problem, opened.detail) });

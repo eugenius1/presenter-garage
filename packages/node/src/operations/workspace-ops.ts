@@ -17,8 +17,8 @@ export interface WorkspaceAnswer {
   editing: boolean;
   backupDir?: string;
   notes: string[];
-  /** The team's rules as found now, or where they were looked for. */
-  rules: FoundRules | { searched: readonly string[] };
+  /** The team's rules as found now, or where they were looked for, and why not, when a place could not be read. */
+  rules: FoundRules | { searched: readonly string[]; problem?: string };
 }
 
 export function describeWorkspace(workspace: OpenedWorkspace, notes: string[], rules: WorkspaceAnswer["rules"]): WorkspaceAnswer {
@@ -50,8 +50,12 @@ export const readWorkspace = defineOperation({
     const workspace = await ctx.session.get();
     // Taken with the workspace, before anything else is awaited: a change in between would pair one workspace with another's note.
     const notes = [...workspace.notes, ...(ctx.workspaceNotes?.() ?? [])];
-    const found = await findRules(undefined, ctx.rulesDirs).catch(() => undefined);
-    return describeWorkspace(workspace, notes, found ?? { searched: ctx.rulesDirs });
+    // A place that cannot be read is said, never passed off as no rules at all.
+    const rules = await findRules(undefined, ctx.rulesDirs).then(
+      (found) => found ?? { searched: ctx.rulesDirs },
+      (e: unknown) => ({ searched: ctx.rulesDirs, problem: e instanceof Error ? e.message : String(e) })
+    );
+    return describeWorkspace(workspace, notes, rules);
   },
 });
 

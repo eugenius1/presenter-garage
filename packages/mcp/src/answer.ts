@@ -5,8 +5,6 @@ import { UserError } from "@presenter-garage/node/workspace";
  * hints and limits the tools share, wherever they are registered.
  */
 
-export const READ_ONLY = { readOnlyHint: true, openWorldHint: false } as const;
-
 /** How long a person has to read and answer the confirmation: as long as a plan lives. */
 export const CONFIRM_TIMEOUT_MS = 60 * 60 * 1000;
 

@@ -59,7 +59,8 @@ person or an assistant to read. No tool reads it as rules.
 **rules.json**
 The rules an assistant compiled from a RULES.md, which the tools run. It lives
 beside the RULES.md it came from and records that file's hash, or, compiled
-from what a person said with no RULES.md, in the rules folder.
+from what a person said with no RULES.md, where the rules.json found is, or
+in the rules folder.
 
 **Stale**
 Said of a rules.json when its RULES.md has changed since it was compiled.

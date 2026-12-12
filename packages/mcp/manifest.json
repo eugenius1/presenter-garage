@@ -39,7 +39,7 @@
     "rules_dir": {
       "type": "directory",
       "title": "Rules folder",
-      "description": "Where your team keeps its RULES.md and rules.json. They are looked for here first, then in the folder the server starts in; save_rules writes here when there is no RULES.md.",
+      "description": "Where your team keeps its RULES.md and rules.json. They are looked for here first, then in the folder the server starts in; save_rules writes here when there are no rules anywhere.",
       "required": false,
       "default": "${HOME}/Documents/PresenterGarage"
     }

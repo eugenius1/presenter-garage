@@ -18,7 +18,8 @@ import { sha256 } from "./write";
  * Cloud sync makes of a file it did not write is not known.
  *
  * The only file written here is `rules.json`: beside the `RULES.md` it was
- * compiled from, or, with no `RULES.md` anywhere, into the rules folder. It
+ * compiled from, or, with no `RULES.md` anywhere, over the `rules.json`
+ * found, or into the rules folder. It
  * is not a ProPresenter file, so AGENTS.md's write guards are not what
  * protects it; what does is that it is written nowhere else, and only once
  * it parses.
@@ -153,9 +154,9 @@ export async function saveRules(markdown: string, value: unknown, compiledFrom?:
 }
 
 /**
- * Write `rules.json` into the rules folder, made if need be, where there is
- * no `RULES.md` to put it beside: rules compiled from what a person said
- * rather than from a file. Refused where that folder holds a `RULES.md`, whose
+ * Write `rules.json` into a folder, the rules folder made if need be, where
+ * there is no `RULES.md` to put it beside: rules compiled from what a person
+ * said rather than from a file. Refused where that folder holds a `RULES.md`, whose
  * rules these would then claim to be.
  */
 export async function saveRulesInto(dir: string, value: unknown): Promise<{ path: string; set: RuleSet }> {

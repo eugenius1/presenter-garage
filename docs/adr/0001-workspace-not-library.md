@@ -29,9 +29,11 @@ role, kept in a database rather than files.
   since it was never about libraries. That rename lands in the change after
   this one, with the rest of the code for what the tools open.
 
-The MCP tools' and the command line's own names (`switch_workspace`,
-`read_workspace`, ...) are left for the change that redraws those interfaces,
-so each is renamed once.
+The MCP tools' and the command line's own names (`use_library`,
+`current_library`, ...) are left for the change that redraws those interfaces,
+so each is renamed once. That change is the operations catalogue
+(`packages/node/src/operations/`), which named them `switch_workspace`,
+`read_workspace` and so on.
 
 ## Consequences
 

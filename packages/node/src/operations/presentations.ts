@@ -146,15 +146,13 @@ export async function listPresentations(
   const named = files.filter((file) => !wanted || fold(presentationName(file)).includes(wanted));
 
   if (before === undefined && since === undefined && sort !== "lastUsed") {
-    const presentations = await mapLimit(named, READ_CONCURRENCY, async (file) => {
+    const stated = await mapLimit(named, READ_CONCURRENCY, async (file) => {
       const stat = await statFoundFile(file);
       return stat && listed(file, stat.size, stat.modified);
     });
-    return {
-      total: named.length,
-      truncated,
-      presentations: presentations.filter((entry) => entry !== undefined),
-    };
+    // A file gone since the walk, as one caught mid-save, is no presentation to count.
+    const presentations = stated.filter((entry) => entry !== undefined);
+    return { total: presentations.length, truncated, presentations };
   }
 
   // A v22 database does not keep these dates in the presentation, and

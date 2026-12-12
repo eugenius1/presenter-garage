@@ -198,6 +198,23 @@ describe("list_presentations", () => {
     const { presentations } = (await call("list_presentations", { query: "cene" })).json();
     expect(presentations.map((p: { name: string }) => p.name)).toEqual(["Sainte Cène"]);
   });
+
+  it("answers the pages after the first from the first's reading, and reads afresh for a first page", async () => {
+    const first = (await call("list_presentations", { query: "song" })).json();
+    expect(first.presentations.map((p: { name: string }) => p.name)).toEqual(["Checked Song"]);
+    const added = path.join(library, "Libraries", "Default", "Another Song.pro");
+    fs.writeFileSync(added, syntheticTextPresentation("Another Song"));
+    try {
+      // The same reading: the song added since is not slipped in between pages.
+      expect((await call("list_presentations", { query: "song", offset: 1 })).text).toMatch(/There are only 1: offset 1 is past the end/);
+      const again = (await call("list_presentations", { query: "song" })).json();
+      expect(again.presentations.map((p: { name: string }) => p.name)).toEqual(["Another Song", "Checked Song"]);
+      expect(again.page).toEqual({ offset: 0, shown: 2, total: 2 });
+      expect(again.total).toBe(2);
+    } finally {
+      fs.rmSync(added);
+    }
+  });
 });
 
 describe("read_presentation", () => {
@@ -1389,8 +1406,9 @@ describe("the command line", () => {
     expect(parseArgs(["--read-only"])).toEqual({ readOnly: true });
     expect(parseArgs(["--backup-dir=/x=y"])).toMatchObject({ backupDir: "/x=y" });
     expect(parseArgs(["--rules-dir=/rules"])).toMatchObject({ rulesDir: "/rules" });
-    // The extension's Rules folder left empty: the default.
+    // The extension's Rules folder left empty, or its `${HOME}` left unexpanded by the host: the default.
     expect(parseArgs(["--rules-dir="])).toEqual({ readOnly: false });
+    expect(parseArgs(["--rules-dir=${HOME}/Documents/PresenterGarage"])).toEqual({ readOnly: false });
     expect(() => parseArgs(["--rules-dir"])).toThrow(/needs a folder/);
   });
 

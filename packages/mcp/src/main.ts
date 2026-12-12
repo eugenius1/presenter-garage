@@ -31,7 +31,11 @@ async function main() {
   const start = await session.openDefault();
   // stdout is the protocol channel; anything for a person goes to stderr.
   if ("root" in start) for (const note of start.notes) console.error(note);
-  const rules = await findRules(undefined, rulesDirs);
+  // A place that cannot be read is no reason not to start: read_rules and read_workspace say why.
+  const rules = await findRules(undefined, rulesDirs).catch((e: unknown) => {
+    console.error(`The team's rules could not be looked for: ${e instanceof Error ? e.message : e}`);
+    return undefined;
+  });
   await createServer(session, { rulesDirs, rulesDir, rules }).connect(new StdioServerTransport());
   console.error(
     "root" in start

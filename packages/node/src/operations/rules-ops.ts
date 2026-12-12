@@ -38,7 +38,7 @@ export const checkPresentationsOp = defineOperation({
   async writeOut(args, ctx, out) {
     const dir = outFolder(out);
     const { source, loaded } = await readForCheck((await ctx.session.get()).root, args, ctx.rulesDirs);
-    return writing(() => writeCheck(dir, source, loaded, createI18n(args.lang ?? "en")));
+    return writing(() => writeCheck(dir, source, loaded, createI18n(args.lang ?? "en"), [], ctx.rulesDirs));
   },
 });
 
@@ -65,8 +65,8 @@ export const saveRulesOp = defineOperation({
   description:
     "Write rules.json, compiled as read_rules describes, after checking it: every problem is listed and nothing is " +
     "written until there are none. Written beside the team's RULES.md, stamped with its current hash so a later change " +
-    "to it shows as stale; with no RULES.md anywhere, into the rules folder, made if need be, for rules the person " +
-    "told you. Writes no ProPresenter file. Show the person the rules first.",
+    "to it shows as stale; with no RULES.md anywhere, over the rules.json found, or into the rules folder, made if " +
+    "need be, for rules the person told you. Writes no ProPresenter file. Show the person the rules first.",
   input: {
     rules: z.record(z.string(), z.unknown()).describe("The whole rules.json: { version: 1, rules: [...], exceptions: [...] }."),
     compiledFrom: z

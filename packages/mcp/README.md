@@ -47,8 +47,9 @@ Besides the slide text you confirm, it writes only:
 
 - a backup of each file before it changes, outside your workspace
   (`--backup-dir=<folder>` chooses where)
-- `rules.json` beside your team's `RULES.md`, or with none, in the rules
-  folder (`save_rules`), once it has been checked
+- `rules.json` beside your team's `RULES.md`, or with none, over the
+  `rules.json` found or in the rules folder (`save_rules`), once it has been
+  checked
 - the results of the tools that write to a folder you name, `out`:
   `export_workspace`, `compare_workspaces`, `find_duplicates`, and any tool
   whose answer can grow with the workspace, given `out` (otherwise it answers

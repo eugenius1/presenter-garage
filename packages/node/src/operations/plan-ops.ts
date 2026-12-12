@@ -66,14 +66,17 @@ export function reviewSummary(review: Review) {
   };
 }
 
-/** The changes numbered `wanted`, each said briefly, with whether it was left ticked. */
+/**
+ * The changes numbered `wanted`, as plan_edits said them -- a line with the
+ * box and line it is at, which a new plan names it by -- each with whether it
+ * was left ticked.
+ */
 function described(review: Review, wanted: ReadonlySet<number>) {
-  return planView(review.plan).flatMap((file) => [
-    ...file.lines
+  return planView(review.plan).flatMap((file) =>
+    [...file.lines, ...file.changes]
       .filter(({ n }) => wanted.has(n))
-      .map(({ n, slideIndex, before, after }) => ({ n, path: file.path, presentation: file.name, slideIndex, before, after })),
-    ...file.changes.filter(({ n }) => wanted.has(n)).map((change) => ({ n: change.n, path: file.path, presentation: file.name, change })),
-  ]).map((change) => ({ ...change, ticked: review.choices.changes[change.n]?.ticked === true }));
+      .map((change) => ({ path: file.path, presentation: file.name, ...change, ticked: review.choices.changes[change.n]?.ticked === true }))
+  );
 }
 
 /** Every change the person left a note on, said briefly, with whether it was left ticked. */

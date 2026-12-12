@@ -330,8 +330,8 @@ extension's "Rules folder" names another, then the folder the command or
 agent runs in; never a workspace folder, which is ProPresenter's), loads
 them, and writes `rules.json`, the only file it writes: beside the
 `RULES.md` it came from, stamped with its hash so that a later change shows
-as stale, or with no `RULES.md` anywhere, into the rules folder, made if
-need be. Where none are found, `read_workspace`, `read_rules` and
+as stale, or with no `RULES.md` anywhere, over the `rules.json` found, or
+into the rules folder, made if need be. Where none are found, `read_workspace`, `read_rules` and
 `check_presentations` say where they looked. It is not a ProPresenter file, so AGENTS.md's write guards are
 not what protects it.
 

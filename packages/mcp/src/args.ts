@@ -10,7 +10,8 @@
  * `--read-only` also takes `=true` or `=false`, because the Claude Desktop
  * extension can only pass a setting's value inside a fixed argument, and an
  * unticked box arrives as `--read-only=false`, and an empty folder setting
- * as `--rules-dir=`, which leaves the default.
+ * as `--rules-dir=`, which leaves the default, as does a value whose
+ * `${...}` the host did not fill in.
  */
 export interface Args {
   readOnly: boolean;
@@ -41,8 +42,8 @@ export function parseArgs(argv: readonly string[]): Args {
       args.backupDir = value;
     } else if (flag === "--rules-dir") {
       if (value === undefined) throw new Error("--rules-dir needs a folder: --rules-dir=<folder>");
-      // The extension's setting left empty: the default folder.
-      if (value) args.rulesDir = value;
+      // The extension's setting left empty, or a host that left its `${HOME}` unexpanded: the default folder.
+      if (value && !value.includes("${")) args.rulesDir = value;
     } else {
       throw new Error(`Unknown option ${arg}`);
     }

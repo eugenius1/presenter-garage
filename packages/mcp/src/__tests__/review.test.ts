@@ -329,7 +329,8 @@ describe("reading and applying a review", () => {
     const read = (await call("read_review", { folder: review })).json();
     expect(read).toMatchObject({ changes: { lines: 3, structural: 0 }, chosen: 2, written: 0, needNewPlan: 0, page: { offset: 0, shown: 2, total: 2 } });
     expect(read.notes).toEqual([
-      expect.objectContaining({ n: 1, presentation: "Song", before: "A tidy line", after: "A tidier line", ticked: false, note: "Keep the old spelling" }),
+      // With the box and line it is at, which a new plan names it by.
+      expect.objectContaining({ n: 1, presentation: "Song", boxIndex: 0, lineIndex: 0, before: "A tidy line", after: "A tidier line", ticked: false, note: "Keep the old spelling" }),
       expect.objectContaining({ n: 3, presentation: "Other", ticked: true, note: "And slide 7 too" }),
     ]);
   });
@@ -366,7 +367,7 @@ describe("reading and applying a review", () => {
     // Which ones, with `out`: everything the review holds, in a file beside nothing of the workspace's.
     const whole = (await call("read_review", { folder: review, out })).json();
     const file = JSON.parse(fs.readFileSync(whole.file, "utf8"));
-    expect(file.needNewPlan).toEqual([expect.objectContaining({ n: 2, presentation: "Song", after: "Que ton nom" })]);
+    expect(file.needNewPlan).toEqual([expect.objectContaining({ n: 2, presentation: "Song", boxIndex: expect.any(Number), lineIndex: expect.any(Number), after: "Que ton nom" })]);
     expect(file.runs).toHaveLength(1);
     expect(whole).toMatchObject({ counts: { needNewPlan: 1, runs: 1, notes: 1 } });
     expect(whole).not.toHaveProperty("notes");

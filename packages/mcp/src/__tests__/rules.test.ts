@@ -146,6 +146,12 @@ describe("the team's rules", () => {
     const checked = (await call("check_presentations")).json();
     expect(checked.rules).toMatchObject({ defaulted: true, searched: [folder, nowhere] });
     expect(checked.notes.join(" ")).toContain(folder);
+    // And with `out`, which writes the findings instead.
+    const results = path.join(tmp, "results");
+    fs.mkdirSync(results);
+    const written = (await call("check_presentations", { out: results })).json();
+    expect(written.rules).toMatchObject({ defaulted: true, searched: [folder, nowhere] });
+    expect(written.notes.join(" ")).toContain(folder);
 
     // With no RULES.md, there is nothing for compiledFrom to name.
     expect((await call("save_rules", { rules: RULES, compiledFrom: "0".repeat(64) })).text).toMatch(/No RULES\.md found/);
@@ -155,6 +161,35 @@ describe("the team's rules", () => {
     expect((await call("read_workspace")).json().rules).toEqual({ json: path.join(folder, "rules.json") });
     expect((await call("check_presentations")).json().rules).toMatchObject({ json: path.join(folder, "rules.json"), rules: 3, defaulted: false });
     await client.close();
+  });
+
+  it("are saved over the rules.json found where there is no RULES.md, never hidden behind a new one", async () => {
+    const folder = path.join(tmp, "Empty rules folder");
+    const here = path.join(tmp, "Where the server runs");
+    fs.mkdirSync(here);
+    fs.writeFileSync(path.join(here, "rules.json"), JSON.stringify({ version: 1, rules: [], exceptions: [] }));
+    const { client, call } = await connect(church, { backupDir: path.join(tmp, "backups"), rulesDirs: [folder, here], rulesDir: folder });
+    expect((await call("read_rules")).json().json.path).toBe(path.join(here, "rules.json"));
+    expect((await call("save_rules", { rules: RULES })).json()).toEqual({ path: path.join(here, "rules.json"), rules: 3, exceptions: 1 });
+    expect(fs.existsSync(folder)).toBe(false);
+    expect((await call("check_presentations")).json().rules).toMatchObject({ json: path.join(here, "rules.json"), rules: 3 });
+    await client.close();
+  });
+
+  it("say why when a place they are looked for cannot be read, rather than that there are none", async (context) => {
+    const locked = path.join(tmp, "Locked rules");
+    fs.mkdirSync(locked);
+    fs.chmodSync(locked, 0o000);
+    try {
+      // Root reads anything, so there is nothing to see.
+      if (process.getuid?.() === 0) context.skip();
+      const { client, call } = await connect(church, { rulesDirs: [locked] });
+      const { rules } = (await call("read_workspace")).json();
+      expect(rules).toEqual({ searched: [locked], problem: expect.stringContaining(`Could not look for rules at ${locked}`) });
+      await client.close();
+    } finally {
+      fs.chmodSync(locked, 0o755);
+    }
   });
 
   it("cannot be saved by a read-only server", async () => {

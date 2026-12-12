@@ -127,7 +127,8 @@ export async function readForCheck(root: string, { path: target, rules: inline }
   const single = within !== undefined && (await isFile(within));
   if (single && !isPresentationFile(path.basename(within))) throw new UserError(`Not a presentation (.pro) file: ${target}`);
   const loaded = await rulesFor(inline, rulesDirs);
-  const source = await readSource({ label: labelOf(root), path: root }, { rules: loaded.set, within, undated: true });
+  // No dates: a check says nothing of when a song was edited.
+  const source = await readSource({ label: labelOf(root), path: root }, { rules: loaded.set, within, undated: true, history: false });
   if (single && source.failures.length > 0) throw new UserError(source.failures[0].reason);
   return { source, loaded };
 }
@@ -224,7 +225,8 @@ async function prose(file: string) {
 
 /**
  * Compile the team's rules: check them, and write `rules.json` beside the
- * `RULES.md` found, or into the rules folder where there is none.
+ * `RULES.md` found, or where there is none, over the `rules.json` found, or
+ * into the rules folder.
  * `compiledFrom` is the hash `read_rules` gave with the prose, so rules
  * compiled from a file that has changed since are refused rather than
  * stamped as current.
@@ -262,7 +264,8 @@ export async function saveRulesFile(
     if (compiledFrom !== undefined) {
       throw new UserError(`No ${RULES_MD} found in ${rulesDirs.join(" or ")} for compiledFrom to name. Nothing was written.`);
     }
-    saved = await saveRulesInto(rulesDir, set);
+    // Over the rules.json found, where there is one: the file read_rules showed, which one in the rules folder would hide.
+    saved = await saveRulesInto(found?.json ? path.dirname(found.json) : rulesDir, set);
   }
   return { path: saved.path, rules: saved.set.rules.length, exceptions: saved.set.exceptions.length };
 }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   CATALOGUE,
   OUT,
+  outFolder,
   PAGE,
   offeredReadOnly,
   writeWhole,
@@ -35,13 +36,21 @@ const APPLIES = { readOnlyHint: false, destructiveHint: true, idempotentHint: fa
 
 const OFFSET = z.number().int().min(0).optional().describe("Where in the list to start: 0, or a page's `page.next`.");
 
+/**
+ * How long the pages after the first are answered from the reading the first
+ * was: one reading of a whole workspace can take seconds, and each page read
+ * afresh would repeat it all, and could shift under the model between pages.
+ */
+const PAGES_KEPT_MS = 10 * 60 * 1000;
+
 /** What a growing answer's description adds: how it is paged, and with `out`, written whole. */
 function growing(operation: AnyOperation, out: boolean): string {
   const { keys, page = PAGE } = operation.grows!;
   const lists = keys.map((key) => `\`${key}\``).join(" or ");
   return (
     ` Answers ${page} of ${lists} at a time, from \`offset\`; \`page\` says how many there are, and its \`next\`, ` +
-    "when there are more, is the offset to read on from." +
+    "when there are more, is the offset to read on from. The first page is read afresh; the ones after it, asked with the " +
+    "same arguments, come from that same reading for a few minutes." +
     (out
       ? " With `out` instead, nothing is paged: the whole answer is written to a new folder inside it, and the answer " +
         "says where, with counts. Prefer it for a whole workspace: the lyrics stay on disk."
@@ -75,6 +84,8 @@ export function registerOperations(
 ): RegisteredTool[] {
   const readOnly = session.readOnly;
   const editing: RegisteredTool[] = [];
+  /** Each growing operation's last whole answer, by what it was asked and of which workspace, for the pages after the first. */
+  const kept = new Map<string, { key: string; at: number; result: unknown }>();
   for (const operation of CATALOGUE) {
     if (readOnly && !offeredReadOnly(operation)) continue;
     const run: OwnRun | undefined =
@@ -97,10 +108,20 @@ export function registerOperations(
         answer(async () => {
           if (!operation.grows) return run(args, signal);
           const { offset = 0, out: given, ...rest } = args as { offset?: number; out?: string };
-          if (given === undefined) return paged(await run(rest, signal), operation.grows.keys, offset, operation.grows.page ?? PAGE);
+          if (given === undefined) {
+            const key = `${(await session.get()).serial}:${JSON.stringify(rest)}`;
+            const last = kept.get(operation.name);
+            const reuse = offset > 0 && last?.key === key && Date.now() - last.at < PAGES_KEPT_MS;
+            const result = reuse ? last.result : await run(rest, signal);
+            if (!reuse) kept.set(operation.name, { key, at: Date.now(), result });
+            return paged(result, operation.grows.keys, offset, operation.grows.page ?? PAGE);
+          }
           if (operation.writeOut) return operation.writeOut(rest, context(signal), given);
+          // Refused before the whole workspace is read for it, and kept out of the workspace as it was when read.
+          outFolder(given);
+          const { root } = await session.get();
           const result = (await run(rest, signal)) as Record<string, unknown>;
-          return writeWhole(operation.name, operation.grows.keys, result, given, [(await session.get()).root]);
+          return writeWhole(operation.name, operation.grows.keys, result, given, [root]);
         })
     );
     if (operation.editing) editing.push(tool);
