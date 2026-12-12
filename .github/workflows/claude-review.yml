@@ -1,9 +1,11 @@
 name: Claude review
 
-# Reviews each PR with Claude on the repo owner's Claude plan, as inline PR
-# comments, using the shared actions in eugenius1/actions. It reports; it does
-# not gate. It needs the CLAUDE_CODE_OAUTH_TOKEN secret, which fork and
-# Dependabot PRs can't read, so it's skipped for them.
+# Runs Claude's security review on each PR, on the repo owner's Claude plan,
+# as inline PR comments, using the shared actions in eugenius1/actions. It
+# reports; it does not gate. Code review is not run here: it is run locally
+# before each push (AGENTS.md), and CodeRabbit reviews every PR. It needs the
+# CLAUDE_CODE_OAUTH_TOKEN secret, which fork and Dependabot PRs can't read, so
+# it's skipped for them.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -18,25 +20,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  review:
-    name: Code review
-    # Paused while the architecture-review PRs land, to save Claude usage:
-    # each is reviewed locally with /code-review and by CodeRabbit. The
-    # security review below still runs. Remove `false &&` to resume.
-    if: >-
-      false &&
-      !github.event.pull_request.draft &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.actor != 'dependabot[bot]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: eugenius1/actions/claude-review/code@main
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          # Temporary, to see why this review posts nothing; remove once found.
-          show_full_output: true
-
   security:
     name: Security review
     if: >-
