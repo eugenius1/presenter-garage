@@ -374,6 +374,21 @@ describe("list_presentations with text", () => {
     expect(past.text).toMatch(/past the end/);
   });
 
+  it("reads on in each of two lists from the reading its first page was", async () => {
+    const first = (await call("list_presentations", { text: "tidy" })).json();
+    // Another list read between two pages of the first does not take its place.
+    await call("list_presentations", { query: "song" });
+    const added = path.join(library, "Libraries", "Default", "Added Later.pro");
+    fs.writeFileSync(added, syntheticTextPresentation("Added Later"));
+    try {
+      const second = (await call("list_presentations", { text: "tidy", offset: 1 })).json();
+      expect(second.page).toEqual({ offset: 1, shown: 1, total: 2 });
+      expect(second.matches).toEqual([first.matches[1]]);
+    } finally {
+      fs.rmSync(added);
+    }
+  });
+
   it("refuses `folder` without `text`, and `text` with a listing's filters", async () => {
     expect((await call("list_presentations", { folder: "Libraries" })).text).toMatch(/give it with `text`/);
     expect((await call("list_presentations", { text: "tidy", query: "song" })).text).toMatch(/without `query`/);

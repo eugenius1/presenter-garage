@@ -181,8 +181,8 @@ describe("the team's rules", () => {
     fs.mkdirSync(locked);
     fs.chmodSync(locked, 0o000);
     try {
-      // Root reads anything, so there is nothing to see.
-      if (process.getuid?.() === 0) context.skip();
+      // Root reads anything, and Windows can take only the write bit away, so there is nothing to see.
+      if (process.platform === "win32" || process.getuid?.() === 0) context.skip();
       const { client, call } = await connect(church, { rulesDirs: [locked] });
       const { rules } = (await call("read_workspace")).json();
       expect(rules).toEqual({ searched: [locked], problem: expect.stringContaining(`Could not look for rules at ${locked}`) });

@@ -393,8 +393,9 @@ export const openReview = defineOperation({
   editing: true,
   async run({ folder }, ctx) {
     if (!ctx.present) throw new UserError("A review's page can only be shown by the MCP server.");
+    const { url, opened, next } = await ctx.present(await readReview(folder, ctx.reviewsDir));
+    // Read again: the person may have changed their choices while the page was being put in front of them.
     const review = await readReview(folder, ctx.reviewsDir);
-    const { url, opened, next } = await ctx.present(review);
     return {
       url,
       opened,
@@ -446,7 +447,9 @@ export const readReviewOp = defineOperation({
       runs: review.runs.map((run) => ({ ...run, files: sayRefusals(run).files })),
       notes: reviewNotes(review),
     };
-    return writeWhole("read_review", ["needNewPlan", "runs", "notes"], whole, out, [review.root]);
+    // Kept out of the workspace open as well as the review's own, which can be another.
+    const open = ctx.session.peek()?.root;
+    return writeWhole("read_review", ["needNewPlan", "runs", "notes"], whole, out, open && open !== review.root ? [review.root, open] : [review.root]);
   },
 });
 
