@@ -3,7 +3,7 @@ import { decodePresentation, encodePresentation, slidesInOrder } from "../presen
 import { StaleChange, StructureError, type StyleApply } from "../structure";
 import { planStructure } from "../structure-plan";
 import { encodeLook, presentationStyle, restyle, prepareStyle, type SlideStyle } from "../style";
-import { applyStyle, cueSeen, restyleReadsBack } from "../edit-kinds/apply-style";
+import { applyStyle, presentationSeen, restyleReadsBack } from "../edit-kinds/apply-style";
 import { syntheticTextPresentation } from "./synthetic";
 
 /**
@@ -54,15 +54,20 @@ describe("a slide given a style's look, planned", () => {
     expect(reason(() => plan(doc, presentationStyle(encodePresentation(doc), 0)))).toBe("unchanged");
   });
 
-  it("refuses a slide changed since it was chosen, and plans one that is as it was read", () => {
-    const raw = decodePresentation(syntheticTextPresentation()) as Json;
-    const cue = slidesInOrder(raw)[0].cue;
+  it("refuses a presentation changed since its slide was chosen, and plans one that is as it was read", () => {
     const request = (seen: string) => [{ kind: "applyStyle" as const, slideIndex: 0, style: look(model()), seen }];
-    expect(planStructure(raw, request(cueSeen(cue)), {})).toHaveLength(1);
-    const seen = cueSeen(cue);
-    // An image put on it in between, which restyling would drop though the slide was chosen without one.
-    cue.actions[0].slide.presentation.base_slide.elements.push(structuredClone(cue.actions[0].slide.presentation.base_slide.elements[0]));
-    expect(reason(() => planStructure(raw, request(seen), {}))).toBe("changed");
+    const read = () => decodePresentation(syntheticTextPresentation()) as Json;
+    const seen = presentationSeen(read());
+    expect(planStructure(read(), request(seen), {})).toHaveLength(1);
+    // An image put on the slide in between, which restyling would drop though the slide was chosen without one.
+    const imaged = read();
+    const base = slidesInOrder(imaged)[0].cue.actions[0].slide.presentation.base_slide;
+    base.elements.push(structuredClone(base.elements[0]));
+    expect(reason(() => planStructure(imaged, request(seen), {}))).toBe("changed");
+    // Another slide changed, which can change which macro is the commonest, and so which slides are left alone.
+    const other = read();
+    slidesInOrder(other)[1].cue.name = "Renamed";
+    expect(reason(() => planStructure(other, request(seen), {}))).toBe("changed");
   });
 
   it("refuses to write into a slide that no longer holds what it was planned on", () => {

@@ -531,7 +531,7 @@ export const en = {
         notASlide: "it is not a slide, so it has no look to change",
         noStyleBox: "the style has no text box to put words in",
         moreText: "it has more boxes of words than the style has room for, and the words of the others would be lost",
-        changed: "the slide changed while the restyle was being planned; plan it again",
+        changed: "the presentation changed while the restyle was being planned; plan it again",
         restyleAlone: "a slide given a style's look is restyled on its own: plan no other change to the same presentation with it",
       },
     },

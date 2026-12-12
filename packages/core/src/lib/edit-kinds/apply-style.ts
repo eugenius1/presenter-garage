@@ -51,14 +51,21 @@ import { cueIn } from "./shared";
  */
 
 const PresentationSlide = messageType("rv.data.PresentationSlide");
-const Cue = messageType("rv.data.Cue");
+const Presentation = messageType("rv.data.Presentation");
+
+const seenOnce = new WeakMap<object, string>();
 
 /**
- * A slide's cue as read, all of it, to tell whether it is still the one
- * a restyle was chosen for (`seen`): whoever chose it read the file once to
- * tell which slides to leave alone, and planning reads it again.
+ * A presentation as read, all of it, to tell whether it is still the one a
+ * restyle was chosen in (`seen`): whoever chose it read the file once to tell
+ * which slides to leave alone, by what each holds and by the macros of all
+ * of them, and planning reads it again.
  */
-export const cueSeen = (cue: any): string => canonicalObject(Cue, cue);
+export function presentationSeen(raw: RawDoc): string {
+  let seen = seenOnce.get(raw as object);
+  if (seen === undefined) seenOnce.set(raw as object, (seen = canonicalObject(Presentation, raw)));
+  return seen;
+}
 
 /** The base slide's fields a restyle replaces with the style's: all but its uuid and its own guides. */
 const REPLACED = ["elements", "element_build_order", "draws_background_color", "background_color", "size"] as const;
@@ -143,13 +150,14 @@ export function restyledAlone(edits: readonly Edit[]): void {
 export const applyStyle: StructureKind<StyleApply> = {
   phase: 0,
 
-  resolve(request, { cueOf, once, slideOf, groupName }) {
+  resolve(request, { raw, cueOf, once, slideOf, groupName }) {
     const slide = slideOf(request);
     once(`applyStyle:${slide.cueUuid}`, request);
     const cue = cueOf(slide.cueUuid);
-    // A slide changed since it was chosen may be one that would have been
-    // left alone: one that has gained an image, say, which restyling drops.
-    if (request.seen !== undefined && cueSeen(cue) !== request.seen) throw new StructureError("changed", request);
+    // A presentation changed since its slides were chosen may hold one that
+    // would have been left alone: a slide that has gained an image, say,
+    // which restyling drops, or one whose macro is now the commonest.
+    if (request.seen !== undefined && presentationSeen(raw) !== request.seen) throw new StructureError("changed", request);
     const actionIndex: number = cue.actions.findIndex((action: any) => action?.slide?.presentation);
     if (actionIndex < 0) throw new StructureError("notASlide", request);
     const target = cue.actions[actionIndex].slide.presentation;

@@ -378,7 +378,7 @@ export type StructureRequest =
       kind: "applyStyle";
       slideIndex: number;
       style: StyleLook;
-      /** The slide's cue as whoever chose it read it (`cueSeen()`), which it must still be. */
+      /** The presentation as whoever chose the slide read it (`presentationSeen()`), which it must still be. */
       seen?: string;
     };
 
@@ -408,7 +408,7 @@ export type StructureRequest =
  * - `conflict`: one change needs a slide or group as another change leaves it: a slide placed beside one that is moved or removed (a copy placed after its own slide included), a slide copied or given a macro that is removed, or copied as well as given a macro, a new slide's template whose macro is swapped, a slide given a macro whose macros another change also changes, a group renamed that is dropped.
  * - `referenced`: something else in the presentation names the slide or group to take out, which would be left naming nothing.
  * - `notEmpty`: the group to drop still holds slides once the plan's other changes are made.
- * - `changed`: the slide to restyle is no longer as it was read when it was chosen.
+ * - `changed`: the presentation is no longer as it was read when the slide to restyle was chosen.
  */
 export type StructureRefusal =
   | "noSuchGroup"
