@@ -46,8 +46,9 @@ text boxes and other elements, each one's position and size, rotation,
 opacity, fill, outline, shadow and text settings, and what its text is set
 in (font, size, colour, capitals, alignment and the rest), the words
 themselves aside. What the text is set in is read as it is in effect on the
-text shown, so bold switched off before any text, or written after the last
-word, is no bold; and text a shape carries of its own, which applying a
+text shown, line by line in order, so bold switched off before any text, or
+written after the last word, is no bold, and bold on the first line is not
+bold on the second; and text a shape carries of its own, which applying a
 style copies as it is, is compared too. A song is reported once, listing what differs on which
 slides. A text box whose own font differs from the style's while its text is
 set exactly as the style's is a tier-3 note of its own: the slide looks the

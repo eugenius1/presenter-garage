@@ -91,10 +91,14 @@ describe("what an RTF sets", () => {
     expect(rtfLook("{\\rtf1\\b Bold\\par\\plain plain}").other).toEqual(["b", "none"]);
     // A paragraph keeps its alignment and tab stops until \\pard; \\plain leaves them.
     expect(rtfLook("{\\rtf1\\qc\\tx720\\b One\\par\\plain Two}")).toMatchObject({ alignment: ["qc"], other: ["b tx720", "tx720"] });
-    expect(rtfLook("{\\rtf1\\qc One\\par\\pard Two}").alignment).toEqual(["none", "qc"]);
+    expect(rtfLook("{\\rtf1\\qc One\\par\\pard Two}").alignment).toEqual(["qc", "none"]);
     // Underlining, raised text and the automatic colour, each switched off as RTF has it.
-    expect(rtfLook("{\\rtf1\\uldb\\super One\\ulnone\\nosupersub Two}").other).toEqual(["none", "super uldb"]);
+    expect(rtfLook("{\\rtf1\\uldb\\super One\\ulnone\\nosupersub Two}").other).toEqual(["super uldb", "none"]);
     expect(rtfLook("{\\rtf1{\\colortbl;\\red9\\green9\\blue9;}\\cf1 One\\cf0 Two}").colours).toEqual(["cf rgb(9,9,9)", "none"]);
+    // In the order the text has it: bold on the first line is not bold on the second.
+    expect(rtfLook("{\\rtf1\\b First\\par\\b0 Second}").other).toEqual(["b", "none"]);
+    expect(rtfLook("{\\rtf1\\b0 First\\par\\b Second}").other).toEqual(["none", "b"]);
+    expect(rtfLook("{\\rtf1\\b One\\par\\b0 Two\\par\\b Three\\par Four}").other).toEqual(["b", "none", "b"]);
     // Escaped characters are text; a font named nowhere in the table keeps its number.
     expect(rtfLook("{\\rtf1\\f2\\caps \\'e9\\u233 ?\\{\\caps0\\~}")).toMatchObject({ fonts: ["f2"], caps: ["caps"] });
   });
@@ -193,6 +197,18 @@ describe("a slide's look", () => {
     expect(compareLook(slide, bold).differences).toEqual([]);
     lyricBox(slide).text.rtf_data = encode(STYLE_RTF.replace("\\cf1 ", "\\cf1\\b0 ").replace("and here}", "and here\\b}"));
     expect(compareLook(slide, bold).differences).toEqual(["rtf.other"]);
+  });
+
+  it("finds the style's formatting on other lines than the style has it", () => {
+    const first: SlideStyle = { ...style(), baseSlide: Slide.fromObject(Slide.toObject(style().baseSlide)) };
+    // Bold switched off between the lines, which restyling carries on between every two.
+    first.baseSlide.elements[0].element.text.rtf_data = encode(STYLE_RTF.replace("\\cf1 Your words here\\\nand", "\\cf1\\b Your words here\\\n\\b0 and"));
+    const { bytes } = applyStyle(syntheticMacroSong(), first, { skipMacros: ["Bienvenue"], replaceOtherElements: true });
+    const slide = slidesOf(decodePresentation(bytes))[1];
+    expect(compareLook(slide, first).differences).toEqual([]);
+    // Bold on the second line instead: bold and not bold both, but on the wrong lines.
+    lyricBox(slide).text.rtf_data = encode(STYLE_RTF.replace("and here}", "\\b and here}"));
+    expect(compareLook(slide, first).differences).toEqual(["rtf.other"]);
   });
 
   it("compares the text a shape carries, which restyling copies as it is", () => {

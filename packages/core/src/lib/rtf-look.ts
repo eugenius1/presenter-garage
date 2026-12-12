@@ -2,9 +2,10 @@
  * What an RTF document sets on the text it shows, apart from the text
  * itself: what the `slide-style` rule compares a text box's formatting by
  * (`style-look.ts`). Formatting is read as a reader applies it, in effect
- * on each character shown, so two documents that write the same control
- * words in another order, or switch one off before any text, are told
- * apart, and two that number their font and colour tables differently are
+ * on each character shown and in the order the text shows it, so two
+ * documents that set the same things on different lines, or switch one off
+ * before any text, are told apart, and two that write the same control words
+ * in another order, or number their font and colour tables differently, are
  * not.
  */
 
@@ -13,10 +14,11 @@ export const RTF_KINDS = ["fonts", "sizes", "colours", "caps", "alignment", "oth
 export type RtfKind = (typeof RTF_KINDS)[number];
 
 /**
- * What an RTF sets, by kind: each a sorted list of what it uses, with no
- * repeats. Where some of the text it shows has a setting of a kind and some
- * has none, `none` is listed with the rest; where none of it has one, the
- * list is empty.
+ * What an RTF sets, by kind: each a list of what it uses, in the order the
+ * text it shows uses it, a value listed again only where another comes
+ * between. Where some of that text has a setting of a kind and some has
+ * none, `none` stands where it has none; where none of it has one, the list
+ * is empty.
  */
 export type RtfLook = Record<RtfKind, string[]>;
 
@@ -80,14 +82,7 @@ export function rtfLook(rtf: string): RtfLook {
     return r === undefined && g === undefined && b === undefined ? "auto" : `rgb(${r ?? 0},${g ?? 0},${b ?? 0})`;
   });
 
-  const seen: Record<RtfKind, Set<string>> = {
-    fonts: new Set(),
-    sizes: new Set(),
-    colours: new Set(),
-    caps: new Set(),
-    alignment: new Set(),
-    other: new Set(),
-  };
+  const seen: Record<RtfKind, string[]> = { fonts: [], sizes: [], colours: [], caps: [], alignment: [], other: [] };
   let state = new Map<string, Setting>();
   const groups: Map<string, Setting>[] = [];
   // What the text shown so far was set in, said once each time the settings change rather than for every character.
@@ -112,7 +107,10 @@ export function rtfLook(rtf: string): RtfLook {
       said = true;
       const byKind: Record<RtfKind, string[]> = { fonts: [], sizes: [], colours: [], caps: [], alignment: [], other: [] };
       for (const { kind, value } of state.values()) byKind[kind].push(value);
-      for (const kind of RTF_KINDS) seen[kind].add(byKind[kind].sort().join(" "));
+      for (const kind of RTF_KINDS) {
+        const value = byKind[kind].sort().join(" ");
+        if (seen[kind].at(-1) !== value) seen[kind].push(value);
+      }
     } else {
       const { word, param } = token;
       const written = `${word}${param ?? ""}`;
@@ -136,8 +134,8 @@ export function rtfLook(rtf: string): RtfLook {
   }
   const listed = (kind: RtfKind) => {
     const values = seen[kind];
-    if (values.size === 1 && values.has("")) return [];
-    return [...values].map((v) => v || "none").sort();
+    if (values.length === 1 && values[0] === "") return [];
+    return values.map((v) => v || "none");
   };
   return {
     fonts: listed("fonts"),
