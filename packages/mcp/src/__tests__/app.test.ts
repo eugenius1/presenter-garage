@@ -11,7 +11,7 @@ import { syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/
 import { HASH_HEADER, SERVED_ELEMENT } from "@presenter-garage/core/lib/served";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { appHost } from "../app-server";
-import type { WorkspaceHolder } from "../workspace-holder";
+import { WorkspaceSession } from "@presenter-garage/node/session";
 import { showPage } from "../show-page";
 import { callTool, connect } from "./connect";
 
@@ -306,8 +306,20 @@ describe("the calls", () => {
 
   it("refuse a workspace the server stopped having open while the page opened it", async () => {
     // The server's workspace is the first at the open, the second by the time its walk is done.
-    const roots = [library, second];
-    const host = appHost({ get: async () => ({ root: roots.length > 1 ? roots.shift()! : roots[0] }) } as unknown as WorkspaceHolder);
+    const session = new WorkspaceSession({ readOnly: true, registered: async () => [] });
+    await session.open(library, "default");
+    // The first walk is overtaken: the workspace is closed while it runs, and the second opened.
+    const relist = session.relist.bind(session);
+    session.relist = async () => {
+      session.relist = relist;
+      const walking = relist();
+      // Once the walk has begun: the disk answers no sooner.
+      await new Promise((resolve) => setImmediate(resolve));
+      session.close();
+      await session.open(second, "approved");
+      return walking;
+    };
+    const host = appHost(session);
     try {
       const url = await host.serve();
       const opening = await callBridge(url, "pickFolder");

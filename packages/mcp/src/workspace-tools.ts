@@ -3,8 +3,50 @@ import { fileURLToPath } from "node:url";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { UserError, openRoots } from "@presenter-garage/node/workspace";
+import { findRules, type FoundRules } from "@presenter-garage/node/rules";
+import { isProPresenterWorkspace, type OpenedWorkspace, type WorkspaceSession, type WorkspaceSource } from "@presenter-garage/node/session";
 import { answer, CONFIRM_TIMEOUT_MS, READ_ONLY } from "./answer";
-import { isProPresenterWorkspace, type WorkspaceHolder, type WorkspaceAnswer } from "./workspace-holder";
+import type { ClientRoots } from "./client-roots";
+
+/** What `current_library` and `use_library` say about a workspace. */
+export interface WorkspaceAnswer {
+  path: string;
+  /** ProPresenter's name for a ProPresenter 22 workspace, the folder's name for anything else. */
+  name: string;
+  source: WorkspaceSource;
+  kind: "database" | "folder";
+  /** A ProPresenter Cloud workspace: every write to it comes with the Cloud warning. */
+  cloud: boolean;
+  /** Whether slide text can be edited here. */
+  editing: boolean;
+  backupDir?: string;
+  notes: string[];
+  /** The team's rules as found now, for reading with read_rules. */
+  rules?: FoundRules;
+}
+
+export function describeWorkspace(workspace: OpenedWorkspace, notes: string[], rules?: FoundRules): WorkspaceAnswer {
+  return {
+    path: workspace.root,
+    name: workspace.name,
+    source: workspace.source,
+    kind: workspace.kind,
+    cloud: workspace.cloud,
+    editing: workspace.backupDir !== undefined,
+    ...(workspace.backupDir ? { backupDir: workspace.backupDir } : {}),
+    notes,
+    ...(rules ? { rules } : {}),
+  };
+}
+
+/** What to say about the workspace open now: its own notes, and what the client's roots came to. */
+export async function describeOpen(session: WorkspaceSession, roots: ClientRoots, rulesDirs: readonly string[]): Promise<WorkspaceAnswer> {
+  const workspace = await session.get();
+  // Taken with the workspace, before anything else is awaited: a change in between would pair one workspace with another's note.
+  const rootsNote = roots.rootsNote;
+  const rules = await findRules(undefined, rulesDirs).catch(() => undefined);
+  return describeWorkspace(workspace, [...workspace.notes, ...(rootsNote ? [rootsNote] : [])], rules);
+}
 
 /**
  * Which workspace is open, and opening another: `current_library` and
@@ -12,20 +54,21 @@ import { isProPresenterWorkspace, type WorkspaceHolder, type WorkspaceAnswer } f
  * client, never the model's: the workspace decides what every other tool can
  * read and write.
  */
-export function registerWorkspaceTools(server: McpServer, workspace: WorkspaceHolder): void {
+export function registerWorkspaceTools(server: McpServer, session: WorkspaceSession, roots: ClientRoots, rulesDirs: readonly string[]): void {
+  const describe = () => describeOpen(session, roots, rulesDirs);
   server.registerTool(
     "current_library",
     {
       title: "Which workspace is open",
       description:
-        "Say which ProPresenter workspace the server reads now: its path, its `kind` (`folder` for ProPresenter 7, " +
-        "`database` for a ProPresenter 22 workspace), where it came from (`configured`, `default`, `client` roots, or `approved` " +
-        "through use_library), whether its slide text can be edited and where backups go, the team's rules as " +
+        "Say which ProPresenter workspace the server reads now: its path and `name`, its `kind` (`folder` for ProPresenter 7, " +
+        "`database` for a ProPresenter 22 workspace), whether it is a `cloud` workspace, where it came from (`default`, " +
+        "`client` roots, or `approved` through use_library), whether its slide text can be edited and where backups go, the team's rules as " +
         "found, and `notes`: what to know before trusting what it reads.",
       inputSchema: {},
       annotations: READ_ONLY,
     },
-    () => answer(() => workspace.describe())
+    () => answer(describe)
   );
 
   server.registerTool(
@@ -37,7 +80,7 @@ export function registerWorkspaceTools(server: McpServer, workspace: WorkspaceHo
         "ProPresenter 22 workspace, by its absolute path. The person is asked, by their app, to approve the switch, " +
         "shown both paths, and a ProPresenter 22 workspace's name beside its path; nothing changes unless they do, and " +
         "a client that cannot ask them gets a refusal. Every tool then reads that workspace alone, and a plan made " +
-        "before the switch can no longer be applied.",
+        "before the switch can no longer be applied. The answer names the workspace now open.",
       inputSchema: { path: z.string().describe("The workspace's absolute path, or a file: URI.") },
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
@@ -47,23 +90,24 @@ export function registerWorkspaceTools(server: McpServer, workspace: WorkspaceHo
         if (!path.isAbsolute(dir)) throw new UserError(`Give the workspace's absolute path, not ${given}.`);
         const [root] = await openRoots([dir]);
         // Once any change under way is made, so the person is shown the workspace they are really leaving.
-        const current = await workspace.get().catch(() => undefined);
-        if (current?.root === root) return { answer: "accept", unchanged: true, workspace: await workspace.describe() };
+        const current = await session.get().catch(() => undefined);
+        if (current?.root === root) return { answer: "accept", unchanged: true, workspace: await describe() };
 
         const reply = await approve(server, signal, {
           message:
-            `Open ${await workspace.label(root)} in place of ${current ? await workspace.label(current.root) : "no workspace"}? ` +
+            `Open ${await session.label(root)} in place of ${current ? await session.label(current.root) : "no workspace"}? ` +
             `Presenter Garage would then work in that workspace alone.${await doubtAbout(root)}`,
           cannotAsk:
             "This MCP client cannot ask its user to approve opening another workspace, so the workspace was not " +
-            `changed${current ? `: it is still ${current.root}` : ""}. Start the server on the workspace instead.`,
+            `changed${current ? `: it is still ${current.root}` : ""}. Open it in a client that can ask, or as one of this client's folders.`,
           unchanged: "the workspace was not changed",
         });
         // The workspace left as it was, which may be none at all.
-        if (reply.action !== "accept") return { answer: reply.action, workspace: await workspace.describe().catch(() => undefined) };
+        if (reply.action !== "accept") return { answer: reply.action, workspace: await describe().catch(() => undefined) };
         if (signal.aborted) throw new UserError("The call was cancelled before the answer came back, so the workspace was not changed.");
-        await workspace.switchTo(root);
-        return { answer: "accept", workspace: await workspace.describe() };
+        await session.open(root, "approved");
+        roots.forget();
+        return { answer: "accept", workspace: await describe() };
       })
   );
 }

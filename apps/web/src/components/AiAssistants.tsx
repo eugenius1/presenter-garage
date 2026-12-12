@@ -13,7 +13,7 @@ export const MCPB_URL =
 
 /** The same command the README gives, so the two never drift into two set-ups. */
 export const CLI_COMMAND =
-  "claude mcp add presenter-garage -- npx -y presenter-garage-mcp ~/Documents/ProPresenter";
+  "claude mcp add presenter-garage -- npx -y presenter-garage-mcp";
 
 const GUIDE_URL = "https://github.com/eugenius1/presenter-garage#for-ai-assistants-mcp";
 

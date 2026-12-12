@@ -71,14 +71,15 @@ and of the tools that write to a folder only `check_presentations`, without
 ## Use
 
 ```bash
-claude mcp add presenter-garage -- npx -y presenter-garage-mcp ~/Documents/ProPresenter
+claude mcp add presenter-garage -- npx -y presenter-garage-mcp
 ```
 
 Any MCP client that starts a local server over stdio takes the same command:
-`npx`, then `-y presenter-garage-mcp` and one workspace folder. With
-no folder it reads the workspace ProPresenter 22 has open; where there is
-none, `~/Documents/ProPresenter`, or, where that is missing, the one workspace
-ProPresenter 20 or 21 made elsewhere. Needs Node 20 or later, and
+`npx`, then `-y presenter-garage-mcp`, with no folder. It reads the client's
+folder that is a ProPresenter workspace; with none, the workspace
+ProPresenter 22 has open; where there is none, `~/Documents/ProPresenter`, or,
+where that is missing, the one workspace ProPresenter 20 or 21 made
+elsewhere. Any other is opened with `use_library`, once you approve. Needs Node 20 or later, and
 Node 22.13 or later to read a ProPresenter 22 workspace. Slide text in a
 ProPresenter 22 workspace is edited only while ProPresenter is closed, and in
 a Cloud workspace only a presentation whose changes Cloud has all confirmed. The package is one file with no

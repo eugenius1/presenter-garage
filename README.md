@@ -175,14 +175,14 @@ one click and brings its own Node; there is nothing else to install.
    from the latest release (the app links it too, under *For AI assistants*),
    and open it with Claude Desktop: double-click it, drag it onto the window,
    or install it from **Settings → Extensions**.
-2. Click **Install**, then choose your ProPresenter folder when asked. It
-   suggests `Documents/ProPresenter`.
+2. Click **Install**. It reads the workspace ProPresenter 22 has open, or
+   else `Documents/ProPresenter`; the assistant opens another once you
+   approve it.
 3. Start a new chat and ask, for example, *"Which songs in my library have
    lines ending in a full stop?"* or *"Find the presentation with the lyric
    'how great thou art'."*
 
-To change the folder, or to make it read-only, find Presenter Garage under
-**Settings → Extensions**. The extension is unsigned, so Claude Desktop says so when
+To make it read-only, find Presenter Garage under **Settings → Extensions**. The extension is unsigned, so Claude Desktop says so when
 installing it.
 
 #### Claude Code and other MCP clients
@@ -193,14 +193,15 @@ package is a single file with no dependencies, so there is nothing else to
 install:
 
 ```bash
-claude mcp add presenter-garage -- npx -y presenter-garage-mcp ~/Documents/ProPresenter
+claude mcp add presenter-garage -- npx -y presenter-garage-mcp
 ```
 
 Other clients take the same command and arguments in their MCP settings:
-command `npx`, arguments `-y presenter-garage-mcp` followed by your folder.
-Pass one folder; with none, it reads the workspace ProPresenter 22
-has open, else `~/Documents/ProPresenter`, else the one workspace ProPresenter
-20 or 21 made elsewhere. Add
+command `npx`, arguments `-y presenter-garage-mcp`. No folder is passed: it
+reads the folder you work in when that is a ProPresenter workspace, else the
+workspace ProPresenter 22 has open, else `~/Documents/ProPresenter`, else the
+one workspace ProPresenter 20 or 21 made elsewhere, and opens any other once
+you approve the switch. Add
 `--read-only` to turn off everything that writes. Reading a ProPresenter 22 workspace needs
 Node 22.13 or later.
 
@@ -212,17 +213,15 @@ which starts the same `npx` server and offers a **Read only** option:
 /plugin install presenter-garage@presenter-garage
 ```
 
-The plugin reads the workspace it finds on its own (see above), or the folder
-you start Claude Code in when that is a ProPresenter workspace. To point it at
-another, start Claude Code there, approve the switch when the assistant asks,
-or use `claude mcp add` as shown instead.
+The plugin finds the workspace as above. To point it at another, start
+Claude Code there, or approve the switch when the assistant asks.
 
 To run it from a checkout instead, or to build the extension yourself
 (`npm run mcp:pack` writes it to `packages/mcp/dist/presenter-garage.mcpb`):
 
 ```bash
 npm ci && npm run mcp:build
-claude mcp add presenter-garage -- node "$PWD/packages/mcp/dist/presenter-garage-mcp.mjs" ~/Documents/ProPresenter
+claude mcp add presenter-garage -- node "$PWD/packages/mcp/dist/presenter-garage-mcp.mjs"
 ```
 
 ### Comparing two workspaces (command line)

@@ -23,6 +23,12 @@ A ProPresenter 22 workspace: one SQLite store of Loro documents, under
 must be closed while one is written. Said "ProPresenter 22 workspace" to a
 person, "database" in code.
 
+**Session** (of a workspace)
+The one workspace a surface -- the MCP server, the desktop app -- has open,
+and what hangs on which one it is: its kind, its Cloud status, its backup
+folder, and the plans made in it. Opening another replaces it whole; a
+plan made in one is never applied in another.
+
 **Library**
 ProPresenter's own: one named folder of presentations under `Libraries/`,
 such as `Default`. A workspace holds several. A song is in one library, and a

@@ -17,8 +17,8 @@ import {
 } from "@presenter-garage/node/review";
 import { isLine } from "@presenter-garage/core/lib/edit";
 import { answer, CONFIRM_TIMEOUT_MS, READ_ONLY } from "./answer";
-import type { ApplyResult } from "./edits";
-import { refuseUnlessOpen, type WorkspaceHolder, type OpenWorkspace } from "./workspace-holder";
+import type { ApplyResult, EditableWorkspace } from "./edits";
+import { refuseUnlessOpen, type WorkspaceSession } from "@presenter-garage/node/session";
 import { snapshotHtml } from "./review-page";
 import { openInBrowser } from "./loopback";
 import { reviewHost } from "./review-server";
@@ -117,7 +117,7 @@ export interface ReviewTools {
   tools: RegisteredTool[];
   /** `shown` is kept with the plan; `radius` slides are kept either side of each change, for the page to show. */
   plan(
-    open: OpenWorkspace & { backupDir: string },
+    open: EditableWorkspace,
     edits: RequestedEdit[],
     structural: RequestedChange[],
     out: string,
@@ -126,7 +126,7 @@ export interface ReviewTools {
     radius?: number
   ): Promise<unknown>;
   /** As `plan`, for files already planned (a revert, planned and checked as one). */
-  planned(open: OpenWorkspace & { backupDir: string }, files: PlannedFile[], out: string, signal: AbortSignal, shown?: PlanShown): Promise<Record<string, unknown>>;
+  planned(open: EditableWorkspace, files: PlannedFile[], out: string, signal: AbortSignal, shown?: PlanShown): Promise<Record<string, unknown>>;
   /** Where plans' hashes are recorded, for a review made elsewhere and then shown with `present`. */
   reviewsDir: string;
   /** Put a review already made in front of the person, as `plan` does its own. */
@@ -134,12 +134,7 @@ export interface ReviewTools {
   apply(folder: string, signal: AbortSignal): Promise<ReviewApplyResult>;
 }
 
-export function registerReviewTools(
-  server: McpServer,
-  workspace: WorkspaceHolder,
-  applyPlan: (root: string, plan: Review["plan"], ticked: ReadonlySet<number>, backupDir: string, signal?: AbortSignal) => Promise<Omit<ApplyResult, "answer">>,
-  options: ReviewOptions = {}
-): ReviewTools {
+export function registerReviewTools(server: McpServer, session: WorkspaceSession, options: ReviewOptions = {}): ReviewTools {
   const reviewsDir = options.reviewsDir ?? defaultReviewsDir();
   const host = reviewHost(reviewsDir);
   const openUrl = options.openUrl ?? openInBrowser;
@@ -251,7 +246,7 @@ export function registerReviewTools(
       const review = await readReview(folder, reviewsDir);
       const made = { root: review.root, backupDir: review.backupDir };
       // Refused before the person is asked anything when another workspace is open already.
-      refuseUnlessOpen(made, await workspace.get().catch(() => undefined));
+      refuseUnlessOpen(made, await session.get().catch(() => undefined));
       // Every change starts ticked: a review nobody has opened would otherwise be applied whole, unseen.
       if (!review.choices.shown) {
         throw new UserError(
@@ -285,7 +280,7 @@ export function registerReviewTools(
       }
       if (signal.aborted) throw new UserError("The call was cancelled before anything was written, so nothing was.");
 
-      const run = await workspace.whileOpen(made, () => applyPlan(review.root, review.plan, chosen, review.backupDir, signal));
+      const run = await session.apply(made, review.plan, chosen, signal);
       // Each change of a file that was written, so a later apply never writes it again.
       const byPath = new Map(review.plan.files.map((file) => [file.path, file]));
       const written = run.files

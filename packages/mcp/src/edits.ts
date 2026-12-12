@@ -1,13 +1,11 @@
 import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
-  applyPlan as applyShared,
   changesOf,
   linesOf,
   MAX_PLAN_LINES,
   MAX_REVIEW_LINES,
-  planSlideEdits,
-  PlanStore,
+  planFiles,
   planView,
   type AppliedFile,
   type Plan,
@@ -22,13 +20,16 @@ import { UserError } from "@presenter-garage/node/workspace";
 import { thisComputerPeer } from "@presenter-garage/node/database-peer";
 import { planRevert } from "@presenter-garage/node/database-revert";
 import { answer, CONFIRM_TIMEOUT_MS } from "./answer";
-import { refuseUnlessOpen, type WorkspaceHolder, type OpenWorkspace } from "./workspace-holder";
+import { refuseUnlessOpen, type OpenedWorkspace, type WorkspaceSession } from "@presenter-garage/node/session";
 import { registerReviewTools, type ReviewApplyResult, type ReviewOptions } from "./review-tools";
 import { registerSyncTool } from "./sync-tools";
 import { beforeWriting, osLanguage, sayRefusals, shownChanges } from "./wording";
 import { PAGE_CONTEXT_SLIDES } from "./review-view";
 
 export { MAX_PLAN_LINES, planSlideEdits, PlanStore, type Plan } from "@presenter-garage/node/edits";
+
+/** The workspace open now, where slide text can be edited. */
+export type EditableWorkspace = OpenedWorkspace & { backupDir: string };
 
 /**
  * The MCP server's half of editing slide text: its two tools, the
@@ -96,53 +97,20 @@ export interface ApplyResult {
 }
 
 /**
- * Apply what the person left ticked in the one workspace open, each
- * refusal with only the system's own words: kept so in a review, whose page
- * says the app's sentence for it in the person's language.
- */
-export async function applyUnsaid(
-  root: string,
-  plan: Plan,
-  ticked: ReadonlySet<number>,
-  backupDir: string,
-  signal?: AbortSignal
-): Promise<Omit<ApplyResult, "answer">> {
-  const run = await applyShared([root], plan, ticked, backupDir, signal);
-  return { backupFolder: run.backupFolder, files: run.files };
-}
-
-/** Apply what the person left ticked in the one workspace open, each refusal said in the app's own English sentence. */
-export async function applyPlan(
-  root: string,
-  plan: Plan,
-  ticked: ReadonlySet<number>,
-  backupDir: string,
-  signal?: AbortSignal
-): Promise<Omit<ApplyResult, "answer">> {
-  return sayRefusals(await applyUnsaid(root, plan, ticked, backupDir, signal));
-}
-
-/** How many plans' workspaces are remembered: more than the plan store keeps. */
-const MAX_REMEMBERED_PLANS = 50;
-
-/**
  * The tools that edit, returned so the server can offer them only while
  * the workspace open can be backed up. Kept apart so a read-only server never
  * registers them, and so the person's answer is fetched here -- by the
  * server, from the client -- where the model cannot supply it. A plan made
  * with `out` is chosen on a review page instead: `review-tools.ts`.
  */
-export function registerEditTools(server: McpServer, workspace: WorkspaceHolder, options: ReviewOptions = {}): RegisteredTool[] {
-  const plans = new PlanStore();
-  const reviews = registerReviewTools(server, workspace, applyUnsaid, options);
-  /** The workspace each plan was made in: applied anywhere else, its paths and backups would be another workspace's. */
-  const madeIn = new Map<string, OpenWorkspace & { backupDir: string }>();
+export function registerEditTools(server: McpServer, session: WorkspaceSession, options: ReviewOptions = {}): RegisteredTool[] {
+  const reviews = registerReviewTools(server, session, options);
 
   /** The workspace open now, if slide text can be edited in it. */
-  const editable = async () => {
-    const open = await workspace.get();
+  const editable = async (): Promise<EditableWorkspace> => {
+    const open = await session.get();
     if (!open.backupDir) throw new UserError(`Slide text cannot be edited in ${open.root}: ${open.notes.join(" ")}`);
-    return open as OpenWorkspace & { backupDir: string };
+    return open as EditableWorkspace;
   };
 
   const plan = server.registerTool(
@@ -328,10 +296,6 @@ export function registerEditTools(server: McpServer, workspace: WorkspaceHolder,
         // How the person is shown the plan, kept with it; the slides kept are as many as either surface shows.
         const shown = { ...(lang && { lang }), ...(contextSlides !== undefined && { contextSlides }) };
         const radius = contextSlides ?? Math.max(FORM_CONTEXT_SLIDES, PAGE_CONTEXT_SLIDES);
-        const remember = (planId: string) => {
-          madeIn.set(planId, open);
-          while (madeIn.size > MAX_REMEMBERED_PLANS) madeIn.delete(madeIn.keys().next().value!);
-        };
         if (revert !== undefined) {
           const given = [edits, renameGroups, swapMacros, addMacros, moveSlides, duplicateSlides, addSlides, removeSlides, dropGroups];
           if (given.some((list) => list.length > 0)) throw new UserError("Give `revert` alone: a revert is planned whole, from the revision, with no other edit beside it.");
@@ -339,8 +303,7 @@ export function registerEditTools(server: McpServer, workspace: WorkspaceHolder,
           const { file, revision } = await planRevert([open.root], revert.path, revert.revision, max, await thisComputerPeer(), radius);
           const reverting = { id: revision.id, by: revision.by, ...(revision.to && { at: revision.to.toISOString() }) };
           if (out !== undefined) return { revert: reverting, ...(await reviews.planned(open, [file], out, signal, shown)) };
-          const made = plans.add([file], shown);
-          remember(made.id);
+          const made = session.keep(open, [file], shown);
           return { planId: made.id, revert: reverting, files: planView(made) };
         }
         const structural: RequestedChange[] = [
@@ -354,9 +317,8 @@ export function registerEditTools(server: McpServer, workspace: WorkspaceHolder,
           ...dropGroups.map((r) => ({ kind: "dropGroup" as const, ...r })),
         ];
         if (out !== undefined) return reviews.plan(open, edits, structural, out, signal, shown, radius);
-        const planned = await planSlideEdits([open.root], plans, edits, structural, shown, radius);
-        remember(planned.planId);
-        return planned;
+        const made = session.keep(open, await planFiles([open.root], edits, structural, MAX_PLAN_LINES, radius), shown);
+        return { planId: made.id, files: planView(made) };
       })
   );
 
@@ -384,12 +346,9 @@ export function registerEditTools(server: McpServer, workspace: WorkspaceHolder,
       answer(async (): Promise<ApplyResult | ReviewApplyResult> => {
         if ((planId === undefined) === (review === undefined)) throw new UserError("Give either planId or review.");
         if (review !== undefined) return reviews.apply(review, signal);
-        const plan = plans.take(planId!);
-        const made = madeIn.get(planId!);
-        madeIn.delete(planId!);
-        if (!plan || !made) throw new UserError("No such plan, or it was already used or has expired. Plan the edits again.");
+        const { plan, made } = session.take(planId!);
         // Refused before the person is asked anything when another workspace is open already.
-        refuseUnlessOpen(made, await workspace.get().catch(() => undefined));
+        refuseUnlessOpen(made, await session.get().catch(() => undefined));
 
         // A form, specifically: a client offering only URL elicitation cannot show tick boxes.
         if (!server.server.getClientCapabilities()?.elicitation?.form) {
@@ -423,12 +382,9 @@ export function registerEditTools(server: McpServer, workspace: WorkspaceHolder,
         );
         // Asked again once this apply's turn comes -- another workspace can have been opened while the person
         // read the lines, or while this waited behind another apply -- and no switch lands while it writes.
-        return {
-          answer: "accept",
-          ...(await workspace.whileOpen(made, () => applyPlan(made.root, plan, ticked, made.backupDir, signal))),
-        };
+        return { answer: "accept", ...sayRefusals(await session.apply(made, plan, ticked, signal)) };
       })
   );
-  const sync = registerSyncTool(server, reviews, editable, workspace);
+  const sync = registerSyncTool(server, reviews, editable, session);
   return [plan, apply, sync, ...reviews.tools];
 }

@@ -661,7 +661,9 @@ seven:
   whatever runs under Node — `workspace.ts` to find and read files without
   leaving the configured folders, `write.ts` to back them up and replace them,
   `database.ts` to read a ProPresenter 22 workspace as though it were those
-  files, `database-revisions.ts` to read a presentation's revisions and
+  files, `session.ts` to hold the one workspace a surface has open (its
+  kind, Cloud status and backup folder, what a page is shown of it, and the
+  plans made in it), `database-revisions.ts` to read a presentation's revisions and
   check a copy of it out at any of them (read only, with `database-history.ts`
   reading the changes and `database-peer.ts` finding this computer's
   ProPresenter peer), `playlists.ts` to read the presentation playlists, `rules.ts` to find, load and save a team's rules, `database-write.ts` to write slide text into one, and `planning.ts`
@@ -813,16 +815,21 @@ what those take. Each keeps its own number of slides either side
 goes to the model's provider, and a workspace's lyrics have no business
 there. Read-only offers none of them (`check_presentations` only without
 `out`), and `compare_libraries` reads its
-second workspace only once the person approves, as `use_library` asks. It serves one workspace at a time, held by `WorkspaceHolder` in
-`workspace-holder.ts`: the folder it was started on (or the default), the first of the
+second workspace only once the person approves, as `use_library` asks. It serves one workspace at a time, held by its
+`WorkspaceSession` (`packages/node/src/session.ts`, which the desktop app
+holds one of too): it is started on no folder, and reads the first of the
 client's roots that is itself a ProPresenter workspace, folder or database (never a
-folder above one, which no person chose), read again on
-`roots/list_changed`, or one the person approved through `use_library`
+folder above one, which no person chose; `client-roots.ts`), read again on
+`roots/list_changed`; with none, the workspace ProPresenter 22 has open,
+`~/Documents/ProPresenter` or the single ProPresenter 20 or 21 workspace
+(`defaultWorkspaceDir()`); or one the person approved through `use_library`
 (`workspace-tools.ts`), asked by elicitation and never on the model's word.
-Each change opens the workspace afresh -- the notes, and the backup folder
-checked against it -- and every tool waits for a change under way. A plan
-remembers the workspace it was made in, and `apply_slide_edits` refuses it in
-any other, asked again after the person answers. One workspace, because a
+Each change opens the workspace afresh -- its name, kind and Cloud status,
+the notes, and the backup folder checked against it -- a later open
+overtakes an earlier one still under way, and every tool waits for a change
+under way. A plan is kept in the session with the workspace it was made in,
+and an apply refuses it in any other, asked again after the person answers;
+no open is made while an apply writes. One workspace, because a
 song is checked against its own workspace's groups and macros, and a plan's
 paths and backups belong to one. Its `vite.config.ts` bundles it into one self-contained file,
 `dist/presenter-garage-mcp.mjs`, and that file is the whole npm package: `bin`
@@ -849,10 +856,10 @@ extension; `scripts/pack-mcpb.mjs` stamps in the version from the package's
 `package.json` and packs it with the official `mcpb` CLI, which validates the
 manifest, and `npm run check` runs it too. The manifest's tool list is what
 Claude Desktop shows before the server starts, so a test holds it to the tools
-the server registers: add a tool to both or the suite fails. The folder
-arrives as an argument from a required `directory` setting; the `${HOME}` default
-only prefills the form, because Claude Desktop does not expand variables
-inside a default when it builds the command line.
+the server registers: add a tool to both or the suite fails. It names no
+workspace: a setting can only hold a guess at which one the person uses
+(a `Documents/ProPresenter` default once read a ProPresenter 22 user's old
+copy), and the server finds the one ProPresenter uses itself.
 
 Routing is a flat list of slugs in `App.tsx`: the first tool owns the root path
 and each other tool gets one segment. There is no registry and no extension

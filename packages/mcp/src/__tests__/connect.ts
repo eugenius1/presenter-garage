@@ -1,8 +1,12 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { ClientCapabilities } from "@modelcontextprotocol/sdk/types.js";
-import { openWorkspaceAt } from "../workspace-holder";
+import { UserError } from "@presenter-garage/node/workspace";
+import { WorkspaceSession, type SessionOptions } from "@presenter-garage/node/session";
 import { createServer, type ServerOptions } from "../server";
+
+/** What a test starts a server with: the server's options, and the session's. */
+export type TestOptions = ServerOptions & SessionOptions;
 
 /** Call a tool and unwrap its one text answer. */
 export async function callTool(client: Client, name: string, args: Record<string, unknown> = {}) {
@@ -17,18 +21,28 @@ export async function callTool(client: Client, name: string, args: Record<string
  * test says so, so nothing on the machine running the tests can change them.
  */
 export async function connect(
-  /** The workspace to start on, or why there is none. */
+  /** The workspace to start on, as though it were ProPresenter's own, or why there is none. */
   folder: string | { problem: string },
-  options: ServerOptions = {},
+  options: TestOptions = {},
   capabilities: ClientCapabilities = {},
   /** Handlers the client needs before it connects: the server asks for its roots as soon as it has. */
   setUp?: (client: Client) => void
 ) {
-  const opts: ServerOptions = { registered: async () => [], ...options };
-  const server = createServer(typeof folder === "string" ? await openWorkspaceAt(folder, "configured", opts) : folder, opts);
+  const session = new WorkspaceSession({
+    registered: async () => [],
+    findDefault: async () => {
+      if (typeof folder === "string") return folder;
+      throw new UserError(folder.problem);
+    },
+    ...options,
+  });
+  // A folder that cannot be read fails the test here, as it would have stopped a server started on it.
+  if (typeof folder === "string") await session.open(folder, "default");
+  else await session.openDefault();
+  const server = createServer(session, options);
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test", version: "0" }, { capabilities });
   setUp?.(client);
   await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
-  return { client, call: (name: string, args: Record<string, unknown> = {}) => callTool(client, name, args) };
+  return { client, session, call: (name: string, args: Record<string, unknown> = {}) => callTool(client, name, args) };
 }

@@ -1,9 +1,9 @@
 import type { DesktopBridge, NativeFolder } from "@presenter-garage/core/lib/desktop";
 import { HASH_HEADER, SERVED_CALLS, SERVED_ELEMENT, type ServedCall, type ServedPage } from "@presenter-garage/core/lib/served";
-import { describeFolder, folderReads, type OpenFolder } from "@presenter-garage/node/folder-reads";
+import { folderReads } from "@presenter-garage/node/folder-reads";
 import { UserError } from "@presenter-garage/node/workspace";
+import type { WorkspaceSession } from "@presenter-garage/node/session";
 import page, { PAGE_NONCE } from "./app-built";
-import type { WorkspaceHolder } from "./workspace-holder";
 import { loopback, newToken, readJson, servePage } from "./loopback";
 
 /**
@@ -31,32 +31,27 @@ export interface AppHost {
   close(): Promise<void>;
 }
 
-export function appHost(workspace: WorkspaceHolder, options: { rulesDirs?: readonly string[] } = {}): AppHost {
+export function appHost(session: WorkspaceSession, options: { rulesDirs?: readonly string[] } = {}): AppHost {
   const token = newToken();
   const base = `/a/${token}/`;
-  /** The workspace as the page was last told of it, with the root the server had open then. */
-  let shown: { root: string; open: OpenFolder } | undefined;
-  /** Bumped by every open: an open overtaken while it walked the workspace leaves `shown` alone. */
-  let generation = 0;
+  /** Which open of the workspace the page was last told of: the session's, read again when the page opens. */
+  let shown: number | undefined;
 
   /** Open the workspace the server has open now, whichever it is: the page never names one. */
   async function openServed(): Promise<NativeFolder> {
-    const mine = ++generation;
-    const { root } = await workspace.get();
-    const { folder, open } = await describeFolder(root);
-    if (mine !== generation) throw new UserError(`${root} was read again while it was opening.`);
-    // `use_library` while the walk ran: its listing is of a workspace no longer open, and every read of it would be refused.
-    if ((await workspace.get()).root !== root) throw new UserError(OTHER_WORKSPACE);
-    shown = { root, open };
-    return folder;
+    // Walked again, so the page lists what the workspace holds now; refused if `use_library` opens another meanwhile.
+    const opened = await session.relist();
+    if (!opened) throw new UserError(OTHER_WORKSPACE);
+    shown = opened.serial;
+    return opened.folder;
   }
 
   const reads = folderReads(
     async () => {
       // A workspace opened since, through `use_library` or the client's roots, is not the one the page shows.
-      const { root } = await workspace.get();
-      if (!shown || shown.root !== root) throw new UserError(OTHER_WORKSPACE);
-      return shown.open;
+      const open = await session.get();
+      if (shown !== open.serial) throw new UserError(OTHER_WORKSPACE);
+      return open.listing;
     },
     { rulesDirs: options.rulesDirs ?? [] }
   );

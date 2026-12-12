@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { answer, READ_ONLY } from "./answer";
 import { appHost } from "./app-server";
 import { UserError } from "@presenter-garage/node/workspace";
-import type { WorkspaceHolder } from "./workspace-holder";
+import type { WorkspaceSession } from "@presenter-garage/node/session";
 import { openInBrowser } from "./loopback";
 import type { ServerOptions } from "./server";
 import { showPage } from "./show-page";
@@ -12,7 +12,7 @@ import { showPage } from "./show-page";
  * server has open, and writing nothing (`app-server.ts`). Offered whether
  * or not the server may write.
  */
-export function registerAppTool(server: McpServer, workspace: WorkspaceHolder, options: ServerOptions): void {
+export function registerAppTool(server: McpServer, workspace: WorkspaceSession, options: ServerOptions): void {
   const host = appHost(workspace, options);
   const openUrl = options.openUrl ?? openInBrowser;
   const closed = server.server.onclose;

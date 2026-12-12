@@ -5,12 +5,12 @@ import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ElicitRequestSchema, ListRootsRequestSchema, type ElicitRequest, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import { syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
-import { isProPresenterWorkspace, WorkspaceHolder, openWorkspaceAt } from "../workspace-holder";
+import { isProPresenterWorkspace, WorkspaceSession } from "@presenter-garage/node/session";
 import { connect } from "./connect";
 
 /**
- * One workspace at a time: the folder the server starts on, the client's
- * roots, and a switch the person approves through `use_library`.
+ * One workspace at a time, the session's: the default the server starts on,
+ * the client's roots, and a switch the person approves through `use_library`.
  */
 
 let tmp: string;
@@ -56,10 +56,10 @@ async function withRoots(roots: () => string[]) {
 }
 
 describe("the workspace open", () => {
-  it("is the folder the server was started on, with a client that has no roots", async () => {
+  it("is the default workspace, with a client that has no roots", async () => {
     const { client, call } = await connect(first, { backupDir: backups });
     const open = (await call("current_library")).json();
-    expect(open).toMatchObject({ path: first, source: "configured", kind: "folder", editing: true, backupDir: backups });
+    expect(open).toMatchObject({ path: first, name: "First", source: "default", kind: "folder", cloud: false, editing: true, backupDir: backups });
     expect((await call("list_presentations")).json().presentations.map((p: { name: string }) => p.name)).toEqual(["First Song"]);
     expect(client.getInstructions()).toContain(`It starts on ${first}`);
     await client.close();
@@ -74,10 +74,10 @@ describe("the workspace open", () => {
     await client.close();
   });
 
-  it("stays the folder the server was started on when no client root is a workspace, and says so", async () => {
+  it("stays the default workspace when no client root is a workspace, and says so", async () => {
     const { client, call } = await withRoots(() => [project]);
     const open = (await call("current_library")).json();
-    expect(open).toMatchObject({ path: first, source: "configured" });
+    expect(open).toMatchObject({ path: first, source: "default" });
     expect(open.notes.join(" ")).toContain(`None of the client's folders (${project}) is a ProPresenter workspace`);
     await client.close();
   });
@@ -103,7 +103,7 @@ describe("the workspace open", () => {
 
     roots = [project];
     await client.sendRootsListChanged();
-    expect((await call("current_library")).json()).toMatchObject({ path: first, source: "configured" });
+    expect((await call("current_library")).json()).toMatchObject({ path: first, source: "default" });
     await client.close();
   });
 
@@ -114,7 +114,7 @@ describe("the workspace open", () => {
     const inside = path.join(documents, "ProPresenter");
     const { client, call } = await withRoots(() => [documents]);
     const open = (await call("current_library")).json();
-    expect(open).toMatchObject({ path: first, source: "configured" });
+    expect(open).toMatchObject({ path: first, source: "default" });
     expect(open.notes.join(" ")).toContain(`None of the client's folders (${documents}) is a ProPresenter workspace`);
     expect(open.notes.join(" ")).toContain(`${documents} holds the ProPresenter workspace ${inside} but is not one itself`);
     expect(open.notes.join(" ")).toContain(`use_library with ${inside}`);
@@ -131,16 +131,6 @@ describe("the workspace open", () => {
     fs.mkdirSync(path.join(above, "ProPresenter", "Playlists"), { recursive: true });
     expect(await isProPresenterWorkspace(above)).toBe(false);
     expect(await isProPresenterWorkspace(path.join(above, "ProPresenter"))).toBe(true);
-  });
-
-  it("is still the folder above a ProPresenter folder when the server is started on it", async () => {
-    const above = path.join(tmp, "Started");
-    fs.mkdirSync(path.join(above, "ProPresenter", "Libraries", "Default"), { recursive: true });
-    fs.writeFileSync(path.join(above, "ProPresenter", "Libraries", "Default", "Above Song.pro"), syntheticTextPresentation("Above Song"));
-    const { client, call } = await connect(above, { backupDir: backups });
-    expect((await call("current_library")).json().path).toBe(above);
-    expect((await call("list_presentations")).json().presentations.map((p: { name: string }) => p.name)).toEqual(["Above Song"]);
-    await client.close();
   });
 });
 
@@ -177,7 +167,8 @@ describe("use_library", () => {
   it("opens the workspace the person approves, having shown them both paths", async () => {
     const { client, call } = await asking();
     const switched = (await call("use_library", { path: second })).json();
-    expect(switched).toMatchObject({ answer: "accept", workspace: { path: second, source: "approved", editing: true } });
+    // It names the workspace it opened.
+    expect(switched).toMatchObject({ answer: "accept", workspace: { path: second, name: "Second", source: "approved", editing: true } });
     expect(asked).toHaveLength(1);
     const message = (asked[0].params as { message: string }).message;
     expect(message).toContain(first);
@@ -346,37 +337,64 @@ describe("use_library", () => {
   });
 });
 
-describe("a write held to its workspace", () => {
+describe("the session", () => {
   /** A promise and the function that settles it, for holding a run part way. */
   const gate = () => {
     let open!: () => void;
     return { wait: new Promise<void>((resolve) => (open = resolve)), open: () => open() };
   };
+  const session = () => new WorkspaceSession({ backupDir: backups, registered: async () => [] });
 
-  it("holds off a switch until it has written, and refuses a write queued behind a switch", async () => {
-    const options = { backupDir: backups, registered: async () => [] };
-    const start = await openWorkspaceAt(first, "configured", options);
-    const library = new WorkspaceHolder(start, options);
+  it("holds off a switch until a write under way is done, and refuses a write held to the workspace before", async () => {
+    const workspace = session();
+    const start = await workspace.open(first, "default");
 
-    // An apply under way: the switch asked meanwhile waits for it.
+    // An apply under way: the switch asked meanwhile is made only once it is done.
     const writing = gate();
     const written: string[] = [];
-    const firstWrite = library.whileOpen(start, async () => {
+    const firstWrite = workspace.whileOpen(start, async () => {
       await writing.wait;
       written.push("first");
     });
-    const switched = library.switchTo(second);
-    // A second apply, confirmed in the first workspace, waits behind the switch.
-    const queued = library.whileOpen(start, async () => {
-      written.push("queued");
-    });
-    await Promise.resolve();
-    expect(library.peek()?.root).toBe(first);
+    const switched = workspace.open(second, "approved");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(workspace.peek()?.root).toBe(first);
 
     writing.open();
     await firstWrite;
     expect((await switched).root).toBe(second);
-    await expect(queued).rejects.toThrow(`This plan was made in ${first}, and the workspace open now is ${second}`);
+    // A plan made in the first, applied once the second is open.
+    await expect(workspace.whileOpen(start, async () => void written.push("late"))).rejects.toThrow(
+      `This plan was made in ${first}, and the workspace open now is ${second}`
+    );
     expect(written).toEqual(["first"]);
+  });
+
+  it("lets a later open overtake an earlier one, and a close overtake an open under way", async () => {
+    const workspace = session();
+    const earlier = workspace.open(first, "default");
+    const later = workspace.open(second, "approved");
+    await expect(earlier).rejects.toThrow(`${first} was closed or replaced while it was opening.`);
+    expect((await later).root).toBe(second);
+    expect((await workspace.get()).root).toBe(second);
+
+    const closing = workspace.open(third, "approved");
+    workspace.close("Closed by the test.");
+    await expect(closing).rejects.toThrow(/closed or replaced/);
+    await expect(workspace.get()).rejects.toThrow("Closed by the test.");
+  });
+
+  it("names the workspace, and says whether it is Cloud, as the page is told of it", async () => {
+    const opened = await session().open(first, "default");
+    expect(opened).toMatchObject({ root: first, name: "First", kind: "folder", cloud: false, backupDir: backups });
+    expect(opened.folder.files.map((f) => f.name)).toEqual(["First Song.pro"]);
+  });
+
+  it("hands a plan back once, with the workspace it was made in", async () => {
+    const workspace = session();
+    const start = (await workspace.open(first, "default")) as Awaited<ReturnType<WorkspaceSession["open"]>> & { backupDir: string };
+    const plan = workspace.keep(start, []);
+    expect(workspace.take(plan.id).made).toEqual({ root: first, backupDir: backups });
+    expect(() => workspace.take(plan.id)).toThrow(/No such plan/);
   });
 });
