@@ -32,8 +32,8 @@ one ProPresenter has open; the assistant opens another once you approve.
 
 - **Workspaces:**
   - `read_workspace`: say which workspace is open, whether it can be edited, and what to know before trusting it.
-  - `switch_workspace`: open another workspace in place of this one, once you approve.
   - `find_workspaces`: find the ProPresenter workspaces on this computer.
+  - `switch_workspace`: open another workspace in place of this one, once you approve.
   - `export_workspace`: write every song to a folder, as JSON and text.
   - `compare_workspaces`: compare the workspace with another, once you approve, into a side-by-side report.
 - **Presentations:**
@@ -41,7 +41,6 @@ one ProPresenter has open; the assistant opens another once you approve.
   - `read_presentation`: read a presentation's slides line by line, with groups, macros, dates, notes and arrangements, or its revisions.
   - `read_configuration`: read ProPresenter's configured groups and macros, names exactly as stored.
   - `list_themes`: list the themes and the slide styles each offers.
-  - `preview_style`: preview giving a presentation a theme slide's look, without changing it.
   - `find_duplicates`: find songs saved more than once, exact copies and variants apart.
 - **Playlists and media bin:**
   - `read_playlists`: read the presentation playlists, or the media bin.
@@ -51,6 +50,7 @@ one ProPresenter has open; the assistant opens another once you approve.
   - `read_rules`: read the team's `RULES.md` and the `rules.json` compiled from it.
   - `save_rules`: check and save the team's rules as `rules.json`.
 - **Editing:**
+  - `preview_style`: preview giving a presentation a theme slide's look, without changing it.
   - `plan_edits`: work out changes to slides, text or structure, without writing anything.
   - `plan_revert`: work out the changes that put a ProPresenter 22 presentation back as it read at a revision.
   - `plan_sync`: plan what your decisions on a comparison take from the other workspace.
