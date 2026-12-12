@@ -60,10 +60,13 @@ a group renamed or dropped, a slide removed or added with the other's words
 (made from a slide beside it with the same macros), a macro swapped or added. The
 plan is a review folder; ask the MCP server, with the base workspace open, to
 `open_review` it. Every change starts ticked on that page: untick what you
-do not want, since once the page has been shown, `apply_edits` writes what is
-left ticked, under the same four guards as any edit. Your picks are a
-proposal, not the approval: nothing is written before that page has shown
-you every change. What cannot
+do not want, then tell the assistant you are done, and only then should it
+call `apply_edits`, which writes what is left ticked under the same four
+guards as any edit. Your picks are a proposal, not the approval. The server
+refuses to write before the page has loaded the review, but it cannot tell
+whether you have read it: where your client can ask, it asks you to confirm
+the set left ticked; where it cannot, what is ticked is written as it
+stands. What cannot
 be planned, a group only the other workspace has, a slide with no slide of the
 same macros beside it to be made from, or a change the file refuses, is
 listed with why in `sync.txt`. Through the MCP server,

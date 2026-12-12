@@ -25,13 +25,16 @@ through yourself. That page only reads. To change what you find there, turn
 editing on if it is off, ask the assistant to plan the changes for review,
 and choose them on the review page it opens.
 
-Where your client can ask you a question mid-task (MCP *elicitation*), it
-asks you which changes to make before any is written. Where it cannot, a
-plan is never written from the conversation alone: the assistant plans the
-changes for review instead, and on the review page it opens every change
-starts ticked, so untick what you do not want; once that page has been shown,
-the changes left ticked there are written without asking again. To have it
-never change your workspace, start it with `--workspace-read-only`. The tools that
+A plan the assistant makes in the conversation is written only where your
+client can ask you a question mid-task (MCP *elicitation*): it asks you,
+change by change, which to make. With any client, a plan made for review,
+`plan_sync`'s and `plan-sync`'s included, is chosen on the review page the
+assistant opens: every change starts ticked there, so untick what you do not
+want, and tell the assistant when you are done. The server writes nothing
+before that page has loaded the review. Where your client can ask, it then
+asks you only to confirm the set left ticked; where it cannot, that set is
+written as it stands. To have it never change your workspace, start it with
+`--workspace-read-only`. The tools that
 write a whole workspace to a folder ([below](#a-whole-workspace)) still make their new folder there,
 never inside, nor holding, a workspace they read, and never over a file. Close a song in
 ProPresenter before editing it: ProPresenter may save its own copy over the
