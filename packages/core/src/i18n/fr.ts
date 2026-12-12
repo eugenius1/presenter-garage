@@ -854,6 +854,7 @@ export const fr: Dictionary = {
       textBoxes: "le nombre de zones de texte",
       otherElements: "le nombre d’autres éléments",
       elementOrder: "quel élément est au-dessus de quel autre",
+      buildOrder: "l’ordre d’apparition des éléments",
       boxFont: "la police propre de la zone de texte",
       rtfFonts: "la police du texte",
       rtfSizes: "la taille du texte",

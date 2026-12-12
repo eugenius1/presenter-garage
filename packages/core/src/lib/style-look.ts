@@ -6,7 +6,7 @@ import { formatColor } from "./model";
 import { shownBounds } from "./presentation";
 import { decodeRtf, extractLines } from "./rtf";
 import { RTF_KINDS, rtfLook, type RtfKind, type RtfLook } from "./rtf-look";
-import { isTextElement, restyleRtf, slideOf, type SlideStyle } from "./style";
+import { isTextElement, restyleRtf, slideOf, wordSources, type SlideStyle } from "./style";
 
 /**
  * Whether a slide has a style's look: what the `slide-style` rule reports,
@@ -44,6 +44,8 @@ export type LookProperty =
   | "otherElements"
   /** Which elements, text boxes or others, lie above which: the order the slide holds them in. */
   | "elementOrder"
+  /** The order the elements build in, each named by the element it builds. */
+  | "buildOrder"
   /** The font a text box gives text typed into it later, named any way that is still the same font. */
   | "text.attributes.font"
   /** What the RTF sets, by kind. */
@@ -72,7 +74,9 @@ interface PreparedLook {
   /** The slide apart from its elements, as {@link plainSlide} has it. */
   slide: any;
   /** Each element's kind, a text box (`true`) or another, and its name, in the order the style holds them. */
-  order: { text: boolean; name: string }[];
+  order: Placed[];
+  /** The elements in the order they build ({@link buildOrderOf}). */
+  builds: Placed[];
   text: { plain: any; font: any; rtf: string; looks: Map<string, RtfLook> }[];
   /** The other elements, any text they carry their own: restyling copies them as they are. */
   other: { plain: any; font: any; look: RtfLook }[];
@@ -87,6 +91,7 @@ function prepare(style: SlideStyle): PreparedLook {
     look = {
       slide: plainSlide(style.baseSlide),
       order: orderOf(elements),
+      builds: buildOrderOf(style.baseSlide),
       text: elements.filter(isTextElement).map((w) => ({
         plain: plainElement(w),
         font: w.element.text.attributes?.font,
@@ -127,8 +132,40 @@ function styleRtfLook(box: PreparedLook["text"][number], lines: readonly string[
   return look;
 }
 
+/** An element as an order names it: its kind, its place among the elements of its kind, as they are paired, and its name. */
+interface Placed {
+  text: boolean;
+  index: number;
+  name: string;
+}
+
 /** Each element's kind and name, in the order a slide holds them: what stacks above what. */
-const orderOf = (elements: readonly any[]) => elements.map((e) => ({ text: isTextElement(e), name: String(e?.element?.name ?? "") }));
+function orderOf(elements: readonly any[]): Placed[] {
+  const counts = { text: 0, other: 0 };
+  return elements.map((e) => {
+    const text = isTextElement(e);
+    return { text, index: text ? counts.text++ : counts.other++, name: String(e?.element?.name ?? "") };
+  });
+}
+
+/**
+ * The elements of `slide` (an `rv.data.Slide`) in the order they build, each
+ * as {@link orderOf} places it: a slide's uuids are not its style's, so an
+ * order is compared by which element of each kind it names. A build naming
+ * no element of the slide is placed nowhere (`index` -1).
+ */
+function buildOrderOf(slide: any): Placed[] {
+  const elements: any[] = slide?.elements ?? [];
+  const placed = orderOf(elements);
+  const byUuid = new Map<string, Placed>();
+  elements.forEach((e, i) => {
+    const uuid = e?.element?.uuid?.string;
+    if (uuid) byUuid.set(String(uuid).toLowerCase(), placed[i]);
+  });
+  return (slide?.element_build_order ?? []).map((u: any) => byUuid.get(String(u?.string ?? "").toLowerCase()) ?? { text: false, index: -1, name: "" });
+}
+
+const samePlaces = (a: readonly Placed[], b: readonly Placed[]) => a.length === b.length && a.every((p, i) => p.text === b[i].text && p.index === b[i].index);
 
 /** The lines a box shows, the blank padding above and below aside, as restyling counts them. */
 function shownLines(rtf: string): string[] {
@@ -157,6 +194,10 @@ export function compareLook(slide: any, style: SlideStyle): LookComparison {
   // each in another order -- a shape above the words rather than below --
   // would pass unseen.
   else if (mine.text.length === theirs.text.length && orderOf(elements).some((e, i) => e.text !== theirs.order[i].text)) differences.add("elementOrder");
+  // The order they build in, which restyling brings with the elements, among the same elements.
+  if (mine.text.length === theirs.text.length && mine.other.length === theirs.other.length && !samePlaces(buildOrderOf(slide?.base_slide), theirs.builds)) {
+    differences.add("buildOrder");
+  }
 
   let boxFont = false;
   mine.text.forEach((wrapper, i) => {
@@ -236,16 +277,23 @@ export function lookChanges(slide: any, style: SlideStyle): LookChange[] {
     for (const kind of RTF_KINDS) if (other.look[kind].length > 0) found.add(`rtf.${kind}`);
     if (other.font) found.add("text.attributes.font");
   }
+  // So is a text box the style adds, set as it sets the words restyling
+  // pours into it: the slide's words from the box in the same place among
+  // those with words (`restyle()`), whichever kind held them.
+  const sources = wordSources(slide);
+  const added = theirs.text.slice(mine.text.length).map((box, j) => styleRtfLook(box, sources[mine.text.length + j]?.lines ?? []));
+  for (const [j, look] of added.entries()) {
+    for (const kind of RTF_KINDS) if (look[kind].length > 0) found.add(`rtf.${kind}`);
+    if (theirs.text[mine.text.length + j].font) found.add("text.attributes.font");
+  }
   const pairs = (was: string[], now: string[]) => ({ was: was.join(" | ") || "—", now: now.join(" | ") || "—" });
   /** Every index of two lists, the longer's included, so an element paired with nothing is said too. */
   const across = (a: readonly unknown[], b: readonly unknown[]) => Array.from({ length: Math.max(a.length, b.length) }, (_, i) => i);
   return [...found].map((property): LookChange => {
     if (property === "textBoxes") return { property, was: String(mine.text.length), now: String(theirs.text.length) };
     if (property === "otherElements") return { property, was: String(mine.other.length), now: String(theirs.other.length) };
-    if (property === "elementOrder") {
-      const order = (each: readonly { text: boolean; name: string }[]) => each.map((e) => e.name || "—").join(", ");
-      return { property, was: order(orderOf(elements)), now: order(theirs.order) };
-    }
+    if (property === "elementOrder") return { property, was: placesSaid(orderOf(elements)), now: placesSaid(theirs.order) };
+    if (property === "buildOrder") return { property, was: placesSaid(buildOrderOf(slide?.base_slide)), now: placesSaid(theirs.builds) };
     if (property.startsWith("slide.")) {
       const at = property.split(".").slice(1);
       return { property, was: said(valueAt(plainSlide(slide?.base_slide), at)), now: said(valueAt(theirs.slide, at)) };
@@ -263,6 +311,7 @@ export function lookChanges(slide: any, style: SlideStyle): LookChange[] {
         const other = theirs.text[i];
         each(listed(rtfLook(text)), listed(other && styleRtfLook(other, shownLines(text))));
       });
+      for (const look of added) each("—", listed(look));
       // A shape the style adds is said with its text; one taken away, not (see above).
       theirs.other.forEach((other, i) => {
         const wrapper = mine.other[i];
@@ -282,6 +331,9 @@ export function lookChanges(slide: any, style: SlideStyle): LookChange[] {
     return { property, ...pairs(was, now) };
   });
 }
+
+/** Elements in an order, each by its name, or by its kind where it has none. */
+const placesSaid = (order: readonly Placed[]) => order.map((e) => e.name || (e.index < 0 ? "—" : e.text ? "(text box)" : "(other element)")).join(", ") || "—";
 
 /** A look's list as said: a value the lines after it repeat said once, with how many (`75 ×3`). */
 function runs(values: readonly string[]): string[] {

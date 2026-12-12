@@ -106,6 +106,22 @@ describe("a restyled slide, read back", () => {
     expect(slideOf(unnamed).base_slide.uuid ?? null).toBeNull();
   });
 
+  it("gives each of the style's guides a uuid of its own, one the style holds without one too", () => {
+    const guided = model((slide) => {
+      slide.template_guidelines = [{ uuid: { string: "6A1DE000-0000-4000-8000-000000000001" }, location: 840 }, { location: 120 }];
+    });
+    const planned = plan(raw, guided);
+    const after = structuredClone(raw);
+    applyStyle.toMessage(after, planned);
+    const guides = slideOf(after).template_guidelines;
+    expect(guides.map((g: Json) => g.location)).toEqual([840, 120]);
+    const uuids = guides.map((g: Json) => g.uuid?.string);
+    expect(uuids.every((u: string | undefined) => /^[0-9A-F-]{36}$/.test(u ?? ""))).toBe(true);
+    expect(new Set([...uuids, "6A1DE000-0000-4000-8000-000000000001"]).size).toBe(3);
+    // Planned, so the check makes the same one.
+    expect(applyStyle.check!(raw, after, planned, {} as never)).toBe(true);
+  });
+
   it("has the slide's words, each in the box that held it, and the style's look", () => {
     const slide = slideOf(restyled());
     expect(restyleReadsBack(slide, change)).toBe(true);

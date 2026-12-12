@@ -75,6 +75,7 @@ const LOOK_PROPERTIES: Partial<Record<string, keyof I18n["t"]["rules"]["lookProp
   textBoxes: "textBoxes",
   otherElements: "otherElements",
   elementOrder: "elementOrder",
+  buildOrder: "buildOrder",
   "text.attributes.font": "boxFont",
   "rtf.fonts": "rtfFonts",
   "rtf.sizes": "rtfSizes",

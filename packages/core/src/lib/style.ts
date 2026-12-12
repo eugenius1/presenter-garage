@@ -636,6 +636,12 @@ export function styleUuids(target: any, style: SlideStyle): [string, string][] {
   for (const uuid of [...ownUuids({ elements: style.baseSlide.elements }), ...guides]) {
     if (!out.has(uuid.toLowerCase())) out.set(uuid.toLowerCase(), [uuid, caseLike(uuid, crypto.randomUUID())]);
   }
+  // A guide the style holds without a uuid is given one all the same, as
+  // every guide on a slide is its own: planned here, under a key no uuid
+  // can be, so that writing it and checking it give the same one.
+  prepared.guidelines.forEach((guide: any, i: number) => {
+    if (!guide.uuid?.string) out.set(guideKey(i), [guideKey(i), crypto.randomUUID().toUpperCase()]);
+  });
   return [...out.values()];
 }
 
@@ -674,12 +680,17 @@ export function restyle(target: any, style: PreparedStyle, renamed: ReadonlyMap<
   copy.guidelines = target.base_slide?.guidelines ?? [];
 
   target.base_slide = copy;
-  target.template_guidelines = style.guidelines.map((guide: any) => {
+  target.template_guidelines = style.guidelines.map((guide: any, i: number) => {
     const fresh = wireCopy(AlignmentGuide, guide);
     remapUuids(fresh, renamed);
+    const planned = fresh.uuid?.string ? undefined : renamed.get(guideKey(i));
+    if (planned) fresh.uuid = { string: planned };
     return fresh;
   });
 }
+
+/** The key {@link styleUuids} plans a new uuid under for a style's guide that has none: its place among the guides. */
+export const guideKey = (i: number) => `guide ${i}`;
 
 /**
  * Whether an RTF closes every group it opens, escaped braces aside, and
@@ -687,7 +698,10 @@ export function restyle(target: any, style: PreparedStyle, renamed: ReadonlyMap<
  * right from a document whose groups do not, or that ends before its words.
  */
 export function balanced(rtf: string): boolean {
-  const end = rtf.replace(/[\s\0]+$/, "").length;
+  // Its end, the whitespace and NULs after it aside: scanned back from the
+  // end, as a pattern anchored there would retry every run of spaces inside.
+  let end = rtf.length;
+  while (end > 0 && /[\s\0]/.test(rtf[end - 1])) end--;
   let depth = 0;
   for (let i = 0; i < end; i++) {
     if (rtf[i] === "\\") i++;

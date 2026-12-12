@@ -843,6 +843,7 @@ export const en = {
       textBoxes: "how many text boxes",
       otherElements: "how many other elements",
       elementOrder: "which element lies above which",
+      buildOrder: "the order the elements build in",
       boxFont: "the text box's own font",
       rtfFonts: "the text's font",
       rtfSizes: "the text's size",

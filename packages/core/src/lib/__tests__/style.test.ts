@@ -162,6 +162,12 @@ describe("restyling one box", () => {
     expect(balanced("{\\rtf1 a}}{")).toBe(false);
     expect(balanced("{\\rtf1 {\\b a} \\} b}\n\u0000")).toBe(true);
     expect(balanced("{\\rtf1 a")).toBe(false);
+    // A long run of spaces inside, which a pattern for the end would retry from every one of.
+    const spaced = `{\\rtf1 A${" ".repeat(200_000)}B}`;
+    const start = performance.now();
+    expect(balanced(spaced)).toBe(true);
+    expect(balanced(`${spaced}${" ".repeat(200_000)}`)).toBe(true);
+    expect(performance.now() - start).toBeLessThan(500);
   });
 
   it("writes as many fallback characters as the style says escapes have", () => {
@@ -498,7 +504,7 @@ describe.skipIf(!hasRealLibrary)("applying a style across a real workspace", () 
       // Not a presentation at all: the checker reports those.
       if (examine(file, bytes).report.error) continue;
       try {
-        restyled += applyStyle(bytes, style).plan.filter((p) => !p.skip).length;
+        restyled += applyStyle(bytes, style).written;
       } catch (e) {
         if ((e as StyleError).code !== "lossy") refused.push(`${file}: ${(e as Error).message}`);
       }

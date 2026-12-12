@@ -324,9 +324,12 @@ function restyleOps(root: any, message: RawDoc, change: StyleApply): StructureOp
   const read = slideIn(message, change);
   if (!read || !plannedOn(read, change)) throw new FixError("stale");
   const base = slide?.base_slide;
-  // The document's elements one for one the conversion's, by uuid.
-  if (!isObject(base) || !Array.isArray(base.elements)) throw new FixError("documentShape");
-  const uuids = base.elements.map((wrapper: any) => {
+  // The document's elements one for one the conversion's, by uuid: a slide
+  // with no list holds none, as the conversion reads it.
+  if (!isObject(base)) throw new FixError("documentShape");
+  const held = base.elements ?? [];
+  if (!Array.isArray(held)) throw new FixError("documentShape");
+  const uuids = held.map((wrapper: any) => {
     const element = valueAt(wrapper, locate(wrapper, ["element"]) ?? []);
     return isObject(element) && typeof element.uuid === "string" ? element.uuid : "";
   });
@@ -340,6 +343,9 @@ function restyleOps(root: any, message: RawDoc, change: StyleApply): StructureOp
   const elements = items(elementList);
   const order = child(loro.slide, "element_build_order");
   if (elements.length !== style.baseSlide.elements.length) throw new FixError("documentShape");
+  // A guide without a uuid is given one in a `.pro` file (`styleUuids()`);
+  // here that would be a container no copy makes, so the slide is refused.
+  if ((style.guidelines ?? []).some((guide: any) => !guide?.uuid?.string)) throw new FixError("documentShape");
   checkOwned(
     { elements: style.baseSlide.elements, order: style.baseSlide.element_build_order, guides: style.guidelines ?? [] },
     change.uuids,

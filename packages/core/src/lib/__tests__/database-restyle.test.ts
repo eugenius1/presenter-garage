@@ -76,6 +76,17 @@ function baseOf(root: Json, change: StyleApply): Json {
   return valueAt(action, locate(action, ["slide", "presentation"])!).base_slide;
 }
 
+/** The style the changes here carry, its guides without their uuids. */
+function unnamedLook(): Uint8Array {
+  const style = presentationStyle(styleSong(), 0);
+  const guidelines = style.guidelines!.map((guide: Json) => {
+    const copy = { ...guide };
+    delete copy.uuid;
+    return copy;
+  });
+  return encodeLook({ ...style, guidelines });
+}
+
 /** A typed map's node under a path of keys. */
 const at = (node: TypedNode, ...keys: string[]): TypedNode => keys.reduce((n, k) => n.value[k], node);
 
@@ -174,6 +185,23 @@ describe("a slide given a style's look in a database document", () => {
     const notAList = structuredClone(root);
     baseOf(notAList, change).element_build_order = "a value";
     expect(refusal(() => planDatabaseEdit(notAList, [change]))).toBe("documentShape");
+    // A slide with no elements at all, as a list not there or one held as nothing: the style's put in.
+    for (const none of [undefined, null]) {
+      const empty = structuredClone(root);
+      const base = baseOf(empty, change);
+      if (none === undefined) delete base.elements;
+      else base.elements = none;
+      const emptied = plan(empty);
+      expect(planDatabaseEdit(empty, [emptied]).ops).toContainEqual(expect.objectContaining({ op: "put", key: "elements" }));
+      // Elements held as a value, which the conversion reads as none too: not a list to put them in.
+      base.elements = "a value";
+      expect(refusal(() => planDatabaseEdit(empty, [emptied]))).toBe("documentShape");
+    }
+
+    // A style guide without a uuid, which a `.pro` file is given one for: here it would be a container no copy makes.
+    const unnamed = structuredClone(change.style.loro!);
+    delete unnamed.guides!.value[0].value.uuid;
+    expect(refusal(() => planDatabaseEdit(root, [{ ...change, style: { ...change.style, loro: unnamed, look: unnamedLook() } }]))).toBe("documentShape");
 
     const sized = structuredClone(change.style.loro!);
     sized.slide.value.size = { type: "Map", value: { width: { type: "Value", value: 1280 }, height: { type: "Value", value: 720 } } };
