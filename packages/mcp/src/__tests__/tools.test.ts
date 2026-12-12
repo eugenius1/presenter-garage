@@ -6,14 +6,16 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
-import { CATALOGUE, type OperationContext } from "@presenter-garage/node/operations/catalogue";
+import { CATALOGUE, readIn, writeWhole, type OperationContext } from "@presenter-garage/node/operations/catalogue";
 import { WorkspaceSession } from "@presenter-garage/node/session";
 import { registerOperations, type OwnRun } from "../tools";
 import { callTool } from "./connect";
 
 /**
  * A growing answer read while the workspace is switched is neither kept for
- * its next pages nor written to `out`: it could be either workspace's.
+ * its next pages nor written to `out`: it could be either workspace's. And
+ * no workspace is opened while one is written to `out`, which was checked
+ * against the workspace open, not the one opened next.
  */
 
 let tmp: string;
@@ -74,5 +76,46 @@ describe("a growing answer read while the workspace is switched", () => {
     const switched = await call({ out });
     expect([switched.isError, switched.text]).toEqual([true, expect.stringMatching(/switched while it was being read/)]);
     expect(fs.existsSync(out) ? fs.readdirSync(out) : []).toEqual([]);
+  });
+});
+
+describe("an answer written whole to `out`", () => {
+  const whole = { notes: [1, 2], said: "yes" };
+  /** A session with `first` open. */
+  async function opened() {
+    const session = new WorkspaceSession({ registered: async () => [], workspaceReadOnly: true });
+    await session.open(first, "default");
+    return session;
+  }
+  const listing = (dir: string) => (fs.existsSync(dir) ? fs.readdirSync(dir) : []);
+
+  it("is written whole, and answered with its counts", async () => {
+    const session = await opened();
+    const answer = await writeWhole("read_review", ["notes"], whole, path.join(tmp, "whole"), readIn(session));
+    expect(answer).toMatchObject({ said: "yes", counts: { notes: 2 } });
+    expect(JSON.parse(fs.readFileSync(answer.file, "utf8"))).toEqual(whole);
+  });
+
+  it("is written nowhere once another workspace is open, though `out` is outside the one it was read from", async () => {
+    const session = await opened();
+    const read = readIn(session);
+    await session.open(second, "approved");
+    const out = path.join(second, "results");
+    await expect(writeWhole("read_review", ["notes"], whole, out, read)).rejects.toThrow("switched while it was being read");
+    expect(listing(out)).toEqual([]);
+  });
+
+  it("is written before a workspace asked for while it is written opens, never into it once it has", async () => {
+    const session = await opened();
+    const out = path.join(second, "held");
+    const seen: string[][] = [];
+    session.onChange(() => seen.push(listing(out)));
+    // Read and ready before the write begins, so only the session's hold keeps it from opening first.
+    const pending = await session.prepare(second, "approved");
+    const writing = writeWhole("read_review", ["notes"], whole, out, readIn(session));
+    const [answer] = await Promise.all([writing, pending.commit()]);
+    // The switch waited for the write: by the time it opened, the file was there, whole.
+    expect(seen).toEqual([[path.basename(answer.out)]]);
+    expect(session.peek()?.root).toBe(second);
   });
 });

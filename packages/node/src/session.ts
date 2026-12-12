@@ -29,6 +29,9 @@ import { applyPlan, type AppliedFile } from "./apply";
  * every write is `applyPlan()`'s, under AGENTS.md's four guards.
  */
 
+/** Why what was read of a workspace switched from meanwhile is neither kept nor written. */
+export const SWITCHED = "The workspace was switched while it was being read, so nothing was kept or written. Ask again.";
+
 /** Where the workspace open now came from. */
 export type WorkspaceSource =
   /** None was named: the client's roots name none, so ProPresenter's own. See `defaultWorkspaceDir()`. */
@@ -367,6 +370,19 @@ export class WorkspaceSession {
     return this.locking(async () => {
       refuseUnlessOpen(expected, this.current);
       return write();
+    });
+  }
+
+  /**
+   * Run `work` with `at` (or nothing) still the workspace open, holding off
+   * every open's commit until it is done: refused with `SWITCHED`, doing
+   * nothing, if another was opened first. For what is written outside the
+   * workspace from a reading of it, which a switch would make another's.
+   */
+  whileStill<T>(at: OpenedWorkspace | undefined, work: () => Promise<T>): Promise<T> {
+    return this.locking(async () => {
+      if (this.current?.serial !== at?.serial) throw new UserError(SWITCHED);
+      return work();
     });
   }
 

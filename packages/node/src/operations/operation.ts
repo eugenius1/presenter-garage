@@ -1,6 +1,5 @@
-import fs from "node:fs/promises";
 import { z } from "zod";
-import type { OpenedWorkspace, WorkspaceSession } from "../session";
+import { SWITCHED, type OpenedWorkspace, type WorkspaceSession } from "../session";
 import type { Review } from "../review";
 import { absoluteFolder, writeOut } from "../commands/out-folder";
 import { UserError } from "../workspace";
@@ -154,23 +153,28 @@ export async function writing<T>(run: () => Promise<T>): Promise<T> {
 export interface ReadIn {
   readonly roots: readonly string[];
   stillOpen(): boolean;
+  /** Run `work` with it still open, no other opened until `work` is done; refused with `SWITCHED` once another is. */
+  hold<T>(work: () => Promise<T>): Promise<T>;
 }
 
 /** The workspace `session` has open now, or `at`, taken before the answer is read. */
 export function readIn(session: WorkspaceSession, at: OpenedWorkspace | undefined = session.peek()): ReadIn {
-  return { roots: at ? [at.root] : [], stillOpen: () => session.peek()?.serial === at?.serial };
+  return {
+    roots: at ? [at.root] : [],
+    stillOpen: () => session.peek()?.serial === at?.serial,
+    hold: (work) => session.whileStill(at, work),
+  };
 }
 
-/** Why an answer read while the workspace was switched is neither kept nor given. */
-export const SWITCHED = "The workspace was switched while it was being read, so nothing was kept or written. Ask again.";
+export { SWITCHED };
 
 /**
  * A growing answer written whole to a new folder inside `out`, as one JSON
  * file named for the operation, and answered with what it says less its
  * lists under `keys`: their counts, and where the file is. Kept out of the
- * workspace it was read from and out of `also`; and written nowhere if
- * another workspace is opened before it is written, the folder taken away
- * again if that happens while it is.
+ * workspace it was read from and out of `also`, with that workspace held
+ * open while it is written: written nowhere if another was opened since it
+ * was read, and no other opened until it is.
  */
 export async function writeWhole(
   name: string,
@@ -180,18 +184,14 @@ export async function writeWhole(
   read: ReadIn,
   also: readonly string[] = []
 ) {
-  if (!read.stillOpen()) throw new UserError(SWITCHED);
-  return writing(() =>
-    writeOut(outFolder(out), name, [...new Set([...read.roots, ...also])], async (folder) => {
-      const file = await folder.put(`${name}.json`, `${JSON.stringify(result, null, 1)}\n`);
-      // Made a moment ago by this run, holding only that file: taken away so whatever is open now is as it was.
-      if (!read.stillOpen()) {
-        await fs.rm(folder.dir, { recursive: true, force: true });
-        throw new UserError(SWITCHED);
-      }
-      const rest = Object.fromEntries(Object.entries(result).filter(([key]) => !keys.includes(key)));
-      const counts = Object.fromEntries(keys.filter((key) => Array.isArray(result[key])).map((key) => [key, (result[key] as unknown[]).length]));
-      return { ...rest, out: folder.dir, file, counts };
-    })
+  return read.hold(() =>
+    writing(() =>
+      writeOut(outFolder(out), name, [...new Set([...read.roots, ...also])], async (folder) => {
+        const file = await folder.put(`${name}.json`, `${JSON.stringify(result, null, 1)}\n`);
+        const rest = Object.fromEntries(Object.entries(result).filter(([key]) => !keys.includes(key)));
+        const counts = Object.fromEntries(keys.filter((key) => Array.isArray(result[key])).map((key) => [key, (result[key] as unknown[]).length]));
+        return { ...rest, out: folder.dir, file, counts };
+      })
+    )
   );
 }

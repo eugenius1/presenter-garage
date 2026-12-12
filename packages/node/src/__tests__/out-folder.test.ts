@@ -3,7 +3,6 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { writeOut, type OutFolder } from "../commands/out-folder";
-import { writeWhole, type ReadIn } from "../operations/operation";
 
 /**
  * Where a run writes: a new folder of its own inside the one it is given,
@@ -114,36 +113,5 @@ describe("writeOut", () => {
         await folder.mkdir("text/a");
       })
     ).rejects.toThrow("this run did not make it");
-  });
-});
-
-describe("writeWhole", () => {
-  /** Read from `root`, open until `open` says otherwise. */
-  const read = (root: string, open: () => boolean): ReadIn => ({ roots: [root], stillOpen: open });
-  const whole = { notes: [1, 2], said: "yes" };
-
-  it("writes the answer whole, and answers with its counts", async () => {
-    const out = path.join(tmp, "whole");
-    const answer = await writeWhole("read_review", ["notes"], whole, out, read(path.join(tmp, "workspace"), () => true));
-    expect(answer).toMatchObject({ said: "yes", counts: { notes: 2 } });
-    expect(JSON.parse(fs.readFileSync(answer.file, "utf8"))).toEqual(whole);
-  });
-
-  it("writes nothing for an answer read while another workspace was opened", async () => {
-    const out = path.join(tmp, "switched-before");
-    await expect(writeWhole("read_review", ["notes"], whole, out, read(path.join(tmp, "workspace"), () => false))).rejects.toThrow(
-      "was switched while it was being read"
-    );
-    expect(fs.existsSync(out)).toBe(false);
-  });
-
-  it("takes its folder away again when another workspace is opened as it is written", async () => {
-    const out = path.join(tmp, "switched-during");
-    let asked = 0;
-    // Open as it is checked first, and another by the time the file is written.
-    const during = read(path.join(tmp, "workspace"), () => ++asked === 1);
-    await expect(writeWhole("read_review", ["notes"], whole, out, during)).rejects.toThrow("was switched while it was being read");
-    expect(asked).toBe(2);
-    expect(fs.readdirSync(out)).toEqual([]);
   });
 });
