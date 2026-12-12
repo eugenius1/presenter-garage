@@ -30,8 +30,11 @@ client can show you a form mid-task (MCP form *elicitation*; URL elicitation
 alone is not enough): it asks you, change by change, which to make. With any client, a plan made for review,
 `plan_sync`'s and `plan-sync`'s included, is chosen on the review page the
 assistant opens: every change starts ticked there, so untick what you do not
-want, wait until the page says *All choices saved* (it saves each choice a
-moment after you make it), and then tell the assistant you are done. The
+want, and wait until the page says your choices are saved (it saves each a
+moment after you make it): *All choices saved*, in the page's language
+(*Tous les choix sont enregistrés* in French), or, after you save a
+read-only copy, the line naming that copy, which it shows only once every
+choice has saved. Then tell the assistant you are done. The
 server writes nothing before that page has loaded the review. Where your
 client can show a form, it then asks you only to confirm the set left
 ticked; where it cannot, that set is written as it stands. To have it never change your workspace, start it with

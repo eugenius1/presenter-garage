@@ -60,8 +60,11 @@ a group renamed or dropped, a slide removed or added with the other's words
 (made from a slide beside it with the same macros), a macro swapped or added. The
 plan is a review folder; ask the MCP server, with the base workspace open, to
 `open_review` it. Every change starts ticked on that page: untick what you
-do not want, wait until the page says *All choices saved* (it saves each
-choice a moment after you make it), then tell the assistant you are done,
+do not want, and wait until the page says your choices are saved (it saves
+each a moment after you make it): *All choices saved*, in the page's
+language (*Tous les choix sont enregistrés* in French), or, after you save a
+read-only copy, the line naming that copy, which it shows only once every
+choice has saved. Then tell the assistant you are done,
 and only then should it call `apply_edits`, which writes what is left ticked
 under the same four guards as any edit. Your picks are a proposal, not the
 approval. The server refuses to write before the page has loaded the
