@@ -74,6 +74,7 @@ export function lookPropertyName(t: I18n["t"], property: string): string {
 const LOOK_PROPERTIES: Partial<Record<string, keyof I18n["t"]["rules"]["lookProperties"]>> = {
   textBoxes: "textBoxes",
   otherElements: "otherElements",
+  elementOrder: "elementOrder",
   "text.attributes.font": "boxFont",
   "rtf.fonts": "rtfFonts",
   "rtf.sizes": "rtfSizes",

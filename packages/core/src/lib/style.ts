@@ -350,9 +350,16 @@ export function restyleRtf(styleRtf: string, lines: readonly string[]): string {
   const declared = [...before.matchAll(/\\uc(\d+)/g)].at(-1)?.[1];
   const fallback = "?".repeat(declared === undefined ? 1 : Number(declared));
 
+  // What the style puts between its first two lines can close a group the
+  // first line opened (`{\b A\par }B`), or open one the second closes. Once,
+  // that is the style's own nesting; put between every two lines it would
+  // close the document itself before the words end. So it goes as it is
+  // between the first two, and between any later two with every brace it
+  // does not match itself taken out.
+  const between = ownGroupsOnly(separator);
   let body = "";
   lines.forEach((line, i) => {
-    if (i > 0) body += separator;
+    if (i > 0) body += i === 1 ? separator : between;
     const text = escapeRtf(line, fallback);
     // A control word with nothing after it would swallow the first letter.
     // Only the tail matters, and it lies in `body` once there is one.
@@ -361,12 +368,30 @@ export function restyleRtf(styleRtf: string, lines: readonly string[]): string {
   });
 
   // The sample can straddle groups -- `{\b Gloire} nom` -- and cutting it
-  // out takes a brace with it; and what the style puts between lines, now
-  // put between every two, can open or close one of its own. Put back
-  // whatever the words leave unbalanced against the sample they replace.
+  // out takes a brace with it; and the words, with no second line, can lack
+  // a brace the style puts between its first two. Put back whatever the
+  // words leave unbalanced against the sample they replace.
   const depth = groupDepth(styleRtf.slice(start, end)) - groupDepth(body);
   const rebalance = depth < 0 ? "}".repeat(-depth) : "{".repeat(depth);
   return before + body + rebalance + styleRtf.slice(end);
+}
+
+/** `rtf` without the braces it does not match itself: one closing a group opened before it, or opening one it leaves open. Escaped braces are kept. */
+function ownGroupsOnly(rtf: string): string {
+  const unmatched = new Set<number>();
+  const open: number[] = [];
+  for (let i = 0; i < rtf.length; i++) {
+    if (rtf[i] === "\\") i++;
+    else if (rtf[i] === "{") open.push(i);
+    else if (rtf[i] === "}") {
+      if (open.length > 0) open.pop();
+      else unmatched.add(i);
+    }
+  }
+  for (const i of open) unmatched.add(i);
+  let out = "";
+  for (let i = 0; i < rtf.length; i++) if (!unmatched.has(i)) out += rtf[i];
+  return out;
 }
 
 /** Groups opened minus groups closed, ignoring escaped braces. */
@@ -656,5 +681,18 @@ export function restyle(target: any, style: PreparedStyle, renamed: ReadonlyMap<
   });
 }
 
-/** Whether every group an RTF opens it closes again, escaped braces aside: text can read back right from a document whose groups do not. */
-export const balanced = (rtf: string) => groupDepth(rtf) === 0;
+/**
+ * Whether an RTF closes every group it opens, escaped braces aside, and
+ * closes none it did not open, the document's own last: text can read back
+ * right from a document whose groups do not, or that ends before its words.
+ */
+export function balanced(rtf: string): boolean {
+  const end = rtf.replace(/[\s\0]+$/, "").length;
+  let depth = 0;
+  for (let i = 0; i < end; i++) {
+    if (rtf[i] === "\\") i++;
+    else if (rtf[i] === "{") depth++;
+    else if (rtf[i] === "}" && (--depth < 0 || (depth === 0 && i < end - 1))) return false;
+  }
+  return depth === 0;
+}

@@ -4,6 +4,7 @@ import { encodeLook, planStyle, presentationStyle, slideOf, type SkipReason, typ
 import { lookChanges } from "@presenter-garage/core/lib/style-look";
 import { cueKey, locate, type LoroKey, type TypedNode } from "@presenter-garage/core/lib/database-structure";
 import { uuidOf, type StyleLook } from "@presenter-garage/core/lib/structure";
+import { cueSeen } from "@presenter-garage/core/lib/edit-kinds/apply-style";
 import { FixError } from "@presenter-garage/core/lib/fixes";
 import { convertSnapshot, documentAt } from "./database";
 import { containerAt } from "./loro-edit";
@@ -205,7 +206,8 @@ export async function restylesOf(roots: readonly string[], request: ApplyStyles)
   // A file's restyle carries the document's own form only where it is written into one.
   const carried: StyleLook = target ? look : { name: look.name, ...(look.theme !== undefined && { theme: look.theme }), ...(look.from !== undefined && { from: look.from }), look: look.look };
   return {
-    requests: restyled.map((slideIndex) => ({ kind: "applyStyle" as const, path: file, slideIndex, style: carried })),
+    // Each tied to the slide as read here, which planning reads again: one changed in between is refused, not restyled unseen.
+    requests: restyled.map((slideIndex) => ({ kind: "applyStyle" as const, path: file, slideIndex, style: carried, seen: cueSeen(ordered[slideIndex].cue) })),
     report: { path: real, style: look.name, ...(look.theme !== undefined && { theme: look.theme }), restyled, leftAlone },
   };
 }

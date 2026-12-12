@@ -44,7 +44,7 @@ A song breaks the rule once, however many of its slides differ, and a
 comparison counts that break in every group with a slide that differs.
 
 Each slide is compared with the style the way ProPresenter applies one: its
-text boxes and other elements, each one's position and size, rotation,
+text boxes and other elements, which lies above which, each one's position and size, rotation,
 opacity, fill, outline, shadow and text settings, and what its text is set
 in (font, size, colour, capitals, alignment and the rest), the words
 themselves aside. What the text is set in is read as it is in effect on the

@@ -1,3 +1,6 @@
+// Kept whole: one comparison, a slide's look against a style's, from the
+// properties that differ (`compareLook`) to the words a person chooses by (`lookChanges`).
+
 import { messageType } from "./decode";
 import { formatColor } from "./model";
 import { shownBounds } from "./presentation";
@@ -39,6 +42,8 @@ export type LookProperty =
   | "textBoxes"
   /** How many elements besides its text boxes. */
   | "otherElements"
+  /** Which elements, text boxes or others, lie above which: the order the slide holds them in. */
+  | "elementOrder"
   /** The font a text box gives text typed into it later, named any way that is still the same font. */
   | "text.attributes.font"
   /** What the RTF sets, by kind. */
@@ -66,6 +71,8 @@ export interface LookComparison {
 interface PreparedLook {
   /** The slide apart from its elements, as {@link plainSlide} has it. */
   slide: any;
+  /** Each element's kind, a text box (`true`) or another, and its name, in the order the style holds them. */
+  order: { text: boolean; name: string }[];
   text: { plain: any; font: any; rtf: string; looks: Map<string, RtfLook> }[];
   /** The other elements, any text they carry their own: restyling copies them as they are. */
   other: { plain: any; font: any; look: RtfLook }[];
@@ -79,6 +86,7 @@ function prepare(style: SlideStyle): PreparedLook {
     const elements: any[] = style.baseSlide?.elements ?? [];
     look = {
       slide: plainSlide(style.baseSlide),
+      order: orderOf(elements),
       text: elements.filter(isTextElement).map((w) => ({
         plain: plainElement(w),
         font: w.element.text.attributes?.font,
@@ -119,6 +127,9 @@ function styleRtfLook(box: PreparedLook["text"][number], lines: readonly string[
   return look;
 }
 
+/** Each element's kind and name, in the order a slide holds them: what stacks above what. */
+const orderOf = (elements: readonly any[]) => elements.map((e) => ({ text: isTextElement(e), name: String(e?.element?.name ?? "") }));
+
 /** The lines a box shows, the blank padding above and below aside, as restyling counts them. */
 function shownLines(rtf: string): string[] {
   const lines = extractLines(rtf).map((l) => l.text);
@@ -142,6 +153,10 @@ export function compareLook(slide: any, style: SlideStyle): LookComparison {
   diff(plainSlide(slide?.base_slide), theirs.slide, ["slide"], differences);
   if (mine.text.length !== theirs.text.length) differences.add("textBoxes");
   if (mine.other.length !== theirs.other.length) differences.add("otherElements");
+  // Text boxes and other elements are each paired in order, so the same of
+  // each in another order -- a shape above the words rather than below --
+  // would pass unseen.
+  else if (mine.text.length === theirs.text.length && orderOf(elements).some((e, i) => e.text !== theirs.order[i].text)) differences.add("elementOrder");
 
   let boxFont = false;
   mine.text.forEach((wrapper, i) => {
@@ -193,7 +208,8 @@ export interface LookChange {
 
 /**
  * What restyling `slide` (an `rv.data.PresentationSlide`) with `style`
- * changes of its look, each property {@link compareLook} finds, as it is
+ * changes of its look, each property {@link compareLook} finds and every
+ * field of an element the style adds or restyling takes away, as it is
  * and as it would be: what a person is shown to choose by. A box font that
  * is another font is among them, though the rule only notes it: restyling
  * changes it all the same. Values are said as the file holds them, numbers
@@ -202,15 +218,34 @@ export interface LookChange {
  */
 export function lookChanges(slide: any, style: SlideStyle): LookChange[] {
   const { differences, boxFont } = compareLook(slide, style);
-  const properties = boxFont ? [...differences, "text.attributes.font"] : differences;
-  if (properties.length === 0) return [];
+  const found = new Set(differences);
+  if (boxFont) found.add("text.attributes.font");
+  if (found.size === 0) return [];
   const theirs = prepare(style);
   const elements: any[] = slide?.base_slide?.elements ?? [];
   const mine = { text: elements.filter(isTextElement), other: elements.filter((e) => !isTextElement(e)) };
+  // An element only one side has, one the style adds or one restyling takes
+  // away, is paired with nothing: every property it has is said, against "—".
+  const extras = <T>(a: readonly T[], b: readonly unknown[]) => a.slice(Math.min(a.length, b.length));
+  for (const wrapper of [...extras(mine.text, theirs.text), ...extras(mine.other, theirs.other)]) diff(plainElement(wrapper), undefined, [], found);
+  for (const box of [...extras(theirs.text, mine.text), ...extras(theirs.other, mine.other)]) diff(undefined, box.plain, [], found);
+  // Text a shape the style adds carries of its own is said too. Not the text
+  // of one taken away: its words, if it held the slide's, go into the
+  // style's boxes, not away.
+  for (const other of extras(theirs.other, mine.other)) {
+    for (const kind of RTF_KINDS) if (other.look[kind].length > 0) found.add(`rtf.${kind}`);
+    if (other.font) found.add("text.attributes.font");
+  }
   const pairs = (was: string[], now: string[]) => ({ was: was.join(" | ") || "—", now: now.join(" | ") || "—" });
-  return properties.map((property): LookChange => {
+  /** Every index of two lists, the longer's included, so an element paired with nothing is said too. */
+  const across = (a: readonly unknown[], b: readonly unknown[]) => Array.from({ length: Math.max(a.length, b.length) }, (_, i) => i);
+  return [...found].map((property): LookChange => {
     if (property === "textBoxes") return { property, was: String(mine.text.length), now: String(theirs.text.length) };
     if (property === "otherElements") return { property, was: String(mine.other.length), now: String(theirs.other.length) };
+    if (property === "elementOrder") {
+      const order = (each: readonly { text: boolean; name: string }[]) => each.map((e) => e.name || "—").join(", ");
+      return { property, was: order(orderOf(elements)), now: order(theirs.order) };
+    }
     if (property.startsWith("slide.")) {
       const at = property.split(".").slice(1);
       return { property, was: said(valueAt(plainSlide(slide?.base_slide), at)), now: said(valueAt(theirs.slide, at)) };
@@ -228,17 +263,22 @@ export function lookChanges(slide: any, style: SlideStyle): LookChange[] {
         const other = theirs.text[i];
         each(listed(rtfLook(text)), listed(other && styleRtfLook(other, shownLines(text))));
       });
-      mine.other.forEach((wrapper, i) => each(listed(rtfLook(elementRtf(wrapper.element))), listed(theirs.other[i]?.look)));
+      // A shape the style adds is said with its text; one taken away, not (see above).
+      theirs.other.forEach((other, i) => {
+        const wrapper = mine.other[i];
+        each(listed(wrapper && rtfLook(elementRtf(wrapper.element))), listed(other.look));
+      });
       return { property, ...pairs(was, now) };
     }
     if (property === "text.attributes.font") {
-      mine.text.forEach((wrapper, i) => each(fontSaid(wrapper.element.text.attributes?.font), fontSaid(theirs.text[i]?.font)));
-      mine.other.forEach((wrapper, i) => each(fontSaid(wrapper.element?.text?.attributes?.font), fontSaid(theirs.other[i]?.font)));
+      for (const i of across(mine.text, theirs.text)) each(fontSaid(mine.text[i]?.element.text.attributes?.font), fontSaid(theirs.text[i]?.font));
+      for (const i of across(mine.other, theirs.other)) each(fontSaid(mine.other[i]?.element?.text?.attributes?.font), fontSaid(theirs.other[i]?.font));
       return { property, ...pairs(was, now) };
     }
     const at = property.split(".");
-    mine.text.forEach((wrapper, i) => each(said(valueAt(plainElement(wrapper), at)), said(valueAt(theirs.text[i]?.plain, at))));
-    mine.other.forEach((wrapper, i) => each(said(valueAt(plainElement(wrapper), at)), said(valueAt(theirs.other[i]?.plain, at))));
+    const plain = (wrapper: any) => wrapper && plainElement(wrapper);
+    for (const i of across(mine.text, theirs.text)) each(said(valueAt(plain(mine.text[i]), at)), said(valueAt(theirs.text[i]?.plain, at)));
+    for (const i of across(mine.other, theirs.other)) each(said(valueAt(plain(mine.other[i]), at)), said(valueAt(theirs.other[i]?.plain, at)));
     return { property, ...pairs(was, now) };
   });
 }

@@ -113,10 +113,15 @@ describe("giving a song's slides a theme style through the MCP server", () => {
     const changes = planned.files[0].changes;
     expect(changes.map((c: any) => c.slideIndex)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(changes[0]).toMatchObject({ kind: "applyStyle", slideIndex: 1, style: "Pour importation", theme: "Louanges", lines: ["Fine here", " leading space"] });
-    // The song's boxes are not marked as text boxes, as a slide no theme filled often is not: counted, not paired.
+    // The song's boxes are not marked as text boxes, as a slide no theme filled often is not: counted, not
+    // paired, and the style's box said field by field against nothing.
     expect(changes[0].look).toEqual([
       { property: "textBoxes", was: "0", now: "1" },
       { property: "otherElements", was: "1", now: "0" },
+      { property: "info", was: "—", now: "3" },
+      { property: "bounds", was: "—", now: "origin (x 43, y 43), size (width 1835, height 986)" },
+      { property: "opacity", was: "—", now: "1" },
+      { property: "text.scale_behavior", was: "—", now: "2" },
     ]);
     expect(planned.restyles).toEqual([
       {
@@ -143,7 +148,7 @@ describe("giving a song's slides a theme style through the MCP server", () => {
     const first = requestedSchema.properties.change1;
     expect(first.title).toBe("1. Macro Song (slide 2, Couplet 1)");
     expect(first.description).toMatch(/^Slide given the style “Pour importation” of theme “Louanges”: every element on it replaced by the style's/);
-    expect(first.description).toMatch(/Its look: how many text boxes 0 → 1; how many other elements 1 → 0\./);
+    expect(first.description).toMatch(/Its look: how many text boxes 0 → 1; how many other elements 1 → 0; info — → 3; position and size — → origin/);
     expect(Object.values(requestedSchema.properties).map((p) => p.description).join("\n")).toContain("⟦1: given “Pour importation”⟧");
 
     expect(result).toMatchObject({ answer: "accept", files: [{ written: true, lines: 0, structural: 6 }] });

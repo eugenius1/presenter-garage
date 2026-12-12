@@ -544,6 +544,7 @@ export const fr: Dictionary = {
         notASlide: "ce n’est pas une diapositive : elle n’a pas d’apparence à changer",
         noStyleBox: "le style n’a pas de zone de texte où mettre les mots",
         moreText: "elle a plus de zones de texte que le style n’a de place, et les mots des autres seraient perdus",
+        changed: "la diapositive a changé pendant que le changement de style était planifié ; planifiez-le à nouveau",
         restyleAlone: "une diapositive qui prend l’apparence d’un style est modifiée seule : ne planifiez aucune autre modification de la même présentation avec elle",
       },
     },
@@ -852,6 +853,7 @@ export const fr: Dictionary = {
     lookProperties: {
       textBoxes: "le nombre de zones de texte",
       otherElements: "le nombre d’autres éléments",
+      elementOrder: "quel élément est au-dessus de quel autre",
       boxFont: "la police propre de la zone de texte",
       rtfFonts: "la police du texte",
       rtfSizes: "la taille du texte",

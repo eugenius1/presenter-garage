@@ -20,7 +20,7 @@ import { examine } from "../examine";
 import { hasRealLibrary, libraryFiles, readWorkspaceFile } from "./corpus";
 import { syntheticTextPresentation } from "./synthetic";
 import { applyStyle } from "./restyle";
-import { encodeLook, slideOf } from "../style";
+import { balanced, encodeLook, slideOf } from "../style";
 import { planStructure } from "../structure-plan";
 import { restyleReadsBack } from "../edit-kinds/apply-style";
 import type { StyleApply } from "../structure";
@@ -146,6 +146,22 @@ describe("restyling one box", () => {
       0
     );
     expect(depth).toBe(0);
+  });
+
+  it("keeps the document open to its end when what goes between lines closes a group", () => {
+    // Between "A" and "B" the style closes the bold group: put as it is
+    // between every two lines, it would close the document after the second.
+    const out = restyleRtf("{\\rtf1 {\\b A\\par }B}", ["w", "x", "y", "z"]);
+    expect(out).toBe("{\\rtf1 {\\b w\\par }x\\par y\\par z}");
+    expect(balanced(out)).toBe(true);
+    expect(linesOf(out)).toEqual(["w", "x", "y", "z"]);
+  });
+
+  it("tells a document that closes before its end from one that is balanced", () => {
+    expect(balanced("{\\rtf1 {\\b x\\par }x\\par }x\\par }x{{}")).toBe(false);
+    expect(balanced("{\\rtf1 a}}{")).toBe(false);
+    expect(balanced("{\\rtf1 {\\b a} \\} b}\n\u0000")).toBe(true);
+    expect(balanced("{\\rtf1 a")).toBe(false);
   });
 
   it("writes as many fallback characters as the style says escapes have", () => {

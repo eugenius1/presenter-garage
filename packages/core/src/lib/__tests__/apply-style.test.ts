@@ -3,7 +3,7 @@ import { decodePresentation, encodePresentation, slidesInOrder } from "../presen
 import { StaleChange, StructureError, type StyleApply } from "../structure";
 import { planStructure } from "../structure-plan";
 import { encodeLook, presentationStyle, restyle, prepareStyle, type SlideStyle } from "../style";
-import { applyStyle, restyleReadsBack } from "../edit-kinds/apply-style";
+import { applyStyle, cueSeen, restyleReadsBack } from "../edit-kinds/apply-style";
 import { syntheticTextPresentation } from "./synthetic";
 
 /**
@@ -52,6 +52,17 @@ describe("a slide given a style's look, planned", () => {
     const doc = decodePresentation(syntheticTextPresentation()) as Json;
     slidesInOrder(doc)[0].cue.actions[0].slide.presentation.base_slide.elements[0].info = 3;
     expect(reason(() => plan(doc, presentationStyle(encodePresentation(doc), 0)))).toBe("unchanged");
+  });
+
+  it("refuses a slide changed since it was chosen, and plans one that is as it was read", () => {
+    const raw = decodePresentation(syntheticTextPresentation()) as Json;
+    const cue = slidesInOrder(raw)[0].cue;
+    const request = (seen: string) => [{ kind: "applyStyle" as const, slideIndex: 0, style: look(model()), seen }];
+    expect(planStructure(raw, request(cueSeen(cue)), {})).toHaveLength(1);
+    const seen = cueSeen(cue);
+    // An image put on it in between, which restyling would drop though the slide was chosen without one.
+    cue.actions[0].slide.presentation.base_slide.elements.push(structuredClone(cue.actions[0].slide.presentation.base_slide.elements[0]));
+    expect(reason(() => planStructure(raw, request(seen), {}))).toBe("changed");
   });
 
   it("refuses to write into a slide that no longer holds what it was planned on", () => {
