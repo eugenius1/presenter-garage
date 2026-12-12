@@ -1,36 +1,23 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { parseArgs } from "node:util";
-import { createI18n, detectLanguage, isLang, type I18n } from "@presenter-garage/core/i18n/core";
-import { UserError } from "@presenter-garage/node/workspace";
-import { findRules, loadRules, type LoadedRules } from "@presenter-garage/node/rules";
-import { checkJson, checkText, rulesMeta, rulesText } from "@presenter-garage/node/operations/check";
-import { summaryText } from "@presenter-garage/node/commands/compare";
-import { discover, foundText } from "@presenter-garage/node/commands/discover";
-import { summaryLine } from "@presenter-garage/node/commands/duplicates";
-import { knownWorkspaces, labelKey, writeCheck, writeCompare, writeDump, writeDuplicates, writeRulesCheck, writeSources } from "@presenter-garage/node/commands/output";
-import { songText } from "@presenter-garage/node/commands/song";
-import { planSync, readSyncInput, syncText, writeSync } from "@presenter-garage/node/commands/sync";
+import { parseArgs, type ParseArgsConfig } from "node:util";
+import { outFolder, writeWhole, type OperationContext, type Reading } from "@presenter-garage/node/operations/catalogue";
+import { fieldsOf, InputError, parseInput, type Field } from "@presenter-garage/node/operations/fields";
+import { activeWorkspace, parseSource } from "@presenter-garage/node/commands/source";
 import { defaultReviewsDir } from "@presenter-garage/node/review";
-import { defaultBackupDir, openBackupDir } from "@presenter-garage/node/write";
-import {
-  failuresText,
-  parseSource,
-  readSource,
-  sourceMeta,
-  type ReadOptions,
-  type Source,
-  type SourceSpec,
-} from "@presenter-garage/node/commands/source";
+import { defaultRulesDir, rulesSearchDirs } from "@presenter-garage/node/rules";
+import { WorkspaceSession } from "@presenter-garage/node/session";
+import { UserError, openRoots } from "@presenter-garage/node/workspace";
+import { COMMANDS, type Command, type OwnOption, type Ran } from "./commands";
 
 /**
- * `presenter-garage`: read-only commands over ProPresenter workspaces.
+ * `presenter-garage`: the catalogue's operations at a terminal, one command
+ * each (`./commands.ts`), with options made from what each operation takes.
  *
- * What goes to the terminal is counts and paths, never lyrics unless asked
- * for: an agent running this over a thousand songs should not have them
- * poured into its context. The words go into files under `--out`, written
- * by `packages/node/src/commands/output.ts`, which the MCP server's tools
- * write through too, so either leaves the same files.
+ * What goes to the terminal is what the operation answers, as a person
+ * reads it: counts and paths for whatever writes files, never a lyric unless
+ * a command is asked for one. A list that grows with the workspace is
+ * printed whole, or with `--out`, written whole to a file instead.
  */
 
 export interface Io {
@@ -40,147 +27,190 @@ export interface Io {
   interactive?: boolean;
 }
 
+/** `minSimilarity` as an option: `--min-similarity`. */
+const flag = (field: string) => field.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+
+/** Fields that name a folder on this computer, which the operations take as absolute paths: resolved against the folder the command runs in. */
+const LOCAL = new Set(["out", "review"]);
+
+/** The fields a command takes as options: every field of its operation that no argument fills, nor the command itself. */
+function optionFields(command: Command): Field[] {
+  const taken = new Set([...command.args.map((a) => a.field), ...(command.fills?.fields ?? [])]);
+  return fieldsOf(command.operation).filter((field) => !taken.has(field.name));
+}
+
+interface OptionHelp {
+  shown?: string;
+  description: string;
+}
+
+const OWN: Record<OwnOption, OptionHelp & { multiple?: true }> = {
+  legacy: {
+    multiple: true,
+    shown: "<label>=<dir>",
+    description:
+      "The .pro folder a ProPresenter 22 workspace was made from, for the dates songs show from before the upgrade, which " +
+      "never decide (default: what ProPresenter's registry says, if present)",
+  },
+  prefer: { shown: "<label>", description: "The main workspace, kept when nothing else decides (default: the first)" },
+  "backup-dir": { shown: "<dir>", description: "The backup folder the MCP server that applies the review uses (default: the app's own)" },
+};
+
+const EVERY: Record<"json" | "rules-dir" | "help", OptionHelp> = {
+  json: { description: "Print JSON instead of text, for scripts and agents" },
+  "rules-dir": {
+    shown: "<dir>",
+    description:
+      "The rules folder, where the team's RULES.md and rules.json are looked for first, then in the folder the command " +
+      "runs in (default: Documents/PresenterGarage)",
+  },
+  help: { description: "Say what the command does, and every option it takes" },
+};
+
+/** `--out` for a command whose answer grows with the workspace. */
+const WHOLE: OptionHelp = {
+  shown: "<dir>",
+  description: "Write the whole answer to a new folder inside this one instead of printing it, never inside a workspace",
+};
+
+/** One parse for every command's options; each command's own are checked after. */
+function allOptions(): NonNullable<ParseArgsConfig["options"]> {
+  const options: NonNullable<ParseArgsConfig["options"]> = {
+    help: { type: "boolean", short: "h" },
+    json: { type: "boolean" },
+    "rules-dir": { type: "string" },
+  };
+  const add = (name: string, type: "string" | "boolean", multiple?: true) => {
+    const had = options[name];
+    if (had && (had.type !== type || had.multiple !== multiple)) throw new Error(`--${name} is a ${had.type} for one command and a ${type} for another.`);
+    options[name] = { type, ...(multiple && { multiple }) };
+  };
+  for (const command of COMMANDS) {
+    for (const field of optionFields(command)) add(flag(field.name), field.kind === "boolean" ? "boolean" : "string");
+    for (const own of command.own ?? []) add(own, "string", OWN[own].multiple);
+    if (command.operation.grows) add("out", "string");
+  }
+  return options;
+}
+
+const OPTIONS = allOptions();
+
+const synopsis = (command: Command) => [command.name, ...command.args.map((a) => (a.optional ? `[${a.shown}]` : a.shown))].join(" ");
+
+/** Text wrapped to the width of a terminal, each line after the first indented by `indent`, the first starting at `start`. */
+function wrap(text: string, indent: number, start = indent, width = 80): string {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    if (line && (lines.length ? indent : start) + line.length + 1 + word.length > width) {
+      lines.push(line);
+      line = word;
+    } else line = line ? `${line} ${word}` : word;
+  }
+  if (line) lines.push(line);
+  return lines.join(`\n${" ".repeat(indent)}`);
+}
+
+const COLUMN = 30;
+
+/** A line of a list: its head, then what it is, in a column of its own. */
+function listLine(head: string, description = ""): string {
+  const padded = `  ${head}`;
+  return `${padded.length < COLUMN ? padded.padEnd(COLUMN) : `${padded}\n${" ".repeat(COLUMN)}`}${wrap(description, COLUMN)}`;
+}
+
+const optionLine = (name: string, { shown, description }: OptionHelp) => listLine(`--${name}${shown ? ` ${shown}` : ""}`, description);
+
+const shownTaking = (field: Field) =>
+  field.kind === "boolean"
+    ? undefined
+    : field.kind === "choice"
+      ? `<${field.choices!.join("|")}>`
+      : field.kind === "json"
+        ? "<file.json>"
+        : field.kind === "number"
+          ? "<n>"
+          : LOCAL.has(field.name)
+            ? "<dir>"
+            : "<text>";
+
+const everyOption = () => Object.entries(EVERY).map(([name, help]) => optionLine(name, help));
+
 export const USAGE = `Usage: presenter-garage <command> [options]
 
 Commands:
-  sources                       List the ProPresenter workspaces on this computer
-  dump <source> --out <dir>     Write every song as JSON and as text
-  dump <source> --lyrics        Print every song's text (JSON with --json)
-  compare <a> <b> --out <dir>   Match two workspaces song by song, by ID, then name, then
-                                words (a match by words to be checked), flagging songs
-                                saved twice in either; write compare.json, report.html
-                                and text views, and print a summary
-  check <source>                Every rule break, with two slides either side
-                                (with --json: where each is and what it says)
-  duplicates <source> --out <dir>
-                                Songs saved more than once, found by their words, exact
-                                copies and variants apart, with the playlists using each;
-                                write duplicates.json and duplicates.txt
-  rules check [<file>]          Read the rules, and say whether they are older than RULES.md
-  plan-sync <compare> <decisions> --out <dir>
-                                Plan the changes a report's decisions.json takes from the
-                                other workspace into the base one, writing nothing to either:
-                                a review folder to open with the MCP server's open_review,
-                                where a person ticks each change before apply_edits
-                                writes it, and sync.json and sync.txt saying what could not
-                                be planned and why
+${COMMANDS.map((c) => listLine(synopsis(c), c.operation.title)).join("\n")}
 
-With --out, sources, check and rules check write what they would print to
-files there too, and print only counts and paths.
-
-Each run makes a new folder of its own inside the --out folder, such as
-dump-2026-11-26T10-12-02Z, and writes only there: nothing already in the
---out folder is ever replaced or removed.
+presenter-garage <command> --help says what a command does and every option
+it takes.
 
 A source is a folder of .pro files, a ProPresenter 22 workspace folder, or
 "active" (the workspace ProPresenter has open), with a label in front:
   bas=private/machines/bas   haut=active
 
-Options:
-  --out <dir>             Where each run makes a new folder for its files, never inside, nor
-                          holding, a workspace the run reads
-  --json                  Print JSON instead of text, for scripts and agents
-  --prefer <label>        The main workspace, kept when nothing else decides (default: haut)
-  --legacy <label>=<dir>  The .pro folder a ProPresenter 22 workspace was made from, for the
-                          dates songs show from before the upgrade, which never decide
-                          (default: what ProPresenter's registry says, if present)
-  --rules <file>          A rules.json or RULES.md, or a folder holding them (default:
-                          Documents/PresenterGarage's, then the current folder's, then the text checks)
-  --lang <en|fr>          The language rule breaks are reported in (default: the system's)
-  --offers                With compare, list the songs the workspace that is not the base has a
-                          difference the ranking prefers in, each with what decided it; the
-                          report.html written starts with its Offers filter on
-  --lyrics                With check --json, include each broken line
-  --min-similarity <0-1>  With duplicates, how alike two songs' words must be to be one song
-                          (default 0.5)
-  --backup-dir <dir>      With plan-sync, the backup folder the MCP server that applies the
-                          review uses (default: the app's own)
-  --help                  This text
+Options every command takes:
+${everyOption().join("\n")}
 
-Nothing is ever written to a workspace.`;
+Whatever writes files makes a new folder of its own inside the folder it is
+given, such as dump-2026-11-26T10-12-02Z, and writes only there: nothing
+already in that folder is ever replaced or removed, and it is never inside a
+workspace the run reads. Nothing is ever written to a workspace.`;
+
+function commandHelp(command: Command): string {
+  const fields = optionFields(command);
+  const described = (field: Field) => {
+    const said = command.defaults?.[field.name]?.said;
+    const description = field.description ?? "";
+    if (said === undefined) return description;
+    return /\(default [^)]*\)/.test(description) ? description.replace(/\(default [^)]*\)/, `(default: ${said})`) : `${description} (default: ${said})`;
+  };
+  const options = [
+    ...fields.map((field) => optionLine(flag(field.name), { shown: shownTaking(field), description: described(field) })),
+    ...(command.own ?? []).map((own) => optionLine(own, OWN[own])),
+    ...(command.operation.grows ? [optionLine("out", WHOLE)] : []),
+    ...everyOption(),
+  ];
+  // The operation names its fields as the MCP server takes them, `notUsedSince`, which the options below are made from.
+  return [`Usage: presenter-garage ${synopsis(command)} [options]`, "", wrap(command.operation.description, 0), "", "Options:", ...options].join("\n");
+}
 
 class UsageError extends Error {}
 
 export async function run(argv: readonly string[], io: Io): Promise<number> {
   let parsed;
   try {
-    parsed = parseArgs({
-      args: [...argv],
-      allowPositionals: true,
-      options: {
-        out: { type: "string" },
-        json: { type: "boolean", default: false },
-        prefer: { type: "string", default: "haut" },
-        legacy: { type: "string", multiple: true, default: [] },
-        lyrics: { type: "boolean", default: false },
-        offers: { type: "boolean", default: false },
-        rules: { type: "string" },
-        lang: { type: "string" },
-        "min-similarity": { type: "string" },
-        "backup-dir": { type: "string" },
-        help: { type: "boolean", short: "h", default: false },
-      },
-    });
+    parsed = parseArgs({ args: [...argv], allowPositionals: true, tokens: true, options: OPTIONS });
   } catch (e) {
     io.err(`${(e as Error).message}\n\n${USAGE}`);
     return 2;
   }
-  const { values, positionals } = parsed;
-  const [command, ...args] = positionals;
-  if (values.help || command === "help") {
-    io.out(USAGE);
-    return 0;
-  }
+  const { values, positionals, tokens } = parsed;
+  const [name, ...args] = positionals;
+  const command = COMMANDS.find((c) => c.name === name);
   if (!command) {
-    io.err(USAGE);
+    if (values.help || name === "help") {
+      io.out(USAGE);
+      return 0;
+    }
+    io.err(name ? `Unknown command: ${name}\n\n${USAGE}` : USAGE);
     return 2;
+  }
+  if (values.help) {
+    io.out(commandHelp(command));
+    return 0;
   }
 
   try {
-    if (values.lang !== undefined && !isLang(values.lang)) throw new UsageError(`--lang takes en or fr, not ${values.lang}`);
-    const legacy = legacyFolders(values.legacy);
-    const rules = async () => loadRules(await findRules(values.rules));
-    const i18n = createI18n(isLang(values.lang) ? values.lang : systemLanguage());
-    switch (command) {
-      case "sources":
-        if (args.length) throw new UsageError("sources takes no source.");
-        return await sources(values.out, values.json, io);
-      case "dump":
-        if (args.length !== 1) throw new UsageError("dump takes one source.");
-        return await dump(parseSource(args[0]), { out: values.out, json: values.json, lyrics: values.lyrics, legacy }, io);
-      case "compare":
-        if (args.length !== 2) throw new UsageError("compare takes two sources.");
-        if (!values.out) throw new UsageError("compare needs --out <dir>.");
-        return await compare(args.map(parseSource) as [SourceSpec, SourceSpec], { out: values.out, json: values.json, prefer: values.prefer, legacy, rules: await rules(), offers: values.offers }, io);
-      case "check":
-        if (args.length !== 1) throw new UsageError("check takes one source.");
-        return await check(parseSource(args[0]), { out: values.out, json: values.json, lyrics: values.lyrics, legacy, rules: await rules(), i18n }, io);
-      case "duplicates": {
-        if (args.length !== 1) throw new UsageError("duplicates takes one source.");
-        if (!values.out) throw new UsageError("duplicates needs --out <dir>.");
-        const minSimilarity = similarity(values["min-similarity"]);
-        return await duplicates(parseSource(args[0]), { out: values.out, json: values.json, legacy, rules: await rules(), minSimilarity }, io);
-      }
-      case "plan-sync":
-        if (args.length !== 2) throw new UsageError("plan-sync takes a compare.json (or its folder) and a decisions.json.");
-        if (!values.out) throw new UsageError("plan-sync needs --out <dir>.");
-        return await planSyncCommand(args[0], args[1], { out: values.out, json: values.json, backupDir: values["backup-dir"] }, io);
-      case "rules": {
-        if (args[0] !== "check" || args.length > 2) throw new UsageError("rules takes check, and a file if it is not the one found.");
-        const loaded = await loadRules(await findRules(args[1] ?? values.rules));
-        if (values.out) {
-          // No workspace is read here, so the ones on this computer are what the folder is kept out of.
-          const written = await writeRulesCheck(values.out, loaded, knownWorkspaces(await discover()));
-          io.out(values.json ? JSON.stringify(written, null, 2) : [rulesText(loaded), `Written to ${written.out}`].join("\n"));
-        } else io.out(values.json ? JSON.stringify(rulesMeta(loaded), null, 2) : rulesText(loaded));
-        return 0;
-      }
-      default:
-        throw new UsageError(`Unknown command: ${command}`);
-    }
+    const given = new Set(tokens.flatMap((t) => (t.kind === "option" ? [t.name] : [])));
+    const ran = await prepare(command, args, values, given, io);
+    const { answer, whole } = await perform(command, ran, values);
+    if (values.json) io.out(JSON.stringify(answer, null, 2));
+    else if (!whole) io.out(await command.text(answer as never, ran));
+    else io.out(command.written ? command.written(answer as never, ran) : wholeText(answer));
+    return 0;
   } catch (e) {
-    if (e instanceof UsageError) {
-      io.err(`${e.message}\n\n${USAGE}`);
+    if (e instanceof UsageError || e instanceof InputError) {
+      io.err(`${e.message}\n\n${commandHelp(command)}`);
       return 2;
     }
     // A folder that cannot be written, or a path that is a file: the person's to put right, not a crash.
@@ -194,191 +224,127 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
   }
 }
 
-function legacyFolders(specs: readonly string[]): Map<string, string> {
+type Values = Record<string, string | boolean | (string | boolean)[] | undefined>;
+
+interface Prepared extends Ran {
+  context: OperationContext;
+}
+
+/** The command's arguments and options as its operation's input, checked, and the workspace it reads opened. */
+async function prepare(command: Command, args: readonly string[], values: Values, given: ReadonlySet<string>, io: Io): Promise<Prepared> {
+  const fields = optionFields(command);
+  const allowed = new Set([
+    ...fields.map((f) => flag(f.name)),
+    ...(command.own ?? []),
+    ...(command.operation.grows ? ["out"] : []),
+    ...Object.keys(EVERY),
+  ]);
+  const stray = [...given].filter((option) => !allowed.has(option));
+  if (stray.length) throw new UsageError(`${command.name} takes no ${stray.map((o) => `--${o}`).join(", ")}.`);
+  const required = command.args.filter((a) => !a.optional).length;
+  if (args.length < required || args.length > command.args.length) {
+    throw new UsageError(`${command.name} takes ${command.args.map((a) => (a.optional ? `[${a.shown}]` : a.shown)).join(" ") || "no arguments"}.`);
+  }
+
+  const input: Record<string, unknown> = {};
+  const labels: string[] = [];
+  const named: { label: string; dir: string }[] = [];
+  for (const [i, value] of args.entries()) {
+    const arg = command.args[i];
+    if (arg.source) {
+      const spec = parseSource(value);
+      const dir = path.resolve(spec.path === "active" ? await activeWorkspace() : spec.path);
+      labels.push(spec.label);
+      named.push({ label: spec.label, dir });
+      if (arg.field !== "source") input[arg.field] = dir;
+    } else input[arg.field] = arg.local ? path.resolve(value) : value;
+  }
+  for (const field of fields) {
+    const value = values[flag(field.name)];
+    if (value !== undefined) input[field.name] = await asField(field, value);
+  }
+  Object.assign(input, command.fills?.values(labels, { prefer: typeof values.prefer === "string" ? values.prefer : undefined }));
+  for (const [field, { value }] of Object.entries(command.defaults ?? {})) input[field] ??= value();
+  for (const [field, value] of Object.entries(input)) if (value === undefined) delete input[field];
+  const said = (field: string) => command.args.find((a) => a.field === field)?.shown ?? `--${flag(field)}`;
+  const checked = parseInput(command.operation, input, { name: command.name, said }) as Record<string, unknown>;
+  const legacy = legacyFolders(values.legacy);
+
+  const backupDir = values["backup-dir"];
+  const session = new WorkspaceSession({ readOnly: !command.editing, ...(typeof backupDir === "string" && { backupDir: path.resolve(backupDir) }) });
+  const opens = named[0]?.dir ?? (await command.opens?.(checked));
+  const root = opens === undefined ? undefined : (await session.open(opens, "named")).root;
+  // Each workspace named, by its real folder, as the operation reads it.
+  const byRoot = new Map<string, string>();
+  for (const [i, { label, dir }] of named.entries()) byRoot.set(i === 0 && root ? root : (await openRoots([dir]))[0], label);
+  const rulesDir = path.resolve(typeof values["rules-dir"] === "string" ? values["rules-dir"] : defaultRulesDir());
+  const context: OperationContext = {
+    session,
+    rulesDirs: rulesSearchDirs(process.cwd(), undefined, rulesDir),
+    rulesDir,
+    reviewsDir: defaultReviewsDir(),
+    signal: new AbortController().signal,
+    // Only the workspaces named on the command line are read: naming one is the person's leave to read it.
+    approve: async () => "accept" as const,
+    reading: (at) => reading(byRoot.get(at), legacy, io),
+  };
+  return { root, input: checked, labels: byRoot, context };
+}
+
+/** An option's text as its field takes it: a number, a JSON file read, a folder made absolute, or as it is. */
+async function asField(field: Field, value: string | boolean | (string | boolean)[]): Promise<unknown> {
+  if (typeof value !== "string") return value;
+  if (field.kind === "number") return value.trim() === "" ? value : Number(value);
+  if (field.kind === "json") {
+    try {
+      return JSON.parse(await fs.readFile(path.resolve(value), "utf8"));
+    } catch (e) {
+      throw new UserError(`--${flag(field.name)} takes a JSON file: ${value} could not be read as one (${(e as Error).message}).`);
+    }
+  }
+  return LOCAL.has(field.name) ? path.resolve(value) : value;
+}
+
+/** How a workspace is read here: by the label it was given, with a legacy folder named for it, and a progress line at a terminal. */
+function reading(label: string | undefined, legacy: ReadonlyMap<string, string>, io: Io): Reading {
+  const folder = label === undefined ? undefined : legacy.get(label);
+  return {
+    ...(label !== undefined && { label }),
+    ...(folder !== undefined && { legacy: folder }),
+    ...(io.interactive && {
+      progress: (done: number, total: number) => {
+        if (done === total) io.err("\r\x1b[K");
+        else if (done === 0 || done % 25 === 0) io.err(`\rReading ${label ?? "the workspace"}: ${done} of ${total}`);
+      },
+    }),
+  };
+}
+
+function legacyFolders(specs: Values[string]): Map<string, string> {
   const map = new Map<string, string>();
-  for (const spec of specs) {
-    const at = spec.indexOf("=");
+  for (const spec of Array.isArray(specs) ? specs : []) {
+    const at = typeof spec === "string" ? spec.indexOf("=") : -1;
     if (at <= 0) throw new UsageError(`--legacy takes label=folder, not ${spec}`);
-    map.set(spec.slice(0, at), spec.slice(at + 1));
+    map.set((spec as string).slice(0, at), path.resolve((spec as string).slice(at + 1)));
   }
   return map;
 }
 
-async function sources(out: string | undefined, json: boolean, io: Io): Promise<number> {
-  const found = await discover();
-  if (out) {
-    const written = await writeSources(out, found);
-    io.out(
-      json
-        ? JSON.stringify(written, null, 2)
-        : `${written.workspaces} ProPresenter 22 workspaces, ${written.folderWorkspaces} ProPresenter 7 folders` +
-            `${written.documents ? ", Documents/ProPresenter" : ""} written to ${written.out}`
-    );
-  } else io.out(json ? JSON.stringify(found, null, 2) : foundText(found));
-  return 0;
+/** Run the operation: its answer, or with `--out` for one whose answer grows, the whole of it written to a file. */
+async function perform(command: Command, ran: Prepared, values: Values): Promise<{ answer: unknown; whole: boolean }> {
+  const { operation } = command;
+  if (!operation.run) throw new Error(`${operation.name} has no run for the command line.`);
+  if (!operation.grows || typeof values.out !== "string") return { answer: await operation.run(ran.input, ran.context), whole: false };
+  // Refused before the workspace is read for it.
+  const out = outFolder(path.resolve(values.out));
+  if (operation.writeOut) return { answer: await operation.writeOut(ran.input, ran.context, out), whole: true };
+  const answer = (await operation.run(ran.input, ran.context)) as Record<string, unknown>;
+  return { answer: await writeWhole(operation.name, operation.grows.keys, answer, out, ran.root ? [ran.root] : []), whole: true };
 }
 
-/** The language of the person running the command, from the locale the shell gives. */
-function systemLanguage() {
-  const env = process.env;
-  const tags = [env.LC_ALL, env.LC_MESSAGES, env.LANG, Intl.DateTimeFormat().resolvedOptions().locale];
-  // `fr_FR.UTF-8` is how a shell writes what a browser writes `fr-FR`.
-  return detectLanguage(tags.filter((t): t is string => !!t && t !== "C" && t !== "POSIX").map((t) => t.replace("_", "-")));
+/** A growing answer written whole: how many of each list, and where. */
+function wholeText(written: unknown): string {
+  const { file, counts } = written as { file: string; counts: Record<string, number> };
+  const said = Object.entries(counts).map(([key, n]) => `${n} ${key}`);
+  return `${said.join(", ")} written to ${file}`;
 }
-
-async function read(spec: SourceSpec, legacy: Map<string, string>, io: Io, rules?: LoadedRules, more: ReadOptions = {}): Promise<Source> {
-  const options: ReadOptions = { legacy: legacy.get(spec.label), rules: rules?.set, ...more };
-  if (io.interactive) {
-    options.progress = (done, total) => {
-      if (done === 0 || done === total || done % 25 === 0) io.err(`\rReading ${spec.label}: ${done} of ${total}`);
-    };
-  }
-  const source = await readSource(spec, options);
-  if (io.interactive) io.err("\r\x1b[K");
-  return source;
-}
-
-async function dump(
-  spec: SourceSpec,
-  options: { out?: string; json: boolean; lyrics: boolean; legacy: Map<string, string> },
-  io: Io
-): Promise<number> {
-  if (!options.out && !options.lyrics) throw new UsageError("dump needs --out <dir>, or --lyrics to print the songs.");
-  const source = await read(spec, options.legacy, io);
-  if (options.out) {
-    const written = await writeDump(options.out, source);
-    if (options.json) io.out(JSON.stringify(written, null, 2));
-    else io.out(`${source.label}: ${source.songs.length} songs written to ${written.out}${failuresText(source)}`);
-    return 0;
-  }
-  if (options.json) io.out(JSON.stringify({ source: sourceMeta(source), songs: source.songs }, null, 2));
-  else {
-    for (const song of source.songs) io.out(`=== ${song.file}\n${songText(song)}`);
-    // The songs alone on stdout; what was left out goes beside them, so it is never silent.
-    const failures = failuresText(source);
-    if (failures) io.err(failures.trimStart());
-  }
-  return 0;
-}
-
-async function compare(
-  specs: [SourceSpec, SourceSpec],
-  options: { out: string; json: boolean; prefer: string; legacy: Map<string, string>; rules: LoadedRules; offers: boolean },
-  io: Io
-): Promise<number> {
-  if (labelKey(specs[0].label) === labelKey(specs[1].label)) {
-    throw new UsageError(
-      `The sources are labelled ${specs[0].label} and ${specs[1].label}, one name to the file system: give each its own label, as bas=… haut=…`
-    );
-  }
-  const a = await read(specs[0], options.legacy, io, options.rules);
-  const b = await read(specs[1], options.legacy, io, options.rules);
-  const written = await writeCompare(options.out, a, b, { prefer: options.prefer, rules: options.rules, offers: options.offers });
-  // Counts and paths only: every pair, without its words, is in compare.json.
-  if (options.json) io.out(JSON.stringify(written, null, 2));
-  else {
-    io.out(
-      [
-        summaryText(written.summary) + failuresText(a) + failuresText(b),
-        ...(options.offers ? ["", (await fs.readFile(written.files.offers, "utf8")).trimEnd(), ""] : []),
-        ...written.notes,
-        `Folder: ${written.out}`,
-        `Report: ${written.files.report}`,
-        `Data:   ${written.files.json}`,
-        `Offers: ${written.files.offers}`,
-        `Text:   git diff --no-index --word-diff ${shellQuote(written.files.text.a)} ${shellQuote(written.files.text.b)}`,
-      ].join("\n")
-    );
-  }
-  return 0;
-}
-
-async function check(
-  spec: SourceSpec,
-  options: { out?: string; json: boolean; lyrics: boolean; legacy: Map<string, string>; rules: LoadedRules; i18n: I18n },
-  io: Io
-): Promise<number> {
-  const source = await read(spec, options.legacy, io, options.rules);
-  if (options.out) {
-    const written = await writeCheck(options.out, source, options.rules, options.i18n);
-    const { breaks } = written;
-    io.out(
-      options.json
-        ? JSON.stringify(written, null, 2)
-        : [
-            `${source.label}: ${breaks.total} rule breaks in ${breaks.songs} of ${source.songs.length} songs` +
-              (breaks.excepted ? `, ${breaks.excepted} more excepted` : "") +
-              failuresText(source),
-            ...written.notes,
-            `Folder: ${written.out}`,
-            `Text: ${written.files.text}`,
-            `Data: ${written.files.json}`,
-          ].join("\n")
-    );
-  } else if (options.json) io.out(JSON.stringify(checkJson(source, options.rules, options.i18n, options.lyrics), null, 2));
-  else io.out(checkText(source, options.rules, options.i18n) + failuresText(source));
-  return 0;
-}
-
-/** `--min-similarity`, a share from 0 to 1, or the default when it is not given. */
-function similarity(given: string | undefined): number | undefined {
-  if (given === undefined) return undefined;
-  const n = Number(given);
-  if (given.trim() === "" || !Number.isFinite(n) || n <= 0 || n > 1) throw new UsageError(`--min-similarity takes a number above 0 and at most 1, not ${given}`);
-  return n;
-}
-
-async function duplicates(
-  spec: SourceSpec,
-  options: { out: string; json: boolean; legacy: Map<string, string>; rules: LoadedRules; minSimilarity?: number },
-  io: Io
-): Promise<number> {
-  // The rules give the line markers to set aside; the songs are not checked against them here.
-  const source = await read(spec, options.legacy, io);
-  const written = await writeDuplicates(options.out, source, { rules: options.rules, minSimilarity: options.minSimilarity });
-  io.out(
-    options.json
-      ? JSON.stringify(written, null, 2)
-      : [
-          `${source.label}: ${summaryLine(written.summary)}${failuresText(source)}`,
-          ...written.notes,
-          `Folder: ${written.out}`,
-          `Text: ${written.files.text}`,
-          `Data: ${written.files.json}`,
-        ].join("\n")
-  );
-  return 0;
-}
-
-async function planSyncCommand(compare: string, decisions: string, options: { out: string; json: boolean; backupDir?: string }, io: Io): Promise<number> {
-  const compareFile = (await isFolder(compare)) ? path.join(compare, "compare.json") : compare;
-  const input = await readSyncInput(compareFile, decisions);
-  const { a: metaA, b: metaB, base } = input.compare;
-  // Read as they are now, without rules: the items a person chose from depend on the words alone.
-  const a = await read({ label: metaA.label, path: metaA.root }, new Map(), io, undefined, { undated: true });
-  const b = await read({ label: metaB.label, path: metaB.root }, new Map(), io, undefined, { undated: true });
-  const result = await planSync(input, a, b);
-  const root = { a, b }[base].root;
-  const backupDir = await openBackupDir(options.backupDir ?? defaultBackupDir(), [a.root, b.root]);
-  const written = await writeSync(options.out, result, [a.root, b.root, ...[a.legacy, b.legacy].filter((l) => l !== undefined)], { root, backupDir }, defaultReviewsDir());
-  if (options.json) {
-    const { review: _review, ...rest } = written;
-    io.out(JSON.stringify(rest, null, 2));
-  } else {
-    io.out(
-      [
-        syncText(result),
-        written.review
-          ? `Review: ${written.out}\nNothing is written yet. With ${root} open in the MCP server, ask it to open_review this folder; ` +
-            "tick there what to write, then apply_edits writes it."
-          : `Nothing to review. Report: ${written.out}`,
-      ].join("\n")
-    );
-  }
-  return 0;
-}
-
-const isFolder = async (p: string) => (await fs.stat(p).catch(() => undefined))?.isDirectory() === true;
-
-/** A path as a POSIX shell reads it back, whatever spaces or quotes it holds. */
-const shellQuote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;

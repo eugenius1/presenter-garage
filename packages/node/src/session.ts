@@ -38,7 +38,9 @@ export type WorkspaceSource =
   /** Opened through `switch_workspace`, with the person's approval. */
   | "approved"
   /** Chosen by the person in the desktop app. */
-  | "chosen";
+  | "chosen"
+  /** Named on the command line. */
+  | "named";
 
 export interface OpenedWorkspace {
   /** The real path, as `openRoots` resolved it. */

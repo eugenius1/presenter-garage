@@ -693,13 +693,25 @@ seven:
   and the two browser-only pieces of `lib/`, persistence and routing.
 - **`mcp`** (`presenter-garage-mcp`, published to npm): the MCP server.
 - **`cli`** (`@presenter-garage/cli`, private): the `presenter-garage`
-  command, `npm run cli -- <command>` from a checkout, `cli.ts` parsing the
-  arguments and printing. Read-only: `sources`, `dump`, `compare`,
-  `check`, `duplicates`, `rules check` and `plan-sync`, whose work is all in `packages/node/src/commands/`
-  so that the MCP server's tools run the same code and write the same files.
-  They read through `node` as the server does, a ProPresenter 22 workspace only through
-  `openDatabase()`. `check` (`check.ts`) prints each rule break with two
-  slides either side. `compare` matches songs
+  command, `npm run cli -- <command>` from a checkout. Each command is an
+  operation of the catalogue (`commands.ts`: `sources`, `ls`, `show`,
+  `check`, `rules`, `dump`, `compare`, `duplicates` and `plan-sync`), with
+  only what a terminal adds: its name, which fields its arguments fill,
+  options of its own (`--legacy`, `--prefer`, `--backup-dir`) and its text.
+  `cli.ts` makes every other option from the operation's input
+  (`fieldsOf()` in `packages/node/src/operations/fields.ts`, a JSON field
+  read from a file), checks what it was given as the MCP server does
+  (`parseInput()`), and writes a growing answer whole to a file with
+  `--out`, never a page of it. It only reads, writes into `out`, and makes
+  review folders: no command applies a plan, and none may until it gets
+  guard 3 from a person at a terminal. A workspace named on the command
+  line is the person's leave to read it, so the approval the MCP server asks
+  for is given; one is opened through `WorkspaceSession` and read through
+  `node` as the server does, a ProPresenter 22 workspace only through
+  `openDatabase()`, with the label the person gave it (`reading()` in
+  `OperationContext`). The writing is all in `packages/node/src/commands/`,
+  so that the MCP server's tools write the same files. `check` writes each
+  rule break with two slides either side to `check.txt`. `compare` matches songs
   (`compare.ts`) by uuid, then name, then words (`wordMatches()` in
   `words.ts`, the duplicate finder's scoring, each song in one pair, the most
   alike first, marked `words` with its `similarity` for a person to
@@ -826,9 +838,10 @@ the browser's -- and `change-text.ts` draws it as plain text for the form,
 where the page draws it in React; `wording.ts` turns a plan's edits into
 what those take. Each keeps its own number of slides either side
 (`FORM_CONTEXT_SLIDES`, `PAGE_CONTEXT_SLIDES`), which a plan's
-`contextSlides` sets for both. What the model reads stays English. The command line's commands are operations too
-(`export_workspace`, `compare_workspaces`, `find_duplicates`, and
-`check_presentations` given `out`), which write to a folder through
+`contextSlides` sets for both. What the model reads stays English. The
+operations that write what they find to a folder (`export_workspace`,
+`compare_workspaces`, `find_duplicates`, and `check_presentations` given
+`out`), the command line's commands as much as tools, write through
 `packages/node/src/commands/` and answer with counts and paths: an answer
 goes to the model's provider, and a workspace's lyrics have no business
 there. Read-only offers none of them (`check_presentations` only without

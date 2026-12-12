@@ -272,7 +272,7 @@ song as shortcuts. Download your picks as `decisions.json`. It also writes
 and `offers.txt`, the songs the workspace you are bringing in has something
 to offer in, each difference with what decided it; `--offers` prints that
 list too, and `report.html` starts with its Offers filter on.
-`plan-sync <compare> <decisions> --out <dir>` turns those picks into a plan
+`plan-sync <compare> <decisions> --review <dir>` turns those picks into a plan
 for the base workspace, writing nothing to either: every difference you took
 from the other workspace becomes a change, a line replaced, removed or added,
 a group renamed or dropped, a slide removed or added with the other's words
@@ -286,8 +286,13 @@ same macros beside it to be made from, or a change the file refuses, is
 listed with why in `sync.txt`. Through the MCP server,
 `plan_sync` does the same in one step.
 `dump <source> --out <dir>` writes every song of one workspace as JSON and text.
-`sources`, `check` and `rules check` take `--out` too, and then write what they
-would print there. Each run makes a new folder of its own inside `--out`,
+`ls <source>` lists its presentations, or with `--text`, the lines that hold
+a phrase, and `show <source> <presentation>` prints one presentation's slides
+or, with `--revisions`, a ProPresenter 22 one's history. Each command is one
+of the MCP server's tools at a terminal, the same code taking the same
+options, and `presenter-garage <command> --help` says what each takes. `ls`
+and `check` take `--out` too, and then write the whole answer there instead
+of printing it. Each run makes a new folder of its own inside `--out`,
 named for the command and the time (`compare-2026-11-26T10-12-02Z`), and
 prints where; never inside, nor holding, a workspace the run reads. Nothing already in `--out` is replaced
 or removed, so earlier runs, and any a failure stopped part way, stay
@@ -319,7 +324,9 @@ such file is found, it shows only that it was not edited since the
 upgrade. Edits after the upgrade are dated from the workspace's own change
 history, leaving out
 what ProPresenter saves just from opening a song. Every command takes `--json`, and
-lyrics reach the terminal only with `dump --lyrics`. It needs Node 22.13 or
+lyrics reach the terminal only from `show` and the lines `ls --text` finds.
+It reads, writes into `--out`, and makes review folders; it never writes to
+a workspace, and has no command that applies a plan. It needs Node 22.13 or
 later.
 
 ### Your own rules
@@ -332,20 +339,24 @@ the rules it compiled before saving them, and the tools say when `RULES.md`
 has changed since. [docs/rules/](docs/rules/) has a sample to start from.
 
 Keep the two files in `Documents/PresenterGarage`, the rules folder (the
-Claude Desktop extension's "Rules folder" setting, or the MCP server's
-`--rules-dir`, names another), or in the folder you run the assistant or the
-command from, never inside a ProPresenter workspace folder. Through the MCP
+Claude Desktop extension's "Rules folder" setting, or the MCP server's and
+the command line's `--rules-dir`, names another), or in the folder you run
+the assistant or the command from, never inside a ProPresenter workspace
+folder. Through the MCP
 server, the assistant finds them there (`read_rules`, `save_rules`,
 `check_presentations`), and says where it looked when it finds none. On the
 command line:
 
 ```bash
-npm run cli -- check haut=active --rules path/to/rules.json
-npm run cli -- rules check path/to/rules.json
+npm run cli -- rules --rules-dir path/to/rules-folder
+npm run cli -- check haut=active --rules-dir path/to/rules-folder
 ```
 
-`check` lists every rule break with two slides either side, in English or
-French (`--lang fr`); `compare` takes `--rules` too. In the app, load a
+`rules` lists the rules and says whether `RULES.md` has changed since they
+were compiled. `check` lists every rule break, in English or French
+(`--lang fr`), and with `--out` writes each with two slides either side;
+`--rules file.json` tries rules before they are saved. `compare` and
+`duplicates` take `--rules-dir` too. In the app, load a
 `rules.json` in the Presentations tool to see its findings beside the text
 checks. Rules a person has made an exception for are listed but not counted.
 

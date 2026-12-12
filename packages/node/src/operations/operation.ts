@@ -2,13 +2,14 @@ import { z } from "zod";
 import type { WorkspaceSession } from "../session";
 import type { Review } from "../review";
 import { absoluteFolder, writeOut } from "../commands/out-folder";
+import { labelOf, readSource, type ReadOptions, type Source } from "../commands/source";
 import { UserError } from "../workspace";
 
 /**
  * What an operation is, once, for every surface that offers it: its name,
  * what it takes, what it may touch, and whether its answer can grow with the
  * workspace. The MCP server makes a tool of each (`packages/mcp/src/tools.ts`);
- * the command line a command.
+ * the command line a command (`packages/cli/src/commands.ts`).
  *
  * Nothing here writes a presentation: an operation that writes one only
  * plans it, and applying a plan is a surface's own, which asks the person
@@ -30,6 +31,11 @@ export type Touches = "reads" | "writes" | "plans" | "applies";
 /** The person's answer to a question only they may answer. */
 export type Answer = "accept" | "decline" | "cancel";
 
+/**
+ * What the person is asked to approve: reading a workspace other than the one
+ * open. Never the model's to answer. A command line asks nothing: it reads
+ * only the workspaces named on it, and naming one is the person's leave.
+ */
 export interface Approval {
   /** What the person is asked. */
   message: string;
@@ -57,6 +63,18 @@ export interface SourcesDirs {
   documents?: string;
 }
 
+/**
+ * How a surface reads a whole workspace, beyond what the operation asks:
+ * what it calls it, the `.pro` folder it was made from (for the edit dates
+ * before the upgrade, where ProPresenter's registry does not say), and a
+ * progress line. The command line gives all three; the MCP server none.
+ */
+export interface Reading {
+  label?: string;
+  legacy?: string;
+  progress?: (done: number, total: number) => void;
+}
+
 /** What an operation runs with: the workspace open, where things are, and what its surface can do for it. */
 export interface OperationContext {
   session: WorkspaceSession;
@@ -74,6 +92,18 @@ export interface OperationContext {
   present?(review: Review): Promise<PageShown & { snapshot?: string }>;
   /** What else to say about the workspace open: how the surface chose it. */
   workspaceNotes?(): string[];
+  /** How the surface reads the workspace at `root`, where it says more than the operation does. */
+  reading?(root: string): Reading;
+}
+
+/**
+ * A whole workspace read for an operation, as its surface reads one. A
+ * `label` the operation was given wins over the surface's, which wins over
+ * the folder's name.
+ */
+export function readWhole(ctx: Pick<OperationContext, "reading">, root: string, options: ReadOptions = {}, label?: string): Promise<Source> {
+  const { label: called, legacy, progress } = ctx.reading?.(root) ?? {};
+  return readSource({ label: label ?? called ?? labelOf(root), path: root }, { ...options, ...(legacy && { legacy }), ...(progress && { progress }) });
 }
 
 /** An operation's input, field by field, as zod schemas. */

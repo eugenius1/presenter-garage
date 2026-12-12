@@ -50,7 +50,7 @@ afterAll(() => {
 
 /** compare, then a decisions.json taking `pick` for every item. */
 async function decided(pick: "a" | "b") {
-  expect(await run(["compare", `bas=${bas}`, `haut=${haut}`, "--out", path.join(tmp, "compare"), "--json"], capture())).toBe(0);
+  expect(await run(["compare", `bas=${bas}`, `haut=${haut}`, "--out", path.join(tmp, "compare"), "--prefer", "haut", "--json"], capture())).toBe(0);
   const folder = path.join(tmp, "compare", fs.readdirSync(path.join(tmp, "compare")).sort().at(-1)!);
   const compare = JSON.parse(fs.readFileSync(path.join(folder, "compare.json"), "utf8"));
   const decisions = path.join(tmp, `decisions-${pick}.json`);
@@ -76,7 +76,7 @@ describe("plan-sync", () => {
     const before = fs.readFileSync(path.join(haut, "Libraries", "Chants", "Gloire.pro"));
     const { folder, decisions } = await decided("a");
     const io = capture();
-    expect(await run(["plan-sync", folder, decisions, "--out", path.join(tmp, "plans")], io)).toBe(0);
+    expect(await run(["plan-sync", folder, decisions, "--review", path.join(tmp, "plans")], io)).toBe(0);
     expect(io.stdout).toContain("Planned 1 choices as 1 changes in 1 presentations");
     expect(io.stdout).toContain("ask it to open_review this folder");
     expect(io.stdout).not.toMatch(/jamais|toujours/);
@@ -90,17 +90,18 @@ describe("plan-sync", () => {
   it("writes only the report when nothing is taken, and answers in JSON", async () => {
     const { folder, decisions } = await decided("b");
     const io = capture();
-    expect(await run(["plan-sync", path.join(folder, "compare.json"), decisions, "--out", path.join(tmp, "plans-b"), "--json"], io)).toBe(0);
+    expect(await run(["plan-sync", path.join(folder, "compare.json"), decisions, "--review", path.join(tmp, "plans-b"), "--json"], io)).toBe(0);
+    // As the MCP server's plan_sync answers it.
     const written = JSON.parse(io.stdout);
-    expect(written.summary).toMatchObject({ planned: 0, kept: 1 });
+    expect(written.sync).toMatchObject({ planned: 0, kept: 1 });
     expect(fs.readdirSync(written.out).sort()).toEqual(["sync.json", "sync.txt"]);
   });
 
-  it("needs both files and --out", async () => {
+  it("needs both files and --review", async () => {
     expect(await run(["plan-sync", "compare.json"], capture())).toBe(2);
     expect(await run(["plan-sync", "compare.json", "decisions.json"], capture())).toBe(2);
     const missing = capture();
-    expect(await run(["plan-sync", path.join(tmp, "none.json"), path.join(tmp, "none.json"), "--out", tmp], missing)).toBe(1);
+    expect(await run(["plan-sync", path.join(tmp, "none.json"), path.join(tmp, "none.json"), "--review", tmp], missing)).toBe(1);
     expect(missing.stderr).toContain("Could not read a compare.json");
   });
 });
