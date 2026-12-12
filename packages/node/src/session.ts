@@ -88,6 +88,8 @@ export interface SessionOptions {
    * store this Node cannot read -- fails that page, not the open.
    */
   listOnOpen?: boolean;
+  /** How a workspace's presentations are walked. Defaults to `describeFolder()`; a test holds a walk back with its own. */
+  describe?: typeof describeFolder;
 }
 
 const isFolder = (dir: string) => fs.stat(dir).then((s) => s.isDirectory(), () => false);
@@ -177,6 +179,9 @@ export class WorkspaceSession {
   /** Bumped by every open as it begins and by every close: an open that finds it moved on was overtaken. */
   private generation = 0;
   private serials = 0;
+  /** Bumped by every `relist()` as it begins, and the latest whose walk was kept: an older walk never replaces a newer. */
+  private relistsAsked = 0;
+  private relistKept = 0;
   /** Opens begun and not yet settled, which `get()` waits for. */
   private readonly changing = new Set<Promise<unknown>>();
   /** Writes, and commits, one at a time. */
@@ -276,7 +281,7 @@ export class WorkspaceSession {
   async prepare(dir: string, source: WorkspaceSource, ticket = this.begin()): Promise<PendingOpen> {
     const [root] = await openRoots([dir]);
     const notes = staleNotes(root, await (this.options.registered ?? presentWorkspaces)());
-    const { folder, open: listing } = await describeFolder(root, this.options.listOnOpen === true);
+    const { folder, open: listing } = await (this.options.describe ?? describeFolder)(root, this.options.listOnOpen === true);
     let backupDir: string | undefined;
     if (!this.options.readOnly) {
       try {
@@ -341,10 +346,14 @@ export class WorkspaceSession {
    * plans, with what it holds now. Nothing, if another is opened meanwhile.
    */
   async relist(): Promise<OpenedWorkspace | undefined> {
+    const asked = ++this.relistsAsked;
     const before = await this.get();
-    const { folder, open: listing } = await describeFolder(before.root);
+    const { folder, open: listing } = await (this.options.describe ?? describeFolder)(before.root);
     // Closed or replaced while it was walked: what was walked is of a workspace no longer open.
     if (this.current?.serial !== before.serial) return undefined;
+    // A walk asked later has finished first: what it found is newer than this one, so it stands.
+    if (asked < this.relistKept) return this.current;
+    this.relistKept = asked;
     this.current = { ...this.current, folder, listing, cloud: listing.cloud };
     return this.current;
   }

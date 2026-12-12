@@ -201,7 +201,8 @@ command `npx`, arguments `-y presenter-garage-mcp`. No folder is passed: it
 reads the folder you work in when that is a ProPresenter workspace, else the
 workspace ProPresenter 22 has open, else `~/Documents/ProPresenter`, else the
 one workspace ProPresenter 20 or 21 made elsewhere, and opens any other once
-you approve the switch. Add
+you approve the switch. A registration that still passes a folder no longer
+starts: see [packages/mcp/README.md](packages/mcp/README.md#registered-with-a-folder-before). Add
 `--read-only` to turn off everything that writes. Reading a ProPresenter 22 workspace needs
 Node 22.13 or later.
 
