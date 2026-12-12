@@ -5,7 +5,7 @@ import { findPresentations, isFile, UserError, openRoots, readFoundFile } from "
 import { explain } from "../presentations";
 import { documentAt, isEdit, registeredWorkspaces, databaseAt } from "../database";
 import { unknownMacros, type RuleSet } from "@presenter-garage/core/lib/rules";
-import { libraryOf, rulesConfiguration, unusableStyles } from "../rules";
+import { libraryOf, rulesConfiguration, runnableRules, unusableStyles } from "../rules";
 import { fileEdited, nameKey, songOf, type Edited, type Song, type SongRules } from "./song";
 
 /**
@@ -132,7 +132,9 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
   const askRules = (library: string | undefined) => {
     if (!options.rules || askedLibraries.has(library)) return;
     askedLibraries.add(library);
-    const unknown = unknownMacros(options.rules, config, { library });
+    // A rule noted rather than run asks nothing of the macro list.
+    const asked = options.unusableStyles === "note" ? runnableRules(options.rules, styleProblems) : options.rules;
+    const unknown = unknownMacros(asked, config, { library });
     if (unknown.length) {
       throw new RulesUnusable(`${spec.label}: the rules name macros ProPresenter's list does not have: ${unknown.join(", ")}`);
     }

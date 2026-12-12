@@ -1,6 +1,7 @@
 import { messageType } from "./decode";
 import { shownBounds } from "./presentation";
 import { decodeRtf, extractLines } from "./rtf";
+import { RTF_KINDS, rtfLook, type RtfKind, type RtfLook } from "./rtf-look";
 import { isTextElement, restyleRtf, slideOf, type SlideStyle } from "./style";
 
 /**
@@ -20,7 +21,8 @@ import { isTextElement, restyleRtf, slideOf, type SlideStyle } from "./style";
  * {@link TOLERANCE}: a frame read back from ProPresenter says
  * `43.00000000000006` where the style says 43. What the RTF sets is compared
  * apart from its text, as the fonts, sizes, colours, capitals, alignment and
- * every other formatting control word it uses (`rtf.fonts` and so on).
+ * every other formatting control word in effect on the text it shows
+ * (`rtf.fonts` and so on).
  */
 
 const Element = messageType("rv.data.Graphics.Element");
@@ -62,8 +64,9 @@ export interface LookComparison {
 interface PreparedLook {
   /** The slide apart from its elements, as {@link plainSlide} has it. */
   slide: any;
-  text: { plain: any; font: any; rtf: string; looks: Map<number, RtfLook> }[];
-  other: any[];
+  text: { plain: any; font: any; rtf: string; looks: Map<string, RtfLook> }[];
+  /** The other elements, any text they carry their own: restyling copies them as they are. */
+  other: { plain: any; font: any; look: RtfLook }[];
 }
 
 const prepared = new WeakMap<SlideStyle, PreparedLook>();
@@ -80,7 +83,11 @@ function prepare(style: SlideStyle): PreparedLook {
         rtf: decodeRtf(w.element.text.rtf_data),
         looks: new Map(),
       })),
-      other: elements.filter((w) => !isTextElement(w)).map((w) => plainElement(w.element)),
+      other: elements.filter((w) => !isTextElement(w)).map((w) => ({
+        plain: plainElement(w.element),
+        font: w.element?.text?.attributes?.font,
+        look: rtfLook(elementRtf(w.element)),
+      })),
     };
     prepared.set(style, look);
   }
@@ -88,31 +95,34 @@ function prepare(style: SlideStyle): PreparedLook {
 }
 
 /**
- * What a style box's RTF sets once a box of `lines` lines is poured into it.
+ * What a style box's RTF sets once `lines`, the lines a box shows, are
+ * poured into it.
  *
  * Not what the style's own RTF sets: restyling cuts out the style's sample
  * words with whatever formatting lies among them, and puts the words back
  * with only what the style puts between its first two lines
  * (`restyleRtf()`), so a style whose sample is two lines, or holds a bold
- * word, leaves something else on a slide of one line. Only how many lines
- * matters, none, one or more, since the words themselves add only escapes
- * and tabs, which set nothing.
+ * word, leaves something else on a slide of one line. What the words are
+ * matters only as far as which lines show any text, the first and any
+ * after it, since what is set is read on the text shown (`rtfLook()`).
  */
-function styleRtfLook(box: PreparedLook["text"][number], lines: number): RtfLook {
-  const bucket = Math.min(lines, 2);
-  let look = box.looks.get(bucket);
+function styleRtfLook(box: PreparedLook["text"][number], lines: readonly string[]): RtfLook {
+  const shows = (line: string) => /\S/.test(line);
+  const words = lines.length === 0 ? [] : [shows(lines[0]) ? "x" : "", ...(lines.length > 1 ? [lines.slice(1).some(shows) ? "x" : ""] : [])];
+  const key = words.join("|") + `#${words.length}`;
+  let look = box.looks.get(key);
   if (!look) {
-    look = rtfLook(restyleRtf(box.rtf, Array.from({ length: bucket }, () => "x")));
-    box.looks.set(bucket, look);
+    look = rtfLook(restyleRtf(box.rtf, words));
+    box.looks.set(key, look);
   }
   return look;
 }
 
-/** How many lines a box shows, the blank padding above and below aside, as restyling counts them. */
-function shownLines(rtf: string): number {
+/** The lines a box shows, the blank padding above and below aside, as restyling counts them. */
+function shownLines(rtf: string): string[] {
   const lines = extractLines(rtf).map((l) => l.text);
   const [first, last] = shownBounds(lines);
-  return Math.max(0, last - first + 1);
+  return lines.slice(first, last + 1);
 }
 
 /**
@@ -157,9 +167,20 @@ export function compareLook(slide: any, style: SlideStyle): LookComparison {
   });
   mine.other.forEach((wrapper, i) => {
     const other = theirs.other[i];
-    if (other) diff(plainElement(wrapper.element), other, [], differences);
+    if (!other) return;
+    diff(plainElement(wrapper.element), other.plain, [], differences);
+    // Text a shape carries of its own, which restyling copies with it, words and all: its look is the style's own.
+    const rtf = rtfLook(elementRtf(wrapper.element));
+    for (const kind of RTF_KINDS) if (!sameList(rtf[kind], other.look[kind])) differences.add(`rtf.${kind}`);
+    if (compareFonts(wrapper.element?.text?.attributes?.font, other.font, rtf.fonts) !== "same") differences.add("text.attributes.font");
   });
   return { differences: [...differences], boxFont };
+}
+
+/** An element's RTF, as text; none for an element without any. */
+function elementRtf(element: any): string {
+  const data = element?.text?.rtf_data;
+  return data?.length ? decodeRtf(data) : "";
 }
 
 const PLAIN = { defaults: false, arrays: true, objects: true, enums: Number, longs: String, bytes: String } as const;
@@ -302,136 +323,6 @@ function sameFontName(a: string, b: string): boolean {
   return short.length > 0 && long.startsWith(short) && POSTSCRIPT_SUFFIXES.has(long.slice(short.length));
 }
 const POSTSCRIPT_SUFFIXES = new Set(["mt", "ps", "psmt", "std"]);
-
-/** The kinds of thing an RTF sets that are compared. */
-export const RTF_KINDS = ["fonts", "sizes", "colours", "caps", "alignment", "other"] as const;
-export type RtfKind = (typeof RTF_KINDS)[number];
-
-/** What an RTF sets, by kind: each a sorted list of what it uses, with no repeats. */
-export type RtfLook = Record<RtfKind, string[]>;
-
-/**
- * Control words that are syntax or text rather than look: the header, the
- * Unicode escapes and their fallback count, line and paragraph breaks, and
- * the reset before each paragraph's settings.
- */
-const NOT_LOOK = new Set([
-  "rtf", "ansi", "mac", "pc", "pca", "ansicpg", "deff", "deflang", "deflangfe", "uc", "u", "par", "line", "tab", "pard", "plain",
-  "cocoartf", "cocoatextscaling", "cocoaplatform", "cocoasubrtf", "cocoascreenfonts", "fonttbl", "colortbl", "expandedcolortbl",
-  // The page and window a word processor would show the document in, and
-  // its default tab stops and paragraph direction: what an editor writes
-  // into the header, which one version or editor writes and another does
-  // not, and which a text box does not show.
-  "paperw", "paperh", "margl", "margr", "margt", "margb", "vieww", "viewh", "viewkind", "viewscale", "deftab", "pardirnatural",
-]);
-const ALIGNMENT = new Set(["ql", "qr", "qc", "qj", "qd", "qn"]);
-const CAPS = new Set(["caps", "scaps"]);
-/** Control words whose parameter is a colour table index. */
-const COLOUR_WORDS = new Set(["cf", "cb", "highlight", "strokec", "ulc", "chcbpat", "chcfpat", "cbpat", "cfpat"]);
-
-/**
- * What an RTF document sets, apart from its text: the fonts it uses by name,
- * its sizes in points, its colours by value, capitals, alignment, and every
- * other control word with its parameter. A font or colour is looked up in the
- * document's own tables, so two documents numbering their tables differently
- * still set the same look.
- */
-export function rtfLook(rtf: string): RtfLook {
-  const fonts = tableGroup(rtf, "fonttbl");
-  const colours = tableGroup(rtf, "colortbl");
-  const fontByIndex = new Map<string, string>();
-  // A font's name can carry a `{\*\panose ...}` group, and accents as `\'e9`.
-  const table = withoutDestinations((fonts?.body ?? "").replace(/^\\fonttbl/, "")).replace(/\\'([0-9a-fA-F]{2})/g, (_, hex: string) =>
-    String.fromCharCode(parseInt(hex, 16))
-  );
-  for (const match of table.replace(/[{}]/g, "").matchAll(/\\f(\d+)((?:\\[a-zA-Z]+-?\d* ?)*)([^;\\]*);/g)) {
-    fontByIndex.set(match[1], match[3].trim());
-  }
-  const colourValues = (colours?.body.replace(/^\\colortbl\s*/, "") ?? "").split(";").map((entry) => {
-    const part = (word: string) => entry.match(new RegExp(`\\\\${word}(\\d+)`))?.[1];
-    const [r, g, b] = ["red", "green", "blue"].map(part);
-    return r === undefined && g === undefined && b === undefined ? "auto" : `rgb(${r ?? 0},${g ?? 0},${b ?? 0})`;
-  });
-
-  const look: Record<RtfKind, Set<string>> = {
-    fonts: new Set(),
-    sizes: new Set(),
-    colours: new Set(),
-    caps: new Set(),
-    alignment: new Set(),
-    other: new Set(),
-  };
-  for (const { word, param } of controlWords(withoutDestinations(rtf))) {
-    if (NOT_LOOK.has(word)) continue;
-    if (word === "f") look.fonts.add(fontByIndex.get(param ?? "") ?? `f${param ?? ""}`);
-    else if (word === "fs") look.sizes.add(String(Number(param ?? 24) / 2));
-    else if (COLOUR_WORDS.has(word)) look.colours.add(`${word} ${colourValues[Number(param ?? 0)] ?? `#${param}`}`);
-    else if (CAPS.has(word)) look.caps.add(`${word}${param ?? ""}`);
-    else if (ALIGNMENT.has(word)) look.alignment.add(word);
-    else look.other.add(`${word}${param ?? ""}`);
-  }
-  const sorted = (set: Set<string>) => [...set].sort();
-  return {
-    fonts: sorted(look.fonts),
-    sizes: sorted(look.sizes),
-    colours: sorted(look.colours),
-    caps: sorted(look.caps),
-    alignment: sorted(look.alignment),
-    other: sorted(look.other),
-  };
-}
-
-/** The group `{\<word> ...}`, by where it closes; none when the document has none. */
-function tableGroup(rtf: string, word: string): { start: number; end: number; body: string } | undefined {
-  const start = rtf.indexOf(`{\\${word}`);
-  if (start < 0) return undefined;
-  const end = groupEnd(rtf, start);
-  return { start, end, body: rtf.slice(start + 1, end - 1) };
-}
-
-/** One past the brace that closes the group opening at `start`. */
-function groupEnd(rtf: string, start: number): number {
-  let depth = 0;
-  for (let i = start; i < rtf.length; i++) {
-    if (rtf[i] === "\\") i++;
-    else if (rtf[i] === "{") depth++;
-    else if (rtf[i] === "}" && --depth === 0) return i + 1;
-  }
-  return rtf.length;
-}
-
-/**
- * The document without its tables and the groups a reader skips (`{\*...}`,
- * and the `\info` block), whose control words set nothing on the text.
- */
-function withoutDestinations(rtf: string): string {
-  let out = "";
-  let i = 0;
-  while (i < rtf.length) {
-    if (rtf[i] === "\\") {
-      out += rtf.slice(i, i + 2);
-      i += 2;
-      continue;
-    }
-    if (rtf[i] === "{" && /^\{\\(\*|fonttbl|colortbl|info|stylesheet)/.test(rtf.slice(i, i + 20))) {
-      i = groupEnd(rtf, i);
-      continue;
-    }
-    out += rtf[i++];
-  }
-  return out;
-}
-
-function* controlWords(rtf: string): Generator<{ word: string; param?: string }> {
-  const pattern = /\\([a-zA-Z]+)(-?\d+)?/g;
-  for (const match of rtf.matchAll(pattern)) {
-    // `\\` before a letter is an escaped backslash in the text, not a control word.
-    let slashes = 0;
-    for (let i = (match.index ?? 0) - 1; i >= 0 && rtf[i] === "\\"; i--) slashes++;
-    if (slashes % 2 === 1) continue;
-    yield { word: match[1], ...(match[2] !== undefined ? { param: match[2] } : {}) };
-  }
-}
 
 /** Where a song's slides differ from a style: each property with the slides it differs on, as `slide-style` reports it. */
 export interface SongLook {

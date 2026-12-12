@@ -981,6 +981,8 @@ describe("playlists and themes", () => {
     expect(await error({ theme: "Broken" })).toMatch(/not a ProPresenter theme/);
     expect(await error({ theme: "White", fromPresentation: "Libraries/Default/Styled.pro" })).toMatch(/exactly one/);
     expect(await error({ fromPresentation: "Libraries/Default/Styled.pro", style: 99 })).toMatch(/no slide 100/);
+    expect(await error({ fromPresentation: "Libraries/Default/Styled.pro", style: "Lyrics" })).toMatch(/`style` is the slideIndex/);
+    expect(await error({ theme: "White", style: 5 })).toMatch(/No style 5 in theme "White"/);
   });
 
   it("checks slides against a theme style named in the rules, once a song", async () => {

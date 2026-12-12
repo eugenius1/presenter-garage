@@ -290,6 +290,16 @@ export function unusableStyles(set: RuleSet, styleProblems: ReadonlyMap<string, 
 }
 
 /**
+ * `set` without the `slide-style` rules whose style `styleProblems` says
+ * cannot be read: what a comparison that notes them, rather than refusing,
+ * runs, so the macros such a rule would skip slides by are not asked for
+ * either.
+ */
+export function runnableRules(set: RuleSet, styleProblems: ReadonlyMap<string, string>): RuleSet {
+  return { ...set, rules: set.rules.filter((rule) => rule.check !== "slide-style" || !styleProblems.has(styleKey(rule.theme, rule.style))) };
+}
+
+/**
  * The library a song is in. Where a `Libraries` folder holds it, whichever
  * folder was read, the one directly under `Libraries`: a song in
  * `Libraries/Songs/Advent` is in Songs read from the ProPresenter folder or

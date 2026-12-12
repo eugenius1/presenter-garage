@@ -6,8 +6,10 @@ import { messageType } from "@presenter-garage/core/lib/decode";
 import { DEFAULT_RULES, styleKey, type RuleSet } from "@presenter-garage/core/lib/rules";
 import { findRules, libraryOf, loadRules, rulesConfiguration, rulesSearchDirs, saveRules, saveRulesInto, unusableStyles } from "../rules";
 import { openRoots } from "../workspace";
+import { styleProblem, themeStyle } from "../themes";
+import { StyleError } from "@presenter-garage/core/lib/style";
 import { readSource } from "../commands/source";
-import { syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
+import { syntheticMacrosFile, syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
 import { sha256 } from "../write";
 
 const RULES = { version: 1, rules: [{ id: "ends", check: "last-group", tier: 2, group: "Pause" }], exceptions: [] };
@@ -156,6 +158,16 @@ describe("the theme styles slide-style rules name", () => {
     expect(unusableStyles(set, config.styleProblems)).toEqual([expect.stringMatching(/^titre: /), expect.stringMatching(/^none: /)]);
   });
 
+  it("refuse a theme name two themes answer to, and say a style that cannot be read in words", async () => {
+    fs.mkdirSync(path.join(dir, "Themes", "Louangès"), { recursive: true });
+    fs.copyFileSync(path.join(dir, "Themes", "Louanges", "Theme"), path.join(dir, "Themes", "Louangès", "Theme"));
+    await expect(themeStyle(await openRoots([dir]), "louanges", "Heavy Zoom")).rejects.toThrow(/2 themes are named "louanges".*Name one by its path/);
+    expect((styleProblem(new StyleError("lossy"), "Louanges") as Error).message).toMatch(/^Louanges: carries something the schema does not declare/);
+    expect((styleProblem(new StyleError("verifyFailed"), "Louanges") as Error).message).toMatch(/^Louanges: verifyFailed/);
+    const other = new Error("not a style's");
+    expect(styleProblem(other, "Louanges")).toBe(other);
+  });
+
   it("stop only the songs a rule kept to some libraries runs on", async () => {
     const set: RuleSet = { version: 1, rules: [rule("kept", "Navy", ["Chants"])], exceptions: [] };
     const { styleProblems } = await rulesConfiguration(await openRoots([dir]), set);
@@ -172,6 +184,20 @@ describe("the theme styles slide-style rules name", () => {
     const read = await readSource({ label: "other", path: dir }, { rules, unusableStyles: "note" });
     expect(read.songs).toHaveLength(1);
     expect(read.ruleNotes).toContainEqual(expect.stringMatching(/^navy: No style "Navy".* The rule was not run on this workspace\.$/));
+  });
+
+  it("noted rather than run, ask nothing of the macro list, which a rule that runs still does", async () => {
+    fs.mkdirSync(path.join(dir, "Libraries", "Chants"));
+    fs.writeFileSync(path.join(dir, "Libraries", "Chants", "Song.pro"), syntheticTextPresentation());
+    fs.mkdirSync(path.join(dir, "Configuration"));
+    fs.writeFileSync(path.join(dir, "Configuration", "Macros"), syntheticMacrosFile());
+    const navy = { ...rule("navy", "Navy"), skipMacros: ["Nowhere"] };
+    const read = await readSource({ label: "other", path: dir }, { rules: { version: 1, rules: [navy], exceptions: [] }, unusableStyles: "note" });
+    expect(read.songs).toHaveLength(1);
+    const zoom = { ...rule("zoom", "Heavy Zoom"), skipMacros: ["Nowhere"] };
+    await expect(readSource({ label: "other", path: dir }, { rules: { version: 1, rules: [navy, zoom], exceptions: [] }, unusableStyles: "note" })).rejects.toThrow(
+      /macros ProPresenter's list does not have: Nowhere/
+    );
   });
 });
 

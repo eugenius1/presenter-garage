@@ -3,9 +3,10 @@ import { createI18n } from "../../i18n/core";
 import { describeFinding, findingTags } from "../../i18n/rules";
 import { messageType } from "../decode";
 import { decodePresentation, encodePresentation, readPresentation, slidesInOrder } from "../presentation";
-import { checkRules, parseRules, styleKey, type Rule, type RuleSet } from "../rules";
+import { checkRules, parseRules, styleKey, unknownMacros, type Rule, type RuleSet } from "../rules";
 import { applyStyle, slideOf, type SlideStyle } from "../style";
-import { compareLook, fontNames, rtfLook } from "../style-look";
+import { rtfLook } from "../rtf-look";
+import { compareLook, fontNames } from "../style-look";
 import { MACROS, syntheticMacroSong } from "./synthetic";
 
 const Slide = messageType("rv.data.Slide");
@@ -74,6 +75,28 @@ describe("what an RTF sets", () => {
   it("reads a font's name past its panose group and its accents", () => {
     const table = "{\\rtf1{\\fonttbl{\\f0\\fnil\\fcharset0{\\*\\panose 02000000000000000000}Fran\\'e7ois One;}}\\f0 Mot}";
     expect(rtfLook(table).fonts).toEqual(["François One"]);
+  });
+
+  it("reads a table that never closes as running to the end, the words in it set nothing", () => {
+    const empty = { fonts: [], sizes: [], colours: [], caps: [], alignment: [], other: [] };
+    expect(rtfLook("{\\rtf1{\\fonttbl\\f0\\fnil Helvetica;\n\\f0\\fs40 Words")).toEqual(empty);
+  });
+
+  it("reads what is in effect on the text, not which control words are written", () => {
+    // Bold on, then off once no text follows; against bold off, then on once none does.
+    expect(rtfLook("{\\rtf1\\b Sample\\b0}").other).toEqual(["b"]);
+    expect(rtfLook("{\\rtf1\\b0 Words\\b}").other).toEqual([]);
+    // A group keeps its settings to itself; text with a setting and text without says both.
+    expect(rtfLook("{\\rtf1{\\b Bold} plain}").other).toEqual(["b", "none"]);
+    expect(rtfLook("{\\rtf1\\b Bold\\par\\plain plain}").other).toEqual(["b", "none"]);
+    // A paragraph keeps its alignment and tab stops until \\pard; \\plain leaves them.
+    expect(rtfLook("{\\rtf1\\qc\\tx720\\b One\\par\\plain Two}")).toMatchObject({ alignment: ["qc"], other: ["b tx720", "tx720"] });
+    expect(rtfLook("{\\rtf1\\qc One\\par\\pard Two}").alignment).toEqual(["none", "qc"]);
+    // Underlining, raised text and the automatic colour, each switched off as RTF has it.
+    expect(rtfLook("{\\rtf1\\uldb\\super One\\ulnone\\nosupersub Two}").other).toEqual(["none", "super uldb"]);
+    expect(rtfLook("{\\rtf1{\\colortbl;\\red9\\green9\\blue9;}\\cf1 One\\cf0 Two}").colours).toEqual(["cf rgb(9,9,9)", "none"]);
+    // Escaped characters are text; a font named nowhere in the table keeps its number.
+    expect(rtfLook("{\\rtf1\\f2\\caps \\'e9\\u233 ?\\{\\caps0\\~}")).toMatchObject({ fonts: ["f2"], caps: ["caps"] });
   });
 
   it("tells a size, a colour and capitals apart", () => {
@@ -162,6 +185,61 @@ describe("a slide's look", () => {
     expect(compareLook(slide, style())).toEqual({ differences: [], boxFont: false });
   });
 
+  it("finds the text set otherwise though the same control words are written", () => {
+    const bold: SlideStyle = { ...style(), baseSlide: Slide.fromObject(Slide.toObject(style().baseSlide)) };
+    bold.baseSlide.elements[0].element.text.rtf_data = encode(STYLE_RTF.replace("\\cf1 ", "\\cf1\\b ").replace("and here}", "and here\\b0}"));
+    const { bytes } = applyStyle(syntheticMacroSong(), bold, { skipMacros: ["Bienvenue"], replaceOtherElements: true });
+    const slide = slidesOf(decodePresentation(bytes))[1];
+    expect(compareLook(slide, bold).differences).toEqual([]);
+    lyricBox(slide).text.rtf_data = encode(STYLE_RTF.replace("\\cf1 ", "\\cf1\\b0 ").replace("and here}", "and here\\b}"));
+    expect(compareLook(slide, bold).differences).toEqual(["rtf.other"]);
+  });
+
+  it("compares the text a shape carries, which restyling copies as it is", () => {
+    const shaped: SlideStyle = { ...style(), baseSlide: Slide.fromObject(Slide.toObject(style().baseSlide)) };
+    shaped.baseSlide.elements.push(
+      messageType("rv.data.Slide.Element").fromObject({
+        info: 0,
+        element: { uuid: { string: "STYLE-BADGE" }, name: "Badge", text: { rtf_data: encode(STYLE_RTF.replace("Your words here\\\nand here", "LIVE")), attributes: { font: BOX_FONT } } },
+      })
+    );
+    const { bytes } = applyStyle(syntheticMacroSong(), shaped, { skipMacros: ["Bienvenue"], replaceOtherElements: true });
+    const slide = slidesOf(decodePresentation(bytes))[1];
+    expect(compareLook(slide, shaped).differences).toEqual([]);
+    const badge = slide.base_slide.elements[1].element;
+    badge.text.rtf_data = encode(STYLE_RTF.replace("Your words here\\\nand here", "LIVE").replace("\\fs200", "\\fs100"));
+    badge.text.attributes.font = messageType("rv.data.Font").fromObject({ name: "Helvetica", size: 100 });
+    expect(compareLook(slide, shaped).differences.sort()).toEqual(["rtf.sizes", "text.attributes.font"]);
+  });
+
+  it("says a box font of another size as a difference, whatever it is called", () => {
+    const slide = slidesOf(restyled())[1];
+    lyricBox(slide).text.attributes.font = messageType("rv.data.Font").fromObject({ ...BOX_FONT, size: 80 });
+    expect(compareLook(slide, style())).toEqual({ differences: ["text.attributes.font"], boxFont: false });
+  });
+
+  it("finds a box with no font of its own the style's when the style's box has none either", () => {
+    const bare: SlideStyle = { ...style(), baseSlide: Slide.fromObject(Slide.toObject(style().baseSlide)) };
+    delete bare.baseSlide.elements[0].element.text.attributes.font;
+    const { bytes } = applyStyle(syntheticMacroSong(), bare, { skipMacros: ["Bienvenue"], replaceOtherElements: true });
+    for (const slide of slidesOf(decodePresentation(bytes)).slice(1)) expect(compareLook(slide, bare)).toEqual({ differences: [], boxFont: false });
+  });
+
+  it("compares a list field item by item, and by how many items it has", () => {
+    const tabbed: SlideStyle = { ...style(), baseSlide: Slide.fromObject(Slide.toObject(style().baseSlide)) };
+    tabbed.baseSlide.elements[0].element.text.attributes.paragraph_style = messageType("rv.data.Graphics.Text.Attributes.Paragraph").fromObject({
+      tab_stops: [{ location: 100 }],
+    });
+    const slide = slidesOf(restyled())[1];
+    expect(compareLook(slide, tabbed).differences).toEqual(["text.attributes.paragraph_style"]);
+    lyricBox(slide).text.attributes.paragraph_style = messageType("rv.data.Graphics.Text.Attributes.Paragraph").fromObject({
+      tab_stops: [{ location: 100.004 }],
+    });
+    expect(compareLook(slide, tabbed).differences).toEqual([]);
+    lyricBox(slide).text.attributes.paragraph_style.tab_stops[0].location = 200;
+    expect(compareLook(slide, tabbed).differences).toEqual(["text.attributes.paragraph_style"]);
+  });
+
   it("notes a box font that is another font when the text is set as the style's", () => {
     const slide = slidesOf(restyled())[1];
     lyricBox(slide).text.attributes.font = messageType("rv.data.Font").fromObject({ name: "Helvetica", family: "Helvetica", size: 100 });
@@ -177,6 +255,14 @@ describe("the slide-style rule", () => {
     expect(parseRules(set()).rules[0]).toEqual(RULE);
     expect(() => parseRules({ version: 1, rules: [{ id: "x", check: "slide-style", tier: 2, theme: "Louanges" }] })).toThrow(/needs style/);
     expect(() => parseRules({ version: 1, rules: [{ ...RULE, skipMacros: "Bienvenue" }] })).toThrow(/skipMacros must be a list/);
+    expect(() => parseRules({ version: 1, rules: [{ ...RULE, theme: "" }] })).toThrow(/theme must be a name/);
+    expect(() => parseRules({ version: 1, rules: [{ ...RULE, style: 3 }] })).toThrow(/style must be a name/);
+  });
+
+  it("names the macros it skips as ones ProPresenter must know, and none when it skips none", () => {
+    const macros = [{ ...MACROS.louange, collections: [] }];
+    expect(unknownMacros(set(), { macros })).toEqual(["Bienvenue"]);
+    expect(unknownMacros(set({ ...RULE, skipMacros: undefined }), { macros })).toEqual([]);
   });
 
   it("finds nothing in a song all of the style's look, the skipped title slide aside", () => {
@@ -233,11 +319,14 @@ describe("the slide-style rule", () => {
 
   it("says a box font that is another font as a tier-3 note of its own", () => {
     const doc = restyled();
-    lyricBox(slidesOf(doc)[3]).text.attributes.font = messageType("rv.data.Font").fromObject({ name: "Helvetica", family: "Helvetica", size: 100 });
+    for (const i of [3, 4]) lyricBox(slidesOf(doc)[i]).text.attributes.font = messageType("rv.data.Font").fromObject({ name: "Helvetica", family: "Helvetica", size: 100 });
     const findings = check(doc);
     expect(findings).toHaveLength(1);
     expect(findings[0]).toMatchObject({ tier: 3, slideIndex: 3, detail: { boxFontOnly: true } });
     expect(findingTags(createI18n("en"), findings[0])).toBe("tier 3");
+    expect(describeFinding(createI18n("en"), findings[0])).toBe(
+      'The text box\'s own font is not the style "Pour importation"\'s, though its text is set as the style\'s, on slides 4, 5'
+    );
   });
 
   it("finds nothing without the style, or without the decoded song, for the caller to say why", () => {
