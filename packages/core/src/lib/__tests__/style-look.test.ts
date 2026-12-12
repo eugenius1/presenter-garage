@@ -367,6 +367,10 @@ describe("a look as a person chooses by", () => {
     slide.base_slide.element_build_order.reverse();
     expect(compareLook(slide, shaped).differences).toEqual(["buildOrder"]);
     expect(lookChanges(slide, shaped)).toEqual([{ property: "buildOrder", was: "Badge, Lyrics", now: "Lyrics, Badge" }]);
+    // A style that adds an element brings its build order too, said beside the count.
+    const plain = slidesOf(restyled())[1];
+    expect(compareLook(plain, shaped).differences).toEqual(expect.arrayContaining(["otherElements", "buildOrder"]));
+    expect(lookChanges(plain, shaped)).toContainEqual({ property: "buildOrder", was: "—", now: "Lyrics, Badge" });
   });
 
   it("says how a text box the style adds sets the words restyling pours into it", () => {

@@ -194,10 +194,9 @@ export function compareLook(slide: any, style: SlideStyle): LookComparison {
   // each in another order -- a shape above the words rather than below --
   // would pass unseen.
   else if (mine.text.length === theirs.text.length && orderOf(elements).some((e, i) => e.text !== theirs.order[i].text)) differences.add("elementOrder");
-  // The order they build in, which restyling brings with the elements, among the same elements.
-  if (mine.text.length === theirs.text.length && mine.other.length === theirs.other.length && !samePlaces(buildOrderOf(slide?.base_slide), theirs.builds)) {
-    differences.add("buildOrder");
-  }
+  // The order they build in, which restyling brings with the elements,
+  // whether or not it brings other elements too.
+  if (!samePlaces(buildOrderOf(slide?.base_slide), theirs.builds)) differences.add("buildOrder");
 
   let boxFont = false;
   mine.text.forEach((wrapper, i) => {
