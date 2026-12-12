@@ -19,8 +19,8 @@ on one side. For each pair it gives both dates, which side was edited
 later, and, for each place the two differ, the version it would take there,
 with the reason: fewer breaks of your rules (tier 1, then tier 2, then
 tier 3), then the later edit in a ProPresenter 22 workspace's own history
-since the upgrade, then the workspace you call the main one (`--prefer`),
-which is the base everything else is merged into. A `.pro` file's date
+since the upgrade, then the workspace you call the main one (`--prefer`, the first named
+unless you say), which is the base everything else is merged into. A `.pro` file's date
 never decides: ProPresenter 20 and 21 moved it whenever a song was shown, so
 it is shown as "edited or shown" and nothing more. Spelling and grammar are
 yours, or your assistant's, to judge. A group only
@@ -53,14 +53,17 @@ list too, and `report.html` starts with its Offers filter on.
 ## Planning a sync
 
 `plan-sync <compare> <decisions> --review <dir>` turns those picks into a plan
-for the base workspace, writing nothing to either: every difference you took
+for the base workspace (so `--prefer` given to `compare` decides which one
+is changed), writing nothing to either: every difference you took
 from the other workspace becomes a change, a line replaced, removed or added,
 a group renamed or dropped, a slide removed or added with the other's words
 (made from a slide beside it with the same macros), a macro swapped or added. The
 plan is a review folder; ask the MCP server, with the base workspace open, to
-`open_review` it, tick there what to write, and `apply_edits` writes
-it, under the same four guards as any edit. Your picks are a proposal, not
-the approval: nothing is written until you tick it on that page. What cannot
+`open_review` it. Every change starts ticked on that page: untick what you
+do not want, since once the page has been shown, `apply_edits` writes what is
+left ticked, under the same four guards as any edit. Your picks are a
+proposal, not the approval: nothing is written before that page has shown
+you every change. What cannot
 be planned, a group only the other workspace has, a slide with no slide of the
 same macros beside it to be made from, or a change the file refuses, is
 listed with why in `sync.txt`. Through the MCP server,

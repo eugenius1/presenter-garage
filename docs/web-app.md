@@ -30,9 +30,11 @@ exactly as they stand, which the button insists on. Everywhere else, the
 corrected presentations come as a zip for you to move into place yourself, and
 your workspace is not touched at all.
 
-Behind that: each file is checked against the schema before it is written, and
-read back afterwards to confirm it says what was promised. Anything that fails
-either check is left exactly as it was and named in the results.
+Behind that, before each file is written: it is checked against the schema,
+and the bytes about to be written are decoded again and compared with what was
+promised. Anything that fails either check is left exactly as it was and named
+in the results. The check is of those bytes in memory: the file is not read
+back from disk once written.
 
 ## Media Bin
 

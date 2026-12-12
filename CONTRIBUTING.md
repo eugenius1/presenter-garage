@@ -615,9 +615,11 @@ is published by hand too, once:
 2. **Publish the command line by hand** from that run: download its
    `release` artifact (**Actions → the run → Artifacts**), unzip it, and,
    logged in to npm as `eugenius1` (`npm login`), run
-   `npm publish presenter-garage-X.Y.Z.tgz --access public`. npm asks for
-   two-factor authentication. That tarball is the one the run built and
-   checked, at the release's version.
+   `npm publish presenter-garage-X.Y.Z.tgz --access public`, adding
+   `--tag next` when the version is a prerelease such as `0.1.0-beta.1`, as
+   the workflow does: npm refuses a prerelease without a tag, and it should
+   not be `latest`. npm asks for two-factor authentication. That tarball is
+   the one the run built and checked, at the release's version.
 3. **Add its trusted publisher**: on npmjs.com, **presenter-garage →
    Settings → Trusted publishing → GitHub Actions**, with organisation or
    user `eugenius1`, repository `presenter-garage`, workflow filename

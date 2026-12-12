@@ -272,11 +272,11 @@ async function prepare(command: Command, args: readonly string[], values: Values
     const arg = command.args[i];
     if (arg.source) {
       const spec = parseSource(value);
-      const dir = path.resolve(spec.path === "active" ? await activeWorkspace() : spec.path);
+      const dir = spec.path === "active" ? path.resolve(await activeWorkspace()) : localPath(spec.path, arg.shown);
       labels.push(spec.label);
       named.push({ label: spec.label, dir });
       if (arg.field !== "source") input[arg.field] = dir;
-    } else input[arg.field] = arg.local ? path.resolve(value) : value;
+    } else input[arg.field] = arg.local ? localPath(value, arg.shown) : value;
   }
   for (const field of fields) {
     const value = values[flag(field.name)];
@@ -289,18 +289,18 @@ async function prepare(command: Command, args: readonly string[], values: Values
   const checked = parseInput(command.operation, input, { name: command.name, said }) as Record<string, unknown>;
   const legacy = legacyFolders(values.legacy);
 
-  const backupDir = values["backup-dir"];
-  const session = new WorkspaceSession({ workspaceReadOnly: !command.editing, ...(typeof backupDir === "string" && { backupDir: path.resolve(backupDir) }) });
+  const backupDir = typeof values["backup-dir"] === "string" ? localPath(values["backup-dir"], "--backup-dir") : undefined;
+  const session = new WorkspaceSession({ workspaceReadOnly: !command.editing, ...(backupDir !== undefined && { backupDir }) });
   const reads = named.length ? named.map((n) => n.dir) : ((await command.opens?.(checked)) ?? []);
   // Refused before the session makes it, inside the other workspace a plan reads as much as the one it opens.
   if (command.editing && reads.length) {
-    await openBackupDir(typeof backupDir === "string" ? path.resolve(backupDir) : defaultBackupDir(), await openRoots(reads));
+    await openBackupDir(backupDir ?? defaultBackupDir(), await openRoots(reads));
   }
   const root = reads.length ? (await session.open(reads[0], "named")).root : undefined;
   // Each workspace named, by its real folder, as the operation reads it.
   const byRoot = new Map<string, string>();
   for (const [i, { label, dir }] of named.entries()) byRoot.set(i === 0 && root ? root : (await openRoots([dir]))[0], label);
-  const rulesDir = path.resolve(typeof values["rules-dir"] === "string" ? values["rules-dir"] : defaultRulesDir());
+  const rulesDir = typeof values["rules-dir"] === "string" ? localPath(values["rules-dir"], "--rules-dir") : path.resolve(defaultRulesDir());
   const context: OperationContext = {
     session,
     rulesDirs: rulesSearchDirs(process.cwd(), undefined, rulesDir),
@@ -325,7 +325,16 @@ async function asField(field: Field, value: string | boolean | (string | boolean
       throw new InputError(`--${flag(field.name)} takes a JSON file: ${value} could not be read as one (${(e as Error).message}).`);
     }
   }
-  return LOCAL.has(field.name) ? path.resolve(value) : value;
+  return LOCAL.has(field.name) ? localPath(value, `--${flag(field.name)}`) : value;
+}
+
+/**
+ * A file or folder named on the command line, made absolute. An empty name is refused rather than
+ * taken, as `path.resolve()` takes it, for the folder the command was run in: `.` says that.
+ */
+function localPath(value: string, said: string): string {
+  if (value === "") throw new UsageError(`${said} takes a path, not an empty name; give . for the folder you are in.`);
+  return path.resolve(value);
 }
 
 /** How a workspace is read here: by the label it was given, with a legacy folder named for it, and a progress line at a terminal. */
@@ -348,7 +357,7 @@ function legacyFolders(specs: Values[string]): Map<string, string> {
   for (const spec of Array.isArray(specs) ? specs : []) {
     const at = typeof spec === "string" ? spec.indexOf("=") : -1;
     if (at <= 0) throw new UsageError(`--legacy takes label=folder, not ${spec}`);
-    map.set((spec as string).slice(0, at), path.resolve((spec as string).slice(at + 1)));
+    map.set((spec as string).slice(0, at), localPath((spec as string).slice(at + 1), "--legacy"));
   }
   return map;
 }
@@ -359,7 +368,7 @@ async function perform(command: Command, ran: Prepared, values: Values): Promise
   if (!operation.run) throw new Error(`${operation.name} has no run for the command line.`);
   if (!operation.grows || typeof values.out !== "string") return { answer: await operation.run(ran.input, ran.context), whole: false };
   // Refused before the workspace is read for it.
-  const out = outFolder(path.resolve(values.out));
+  const out = outFolder(localPath(values.out, "--out"));
   if (operation.writeOut) return { answer: await operation.writeOut(ran.input, ran.context, out), whole: true };
   const answer = (await operation.run(ran.input, ran.context)) as Record<string, unknown>;
   return { answer: await writeWhole(operation.name, operation.grows.keys, answer, out, readIn(ran.context.session)), whole: true };

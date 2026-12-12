@@ -156,6 +156,7 @@ function checkText(result: CheckResult, ran: Ran): string {
     `${label}${label ? ": " : ""}${plural(breaks, "rule break")} in ${songs} of ${plural(result.filesChecked, "file")}` +
       (result.excepted ? `, ${result.excepted} more excepted` : "")
   );
+  if (result.truncated) lines.push("Stopped at the walk's limit: not every file was checked.");
   if (breaks) lines.push("With --out, check.txt shows each break with the two slides either side of it.");
   return [...lines, ...result.notes].join("\n");
 }

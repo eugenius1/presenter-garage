@@ -25,8 +25,13 @@ through yourself. That page only reads. To change what you find there, turn
 editing on if it is off, ask the assistant to plan the changes for review,
 and choose them on the review page it opens.
 
-Editing needs a client that can ask you a question mid-task (MCP
-*elicitation*); with one that cannot, no slide is changed. The tools that
+Where your client can ask you a question mid-task (MCP *elicitation*), it
+asks you which changes to make before any is written. Where it cannot, a
+plan is never written from the conversation alone: the assistant plans the
+changes for review instead, and on the review page it opens every change
+starts ticked, so untick what you do not want; once that page has been shown,
+the changes left ticked there are written without asking again. To have it
+never change your workspace, start it with `--workspace-read-only`. The tools that
 write a whole workspace to a folder ([below](#a-whole-workspace)) still make their new folder there,
 never inside, nor holding, a workspace they read, and never over a file. Close a song in
 ProPresenter before editing it: ProPresenter may save its own copy over the

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { run, type Io } from "../cli";
 import { syntheticMacrosFile } from "@presenter-garage/core/lib/__tests__/synthetic";
 import { writeLibrary } from "@presenter-garage/node/__tests__/songs";
@@ -151,6 +151,19 @@ describe("check", () => {
     expect(fs.readdirSync(library, { recursive: true })).toEqual(before);
   });
 
+  it("refuses an empty folder name rather than taking it for the one it runs in", async () => {
+    for (const args of [
+      ["check", `lib=${library}`, "--rules-dir", team, "--out", ""],
+      ["check", `lib=${library}`, "--rules-dir", ""],
+      ["check", "lib=", "--rules-dir", team],
+      ["compare", `bas=${library}`, `haut=${team}`, "--out", ""],
+    ]) {
+      const io = capture();
+      expect(await run(args, io)).toBe(2);
+      expect(io.stderr).toContain("takes a path, not an empty name");
+    }
+  });
+
   it("refuses rules it cannot read, saying where", async () => {
     const broken = path.join(tmp, "broken");
     fs.mkdirSync(broken);
@@ -210,11 +223,19 @@ describe("rules", () => {
 
   it("says where it looked when there are none, and writes nothing", async () => {
     const empty = path.join(tmp, "no-rules");
+    // The folder the command runs in is searched too, and a checkout may hold rules of its own.
+    const here = path.join(tmp, "no-rules-here");
     fs.mkdirSync(empty);
-    const io = capture();
-    expect(await run(["rules", "--rules-dir", empty], io)).toBe(0);
-    expect(io.stdout).toContain(`No RULES.md or rules.json found in ${empty} or `);
-    expect(await run(["rules", "--rules-dir", empty, "--out", tmp], capture())).toBe(2);
+    fs.mkdirSync(here);
+    const cwd = vi.spyOn(process, "cwd").mockReturnValue(here);
+    try {
+      const io = capture();
+      expect(await run(["rules", "--rules-dir", empty], io)).toBe(0);
+      expect(io.stdout).toContain(`No RULES.md or rules.json found in ${empty} or ${here}`);
+      expect(await run(["rules", "--rules-dir", empty, "--out", tmp], capture())).toBe(2);
+    } finally {
+      cwd.mockRestore();
+    }
   });
 
   it("stops the whole read with exit 1, a clean error and nothing printed as findings, when a song opens and its rules name a macro the list lacks", async () => {
