@@ -53,7 +53,10 @@ export interface OpenedWorkspace {
   notes: string[];
   /** The backup folder, as resolved against this workspace. Absent when nothing may be written here. */
   backupDir?: string;
-  /** Its presentations as a page is shown them, walked when it was opened or last listed again (`relist()`). */
+  /**
+   * Its presentations as a page is shown them, walked when it was opened
+   * (`listOnOpen`) or last listed again (`relist()`); none, until then.
+   */
   folder: NativeFolder;
   /** What a page's read calls check against: the presentations listed, inside the roots. */
   listing: OpenFolder;
@@ -77,6 +80,14 @@ export interface SessionOptions {
   registered?: () => Promise<RegisteredWorkspace[]>;
   /** The workspace opened when none is named. Defaults to `defaultWorkspaceDir()`; a test names its own. */
   findDefault?: () => Promise<string>;
+  /**
+   * Walk a workspace's presentations as it is opened, for a page that shows
+   * them at once (the desktop app's). Otherwise they are walked only when
+   * `relist()` is asked, as the MCP server's page is opened: a model may
+   * never look, and a walk that cannot be made then -- a ProPresenter 22
+   * store this Node cannot read -- fails that page, not the open.
+   */
+  listOnOpen?: boolean;
 }
 
 const isFolder = (dir: string) => fs.stat(dir).then((s) => s.isDirectory(), () => false);
@@ -136,6 +147,14 @@ export function refuseUnlessOpen(expected: MadeIn, open: Pick<OpenedWorkspace, "
     `This plan was made in ${expected.root}, and the workspace open now is ${open?.root ?? "none"}, so nothing was written. ` +
       "Plan the edits again in the workspace open now."
   );
+}
+
+/** An open that a later open, or a close, came before: it opened nothing, and what came later stands. */
+export class Overtaken extends UserError {
+  constructor(root: string) {
+    super(`${root} was closed or replaced while it was opening.`);
+    this.name = "Overtaken";
+  }
 }
 
 /** A workspace read and ready to be made the open one. */
@@ -209,6 +228,21 @@ export class WorkspaceSession {
     return ticket === this.generation;
   }
 
+  /**
+   * The latest open or close so far, without beginning one: `isCurrent()` of
+   * it says whether another has begun since. For a surface that may open
+   * something once it has asked around, and must not overtake an open begun
+   * meanwhile, nor one under way, if it ends up opening nothing.
+   */
+  latest(): number {
+    return this.generation;
+  }
+
+  /** Once every change under way now has settled: not those begun later, which may be waiting on the caller. */
+  async underWay(): Promise<void> {
+    await Promise.allSettled([...this.changing]);
+  }
+
   /** Close the workspace: nothing is open, and every open under way is overtaken. */
   close(problem = "No workspace is open."): void {
     this.generation++;
@@ -225,26 +259,30 @@ export class WorkspaceSession {
     return change;
   }
 
+  /** Whether nothing is written: no backup folder is made, and no workspace is editable. */
+  get readOnly(): boolean {
+    return this.options.readOnly === true;
+  }
+
   /**
-   * Read a workspace: resolve it, walk its presentations, say what to know
-   * about it, and check the backup folder against it.
+   * Read a workspace: resolve it, say what to know about it, check the
+   * backup folder against it, and walk its presentations if `listOnOpen`.
    *
    * The backup folder is checked for every workspace, since one outside the
-   * first can be inside the next. One that cannot be used turns editing off
-   * for this workspace rather than refusing it: no backup, no write, but
-   * nothing stops reading.
+   * first can be inside the next. One that cannot be used, for whatever
+   * reason, turns editing off for this workspace rather than refusing it: no
+   * backup, no write, but nothing stops reading.
    */
   async prepare(dir: string, source: WorkspaceSource, ticket = this.begin()): Promise<PendingOpen> {
     const [root] = await openRoots([dir]);
     const notes = staleNotes(root, await (this.options.registered ?? presentWorkspaces)());
-    const { folder, open: listing } = await describeFolder(root);
+    const { folder, open: listing } = await describeFolder(root, this.options.listOnOpen === true);
     let backupDir: string | undefined;
     if (!this.options.readOnly) {
       try {
         backupDir = await openBackupDir(this.options.backupDir ?? defaultBackupDir(), [root]);
       } catch (e) {
-        if (!(e instanceof UserError)) throw e;
-        notes.push(`Editing is off for this workspace: ${e.message}`);
+        notes.push(`Editing is off for this workspace: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
     const workspace = {
@@ -262,7 +300,7 @@ export class WorkspaceSession {
       workspace,
       commit: () =>
         this.locking(async () => {
-          if (!this.isCurrent(ticket)) throw new UserError(`${root} was closed or replaced while it was opening.`);
+          if (!this.isCurrent(ticket)) throw new Overtaken(root);
           const opened = { ...workspace, serial: ++this.serials };
           this.set(opened);
           return opened;
@@ -276,13 +314,18 @@ export class WorkspaceSession {
     return this.changeUnderWay(this.prepare(dir, source, ticket).then((pending) => pending.commit()));
   }
 
-  /** Open the workspace for when none is named; where there is none, say why, and leave the one open as it is. */
-  async openDefault(): Promise<OpenedWorkspace | { problem: string }> {
+  /**
+   * Open the workspace for when none is named; where there is none, say why,
+   * and leave the one open as it is. `Overtaken`, thrown, is not a reason
+   * there is none: something later came first.
+   */
+  async openDefault(ticket = this.begin()): Promise<OpenedWorkspace | { problem: string }> {
+    const opening = async () => (await this.prepare(await (this.options.findDefault ?? defaultWorkspaceDir)(), "default", ticket)).commit();
     try {
-      return await this.open(await (this.options.findDefault ?? defaultWorkspaceDir)(), "default");
+      return await this.changeUnderWay(opening());
     } catch (e) {
-      if (!(e instanceof UserError)) throw e;
-      if (!this.current) this.problem = e.message;
+      if (!(e instanceof UserError) || e instanceof Overtaken) throw e;
+      if (!this.current && this.isCurrent(ticket)) this.problem = e.message;
       return { problem: e.message };
     }
   }

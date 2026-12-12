@@ -36,8 +36,12 @@ export interface OpenFolder {
 
 export const NOTHING_OPEN: OpenFolder = { roots: [], listed: new Set(), cloud: false };
 
-/** Open `dir` and walk it: what the page is told of it, and what the read calls check against. */
-export async function describeFolder(dir: string): Promise<{ folder: NativeFolder; open: OpenFolder }> {
+/**
+ * Open `dir` and walk it: what the page is told of it, and what the read
+ * calls check against. Not walked, with `walk` false: what it is, with no
+ * presentations listed.
+ */
+export async function describeFolder(dir: string, walk = true): Promise<{ folder: NativeFolder; open: OpenFolder }> {
   const opened = await openRoots([dir]);
   const root = opened[0];
   const database = await databaseAt(root);
@@ -45,7 +49,7 @@ export async function describeFolder(dir: string): Promise<{ folder: NativeFolde
   const registered = database ? (await registeredWorkspaces(path.dirname(root))).find((w) => w.root === root) : undefined;
   // Either says Cloud, as the write path's own check (`checkWritableDatabase`) takes either.
   const cloud = registered?.cloud === true || (await hasCloudImprint(root));
-  const { files, truncated } = await findPresentations(opened);
+  const { files, truncated } = walk ? await findPresentations(opened) : { files: [], truncated: false };
   return {
     open: { roots: opened, listed: new Set(files), cloud: Boolean(database) && cloud },
     folder: {

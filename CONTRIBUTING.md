@@ -827,7 +827,12 @@ folder above one, which no person chose; `client-roots.ts`), read again on
 Each change opens the workspace afresh -- its name, kind and Cloud status,
 the notes, and the backup folder checked against it -- a later open
 overtakes an earlier one still under way, and every tool waits for a change
-under way. A plan is kept in the session with the workspace it was made in,
+under way. Roots that name no workspace leave alone an open begun before
+they were asked for, or while they were, and roots naming the workspace
+already open do not open it again, which would turn away a page showing it.
+Its presentations are walked only when a page is opened on it (`relist()`),
+so a walk that cannot be made fails that page, not the open; the desktop app
+walks them as it opens (`listOnOpen`). A plan is kept in the session with the workspace it was made in,
 and an apply refuses it in any other, asked again after the person answers;
 no open is made while an apply writes. One workspace, because a
 song is checked against its own workspace's groups and macros, and a plan's

@@ -50,8 +50,6 @@ import {
 const ROOTS_TIMEOUT_MS = 10 * 1000;
 
 export interface ServerOptions extends ReviewOptions {
-  /** Write nothing: the tools that write are not offered. */
-  readOnly?: boolean;
   /** Where the team's `RULES.md` and `rules.json` are looked for. Defaults to nowhere: a test names its own. */
   rulesDirs?: readonly string[];
   /** The team's rules as found at start-up, for the instructions to point a model at. */
@@ -79,7 +77,7 @@ const MEDIA_BIN_INPUT = {
  * A team writes them for a person or a model to read, not for the tools, so
  * the model is the one that compiles them for the tools to run.
  */
-function rulesInstruction({ rules, readOnly }: ServerOptions): string {
+function rulesInstruction(rules: ServerOptions["rules"], readOnly: boolean): string {
   if (!rules?.markdown && !rules?.json) return "";
   if (!rules.markdown) return ` The team's compiled rules are in ${rules.json}; check_presentations runs them.`;
   const compile = readOnly ? "" : rules.json ? " If it has changed since rules.json was compiled, compile it again with save_rules." : " It has not been compiled yet: compile it with save_rules so the checks can run it.";
@@ -105,19 +103,21 @@ function workspaceInstruction(start: OpenedWorkspace | undefined, problem: strin
 export function createServer(session: WorkspaceSession, options: ServerOptions = {}): McpServer {
   const start = session.peek();
   const roots = new ClientRoots(session);
+  // Read only is the session's: it makes no backup folder, so the tools that write are not offered either.
+  const readOnly = session.readOnly;
   // The editing tools are offered only while the workspace open can be backed up, so the instructions say so too.
-  const editing = !options.readOnly && start?.backupDir !== undefined;
+  const editing = !readOnly && start?.backupDir !== undefined;
   const server = new McpServer(
     { name: "presenter-garage", version },
     {
       instructions:
         workspaceInstruction(start, session.whyNone()) +
-        (options.readOnly
+        (readOnly
           ? "Nothing is written."
           : "For a whole workspace, prefer the tools that write to a folder (dump_library, compare_libraries, find_duplicate_songs, " +
             "check_presentations with `out`): they answer with counts and paths, and leave the lyrics on disk " +
             "until the person asks for one to be read. ") +
-        (options.readOnly
+        (readOnly
           ? ""
           : editing
             ? "Slide text can be edited, and the slides arranged -- a group renamed or dropped, a macro swapped or added, a slide moved, copied or removed -- with plan_slide_edits then " +
@@ -127,7 +127,7 @@ export function createServer(session: WorkspaceSession, options: ServerOptions =
               "compare_libraries' report become such a review with plan_sync_edits. Their choices and notes are theirs: never " +
               "tick, untick or note anything for them, and never edit a review folder's files."
             : "Slide text cannot be edited in this workspace, since it cannot be backed up; the notes say why.") +
-        rulesInstruction({ ...options, readOnly: !editing }) +
+        rulesInstruction(options.rules, !editing) +
         (start?.notes.length ? ` Important: ${start.notes.join(" ")}` : ""),
     }
   );
@@ -279,7 +279,7 @@ export function createServer(session: WorkspaceSession, options: ServerOptions =
         "on the whole workspace. With no rules.json, runs the default text checks: leading/trailing/repeated spaces, blank " +
         "lines inside a slide or around its text, and lines ending in a comma, semicolon or full stop. Each finding gives its rule, tier, " +
         "slide, group and line, and a message. Lists only files with findings; `notes` says what to know before trusting them." +
-        (options.readOnly
+        (readOnly
           ? ""
           : " With `out`, nothing of the songs is answered: every break, with its line and two slides either side, is " +
             "written to check.json and check.txt in a new folder inside it, and the answer is counts and paths. Prefer it for a whole workspace."),
@@ -292,9 +292,9 @@ export function createServer(session: WorkspaceSession, options: ServerOptions =
           .describe("Rules to run instead of the team's rules.json, in the same shape: to try a rule before saving it."),
         lang: z.enum(["en", "fr"]).optional().describe("The language of each finding's message (default en)."),
         // Read only writes nothing, so it is not even offered.
-        ...(options.readOnly ? {} : { out: OUT.optional() }),
+        ...(readOnly ? {} : { out: OUT.optional() }),
       },
-      annotations: options.readOnly ? READ_ONLY : { ...READ_ONLY, readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+      annotations: readOnly ? READ_ONLY : { ...READ_ONLY, readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },
     ({ out, ...args }: { out?: string } & Parameters<typeof checkPresentations>[1]) =>
       inWorkspace((root) => (out === undefined ? checkPresentations(root, args, options.rulesDirs) : checkToOut(root, { ...args, out }, options.rulesDirs)))
@@ -422,7 +422,7 @@ export function createServer(session: WorkspaceSession, options: ServerOptions =
   registerWorkspaceTools(server, session, roots, options.rulesDirs ?? []);
   registerAppTool(server, session, options);
 
-  if (!options.readOnly) {
+  if (!readOnly) {
     registerOutTools(server, session, options);
     const editing = [
       ...registerEditTools(server, session, options),

@@ -27,7 +27,7 @@ async function main() {
   // stdout is the protocol channel; anything for a person goes to stderr.
   if ("root" in start) for (const note of start.notes) console.error(note);
   const rules = await findRules(undefined, rulesDirs);
-  await createServer(session, { readOnly, rulesDirs, rules }).connect(new StdioServerTransport());
+  await createServer(session, { rulesDirs, rules }).connect(new StdioServerTransport());
   console.error(
     "root" in start
       ? `presenter-garage MCP ${start.backupDir ? `reading and editing ${start.root}, backing up to ${start.backupDir}` : `reading ${start.root}`}`

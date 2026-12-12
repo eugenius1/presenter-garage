@@ -10,7 +10,7 @@ import type {
 } from "@presenter-garage/core/lib/desktop";
 import { folderReads, NOTHING_OPEN } from "@presenter-garage/node/folder-reads";
 import { UserError } from "@presenter-garage/node/workspace";
-import { WorkspaceSession } from "@presenter-garage/node/session";
+import { Overtaken, WorkspaceSession } from "@presenter-garage/node/session";
 import { DatabaseRefused } from "@presenter-garage/node/paths";
 import { registeredWorkspaces, workspacesDir } from "@presenter-garage/node/database";
 
@@ -56,6 +56,8 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
   const session = new WorkspaceSession({
     backupDir: deps.backupDir,
     registered: () => registeredWorkspaces(registryDir),
+    // The page lists the presentations as soon as a folder opens.
+    listOnOpen: true,
   });
   /**
    * Bumped by every open as it is asked for, before any wait: a folder dialog
@@ -73,9 +75,8 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
   /** `mine` is taken by the caller before its own first wait, so a forget during that wait overtakes it too. */
   async function openFolder(dir: string, mine = session.begin()): Promise<NativeFolder> {
     const pending = await session.prepare(dir, "chosen", mine);
-    const overtaken = () => new UserError(`${pending.workspace.root} was closed or replaced while it was opening.`);
     // Not remembered once overtaken: a forget meanwhile is final.
-    if (!session.isCurrent(mine)) throw overtaken();
+    if (!session.isCurrent(mine)) throw new Overtaken(pending.workspace.root);
     // Remembering is a convenience: a folder that opened is open, whether or not it could be noted.
     await remember(pending.workspace.root).catch(() => undefined);
     // Made the open folder only now, after the last wait, and only if nothing

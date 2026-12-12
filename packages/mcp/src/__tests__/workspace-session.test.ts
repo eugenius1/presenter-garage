@@ -5,7 +5,8 @@ import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ElicitRequestSchema, ListRootsRequestSchema, type ElicitRequest, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import { syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
-import { isProPresenterWorkspace, WorkspaceSession } from "@presenter-garage/node/session";
+import { isProPresenterWorkspace, WorkspaceSession, type SessionOptions } from "@presenter-garage/node/session";
+import { ClientRoots } from "../client-roots";
 import { connect } from "./connect";
 
 /**
@@ -343,7 +344,9 @@ describe("the session", () => {
     let open!: () => void;
     return { wait: new Promise<void>((resolve) => (open = resolve)), open: () => open() };
   };
-  const session = () => new WorkspaceSession({ backupDir: backups, registered: async () => [] });
+  const session = (options: SessionOptions = {}) => new WorkspaceSession({ backupDir: backups, registered: async () => [], findDefault: async () => first, ...options });
+  /** The client's roots, as `ClientRoots` asks for them. */
+  const offered = (...dirs: string[]) => async () => dirs.map((dir) => ({ uri: uri(dir) }));
 
   it("holds off a switch until a write under way is done, and refuses a write held to the workspace before", async () => {
     const workspace = session();
@@ -356,8 +359,10 @@ describe("the session", () => {
       await writing.wait;
       written.push("first");
     });
-    const switched = workspace.open(second, "approved");
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    // Read in full first, so the only thing left to hold the switch off is the write.
+    const pending = await workspace.prepare(second, "approved");
+    const switched = pending.commit();
+    await new Promise((resolve) => setImmediate(resolve));
     expect(workspace.peek()?.root).toBe(first);
 
     writing.open();
@@ -385,9 +390,71 @@ describe("the session", () => {
   });
 
   it("names the workspace, and says whether it is Cloud, as the page is told of it", async () => {
-    const opened = await session().open(first, "default");
+    const workspace = session();
+    const opened = await workspace.open(first, "default");
     expect(opened).toMatchObject({ root: first, name: "First", kind: "folder", cloud: false, backupDir: backups });
-    expect(opened.folder.files.map((f) => f.name)).toEqual(["First Song.pro"]);
+    // Walked only once a page asks: a walk that fails then fails the page, not the open.
+    expect(opened.folder.files).toEqual([]);
+    const listed = await workspace.relist();
+    expect(listed?.serial).toBe(opened.serial);
+    expect(listed?.folder.files.map((f) => f.name)).toEqual(["First Song.pro"]);
+    // A page that shows them as soon as it opens has them walked as it opens.
+    expect((await session({ listOnOpen: true }).open(first, "chosen")).folder.files.map((f) => f.name)).toEqual(["First Song.pro"]);
+  });
+
+  it("leaves a switch under way alone when the client's roots name no workspace", async () => {
+    const workspace = session();
+    await workspace.open(second, "client");
+    const approved = workspace.open(third, "approved");
+    const reading = new ClientRoots(workspace).use(offered(project));
+    expect((await approved).root).toBe(third);
+    await reading;
+    expect(workspace.peek()).toMatchObject({ root: third, source: "approved" });
+  });
+
+  it("leaves a switch alone that overtakes the default open the roots fell back to", async () => {
+    const asked = gate();
+    const found = gate();
+    const workspace = session({
+      findDefault: async () => {
+        asked.open();
+        await found.wait;
+        return first;
+      },
+    });
+    await workspace.open(second, "client");
+    const reading = new ClientRoots(workspace).use(offered(project));
+    await asked.wait;
+    // Approved while the default is still being looked for: the later choice.
+    const approved = workspace.open(third, "approved");
+    found.open();
+    await reading;
+    expect((await approved).root).toBe(third);
+    expect((await workspace.get()).source).toBe("approved");
+  });
+
+  it("does not open again the workspace the client's roots name once more, so a page showing it is not refused", async () => {
+    const workspace = session();
+    const roots = new ClientRoots(workspace);
+    await roots.use(offered(second));
+    const opened = await workspace.get();
+    await roots.use(offered(second, project));
+    expect((await workspace.get()).serial).toBe(opened.serial);
+    expect(roots.rootsNote).toContain(`The client offered 2 folders; ${second} is the first`);
+  });
+
+  it("follows the later of two reads of the client's roots, whichever answers first", async () => {
+    const workspace = session();
+    const roots = new ClientRoots(workspace);
+    const slow = gate();
+    const earlier = roots.use(async () => {
+      await slow.wait;
+      return [{ uri: uri(second) }];
+    });
+    const later = roots.use(offered(third));
+    slow.open();
+    await Promise.all([earlier, later]);
+    expect((await workspace.get()).root).toBe(third);
   });
 
   it("hands a plan back once, with the workspace it was made in", async () => {

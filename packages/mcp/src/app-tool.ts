@@ -55,7 +55,7 @@ export function registerAppTool(server: McpServer, workspace: WorkspaceSession, 
               ? "The person declined to open the app; it is at `url` whenever they want it."
               : opened === "notOpened"
                 ? "The app could not be opened here: give the person `url` to open in their browser."
-                : options.readOnly
+                : workspace.readOnly
                   ? "The app is open for the person. It reads only, as this server does."
                   : "The app is open for the person. It reads only: to change anything, plan it for review with `out`.",
         };
