@@ -17,7 +17,7 @@ afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 describe("finding the rules", () => {
   it("looks in the rules folder, then the working folder", () => {
-    expect(rulesSearchDirs("/work", "/home/me")).toEqual([path.join("/home/me", "Documents", "PresenterGarage"), path.resolve("/work")]);
+    expect(rulesSearchDirs("/work", "/home/me")).toEqual([path.resolve("/home/me", "Documents", "PresenterGarage"), path.resolve("/work")]);
     expect(rulesSearchDirs("/work", "/home/me", "/team")).toEqual([path.resolve("/team"), path.resolve("/work")]);
     // Once, where the server is started in the rules folder itself.
     expect(rulesSearchDirs("/team", "/home/me", "/team")).toEqual([path.resolve("/team")]);
@@ -51,6 +51,17 @@ describe("saving into the rules folder", () => {
     await expect(saveRulesInto(folder, RULES)).rejects.toThrow("holds a RULES.md");
     await expect(saveRulesInto(path.join(dir, "other"), { version: 1, rules: [{ id: "x", check: "nothing", tier: 1 }] })).rejects.toThrow("check must be one of");
     expect(fs.existsSync(path.join(dir, "other"))).toBe(false);
+  });
+
+  it("never into a ProPresenter 22 workspace, though this run never opened it", async () => {
+    const workspace = path.join(dir, "Workspaces", "1ca74a0b");
+    fs.mkdirSync(path.join(workspace, "DocumentStore"), { recursive: true });
+    fs.writeFileSync(path.join(workspace, "DocumentStore", "workspace-v1.sqlite3"), "");
+    const inside = path.join(workspace, "Rules");
+    await expect(saveRulesInto(inside, RULES)).rejects.toThrow("inside a ProPresenter 22 workspace");
+    expect(fs.existsSync(inside)).toBe(false);
+    // Beside it is another matter.
+    expect((await saveRulesInto(path.join(dir, "Workspaces", "Rules"), RULES)).path).toBe(path.join(dir, "Workspaces", "Rules", "rules.json"));
   });
 });
 

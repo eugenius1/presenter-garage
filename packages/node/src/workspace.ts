@@ -133,8 +133,12 @@ async function resolveInLibraries(roots: readonly string[], p: string): Promise<
 async function libraryFolders(libraries: string): Promise<string[]> {
   const database = await databaseOf(libraries);
   if (database) {
-    const names = (await database.list("Presentation", libraries)).map((file) => path.relative(libraries, file).split(path.sep)[0]);
-    return [...new Set(names)].filter((name) => name && !name.endsWith(".pro")).map((name) => path.join(libraries, name));
+    // A library is the first folder of a path with more than one part: a name
+    // ending in .pro can be a library too (Archive.pro/Song.pro), and a lone
+    // file directly under Libraries belongs to none.
+    const parts = (await database.list("Presentation", libraries)).map((file) => path.relative(libraries, file).split(path.sep));
+    const names = parts.filter((p) => p.length > 1).map((p) => p[0]);
+    return [...new Set(names)].map((name) => path.join(libraries, name));
   }
   const entries = await fs.readdir(libraries, { withFileTypes: true }).catch(() => []);
   return entries.filter((entry) => entry.isDirectory()).map((entry) => path.join(libraries, entry.name));

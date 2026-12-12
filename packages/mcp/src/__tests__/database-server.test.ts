@@ -162,6 +162,19 @@ suite("a ProPresenter 22 workspace through the server", () => {
     expect(slides[3].macros.map((m: any) => [m.name, m.disabled])).toEqual([["Louange", undefined], ["Lumières", true]]);
   });
 
+  it("finds a presentation by its name alone in a library whose own name ends in .pro", async () => {
+    putDocument(workspace, "Presentation", "Archive.pro/Archived Song", workspacePresentation(syntheticTextPresentation("Archived Song")));
+    let read;
+    try {
+      read = await call("read_presentation", { path: "Archived Song.pro" });
+    } finally {
+      const db = new sqlite!.DatabaseSync(storeOf(workspace));
+      db.prepare("DELETE FROM workspace_streams WHERE core_path = ?").run("Archive.pro/Archived Song");
+      db.close();
+    }
+    expect(read.json().name).toBe("Archived Song");
+  });
+
   it("reads the configured groups and macros from the database's own documents", async () => {
     const result = await call("read_configuration");
     expect(result.text).toContain('"name":"Couplet\\u00a01"');

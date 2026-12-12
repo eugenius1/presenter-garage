@@ -83,8 +83,12 @@ export function registerOperations(
 ): RegisteredTool[] {
   const workspaceReadOnly = session.workspaceReadOnly;
   const editing: RegisteredTool[] = [];
-  /** Each growing operation's last whole answer, by what it was asked and of which workspace, for the pages after the first. */
-  const kept = new Map<string, { key: string; at: number; result: unknown }>();
+  /**
+   * Each growing answer read whole, by operation, workspace and what it was
+   * asked, for the pages after the first: a model reading two lists in turn
+   * reads on in each from the reading its first page was.
+   */
+  const kept = new Map<string, { at: number; result: unknown }>();
   for (const operation of CATALOGUE) {
     if (workspaceReadOnly && writesWorkspace(operation)) continue;
     const run: OwnRun | undefined =
@@ -107,18 +111,23 @@ export function registerOperations(
           if (!operation.grows) return run(args, signal);
           const { offset = 0, out: given, ...rest } = args as { offset?: number; out?: string };
           if (given === undefined) {
-            const key = `${(await session.get()).serial}:${JSON.stringify(rest)}`;
-            const last = kept.get(operation.name);
-            const reuse = offset > 0 && last?.key === key && Date.now() - last.at < PAGES_KEPT_MS;
-            const result = reuse ? last.result : await run(rest, signal);
-            if (!reuse) kept.set(operation.name, { key, at: Date.now(), result });
+            const now = Date.now();
+            for (const [k, { at }] of kept) if (now - at >= PAGES_KEPT_MS) kept.delete(k);
+            const key = `${operation.name}:${(await session.get()).serial}:${JSON.stringify(rest)}`;
+            const last = offset > 0 ? kept.get(key) : undefined;
+            const result = last ? last.result : await run(rest, signal);
+            if (!last) kept.set(key, { at: now, result });
             return paged(result, operation.grows.keys, offset, operation.grows.page ?? PAGE);
           }
           if (operation.writeOut) return operation.writeOut(rest, context(signal), given);
-          // Refused before the whole workspace is read for it, and kept out of the workspace as it was when read.
+          // Refused before the whole workspace is read for it, and kept out of the workspace that was read: one
+          // switched to while it was read could be another, so then nothing is written.
           outFolder(given);
-          const { root } = await session.get();
+          const { root, serial } = await session.get();
           const result = (await run(rest, signal)) as Record<string, unknown>;
+          if ((await session.get()).serial !== serial) {
+            throw new UserError("The workspace was switched while it was being read, so nothing was written. Ask again.");
+          }
           return writeWhole(operation.name, operation.grows.keys, result, given, [root]);
         })
     );

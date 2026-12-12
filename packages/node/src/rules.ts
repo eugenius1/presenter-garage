@@ -5,7 +5,7 @@ import path from "node:path";
 import { decodeGroupsDocument, decodeMacrosDocument, readGroups, readMacros } from "@presenter-garage/core/lib/configuration";
 import { DEFAULT_RULES, libraryOfSong, parseRules, RulesError, type RuleConfiguration, type RuleSet } from "@presenter-garage/core/lib/rules";
 import { findGroups, findMacros, UserError, readWorkspaceFile } from "./workspace";
-import { isInDatabase } from "./database";
+import { databaseAt, isInDatabase } from "./database";
 import { sha256 } from "./write";
 
 /**
@@ -134,7 +134,7 @@ export async function saveRules(markdown: string, value: unknown, compiledFrom?:
   if (path.basename(markdown) !== RULES_MD || !(await exists(markdown))) {
     throw new UserError(`Rules are saved beside a ${RULES_MD}, and ${markdown} is not one.`);
   }
-  if (await isInDatabase(markdown)) throw new UserError(`${markdown} is inside a ProPresenter 22 workspace, which rules.json is never written into.`);
+  if (await inDatabase(markdown)) throw new UserError(`${markdown} is inside a ProPresenter 22 workspace, which rules.json is never written into.`);
   let set: RuleSet;
   try {
     set = parseRules(value);
@@ -162,7 +162,7 @@ export async function saveRules(markdown: string, value: unknown, compiledFrom?:
 export async function saveRulesInto(dir: string, value: unknown): Promise<{ path: string; set: RuleSet }> {
   const folder = path.resolve(dir);
   if (await exists(path.join(folder, RULES_MD))) throw new UserError(`${folder} holds a ${RULES_MD}: compile the rules from it.`);
-  if (await isInDatabase(folder)) throw new UserError(`${folder} is inside a ProPresenter 22 workspace, which rules.json is never written into.`);
+  if (await inDatabase(folder)) throw new UserError(`${folder} is inside a ProPresenter 22 workspace, which rules.json is never written into.`);
   let set: RuleSet;
   try {
     set = parseRules(value);
@@ -172,6 +172,20 @@ export async function saveRulesInto(dir: string, value: unknown): Promise<{ path
   }
   await fs.mkdir(folder, { recursive: true });
   return { path: await writeRulesJson(folder, set), set };
+}
+
+/**
+ * Whether a path is inside a ProPresenter 22 workspace: one this run has
+ * opened, or any found by looking up from the path itself, so a workspace
+ * never opened is not written into either.
+ */
+async function inDatabase(p: string): Promise<boolean> {
+  if (await isInDatabase(p)) return true;
+  for (let dir = path.resolve(p); ; dir = path.dirname(dir)) {
+    const real = await fs.realpath(dir).catch(() => undefined);
+    if (real && (await databaseAt(real))) return true;
+    if (path.dirname(dir) === dir) return false;
+  }
 }
 
 /** Written to a hidden file first and renamed over, so a crash leaves the old rules or the new ones, never half of either. */
