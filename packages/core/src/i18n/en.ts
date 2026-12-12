@@ -760,6 +760,9 @@ export const en = {
       "Slide given {style}: every element on it replaced by the style's, with uuids of its own, and its words, {lines}, put in the style's text boxes, each box taking words keeping the uuid of the box that held them. The style's guides come with it, as the theme's; the slide's own stay.",
     lookChanges: "Its look: {list}.",
     lookChanged: "{property} {was} → {now}",
+    // An element of an order that has no name, said by its kind.
+    textBox: "(text box)",
+    otherElement: "(other element)",
     // Said before anything is written.
     quitFirst: "Quit ProPresenter first: while it has the workspace open, nothing is written.",
     closeFirst: "If ProPresenter has one of these open, close it first: ProPresenter may save its own copy over the change.",

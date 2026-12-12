@@ -3,6 +3,7 @@ import type { LineChange, StylingNote } from "./change-view";
 import type { PlannedChange, PlannedPlace, PlannedRef, PlannedTie } from "./planned-change";
 import type { SlideMacro } from "./presentation";
 import { lookPropertyName } from "../i18n/rules";
+import type { OrderName } from "./style-look";
 
 /**
  * How a planned change is said to whoever reads it, in their language:
@@ -129,7 +130,11 @@ export function changeWords({ t, f, plural, list }: I18n) {
       }
       case "applyStyle": {
         const style = change.theme !== undefined ? f(c.themeStyle, { style: q(change.style), theme: q(change.theme) }) : f(c.slideStyle, { style: q(change.style) });
-        const looks = change.look.map(({ property, was, now }) => f(c.lookChanged, { property: lookPropertyName(t, property), was, now }));
+        // An order's elements without a name are said by their kind, in the reader's language.
+        const order = (names: OrderName[]) => names.map((n) => ("name" in n ? n.name : n.kind === "none" ? "—" : c[n.kind])).join(", ") || "—";
+        const looks = change.look.map(({ property, was, now, order: names }) =>
+          f(c.lookChanged, { property: lookPropertyName(t, property), ...(names ? { was: order(names.was), now: order(names.now) } : { was, now }) })
+        );
         return [f(c.slideRestyled, { style, lines: lines(change.lines) }), f(c.lookChanges, { list: looks.join("; ") })].join(" ");
       }
       case "renameGroup": {

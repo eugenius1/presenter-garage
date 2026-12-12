@@ -244,7 +244,21 @@ export interface LookChange {
   property: LookProperty;
   was: string;
   now: string;
+  /**
+   * For an order (`elementOrder`, `buildOrder`), each element in it, as it
+   * is and as it would be: said in a person's language where it has no
+   * name (`change-words.ts`), where `was` and `now` give it as "—".
+   */
+  order?: { was: OrderName[]; now: OrderName[] };
 }
+
+/**
+ * An element as an order names it: its own name, or, for one without, its
+ * kind, a text box or another element, or `none` for a build naming no
+ * element of the slide. A kind is data, not words, so that what is found
+ * never depends on the language it is said in.
+ */
+export type OrderName = { name: string } | { kind: "textBox" | "otherElement" | "none" };
 
 /**
  * What restyling `slide` (an `rv.data.PresentationSlide`) with `style`
@@ -291,8 +305,8 @@ export function lookChanges(slide: any, style: SlideStyle): LookChange[] {
   return [...found].map((property): LookChange => {
     if (property === "textBoxes") return { property, was: String(mine.text.length), now: String(theirs.text.length) };
     if (property === "otherElements") return { property, was: String(mine.other.length), now: String(theirs.other.length) };
-    if (property === "elementOrder") return { property, was: placesSaid(orderOf(elements)), now: placesSaid(theirs.order) };
-    if (property === "buildOrder") return { property, was: placesSaid(buildOrderOf(slide?.base_slide)), now: placesSaid(theirs.builds) };
+    if (property === "elementOrder") return orderChange(property, orderOf(elements), theirs.order);
+    if (property === "buildOrder") return orderChange(property, buildOrderOf(slide?.base_slide), theirs.builds);
     if (property.startsWith("slide.")) {
       const at = property.split(".").slice(1);
       return { property, was: said(valueAt(plainSlide(slide?.base_slide), at)), now: said(valueAt(theirs.slide, at)) };
@@ -331,8 +345,13 @@ export function lookChanges(slide: any, style: SlideStyle): LookChange[] {
   });
 }
 
-/** Elements in an order, each by its name, or by its kind where it has none. */
-const placesSaid = (order: readonly Placed[]) => order.map((e) => e.name || (e.index < 0 ? "—" : e.text ? "(text box)" : "(other element)")).join(", ") || "—";
+/** An order as it is and as it would be: each element by its name, "—" where it has none, and by its kind as well ({@link OrderName}). */
+function orderChange(property: LookProperty, was: readonly Placed[], now: readonly Placed[]): LookChange {
+  const names = (order: readonly Placed[]): OrderName[] =>
+    order.map((e) => (e.name ? { name: e.name } : { kind: e.index < 0 ? "none" : e.text ? "textBox" : "otherElement" }));
+  const said = (order: readonly Placed[]) => order.map((e) => e.name || "—").join(", ") || "—";
+  return { property, was: said(was), now: said(now), order: { was: names(was), now: names(now) } };
+}
 
 /** A look's list as said: a value the lines after it repeat said once, with how many (`75 ×3`). */
 function runs(values: readonly string[]): string[] {

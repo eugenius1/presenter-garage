@@ -8,6 +8,7 @@ import { slideOf, type SlideStyle } from "../style";
 import { applyStyle } from "./restyle";
 import { rtfLook } from "../rtf-look";
 import { compareLook, fontNames, lookChanges } from "../style-look";
+import { wordsFor } from "../change-words";
 import { MACROS, syntheticMacroSong } from "./synthetic";
 
 const Slide = messageType("rv.data.Slide");
@@ -344,7 +345,7 @@ describe("a look as a person chooses by", () => {
     expect(lookChanges(slide, shaped)).toEqual([]);
     slide.base_slide.elements.reverse();
     expect(compareLook(slide, shaped).differences).toEqual(["elementOrder"]);
-    expect(lookChanges(slide, shaped)).toEqual([{ property: "elementOrder", was: "Badge, Lyrics", now: "Lyrics, Badge" }]);
+    expect(lookChanges(slide, shaped)).toEqual([expect.objectContaining({ property: "elementOrder", was: "Badge, Lyrics", now: "Lyrics, Badge" })]);
   });
 
   it("says unnamed elements in their order by their kind", () => {
@@ -353,7 +354,21 @@ describe("a look as a person chooses by", () => {
     const { bytes } = applyStyle(syntheticMacroSong(), shaped, { skipMacros: ["Bienvenue"], replaceOtherElements: true });
     const slide = slidesOf(decodePresentation(bytes))[1];
     slide.base_slide.elements.reverse();
-    expect(lookChanges(slide, shaped)).toEqual([{ property: "elementOrder", was: "(other element), (text box)", now: "(text box), (other element)" }]);
+    expect(lookChanges(slide, shaped)).toEqual([
+      {
+        property: "elementOrder",
+        was: "—, —",
+        now: "—, —",
+        order: { was: [{ kind: "otherElement" }, { kind: "textBox" }], now: [{ kind: "textBox" }, { kind: "otherElement" }] },
+      },
+    ]);
+    // Said in the reader's language, a name kept as it is.
+    const said = (lang: "en" | "fr", look: ReturnType<typeof lookChanges>) =>
+      wordsFor(lang).describeChange({ n: 1, kind: "applyStyle", slideIndex: 1, style: "Pour importation", lines: [], look });
+    expect(said("en", lookChanges(slide, shaped))).toContain("(other element), (text box) → (text box), (other element)");
+    expect(said("fr", lookChanges(slide, shaped))).toContain("(autre élément), (zone de texte) → (zone de texte), (autre élément)");
+    slide.base_slide.elements[0].element.name = "Badge";
+    expect(said("fr", lookChanges(slide, shaped))).toContain("Badge, (zone de texte) → (zone de texte), (autre élément)");
   });
 
   it("says the order the elements build in, each by the element it builds", () => {
@@ -366,11 +381,13 @@ describe("a look as a person chooses by", () => {
     expect(lookChanges(slide, shaped)).toEqual([]);
     slide.base_slide.element_build_order.reverse();
     expect(compareLook(slide, shaped).differences).toEqual(["buildOrder"]);
-    expect(lookChanges(slide, shaped)).toEqual([{ property: "buildOrder", was: "Badge, Lyrics", now: "Lyrics, Badge" }]);
+    expect(lookChanges(slide, shaped)).toEqual([
+      { property: "buildOrder", was: "Badge, Lyrics", now: "Lyrics, Badge", order: { was: [{ name: "Badge" }, { name: "Lyrics" }], now: [{ name: "Lyrics" }, { name: "Badge" }] } },
+    ]);
     // A style that adds an element brings its build order too, said beside the count.
     const plain = slidesOf(restyled())[1];
     expect(compareLook(plain, shaped).differences).toEqual(expect.arrayContaining(["otherElements", "buildOrder"]));
-    expect(lookChanges(plain, shaped)).toContainEqual({ property: "buildOrder", was: "—", now: "Lyrics, Badge" });
+    expect(lookChanges(plain, shaped)).toContainEqual(expect.objectContaining({ property: "buildOrder", was: "—", now: "Lyrics, Badge" }));
   });
 
   it("says how a text box the style adds sets the words restyling pours into it", () => {
