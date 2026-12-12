@@ -41,12 +41,12 @@ one ProPresenter has open; the assistant opens another once you approve.
   - `read_presentation`: read a presentation's slides line by line, with groups, macros, dates, notes and arrangements, or its revisions.
   - `read_configuration`: read ProPresenter's configured groups and macros, names exactly as stored.
   - `list_themes`: list the themes and the slide styles each offers.
-  - `find_duplicates`: find songs saved more than once, exact copies and variants apart.
 - **Playlists and media bin:**
   - `read_playlists`: read the presentation playlists, or the media bin.
   - `check_media_bin`: find duplicates, empty playlists, hidden items and other media bin problems.
 - **Checks and rules:**
   - `check_presentations`: run the team's rules, or the text checks, on a file, a folder or the whole workspace.
+  - `find_duplicates`: find songs saved more than once, exact copies and variants apart.
   - `read_rules`: read the team's `RULES.md` and the `rules.json` compiled from it.
   - `save_rules`: check and save the team's rules as `rules.json`.
 - **Editing:**
@@ -77,9 +77,9 @@ takes. [More](docs/command-line.md).
 - **Presentations:**
   - `pgarage ls <source>`: list or search presentations.
   - `pgarage show <source> <presentation>`: read a presentation, or its revisions.
-  - `pgarage duplicates <source>`: find songs saved more than once.
 - **Checks and rules:**
   - `pgarage check <source> [<path>]`: check presentation text against the team's rules.
+  - `pgarage duplicates <source>`: find songs saved more than once.
   - `pgarage rules`: read the team's rules, and whether they need compiling again.
 - **Editing:**
   - `pgarage plan-sync <compare> <decisions>`: plan what a comparison's decisions take, as a review for the MCP server to apply.
