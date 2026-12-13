@@ -132,17 +132,17 @@ export const MACRO_FIELDS: Footprint[] = [
   ["macro", "identification", "parent_collection", "parameter_name"],
 ];
 
+/** Every field of a message, as one string: what a change planned on it finds again only if nothing in it changed. */
+export function shapeOf(typeName: string, message: unknown): string {
+  return exact(messageType(typeName).toObject(copyMessage(typeName, message) as never, { longs: String, enums: String, bytes: String }));
+}
+
 /**
  * Whether `copy`, read back, holds exactly what `original` does with the
  * uuids a copy renames given their new ones, everywhere but `except`
  * (paths from the copied message): a copy made field for field, through
  * its encoding, so nothing it carries can go missing or change on the way.
  */
-/** Every field of a message, as one string: what a change planned on it finds again only if nothing in it changed. */
-export function shapeOf(typeName: string, message: unknown): string {
-  return exact(messageType(typeName).toObject(copyMessage(typeName, message) as never, { longs: String, enums: String, bytes: String }));
-}
-
 export function copyHolds(typeName: string, original: unknown, copy: unknown, uuids: readonly [string, string][], except: readonly Footprint[] = []): boolean {
   if (!original || !copy) return false;
   const type = messageType(typeName);
