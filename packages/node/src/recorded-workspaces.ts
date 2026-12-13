@@ -156,11 +156,12 @@ export async function recordedWorkspaces(
 /**
  * The folder of the one workspace the record marks active, if it is still a
  * folder: a record naming one that was moved or deleted is no answer, and
- * neither is one marking two, which leaves the order without it.
+ * neither is one marking two, which leaves the order without it. Nor is a
+ * relative path, which would name whatever folder this process runs in.
  */
 export async function recordedActive(recorded: readonly RecordedWorkspace[]): Promise<string | undefined> {
   const active = recorded.filter((w) => w.active);
-  if (active.length !== 1) return undefined;
+  if (active.length !== 1 || !path.isAbsolute(active[0].path)) return undefined;
   const folder = path.resolve(active[0].path);
   return (await fs.stat(folder).catch(() => undefined))?.isDirectory() ? folder : undefined;
 }

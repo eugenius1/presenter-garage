@@ -156,6 +156,9 @@ describe("ProPresenter 20 and 21's record of its workspaces", () => {
     // None marked, or two: no answer either way.
     expect(await recordedActive([at(youth, false)])).toBeUndefined();
     expect(await recordedActive([at(youth), at(youth)])).toBeUndefined();
+    // A relative path would name the folder this process runs in, which is always there.
+    expect(await recordedActive([at(".")])).toBeUndefined();
+    expect(await recordedActive([at(path.relative(process.cwd(), youth))])).toBeUndefined();
   });
 
   it("is asked only where ProPresenter 22 has registered no workspace", async () => {

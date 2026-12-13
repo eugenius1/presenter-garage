@@ -343,8 +343,25 @@ was looked, all read only and from copies:
   no dates of use. The preferences keep `recentThemes` and
   `recentTransitions`, and nothing for presentations.
 
-So a presentation's last edit is known, from its history, and when it was
-last shown is not kept on disk at all. The MCP server refuses to filter or
+Then ProPresenter 22.0.1 itself, on a Mac, with a throwaway song in a test
+Cloud workspace, the store read from a copy with ProPresenter quit before
+and after each step. Opening the song, opening it again after another, and
+showing one of its slides live changed nothing in it: neither its
+`updated_at_ms` nor its history. The only new receipts were the Workspace
+document's, one per launch, and the playlist library's. Nor does its
+interface show a date of use anywhere looked: the presentation list (it has
+no columns), a song's menu in the library and in a playlist, the View and
+Presentation menus, the search panel and the editor's Presentation tab.
+Settings and the media bin were not searched. A song's first opening does
+seem to write one change, setting `selected_arrangement` where none was
+selected; that records a choice, not a use.
+
+So when a presentation was last shown is not kept, on disk or, as far as
+was seen, in ProPresenter
+([#61](https://github.com/eugenius1/presenter-garage/issues/61#issuecomment-7674944440)).
+When it was last edited is roughly known, from its history: a revision
+runs while the changes in it are less than ten minutes apart, so an edit
+and an opening that close share one, dated by the later. The MCP server refuses to filter or
 sort a workspace's presentations by use (`listPresentations()`), rather than
 report every song as never shown.
 
