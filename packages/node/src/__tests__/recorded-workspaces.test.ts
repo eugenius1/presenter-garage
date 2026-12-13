@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defaultWorkspace, type RegisteredWorkspace } from "../database";
 import {
   exportPreferences,
+  olderActive,
   parseProPaths,
   parseUserWorkspaces,
   proPathsFile,
@@ -134,6 +135,15 @@ describe("ProPresenter 20 and 21's record of its workspaces", () => {
     // None marked, or two: no answer either way.
     expect(await recordedActive([at(youth, false)])).toBeUndefined();
     expect(await recordedActive([at(youth), at(youth)])).toBeUndefined();
+  });
+
+  it("is asked only where ProPresenter 22 has registered no workspace", async () => {
+    const youth = path.join(tmp, "Youth");
+    fs.mkdirSync(youth);
+    const record: RecordedWorkspace[] = [{ name: "Youth", path: youth, active: true }];
+    expect(await olderActive([], record)).toBe(youth);
+    // Any registered workspace, open or not, its folder there or not, makes the record stale.
+    expect(await olderActive([{ root: path.join(tmp, "gone"), active: false }], record)).toBeUndefined();
   });
 });
 

@@ -378,8 +378,18 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
       expect(text).toContain("from before the upgrade to 22 and no longer read");
       expect(text).toContain(`* Old: ${legacy}\n`);
       expect(text).toContain(`Gone: ${path.join(tmp, "gone")} (missing)`);
-      expect(await activeWorkspace(registry)).toBe(main);
-      await expect(activeWorkspace(path.join(tmp, "nowhere"))).rejects.toThrow("no active workspace");
+      expect(await activeWorkspace(registry, recorded)).toBe(main);
+      await expect(activeWorkspace(path.join(tmp, "nowhere"), [])).rejects.toThrow("no active workspace");
+      // With no ProPresenter 22 workspace, "active" is the one ProPresenter 20 or 21 records, as the default is.
+      expect(await activeWorkspace(path.join(tmp, "nowhere"), recorded)).toBe(path.resolve(legacy));
+      const older = await discover({ workspaces: path.join(tmp, "nowhere"), folders, documents: path.join(tmp, "nowhere"), recorded });
+      expect(older.active).toBe(path.resolve(legacy));
+      expect(foundText(older)).toContain(`Active: ${path.resolve(legacy)} (use it as the source "active")`);
+      expect(foundText(older)).not.toContain("no longer read");
+      // One it records whose folder has gone is no answer.
+      await expect(activeWorkspace(path.join(tmp, "nowhere"), [{ name: "Gone", path: path.join(tmp, "gone"), active: true }])).rejects.toThrow(
+        "records none whose folder is still there"
+      );
       // It only reads: there is nothing to write to `--out`.
       const out = capture();
       expect(await run(["sources", "--out", tmp], out)).toBe(2);

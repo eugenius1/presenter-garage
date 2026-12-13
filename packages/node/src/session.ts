@@ -5,7 +5,7 @@ import type { ChosenFile, NativeFolder } from "@presenter-garage/core/lib/deskto
 import { UserError, openRoots } from "./workspace";
 import { databaseAt, defaultWorkspace, folderWorkspaces, registeredWorkspaces, staleNotes, workspaceLabel, type RegisteredWorkspace } from "./database";
 import { defaultBackupDir, openBackupDir } from "./write";
-import { recordedActive, recordedWorkspaces } from "./recorded-workspaces";
+import { olderActive } from "./recorded-workspaces";
 import { describeFolder, type OpenFolder } from "./folder-reads";
 import { PlanStore, type Plan, type PlannedFile, type PlanShown } from "./plans";
 import { planChosenFixes } from "./planning";
@@ -125,7 +125,7 @@ export async function defaultWorkspaceDir(): Promise<string> {
   const registered = await registeredWorkspaces();
   return defaultWorkspace({
     registered: await present(registered),
-    recorded: registered.length === 0 ? await recordedActive(await recordedWorkspaces()) : undefined,
+    recorded: await olderActive(registered),
     documents,
     documentsExists: await isFolder(documents),
     folders: await folderWorkspaces(),

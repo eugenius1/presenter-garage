@@ -4,6 +4,7 @@ import { openPresentation } from "@presenter-garage/core/lib/presentation";
 import { findPresentations, isFile, UserError, openRoots, readFoundFile } from "../workspace";
 import { explain } from "../presentations";
 import { documentAt, isEdit, registeredWorkspaces, databaseAt } from "../database";
+import { olderActive, type RecordedWorkspace } from "../recorded-workspaces";
 import { unknownMacros, type RuleSet } from "@presenter-garage/core/lib/rules";
 import { libraryOf, rulesConfiguration, runnableRules, unusableStyles } from "../rules";
 import { fileEdited, nameKey, songOf, type Edited, type Song, type SongRules } from "./song";
@@ -80,11 +81,22 @@ export interface Source {
 /** Rules naming a macro ProPresenter's list lacks: the whole read's problem, not one song's. */
 class RulesUnusable extends UserError {}
 
-/** The root of the workspace ProPresenter 22 has open, or an error saying there is none. */
-export async function activeWorkspace(registry?: string): Promise<string> {
-  const active = (await registeredWorkspaces(registry)).find((w) => w.active);
-  if (!active) throw new UserError("ProPresenter 22 has no active workspace on this computer.");
-  return active.root;
+/**
+ * The workspace ProPresenter has open, or an error saying there is none:
+ * ProPresenter 22's active one, or where it has registered none, the one
+ * ProPresenter 20 or 21 records (`olderActive()`). A test gives its own
+ * registry folder and record.
+ */
+export async function activeWorkspace(registry?: string, recorded?: readonly RecordedWorkspace[]): Promise<string> {
+  const registered = await registeredWorkspaces(registry);
+  const active = registered.find((w) => w.active)?.root ?? (await olderActive(registered, recorded));
+  if (active) return active;
+  throw new UserError(
+    registered.length > 0
+      ? "ProPresenter 22 has no active workspace on this computer."
+      : "ProPresenter has no active workspace on this computer: ProPresenter 22 has registered none, and " +
+          "ProPresenter 20 or 21 records none whose folder is still there."
+  );
 }
 
 export interface ReadOptions {

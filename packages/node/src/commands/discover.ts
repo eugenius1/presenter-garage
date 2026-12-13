@@ -8,7 +8,7 @@ import {
   workspacesDir,
   type RegisteredWorkspace,
 } from "../database";
-import { recordedWorkspaces, type RecordedWorkspace } from "../recorded-workspaces";
+import { olderActive, recordedWorkspaces, type RecordedWorkspace } from "../recorded-workspaces";
 
 /**
  * The ProPresenter workspaces on this computer, found where ProPresenter keeps
@@ -31,7 +31,11 @@ export interface Found {
   recorded: (RecordedWorkspace & { present: boolean })[];
   /** `Documents/ProPresenter`, if it is there. */
   documents?: string;
-  /** The root of the workspace ProPresenter 22 opens, if there is one. */
+  /**
+   * The workspace the source `active` opens, if there is one: ProPresenter
+   * 22's, or where it has registered none, the one ProPresenter 20 or 21
+   * records (`olderActive()`).
+   */
   active?: string;
 }
 
@@ -44,15 +48,14 @@ export async function discover(
   const registered = await registeredWorkspaces(registry);
   const workspaces = await Promise.all(registered.map(async (w) => ({ ...w, present: await isDir(w.root) })));
   const documents = dirs.documents ?? path.join(os.homedir(), "Documents", "ProPresenter");
+  const recorded = dirs.recorded ?? (await recordedWorkspaces());
   return {
     registry,
     workspaces,
     folders: await folderWorkspaces(dirs.folders ?? folderWorkspacesDir()),
-    recorded: await Promise.all(
-      (dirs.recorded ?? (await recordedWorkspaces())).map(async (w) => ({ ...w, present: await isDir(w.path) }))
-    ),
+    recorded: await Promise.all(recorded.map(async (w) => ({ ...w, present: await isDir(w.path) }))),
     documents: (await isDir(documents)) ? documents : undefined,
-    active: registered.find((w) => w.active)?.root,
+    active: registered.find((w) => w.active)?.root ?? (await olderActive(registered, recorded)),
   };
 }
 

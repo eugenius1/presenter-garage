@@ -164,3 +164,19 @@ export async function recordedActive(recorded: readonly RecordedWorkspace[]): Pr
   const folder = path.resolve(active[0].path);
   return (await fs.stat(folder).catch(() => undefined))?.isDirectory() ? folder : undefined;
 }
+
+/**
+ * The workspace ProPresenter 20 or 21 has open, asked only where
+ * ProPresenter 22 has registered no workspace at all, one whose folder has
+ * gone included: the upgrade leaves the older record naming the folder it
+ * upgraded from. One rule for every place that asks which workspace is open
+ * (the default, the command line's `active`, `find_workspaces`), so they
+ * never disagree. `recorded` is this system's own record unless given.
+ */
+export async function olderActive(
+  registered: readonly unknown[],
+  recorded?: readonly RecordedWorkspace[]
+): Promise<string | undefined> {
+  if (registered.length > 0) return undefined;
+  return recordedActive(recorded ?? (await recordedWorkspaces()));
+}
