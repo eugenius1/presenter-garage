@@ -75,28 +75,31 @@ export function macroSource(config: StructureConfiguration, raw: RawDoc): Struct
 /**
  * Every macro the rules found a slide lacks, each planned alone on the file
  * as read: a fix for each that can be added, and why not for the rest. A
- * finding a person has said is fine offers none.
+ * finding a person has said is fine offers none, and a macro is offered
+ * once a slide, however many rules, or names for it, find it missing there:
+ * the changes are written together, and two adding one macro would add it
+ * twice.
  */
 export function missingMacroFixes(raw: RawDoc, findings: readonly Finding[], config: StructureConfiguration): MacroFix[] {
   const source = macroSource(config, raw);
-  // One fix a macro a slide, however many rules find it missing there.
   const seen = new Set<string>();
+  const first = (slideIndex: number, macro: string) => {
+    const key = JSON.stringify([slideIndex, macro]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  };
   return findings.flatMap((finding) => {
     if (finding.detail.kind !== "slideMacros" || finding.excepted !== undefined) return [];
-    const missing = finding.detail.missing.filter((macro) => {
-      const key = JSON.stringify([finding.slideIndex, macro]);
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-    return missing.map((macro): MacroFix => {
+    return finding.detail.missing.flatMap((macro): MacroFix[] => {
+      if (!first(finding.slideIndex, macro)) return [];
       const fix = { slideIndex: finding.slideIndex, ...(finding.groupName !== undefined && { groupName: finding.groupName }), macro, finding };
       try {
-        const [change] = planStructure(raw, [macroFixRequest(fix)], source);
-        return { ...fix, change: change as MacroAdd };
+        const [change] = planStructure(raw, [macroFixRequest(fix)], source) as MacroAdd[];
+        return first(finding.slideIndex, `uuid:${change.macro.uuid?.toLowerCase() ?? change.macro.name}`) ? [{ ...fix, change }] : [];
       } catch (e) {
         if (!(e instanceof StructureError)) throw e;
-        return { ...fix, refusal: e.reason };
+        return [{ ...fix, refusal: e.reason }];
       }
     });
   });

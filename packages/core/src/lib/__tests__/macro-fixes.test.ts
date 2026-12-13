@@ -51,6 +51,25 @@ describe("the macros a team's rules find missing", () => {
     expect(missingMacroFixes(raw, findings(doc, excepted), configured)).toEqual([]);
   });
 
+  it("offers a macro once on a slide, though the rules name it twice", () => {
+    // ProPresenter's list knows Louange by a second name too, as after a rename.
+    const twice = { macros: [...configured.macros, { name: "Praise", uuid: MACROS.louange.uuid, collections: [] }] };
+    const set = rules({ id: "a", check: "slide-macros", tier: 3, where: "rest", required: ["Louange", "Praise"] });
+    const found = checkRules(doc, set, { song: "Macro Song" }, twice);
+    expect(missingMacroFixes(raw, found, twice).map((fix) => [fix.slideIndex, fix.macro])).toEqual([
+      [0, "Louange"],
+      [5, "Louange"],
+      [7, "Louange"],
+    ]);
+  });
+
+  it("offers no second copy of a macro on its slide but switched off", () => {
+    const set = rules({ id: "a", check: "slide-macros", tier: 3, where: "rest", required: ["Lumières"] });
+    const gap = missingMacroFixes(raw, findings(doc, set), configured).find((fix) => fix.slideIndex === 3);
+    expect(gap).toMatchObject({ macro: "Lumières", refusal: "unchanged" });
+    expect(gap?.change).toBeUndefined();
+  });
+
   it("says why, rather than offering a change, when a macro cannot be added", () => {
     const set = rules({ id: "x", check: "slide-macros", tier: 3, where: "rest", required: ["Nowhere"] });
     const fixes = missingMacroFixes(raw, findings(doc, set), configured);

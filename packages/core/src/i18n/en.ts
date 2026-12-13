@@ -318,6 +318,7 @@ export const en = {
         tag: "Missing macro",
         label: "add macro {name}",
         none: "{name} cannot be added here: {reason}.",
+        off: "{name} is on this slide, switched off: switch it on in ProPresenter.",
       },
       downloadBackup: "Download a backup first",
       backupCount: ["Backs up {n} file", "Backs up {n} files"],

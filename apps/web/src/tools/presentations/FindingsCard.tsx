@@ -300,6 +300,7 @@ function MacroFixRow({
   const { t, f, num, lang } = useI18n();
   const p = t.tools.presentations;
   const words = useMemo(() => wordsFor(lang), [lang]);
+  const quoted = `${t.change.quoteOpen}${row.macro}${t.change.quoteClose}`;
   return (
     <li className="finding-row">
       <div className="fix-head">
@@ -323,7 +324,12 @@ function MacroFixRow({
       {row.change ? (
         <ChangeText said={words.describeChange(shownAs(row.change))} />
       ) : (
-        <div className="why">{f(p.macroFix.none, { name: `${t.change.quoteOpen}${row.macro}${t.change.quoteClose}`, reason: p.structureRefusals[row.refusal!] })}</div>
+        <div className="why">
+          {/* Already there but switched off: adding it again would put it on the slide twice. */}
+          {row.refusal === "unchanged"
+            ? f(p.macroFix.off, { name: quoted })
+            : f(p.macroFix.none, { name: quoted, reason: p.structureRefusals[row.refusal!] })}
+        </div>
       )}
     </li>
   );

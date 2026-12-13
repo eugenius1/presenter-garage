@@ -71,10 +71,14 @@ export function examine(
   try {
     report = checkPresentation(filename, doc);
     findings = rules?.(doc);
-    if (findings) macroFixes = missingMacroFixes(raw, findings, macros);
   } catch (e) {
     // A check tripping over one file's text marks that file, not the scan.
     return unreadable(filename, "unreadable", (e as Error).message);
+  }
+  try {
+    if (findings) macroFixes = missingMacroFixes(raw, findings, macros);
+  } catch {
+    // Nor does planning a macro trip the file's text fixes: what the rules found is still listed, with no fix offered.
   }
   const wanted = new Set(report.issues.map((issue) => issue.boxIndex));
   return {

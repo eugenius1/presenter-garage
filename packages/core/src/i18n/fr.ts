@@ -326,6 +326,7 @@ export const fr: Dictionary = {
         tag: "Macro manquante",
         label: "ajouter la macro {name}",
         none: "{name} ne peut pas être ajoutée ici : {reason}.",
+        off: "{name} est sur cette diapositive, désactivée : activez-la dans ProPresenter.",
       },
       downloadBackup: "Télécharger d’abord une sauvegarde",
       backupCount: ["Sauvegarde {n} fichier", "Sauvegarde {n} fichiers"],
