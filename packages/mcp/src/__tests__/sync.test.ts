@@ -17,20 +17,20 @@ import { connect } from "./connect";
  */
 
 const UUID = "5a1e0000-0000-4000-8000-000000000002";
-const BAS: SongSpec = {
+const ANNEX: SongSpec = {
   name: "Gloire",
   uuid: UUID,
   groups: [{ name: "Refrain", slides: [{ lines: ["Gloire à toi", "pour toujours"], macros: ["Louange"] }] }],
 };
-const HAUT: SongSpec = {
+const MAIN: SongSpec = {
   name: "Gloire",
   uuid: UUID,
   groups: [{ name: "Chorus", slides: [{ lines: ["Gloire à toi", "à jamais"], macros: ["Bienvenue"] }] }, { name: "Fin", slides: [["Amen"]] }],
 };
 
 let dir: string;
-let haut: string;
-let bas: string;
+let main: string;
+let annex: string;
 let asked: ElicitRequest[];
 let opened: string[];
 const clients: { close(): Promise<void> }[] = [];
@@ -44,10 +44,10 @@ function library(root: string, spec: SongSpec) {
 
 beforeEach(() => {
   dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-sync-")));
-  haut = path.join(dir, "haut");
-  bas = path.join(dir, "bas");
-  library(haut, HAUT);
-  library(bas, BAS);
+  main = path.join(dir, "main");
+  annex = path.join(dir, "annex");
+  library(main, MAIN);
+  library(annex, ANNEX);
   asked = [];
   opened = [];
 });
@@ -58,12 +58,12 @@ afterAll(async () => {
 
 async function server() {
   const { client, call } = await connect(
-    haut,
+    main,
     {
       backupDir: path.join(dir, "Backups"),
       reviewsDir: path.join(dir, "Reviews"),
       openUrl: async (url) => (opened.push(url), true),
-      registered: async () => [{ root: haut, name: "Haut", active: true, cloud: false, schemaVersion: "22.9.0" }],
+      registered: async () => [{ root: main, name: "Main", active: true, cloud: false, schemaVersion: "22.9.0" }],
     },
     { elicitation: { form: {} } },
     (c) =>
@@ -81,7 +81,7 @@ const get = (url: string) =>
 
 /** compare_workspaces, then a decisions.json choosing `choose(item)` for every item of every pair. */
 async function compared(call: Awaited<ReturnType<typeof server>>, choose: (item: string) => "a" | "b" | "skip") {
-  const result = (await call("compare_workspaces", { other: bas, out: path.join(dir, "compare") })).json();
+  const result = (await call("compare_workspaces", { other: annex, out: path.join(dir, "compare") })).json();
   const compare = JSON.parse(fs.readFileSync(result.files.json, "utf8"));
   const decisions = path.join(dir, "decisions.json");
   fs.writeFileSync(
@@ -105,22 +105,22 @@ describe("plan_sync", () => {
   it("plans what the decisions take into a review, writes nothing, and apply_edits writes what was ticked", async () => {
     const call = await server();
     const { compare, decisions } = await compared(call, () => "b");
-    const before = fs.readFileSync(path.join(haut, "Libraries", "Chants", "Gloire.pro"));
+    const before = fs.readFileSync(path.join(main, "Libraries", "Chants", "Gloire.pro"));
     asked = [];
     const result = await call("plan_sync", { compare, decisions, review: path.join(dir, "out") });
     expect(result.isError, result.text).toBe(false);
     expect(result.text).not.toMatch(/jamais|toujours/);
     const planned = result.json();
-    expect(asked.map((a) => (a.params as { message: string }).message)).toEqual([expect.stringContaining(`Read ${bas} again, to plan the changes your decisions take from it into the ProPresenter 22 workspace "Haut" at ${haut}?`)]);
+    expect(asked.map((a) => (a.params as { message: string }).message)).toEqual([expect.stringContaining(`Read ${annex} again, to plan the changes your decisions take from it into the ProPresenter 22 workspace "Main" at ${main}?`)]);
     expect(planned).toMatchObject({ answer: "accept", presentations: 1, opened: "browser", sync: { planned: 4, notPlanned: 0 } });
     expect(fs.readdirSync(planned.review).sort()).toEqual(["choices.json", "plan.json", "review.html", "runs.json", "sync.json", "sync.txt"]);
-    expect(fs.readFileSync(path.join(haut, "Libraries", "Chants", "Gloire.pro"))).toEqual(before);
+    expect(fs.readFileSync(path.join(main, "Libraries", "Chants", "Gloire.pro"))).toEqual(before);
 
     expect(await get(`${planned.url}review.json`)).toBe(200);
     const applied = (await call("apply_edits", { review: planned.review })).json();
     expect(applied.files.map((f: { written: boolean }) => f.written)).toEqual([true]);
-    const [song] = (await readSource({ label: "haut", path: haut })).songs;
-    expect(song.groups).toEqual((await readSource({ label: "bas", path: bas })).songs[0].groups);
+    const [song] = (await readSource({ label: "main", path: main })).songs;
+    expect(song.groups).toEqual((await readSource({ label: "annex", path: annex })).songs[0].groups);
   });
 
   it("refuses a comparison whose base is not the workspace open", async () => {

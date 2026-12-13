@@ -31,12 +31,12 @@ vi.mock("../planning", async (importOriginal) => {
 });
 
 const UUID = "5a1e0000-0000-4000-8000-000000000004";
-const BAS: SongSpec = { name: "Gloire", uuid: UUID, groups: [{ name: "Couplet", slides: [["Que ton nom", "soit glorifié"]] }] };
-const HAUT: SongSpec = { name: "Gloire", uuid: UUID, groups: [{ name: "Couplet", slides: [["Que ton nom", "soit béni"]] }] };
+const ANNEX: SongSpec = { name: "Gloire", uuid: UUID, groups: [{ name: "Couplet", slides: [["Que ton nom", "soit glorifié"]] }] };
+const MAIN: SongSpec = { name: "Gloire", uuid: UUID, groups: [{ name: "Couplet", slides: [["Que ton nom", "soit béni"]] }] };
 
 let tmp: string;
-let bas: string;
-let haut: string;
+let annex: string;
+let main: string;
 
 function library(dir: string, spec: SongSpec) {
   writeLibrary(path.join(dir, "Libraries"), { "Chants/Gloire.pro": spec });
@@ -47,18 +47,18 @@ function library(dir: string, spec: SongSpec) {
 
 beforeEach(() => {
   tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pg-sync-changed-")));
-  bas = path.join(tmp, "bas");
-  haut = path.join(tmp, "haut");
-  library(bas, BAS);
-  library(haut, HAUT);
+  annex = path.join(tmp, "annex");
+  main = path.join(tmp, "main");
+  library(annex, ANNEX);
+  library(main, MAIN);
 });
 
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 describe("a plan from decisions, the base changed while planning", () => {
   it("refuses every item of the song rather than plan them on lines that moved", async () => {
-    const [a, b] = await Promise.all([readSource({ label: "bas", path: bas }), readSource({ label: "haut", path: haut })]);
-    const written = await writeCompare(path.join(tmp, "out"), a, b, { prefer: "haut", rules: { set: DEFAULT_RULES } as never });
+    const [a, b] = await Promise.all([readSource({ label: "annex", path: annex }), readSource({ label: "main", path: main })]);
+    const written = await writeCompare(path.join(tmp, "out"), a, b, { prefer: "main", rules: { set: DEFAULT_RULES } as never });
     const compare = JSON.parse(fs.readFileSync(written.files.json, "utf8"));
     const decisions = path.join(tmp, "decisions.json");
     fs.writeFileSync(
@@ -66,7 +66,7 @@ describe("a plan from decisions, the base changed while planning", () => {
       JSON.stringify({
         format: "presenter-garage/decisions",
         version: 2,
-        compare: { a: { label: "bas", root: compare.a.root }, b: { label: "haut", root: compare.b.root } },
+        compare: { a: { label: "annex", root: compare.a.root }, b: { label: "main", root: compare.b.root } },
         decisions: compare.pairs.map((pair: any) => ({
           id: pair.id,
           pick: "a",
@@ -78,7 +78,7 @@ describe("a plan from decisions, the base changed while planning", () => {
     const input = await readSyncInput(written.files.json, decisions);
 
     // A line put first: the line the decision replaces is now the second, and the first is one it must not touch.
-    between.change = () => library(haut, { ...HAUT, groups: [{ name: "Couplet", slides: [["Ajouté", "Que ton nom", "soit béni"]] }] });
+    between.change = () => library(main, { ...MAIN, groups: [{ name: "Couplet", slides: [["Ajouté", "Que ton nom", "soit béni"]] }] });
     const result = await planSync(input, a, b);
     expect(between.change).toBeUndefined();
     expect(result.files).toEqual([]);

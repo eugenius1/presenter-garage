@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { MIN_SIMILARITY } from "../commands/duplicates";
 import { labelKey, writeCompare, writeDump, writeDuplicates } from "../commands/output";
-import { isLabel, labelOf } from "../commands/source";
+import { isLabel } from "../commands/source";
 import { findRules, loadRules } from "../rules";
 import { isProPresenterWorkspace } from "../session";
 import { UserError, openRoots } from "../workspace";
@@ -70,8 +70,8 @@ export const compareWorkspaces = defineOperation({
     out: OUT,
     labels: z
       .object({
-        open: z.string().optional().describe("The open workspace's label (default its folder's name)."),
-        other: z.string().optional().describe("The other workspace's label (default its folder's name)."),
+        open: z.string().optional().describe("The open workspace's label (default a)."),
+        other: z.string().optional().describe("The other workspace's label (default b)."),
       })
       .optional()
       .describe("What to call each workspace in the report and its text folders: a word of letters, digits, '-', '_' or '.'."),
@@ -84,7 +84,7 @@ export const compareWorkspaces = defineOperation({
     const opened = await ctx.session.get();
     const [root] = await openRoots([absolutePath(other, "the other workspace")]);
     if (root === opened.root) throw new UserError(`${root} is the workspace open now: give another to compare it with.`);
-    const names = { open: labels.open ?? labelOf(opened.root, "open"), other: labels.other ?? labelOf(root, "other") };
+    const names = { open: labels.open ?? "a", other: labels.other ?? "b" };
     for (const name of Object.values(names)) {
       if (!isLabel(name)) throw new UserError(`${name} cannot be a label: use a word of letters, digits, '-', '_' or '.'.`);
     }

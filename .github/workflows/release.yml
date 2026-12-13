@@ -235,7 +235,7 @@ jobs:
         with:
           name: release
 
-      - name: Stage the npm package
+      - name: Stage the MCP server's npm package
         env:
           VERSION: ${{ needs.version.outputs.version }}
           # npm will not give a prerelease the `latest` tag, and should not.

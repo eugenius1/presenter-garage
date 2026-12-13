@@ -70,7 +70,7 @@ describe("the kind of each number in a Loro document", () => {
   it("is read on forks, leaving the document as it was", () => {
     const doc = docWith({ a: d(1), b: 2 });
     const version = JSON.stringify([...doc.oplogVersion().toJSON()]);
-    readKinds(doc, [doc.getMap("root")])[0];
+    readKinds(doc, [doc.getMap("root")]);
     expect(JSON.stringify([...doc.oplogVersion().toJSON()])).toBe(version);
   });
 

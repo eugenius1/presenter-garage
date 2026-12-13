@@ -3,7 +3,7 @@ import path from "node:path";
 import { parseArgs, type ParseArgsConfig } from "node:util";
 import { outFolder, readIn, writeWhole, type OperationContext, type Reading } from "@presenter-garage/node/operations/catalogue";
 import { fieldsOf, InputError, parseInput, type Field } from "@presenter-garage/node/operations/fields";
-import { activeWorkspace, parseSource } from "@presenter-garage/node/commands/source";
+import { activeWorkspace, parseSource, sourceLetter } from "@presenter-garage/node/commands/source";
 import { defaultReviewsDir } from "@presenter-garage/node/review";
 import { defaultRulesDir, rulesSearchDirs } from "@presenter-garage/node/rules";
 import { WorkspaceSession } from "@presenter-garage/node/session";
@@ -148,8 +148,9 @@ presenter-garage <command> --help says what a command does and every option
 it takes.
 
 A source is a folder of .pro files, a ProPresenter 22 workspace folder, or
-"active" (the workspace ProPresenter has open), with a label in front:
-  bas=private/machines/bas   haut=active
+"active" (the workspace ProPresenter has open). Sources are called a and b,
+in the order given; to name one, put a label in front:
+  annex=private/machines/annex   main=active
 A presentation, file or folder after a source is a path inside it, as ls
 lists it (Chants/Gloire.pro); every other path is from the folder the
 command runs in.
@@ -271,7 +272,7 @@ async function prepare(command: Command, args: readonly string[], values: Values
   for (const [i, value] of args.entries()) {
     const arg = command.args[i];
     if (arg.source) {
-      const spec = parseSource(value);
+      const spec = parseSource(value, sourceLetter(named.length));
       const dir = spec.path === "active" ? path.resolve(await activeWorkspace()) : localPath(spec.path, arg.shown);
       labels.push(spec.label);
       named.push({ label: spec.label, dir });

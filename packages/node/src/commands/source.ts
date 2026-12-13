@@ -21,18 +21,21 @@ export interface SourceSpec {
   path: string;
 }
 
-/** `bas=private/machines/bas`, a bare path (labelled by its folder's name), or `active`. */
-export function parseSource(arg: string): SourceSpec {
+/**
+ * `annex=private/machines/annex`, or a path or `active` with no label,
+ * which takes `unlabelled`: its letter among the sources, `a` then `b`, as
+ * a folder's own name may be a uuid, or the same as the other's.
+ */
+export function parseSource(arg: string, unlabelled: string): SourceSpec {
   const at = arg.indexOf("=");
   // A Windows drive letter is not a label: `C:\…` has no `=` anyway, and a
   // label must be a plain word so it can name a folder and a column.
   if (at > 0 && LABEL.test(arg.slice(0, at))) return { label: arg.slice(0, at), path: arg.slice(at + 1) };
-  const label = arg === "active" ? "active" : path.basename(path.resolve(arg));
-  if (!LABEL.test(label)) {
-    throw new UserError(`Give ${arg} a label, as label=${arg}: a word of letters, digits, '-', '_' or '.'.`);
-  }
-  return { label, path: arg };
+  return { label: unlabelled, path: arg };
 }
+
+/** The label a source with none takes: its letter, by its place among the sources named, `a` for the first. */
+export const sourceLetter = (index: number) => String.fromCharCode(0x61 + index);
 
 /** A label names a folder of text views and a column of the report, so it is a plain word that cannot climb out of one. */
 const LABEL = /^[\p{L}\p{N}][\p{L}\p{N}_.-]*$/u;

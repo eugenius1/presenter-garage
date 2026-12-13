@@ -121,8 +121,8 @@ describe("which side was edited later", () => {
 });
 
 describe("comparing two workspaces", () => {
-  const labels = { a: "bas", b: "haut" };
-  const run = (as: Song[], bs: Song[], prefer = "haut") => compareSongs(as, bs, { labels, prefer });
+  const labels = { a: "annex", b: "main" };
+  const run = (as: Song[], bs: Song[], prefer = "main") => compareSongs(as, bs, { labels, prefer });
   const only = (pairs: Pair[]) => {
     expect(pairs).toHaveLength(1);
     return pairs[0];
@@ -189,7 +189,7 @@ describe("comparing two workspaces", () => {
       ["Gloire", "Gloire (2)", "words", "renamed", 1],
       [undefined, "Gloria", undefined, "onlyB", undefined],
     ]);
-    const summary = summarise(pairs, { label: "bas", songs: 2, failures: 0 }, { label: "haut", songs: 2, failures: 0 }, "b");
+    const summary = summarise(pairs, { label: "annex", songs: 2, failures: 0 }, { label: "main", songs: 2, failures: 0 }, "b");
     expect(summary).toMatchObject({ matched: 1, byWords: 1 });
     expect(summaryText(summary)).toContain("by words 1: check those are one song");
   });
@@ -202,8 +202,8 @@ describe("comparing two workspaces", () => {
   it("lists what only one side has, proposing to keep it", () => {
     const pairs = run([song({ name: "Only here", groups: [VERSE] })], [song({ name: "Only there", groups: [OTHER] })]);
     expect(pairs.map((p) => [p.bucket, p.proposed])).toEqual([
-      ["onlyA", { pick: "a", reason: "only in bas" }],
-      ["onlyB", { pick: "b", reason: "only in haut" }],
+      ["onlyA", { pick: "a", reason: "only in annex" }],
+      ["onlyB", { pick: "b", reason: "only in main" }],
     ]);
   });
 
@@ -215,7 +215,7 @@ describe("comparing two workspaces", () => {
     it("fewer rule breaks first, whatever the dates", () => {
       const pair = only(run([clean(at("2020-01-01T00:00:00Z"))], [messy(at("2026-01-01T00:00:00Z"))]));
       expect(pair.later).toBe("b");
-      expect(pair.proposed).toEqual({ pick: "a", reason: "fewer tier 1 rule breaks: bas has 0, haut 1" });
+      expect(pair.proposed).toEqual({ pick: "a", reason: "fewer tier 1 rule breaks: annex has 0, main 1" });
       expect(pair.differences?.map(({ items: _items, ...d }) => d)).toEqual([
         {
           row: 0,
@@ -223,13 +223,13 @@ describe("comparing two workspaces", () => {
           decidedBy: { by: "rules", tier: 1 },
           breaks: { a: [0, 0, 0], b: [1, 0, 0] },
           pick: "a",
-          reason: "fewer tier 1 rule breaks: bas has 0, haut 1",
+          reason: "fewer tier 1 rule breaks: annex has 0, main 1",
         },
       ]);
-      // Each a choice of its own: the line that differs, and the slide only bas has, which haut, the base, can be given as a new slide.
+      // Each a choice of its own: the line that differs, and the slide only annex has, which main, the base, can be given as a new slide.
       expect(pair.differences?.[0].items).toEqual([
         { id: "0.0", kind: "lines", slides: { a: 0, b: 0 }, lines: { a: [0, 1], b: [0, 1] }, label: "slide 1, line 1" },
-        { id: "0.1", kind: "slide", side: "a", slide: 1, label: "slide 2, only in bas" },
+        { id: "0.1", kind: "slide", side: "a", slide: 1, label: "slide 2, only in annex" },
       ]);
     });
 
@@ -244,10 +244,10 @@ describe("comparing two workspaces", () => {
         if (opened.problem) throw new Error(opened.problem);
         return songOf("Chants/S.pro", opened.raw, opened.doc, edited, { set: praise });
       };
-      // haut was edited later, but bas carries the macro tier 3 asks for.
+      // main was edited later, but annex carries the macro tier 3 asks for.
       const pair = only(run([ruled(["Louange"], at("2020-01-01T00:00:00Z"))], [ruled([], at("2026-01-01T00:00:00Z"))]));
       expect(pair.differences?.map((d) => [d.pick, d.reason, d.breaks])).toEqual([
-        ["a", "fewer tier 3 rule breaks: bas has 0, haut 1", { a: [0, 0, 0], b: [0, 0, 1] }],
+        ["a", "fewer tier 3 rule breaks: annex has 0, main 1", { a: [0, 0, 0], b: [0, 0, 1] }],
       ]);
     });
 
@@ -276,39 +276,39 @@ describe("comparing two workspaces", () => {
     it("then the later edit", () => {
       const other = song({ name: "S", groups: [{ name: "Couplet 1", slides: [["Que ton nom", "soit béni"]] }] }, "Chants/S.pro", at("2026-03-04T00:00:00Z"));
       const pair = only(run([other], [clean(at("2025-01-01T00:00:00Z"))]));
-      expect(pair.proposed).toEqual({ pick: "a", reason: "bas edited later (2026-03-04 against 2025-01-01)" });
+      expect(pair.proposed).toEqual({ pick: "a", reason: "annex edited later (2026-03-04 against 2025-01-01)" });
       expect(pair.differences?.map((d) => d.decidedBy)).toEqual([{ by: "date", source: "history" }]);
       expect(decidedByText(pair.differences![0].decidedBy, labels, "b")).toBe("edit date (the workspace's history)");
       expect(only(run([clean(at("2025-01-01T00:00:00Z"))], [{ ...other, edited: at("2026-03-04T00:00:00Z") }])).proposed).toEqual({
         pick: "b",
-        reason: "haut edited later (2026-03-04 against 2025-01-01)",
+        reason: "main edited later (2026-03-04 against 2025-01-01)",
       });
       expect(only(run([{ ...other, edited: at("2026-03-04T00:00:00Z") }], [clean(at("2026-03-04T00:00:00Z"))])).proposed).toEqual({
         pick: "b",
-        reason: "edited at the same time; haut is the base",
+        reason: "edited at the same time; main is the base",
       });
 
       const since = song({ name: "S", groups: [{ name: "Couplet 1", slides: [["Que ton nom", "soit béni"]] }] }, "Chants/S.pro", at("2026-11-10T00:00:00Z"));
       const untouched = clean({ source: "none", notAfter: "2026-11-07T16:50:47.000Z" });
-      expect(only(run([since], [untouched])).proposed).toEqual({ pick: "a", reason: "bas edited later (2026-11-10 against not after 2026-11-07)" });
+      expect(only(run([since], [untouched])).proposed).toEqual({ pick: "a", reason: "annex edited later (2026-11-10 against not after 2026-11-07)" });
     });
 
     it("each difference on its own, keeping the base and taking the other's better groups", () => {
       const better = { name: "Refrain", slides: [["Gloire à toi"]] };
       const worse = { name: "Refrain", slides: [["Gloire à toi,"]] };
-      const bas = song({ name: "S", groups: [VERSE, better] });
-      const haut = song({ name: "S", groups: [{ name: "Couplet 1", slides: [["Que ton nom", "soit béni"]] }, worse] });
-      const pair = only(run([bas], [haut]));
+      const annex = song({ name: "S", groups: [VERSE, better] });
+      const main = song({ name: "S", groups: [{ name: "Couplet 1", slides: [["Que ton nom", "soit béni"]] }, worse] });
+      const pair = only(run([annex], [main]));
       expect(pair.differences?.map((d) => [d.group, d.pick, d.reason])).toEqual([
-        ["Couplet 1", "b", "no edit dates since the upgrade to tell them apart; haut is the base"],
-        ["Refrain", "a", "fewer tier 1 rule breaks: bas has 0, haut 1"],
+        ["Couplet 1", "b", "no edit dates since the upgrade to tell them apart; main is the base"],
+        ["Refrain", "a", "fewer tier 1 rule breaks: annex has 0, main 1"],
       ]);
-      expect(pair.proposed).toEqual({ pick: "b", reason: "haut is the base; take bas's version at 1 of 2 differences" });
+      expect(pair.proposed).toEqual({ pick: "b", reason: "main is the base; take annex's version at 1 of 2 differences" });
       expect(pair.differences?.map((d) => d.decidedBy)).toEqual([{ by: "base" }, { by: "rules", tier: 1 }]);
-      // bas, which is not the base, has the better Refrain to offer.
+      // annex, which is not the base, has the better Refrain to offer.
       expect(offered(pair, "b").map((d) => d.group)).toEqual(["Refrain"]);
       expect(offersText([pair], labels, "b")).toBe("S:\n  [Refrain] rule breaks, tier 1");
-      // haut's Couplet 1 is kept by default, not ranked: nothing haut has to offer, whichever side is asked about.
+      // main's Couplet 1 is kept by default, not ranked: nothing main has to offer, whichever side is asked about.
       expect(offered(pair, "a")).toEqual([]);
       // Two songs of one name in different folders are told apart by their file.
       const elsewhere = { ...pair, b: { ...pair.b!, file: "Archives/S.pro" } };
@@ -321,11 +321,11 @@ describe("comparing two workspaces", () => {
       const extra = { name: "Pont", slides: [["Avec une virgule,"]] };
       const pair = only(run([song({ name: "S", groups: [VERSE] })], [song({ name: "S", groups: [VERSE, extra] })]));
       expect(pair.differences?.map((d) => [d.group, d.pick, d.reason])).toEqual([
-        ["Pont", "b", "only haut has this group: kept, for you to decide"],
+        ["Pont", "b", "only main has this group: kept, for you to decide"],
       ]);
       expect(pair.differences?.[0].decide).toBe(true);
       expect(pair.differences?.[0].decidedBy).toEqual({ by: "kept" });
-      // Kept, not ranked: not something bas, or haut, has to offer.
+      // Kept, not ranked: not something annex, or main, has to offer.
       expect(offered(pair, "a")).toEqual([]);
     });
 
@@ -333,9 +333,9 @@ describe("comparing two workspaces", () => {
       const extra = { name: "Pont", slides: [["Avec une virgule,"]] };
       const pair = only(run([song({ name: "S", groups: [VERSE, extra] })], [song({ name: "S", groups: [VERSE] })]));
       expect(pair.differences?.map((d) => [d.group, d.pick, d.reason])).toEqual([
-        ["Pont", "a", "only bas has this group: kept, for you to decide"],
+        ["Pont", "a", "only annex has this group: kept, for you to decide"],
       ]);
-      expect(pair.proposed).toEqual({ pick: "a", reason: "only bas has this group: kept, for you to decide", decide: true });
+      expect(pair.proposed).toEqual({ pick: "a", reason: "only annex has this group: kept, for you to decide", decide: true });
     });
 
     it("leaves the whole song to a person when it keeps a group, never calling the kept group better", () => {
@@ -343,13 +343,13 @@ describe("comparing two workspaces", () => {
       const better = { name: "Refrain", slides: [["Gloire à toi"]] };
       const worse = { name: "Refrain", slides: [["Gloire à toi,"]] };
       const all = only(run([song({ name: "S", groups: [VERSE, better, extra] })], [song({ name: "S", groups: [VERSE, worse] })]));
-      expect(all.proposed).toEqual({ pick: "a", reason: "take bas's version at all 2 differences; 1 group only one side has, kept for you to decide", decide: true });
+      expect(all.proposed).toEqual({ pick: "a", reason: "take annex's version at all 2 differences; 1 group only one side has, kept for you to decide", decide: true });
       const none = only(run([song({ name: "S", groups: [VERSE, worse] })], [song({ name: "S", groups: [VERSE, better, extra] })]));
-      expect(none.proposed).toEqual({ pick: "b", reason: "keep haut's version at all 2 differences; 1 group only one side has, kept for you to decide", decide: true });
+      expect(none.proposed).toEqual({ pick: "b", reason: "keep main's version at all 2 differences; 1 group only one side has, kept for you to decide", decide: true });
       const mixed = only(run([song({ name: "S", groups: [VERSE, better] })], [song({ name: "S", groups: [VERSE, worse, extra] })]));
       expect(mixed.proposed).toEqual({
         pick: "b",
-        reason: "haut is the base; take bas's version at 1 of 2 differences; 1 group only one side has, kept for you to decide",
+        reason: "main is the base; take annex's version at 1 of 2 differences; 1 group only one side has, kept for you to decide",
         decide: true,
       });
     });
@@ -358,11 +358,11 @@ describe("comparing two workspaces", () => {
       const other = song({ name: "S", groups: [{ name: "Couplet 1", slides: [["Que ton nom", "soit béni"]] }] });
       expect(only(run([other], [clean({ source: "none" })])).proposed).toEqual({
         pick: "b",
-        reason: "no edit dates since the upgrade to tell them apart; haut is the base",
+        reason: "no edit dates since the upgrade to tell them apart; main is the base",
       });
       expect(only(run([other], [clean({ source: "none" })], "elsewhere")).proposed).toEqual({
         pick: "a",
-        reason: "no edit dates since the upgrade to tell them apart; bas is the base",
+        reason: "no edit dates since the upgrade to tell them apart; annex is the base",
       });
     });
   });
@@ -372,7 +372,7 @@ describe("comparing two workspaces", () => {
       [song({ name: "Same", groups: [VERSE] }), song({ name: "Spaced", groups: [VERSE] }), song({ name: "Gone", groups: [CHORUS] })],
       [song({ name: "Same", groups: [VERSE] }), song({ name: "Spaced", groups: [{ ...VERSE, name: `Couplet${NBSP}1` }] }), song({ name: "New", groups: [OTHER] })]
     );
-    const summary = summarise(pairs, { label: "bas", songs: 3, failures: 0 }, { label: "haut", songs: 3, failures: 0 }, "b");
+    const summary = summarise(pairs, { label: "annex", songs: 3, failures: 0 }, { label: "main", songs: 3, failures: 0 }, "b");
     expect(summary).toMatchObject({
       matched: 2,
       byName: 2,
@@ -382,10 +382,10 @@ describe("comparing two workspaces", () => {
     const text = summaryText(summary);
     expect(text).toContain("Matched 2 songs (by ID 0, by name 2, by words 0)");
     expect(text).toContain("1 group names only");
-    expect(text).toContain("Only in bas: 1 · only in haut: 1");
+    expect(text).toContain("Only in annex: 1 · only in main: 1");
     expect(summary.decidedBy).toEqual({ tier1: 0, tier2: 0, tier3: 0, date: 0, base: 1, kept: 0 });
-    expect(text).toContain("Differences decided by rule breaks: tier 1 0, tier 2 0, tier 3 0; by edit date 0; haut by default 1; kept for you 0");
-    expect(text).toContain("bas has something the ranking prefers in 0 songs");
+    expect(text).toContain("Differences decided by rule breaks: tier 1 0, tier 2 0, tier 3 0; by edit date 0; main by default 1; kept for you 0");
+    expect(text).toContain("annex has something the ranking prefers in 0 songs");
     expect(text).not.toContain("glorifié");
   });
 });
