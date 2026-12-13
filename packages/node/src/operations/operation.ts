@@ -3,6 +3,7 @@ import { SWITCHED, type OpenedWorkspace, type WorkspaceSession } from "../sessio
 import type { Review } from "../review";
 import { absoluteFolder, writeOut } from "../commands/out-folder";
 import { labelOf, readSource, type ReadOptions, type Source } from "../commands/source";
+import type { RecordedWorkspace } from "../recorded-workspaces";
 import { UserError } from "../workspace";
 
 /**
@@ -67,6 +68,8 @@ export interface SourcesDirs {
   workspaces?: string;
   folders?: string;
   documents?: string;
+  /** What ProPresenter 20 or 21 records of its workspaces, in place of this system's own record. */
+  recorded?: readonly RecordedWorkspace[];
 }
 
 /**

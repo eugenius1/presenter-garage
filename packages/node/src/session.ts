@@ -5,6 +5,7 @@ import type { ChosenFile, NativeFolder } from "@presenter-garage/core/lib/deskto
 import { UserError, openRoots } from "./workspace";
 import { databaseAt, defaultWorkspace, folderWorkspaces, registeredWorkspaces, staleNotes, workspaceLabel, type RegisteredWorkspace } from "./database";
 import { defaultBackupDir, openBackupDir } from "./write";
+import { recordedActive, recordedWorkspaces } from "./recorded-workspaces";
 import { describeFolder, type OpenFolder } from "./folder-reads";
 import { PlanStore, type Plan, type PlannedFile, type PlanShown } from "./plans";
 import { planChosenFixes } from "./planning";
@@ -99,22 +100,32 @@ export interface SessionOptions {
 
 const isFolder = (dir: string) => fs.stat(dir).then((s) => s.isDirectory(), () => false);
 
-/** The workspaces ProPresenter 22 knows of whose folders are still there: the registry also keeps one whose folder has gone. */
-export async function presentWorkspaces(): Promise<RegisteredWorkspace[]> {
-  const registered = await registeredWorkspaces();
+const present = async (registered: RegisteredWorkspace[]) => {
   const here = await Promise.all(registered.map((w) => isFolder(w.root)));
   return registered.filter((_, i) => here[i]);
+};
+
+/** The workspaces ProPresenter 22 knows of whose folders are still there: the registry also keeps one whose folder has gone. */
+export async function presentWorkspaces(): Promise<RegisteredWorkspace[]> {
+  return present(await registeredWorkspaces());
 }
 
 /**
  * The workspace to open when none was named: ProPresenter 22's open one,
- * then `~/Documents/ProPresenter`, then the single workspace ProPresenter 20
- * or 21 made elsewhere. `defaultWorkspace` has the order and why.
+ * then the one ProPresenter 20 or 21 records as open, then
+ * `~/Documents/ProPresenter`, then the single workspace ProPresenter 20 or 21
+ * made elsewhere. `defaultWorkspace` has the order and why.
+ *
+ * The older record is not even read once ProPresenter 22 has registered a
+ * workspace, one whose folder has gone included: the upgrade leaves it naming
+ * the folder it upgraded from.
  */
 export async function defaultWorkspaceDir(): Promise<string> {
   const documents = path.join(os.homedir(), "Documents", "ProPresenter");
+  const registered = await registeredWorkspaces();
   return defaultWorkspace({
-    registered: await presentWorkspaces(),
+    registered: await present(registered),
+    recorded: registered.length === 0 ? await recordedActive(await recordedWorkspaces()) : undefined,
     documents,
     documentsExists: await isFolder(documents),
     folders: await folderWorkspaces(),

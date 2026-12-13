@@ -27,9 +27,31 @@ On first launch a one-time dialog offers **Upgrade Workspace**. Choosing it:
   Windows, and copies the media into it;
 - converts every document into the new format.
 
-The `userWorkspaces` preference in `com.renewedvision.propresenter` still
-names the old folder afterwards. Only the registry below says which workspace
-is in use.
+ProPresenter 20 and 21 record which of their workspaces is open, and the
+upgrade leaves that record naming the old folder. Only the registry below
+says which workspace is in use once there is one; the record is read only
+where there is none (`packages/node/src/recorded-workspaces.ts`):
+
+- **macOS**: the `userWorkspaces` preference in
+  `com.renewedvision.propresenter`, a data value holding JSON:
+  `[{ "isActive": true, "name": "…", "url": "file:///…/" }]`, the open one
+  marked `isActive` (20.0.1). `applicationShowDirectory` beside it names the
+  same folder as a `~/` path. ProPresenter 22 shares the preferences domain
+  and was not seen to change either.
+- **Windows**: `PathSettings.proPaths` beside the workspaces, one line,
+  `Workspaces=["…"];`. Each entry is a JSON object escaped as a string
+  twice over, so a quote reads `\\u0022` and a backslash in a path eight
+  backslashes; decoded: `Name`, `Active`, `Path` (with a trailing `\`),
+  `CloudId`, `WorkspaceSizeInBytes`, `WorkspaceType`, `LastModified` and
+  `MinimumRequiredAppVersion`. ProPresenter 22 reads it as its "legacy
+  Windows preferences", for the upgrade. The one copy seen was from a
+  computer already on 22; one from 20 or 21 has not been seen.
+
+`WorkspaceType` is still not known for certain. The copy seen had `1` for a
+local workspace. ProPresenter 22's analytics define a `WorkspaceType` enum of
+their own, `LOCAL = 0`, `CLOUD_UNDOWNLOADED = 1`, `CLOUD_DOWNLOADED = 2`,
+which that `1` does not fit, so the file's is another enum; nothing read
+here depends on it.
 
 **File → Export → Legacy Workspace** writes the old layout back out, for
 anyone who needs `.pro` files again.

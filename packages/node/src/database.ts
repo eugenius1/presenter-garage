@@ -565,7 +565,7 @@ export function workspacesDir(): string {
 }
 
 /** ProPresenter's own folder under the user's application support. */
-function supportDir(): string {
+export function supportDir(): string {
   const support =
     process.platform === "win32"
       ? (process.env.APPDATA ?? path.join(os.homedir(), "AppData", "Roaming"))
@@ -585,9 +585,8 @@ export function folderWorkspacesDir(): string {
 /**
  * The workspaces ProPresenter 20 or 21 made, each a folder in the old
  * layout. Told from anything else kept there by holding `Libraries` or
- * `Playlists`. Which one ProPresenter has open is recorded only in its
- * preferences -- a property list on macOS, `PathSettings.proPaths` beside
- * this folder on Windows -- and is not read here.
+ * `Playlists`. Which one ProPresenter has open is in its own record of them,
+ * read by `recorded-workspaces.ts`.
  */
 export async function folderWorkspaces(dir: string = folderWorkspacesDir()): Promise<string[]> {
   const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
@@ -642,24 +641,31 @@ export function workspaceLabel(root: string, registered: readonly RegisteredWork
 /**
  * The workspace to read when none was named, most certain first.
  *
- * The workspace ProPresenter 22 has open, since its registry says so. Then
- * `Documents/ProPresenter`, where every version before 20 keeps its only
- * workspace and later ones keep the first. Then a workspace ProPresenter 20 or
- * 21 made elsewhere, but only when there is one: with several there is no
- * telling which is in use, and reading the wrong church's songs without a
- * word is worse than asking, so that is an error naming them.
+ * The workspace ProPresenter 22 has open, since its registry says so. Then,
+ * where ProPresenter 22 has registered none, the one ProPresenter 20 or 21
+ * records as active (`recorded`): it names its own workspaces, wherever they
+ * are, but goes on naming the old folder after the upgrade to 22, so it is
+ * never weighed against the registry. Then `Documents/ProPresenter`, where
+ * every version before 20 keeps its only workspace and later ones keep the
+ * first. Then a workspace ProPresenter 20 or 21 made elsewhere, but only when
+ * there is one: with several there is no telling which is in use, and reading
+ * the wrong church's songs without a word is worse than asking, so that is an
+ * error naming them.
  *
  * `documents` comes back even when it does not exist, so the caller's own
  * "folder not found" names the place a person would expect.
  */
 export function defaultWorkspace(found: {
   registered: readonly RegisteredWorkspace[];
+  /** The folder ProPresenter 20 or 21 records as active, found still there (`recordedActive()`). */
+  recorded?: string;
   documents: string;
   documentsExists: boolean;
   folders: readonly string[];
 }): string {
   const active = found.registered.find((w) => w.active);
   if (active) return active.root;
+  if (found.registered.length === 0 && found.recorded) return found.recorded;
   if (found.documentsExists || found.folders.length === 0) return found.documents;
   if (found.folders.length === 1) return found.folders[0];
   throw new UserError(

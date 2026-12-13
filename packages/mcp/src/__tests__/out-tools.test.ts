@@ -65,7 +65,7 @@ beforeAll(async () => {
     {
       backupDir: path.join(tmp, "backups"),
       rulesDirs: [team],
-      sources: { workspaces: path.join(tmp, "no-registry"), folders: path.join(tmp, "no-folders"), documents: church },
+      sources: { workspaces: path.join(tmp, "no-registry"), folders: path.join(tmp, "no-folders"), documents: church, recorded: [] },
       // Both named alike, as a Cloud workspace downloaded again is; the other as ProPresenter wrote it, through a link.
       registered: async () => [
         { root: church, name: "Church", active: true, cloud: false, schemaVersion: "22.9.0" },
@@ -227,7 +227,7 @@ describe("find_duplicates", () => {
 describe("find_workspaces and the rules in use", () => {
   it("say the workspaces found, and the rules the checks run", async () => {
     const found = (await session.call("find_workspaces")).json();
-    expect(found).toMatchObject({ workspaces: [], folders: [], documents: church });
+    expect(found).toMatchObject({ workspaces: [], folders: [], recorded: [], documents: church });
     expect(found).not.toHaveProperty("active");
 
     const checked = (await session.call("check_presentations")).json();

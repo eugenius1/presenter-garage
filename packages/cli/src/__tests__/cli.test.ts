@@ -362,7 +362,11 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
   describe("sources", () => {
     it("lists the ProPresenter 22 workspaces, the ProPresenter 7 folders and Documents, and which is active", async () => {
       const folders = path.join(tmp, "LocalWorkspaces");
-      const found = await discover({ workspaces: registry, folders, documents: path.join(tmp, "nowhere") });
+      const recorded = [
+        { name: "Old", path: legacy, active: true },
+        { name: "Gone", path: path.join(tmp, "gone"), active: false },
+      ];
+      const found = await discover({ workspaces: registry, folders, documents: path.join(tmp, "nowhere"), recorded });
       expect(found).toMatchObject({ active: main, folders: [legacy], documents: undefined });
       expect(found.workspaces).toEqual([
         expect.objectContaining({ root: main, active: true, cloud: true, present: true, copiedFrom: legacy }),
@@ -370,6 +374,10 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
       const text = foundText(found);
       expect(text).toContain(`* ProPresenter: ${main} (Cloud, schema 22.9.0, active)`);
       expect(text).toContain(`made from ${legacy}`);
+      // What ProPresenter 20 or 21 recorded is listed, and said to be stale beside a registry.
+      expect(text).toContain("from before the upgrade to 22 and no longer read");
+      expect(text).toContain(`* Old: ${legacy}\n`);
+      expect(text).toContain(`Gone: ${path.join(tmp, "gone")} (missing)`);
       expect(await activeWorkspace(registry)).toBe(main);
       await expect(activeWorkspace(path.join(tmp, "nowhere"))).rejects.toThrow("no active workspace");
       // It only reads: there is nothing to write to `--out`.
