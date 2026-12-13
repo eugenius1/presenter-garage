@@ -44,26 +44,26 @@ export const APPLY_STYLES_SAID =
 
 const slideIndex = z.number().int().min(0);
 
+/** One presentation to restyle, and how: without its path, as `plan_edits`' `files` lists it under the file. */
+export const APPLY_STYLE = z.object({
+  theme: z.string().optional().describe("Take the style from this theme, by name as list_themes gives it."),
+  fromPresentation: z.string().optional().describe("Or take it from a slide of this presentation."),
+  style: z
+    .union([z.string(), slideIndex])
+    .optional()
+    .describe(
+      "With theme: the style's name or styleIndex (optional when the theme has one). With " +
+        "fromPresentation: the slideIndex of the slide to copy, as read_presentation gives it."
+    ),
+  slides: z.array(slideIndex).optional().describe("Only these slideIndexes; by default every slide not left alone."),
+  skipSlides: z.array(slideIndex).optional().describe("slideIndexes to leave alone."),
+  skipMacros: z.array(z.string()).optional().describe("Leave alone any slide triggering one of these macros."),
+  skipDistinctMacro: z.boolean().optional().describe("Leave alone slides carrying a different macro from most (default true)."),
+  replaceOtherElements: z.boolean().optional().describe("Restyle slides holding images or shapes too, which removes them (default false)."),
+});
+
 /** `plan_edits`' `applyStyles`: the presentations to restyle, and how. */
 export const APPLY_STYLES = z
-  .array(
-    z.object({
-      path: z.string().describe("The presentation to restyle."),
-      theme: z.string().optional().describe("Take the style from this theme, by name as list_themes gives it."),
-      fromPresentation: z.string().optional().describe("Or take it from a slide of this presentation."),
-      style: z
-        .union([z.string(), slideIndex])
-        .optional()
-        .describe(
-          "With theme: the style's name or styleIndex (optional when the theme has one). With " +
-            "fromPresentation: the slideIndex of the slide to copy, as read_presentation gives it."
-        ),
-      slides: z.array(slideIndex).optional().describe("Only these slideIndexes; by default every slide not left alone."),
-      skipSlides: z.array(slideIndex).optional().describe("slideIndexes to leave alone."),
-      skipMacros: z.array(z.string()).optional().describe("Leave alone any slide triggering one of these macros."),
-      skipDistinctMacro: z.boolean().optional().describe("Leave alone slides carrying a different macro from most (default true)."),
-      replaceOtherElements: z.boolean().optional().describe("Restyle slides holding images or shapes too, which removes them (default false)."),
-    })
-  )
+  .array(APPLY_STYLE.extend({ path: z.string().describe("The presentation to restyle.") }))
   .max(MAX_REVIEW_LINES)
   .optional();

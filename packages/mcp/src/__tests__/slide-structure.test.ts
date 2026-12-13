@@ -258,3 +258,65 @@ describe("macros over ranges of slides, and groups renamed by name, through the 
     expect((await call("plan_edits", { renameGroupsNamed: [{ from: "Pont", to: "Refrain" }] })).text).toMatch(/No group is named exactly “Pont” in the workspace/);
   });
 });
+
+describe("plan_edits given file by file", () => {
+  /** Every change of every file as planned, its plan's id aside. */
+  const plannedIn = async (args: Record<string, unknown>) => {
+    const answer = await call("plan_edits", args);
+    if (answer.isError) throw new Error(answer.text);
+    return answer.json().files;
+  };
+
+  it("plans exactly what the same changes plan with a path on every entry, in either form or both", async () => {
+    const box = readPresentation(read()).textBoxes.find((b) => b.lines.some((line) => line.text.trim() !== ""))!;
+    const line = box.lines.findIndex((l) => l.text.trim() !== "");
+    const edit = { boxIndex: box.boxIndex, lineIndex: line, text: "Read anew" };
+    const all = {
+      ...PLAN,
+      edits: [{ path: SONG, ...edit }],
+      renameGroups: [{ path: SONG, groupIndex: 1, name: "Refrain" }],
+      // `PLAN`'s Louange on slide 7, and Bienvenue over a range.
+      addMacros: [{ path: SONG, slides: [{ from: 2, to: 3 }], macro: "Bienvenue" }, ...PLAN.addMacros],
+      removeMacros: [{ path: SONG, slideIndex: 4, macro: "Louange" }],
+    };
+    const { edits, renameGroups, addMacros, removeMacros, moveSlides, duplicateSlides, removeSlides, dropGroups } = all;
+    const strip = <T extends { path: string }>(list: T[]) =>
+      list.map((entry) => Object.fromEntries(Object.entries(entry).filter(([key]) => key !== "path")));
+    const byFile = {
+      files: [
+        {
+          path: SONG,
+          edits: strip(edits),
+          renameGroups: strip(renameGroups),
+          addMacros: strip(addMacros),
+          removeMacros: strip(removeMacros),
+          moveSlides: strip(moveSlides),
+          duplicateSlides: strip(duplicateSlides),
+          removeSlides: strip(removeSlides),
+          dropGroups: strip(dropGroups),
+        },
+      ],
+    };
+    // Half each way: the text and groups at the top level, the slides and macros under the file.
+    const mixed = {
+      edits,
+      renameGroups,
+      files: [{ path: SONG, addMacros: strip(addMacros), removeMacros: strip(removeMacros), moveSlides: strip(moveSlides), duplicateSlides: strip(duplicateSlides), removeSlides: strip(removeSlides), dropGroups: strip(dropGroups) }],
+    };
+
+    const before = fs.readFileSync(file);
+    const expected = await plannedIn(all);
+    expect(expected[0].changes.length).toBe(9);
+    expect(expected[0].lines).toHaveLength(1);
+    expect(await plannedIn(byFile)).toEqual(expected);
+    expect(await plannedIn(mixed)).toEqual(expected);
+    expect(fs.readFileSync(file)).toEqual(before);
+  });
+
+  it("refuses a file listed with nothing to change, and slides named both ways under a file", async () => {
+    expect((await call("plan_edits", { files: [{ path: SONG }] })).text).toMatch(/is listed in `files` with no change to it/);
+    expect((await call("plan_edits", { files: [{ path: SONG, addMacros: [{ slideIndex: 1, slides: [2], macro: "Louange" }] }] })).text).toMatch(
+      /by `slideIndex` or by `slides`/
+    );
+  });
+});

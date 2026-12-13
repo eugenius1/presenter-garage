@@ -120,8 +120,11 @@ Structural changes are planned by the MCP server's `plan_edits`
 theme style's or another slide's look, a change a slide, alone in its
 presentation; each named as `plan_edits` takes it, its edit kind the
 singular, as `applyStyle`, but `renameGroupsNamed`, which plans
-`renameGroup`s) and go through the same `applyPlan()`,
-`applyFixes()` and `stageDatabaseEdits()` as text, never a path beside them.
+`renameGroup`s; each list given file by file under `files` or at the top
+level with a `path` an entry, both made the same requests by `joined()` in
+`packages/node/src/operations/plan-requests.ts`) and go through the same
+`applyPlan()`, `applyFixes()` and `stageDatabaseEdits()` as text, never a
+path beside them.
 The web and desktop apps plan one kind themselves, a macro a team's rule
 finds a slide lacks (`missingMacroFixes()` in
 `packages/core/src/lib/macro-fixes.ts`), and write it the same way: never

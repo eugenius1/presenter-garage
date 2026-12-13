@@ -27,8 +27,8 @@ import { defineOperation, readWhole, type OperationContext } from "./operation";
 import { reviewSummary } from "./review-ops";
 import { absolutePath, doubtAbout } from "./out-ops";
 import { restylesOf } from "../style-source";
-import { APPLY_STYLES, APPLY_STYLES_SAID } from "./styles";
-import { bySlide, groupsNamed, RENAME_GROUPS_NAMED, SLIDES } from "./plan-requests";
+import { APPLY_STYLE, APPLY_STYLES_SAID } from "./styles";
+import { bySlide, groupsNamed, joined, RENAME_GROUPS_NAMED, SLIDES } from "./plan-requests";
 
 /**
  * Planning slide edits, and the review folders a person chooses them in.
@@ -107,17 +107,95 @@ const ON_A_PAGE =
 const file = z.string().describe("The .pro file.");
 const index = z.number().int().min(0);
 
+/**
+ * Each kind of change `plan_edits` takes, as one entry, without the file it
+ * is in: listed under that file in `files`, or at the top level with its
+ * own `path`. Both forms are the same requests by the time they are planned.
+ */
+const ENTRY = {
+  edits: z.object({
+    boxIndex: index,
+    lineIndex: index,
+    text: z
+      .string()
+      .nullable()
+      .describe("The line's whole new text, on one line; null removes the line. With `insert`, the added line's text."),
+    insert: z.enum(["after", "before"]).optional().describe("Add `text` as a new line on this side of the line, instead of changing the line."),
+  }),
+  renameGroups: z.object({
+    groupIndex: index.describe("The group's `groupIndex` in read_presentation's `groups`."),
+    name: z.string().describe("The group's whole new name."),
+  }),
+  swapMacros: z.object({
+    slideIndex: index.optional(),
+    slides: SLIDES,
+    from: z.string().describe("The macro on the slide to replace, by name or uuid."),
+    to: z.string().describe("The configured macro to put in its place, by name or uuid."),
+  }),
+  addMacros: z.object({ slideIndex: index.optional(), slides: SLIDES, macro: z.string().describe("The configured macro to add, by name or uuid.") }),
+  removeMacros: z.object({ slideIndex: index.optional(), slides: SLIDES, macro: z.string().describe("The macro on the slide to take off, by name or uuid.") }),
+  moveSlides: z.object({
+    slideIndex: index,
+    toGroup: index.optional().describe("The group's `groupIndex`; the slide goes at its end unless `beforeSlide` is given."),
+    beforeSlide: index.optional().describe("The slide, in that group, to put it before."),
+  }),
+  addSlides: z.object({
+    like: index.describe("The slide it is made from: its look, macros and other text boxes."),
+    lines: z.array(z.string()).min(1).describe("What the first of its text boxes holding words reads, one line each."),
+    toGroup: index.optional().describe("The group it goes into, at its end unless `beforeSlide` is given."),
+    beforeSlide: index.optional().describe("The slide to put it before. With neither, right after `like`."),
+  }),
+  duplicateSlides: z.object({
+    slideIndex: index,
+    toGroup: index.optional().describe("The group the copy goes into, at its end unless `beforeSlide` is given."),
+    beforeSlide: index.optional().describe("The slide to put the copy before. With neither, right after the slide."),
+  }),
+  removeSlides: z.object({ slideIndex: index }),
+  dropGroups: z.object({ groupIndex: index.describe("A group the plan's other changes leave empty, or one that is empty.") }),
+  applyStyles: APPLY_STYLE,
+};
+
+/** A list of one kind of entry, as long as a plan may be. */
+const listOf = <T extends z.ZodRawShape>(entry: z.ZodObject<T>) => z.array(entry).max(MAX_REVIEW_LINES).optional();
+
+/** The same, at the top level: each entry names its file. */
+const withPath = <T extends z.ZodRawShape>(entry: z.ZodObject<T>, what = "The .pro file.") => listOf(entry.extend({ path: z.string().describe(what) }));
+
+const FILES = z
+  .array(
+    z.object({
+      path: file,
+      edits: listOf(ENTRY.edits),
+      renameGroups: listOf(ENTRY.renameGroups),
+      swapMacros: listOf(ENTRY.swapMacros),
+      addMacros: listOf(ENTRY.addMacros),
+      removeMacros: listOf(ENTRY.removeMacros),
+      moveSlides: listOf(ENTRY.moveSlides),
+      addSlides: listOf(ENTRY.addSlides),
+      duplicateSlides: listOf(ENTRY.duplicateSlides),
+      removeSlides: listOf(ENTRY.removeSlides),
+      dropGroups: listOf(ENTRY.dropGroups),
+      applyStyles: listOf(ENTRY.applyStyles),
+    })
+  )
+  .max(MAX_REVIEW_LINES)
+  .optional()
+  .describe("The changes, file by file: each presentation's `path`, and the changes to it, listed as the top-level lists are but without a `path` of their own.");
+
 export const planEdits = defineOperation({
   name: "plan_edits",
   title: "Plan slide edits",
   description:
-    "Work out changes to slides, writing nothing: their text (`edits`), and their structure -- a group renamed " +
-    "(`renameGroups`), or every group of one name renamed (`renameGroupsNamed`), a macro on a slide swapped for another " +
+    "Work out changes to slides, writing nothing, given file by file in `files`: each presentation's `path` and the " +
+    "changes to it -- their text (`edits`), and their structure, a group renamed " +
+    "(`renameGroups`), a macro on a slide swapped for another " +
     "(`swapMacros`), added to it (`addMacros`) or taken off it (`removeMacros`), a slide moved " +
     "(`moveSlides`), copied (`duplicateSlides`) or removed (`removeSlides`), a new slide added with its own words " +
     "(`addSlides`), a group left empty dropped (`dropGroups`), slides given a theme style's or another slide's look " +
-    "(`applyStyles`). " +
-    "Each text edit names a line by the `path`, `boxIndex` and `lineIndex` read_presentation or list_presentations' " +
+    "(`applyStyles`). Each of these lists can also be given at the top level instead, every entry with its own " +
+    "`path`; the two forms can be mixed, and every change is planned alike. Every group of one name renamed " +
+    "(`renameGroupsNamed`), which spans presentations, is given only at the top level. " +
+    "Each text edit names a line by the `boxIndex` and `lineIndex` read_presentation or list_presentations' " +
     "`text` search gave it, and the whole text the line should read afterwards, or null to remove the line. Only what " +
     "differs is touched, so formatting elsewhere on the line is kept. With `insert`, the edit adds `text` as a new line " +
     "after (or before) that line instead, leaving it as it is; the new line takes its All Caps, and several added on one " +
@@ -144,94 +222,21 @@ export const planEdits = defineOperation({
     "person sees too. If any edit cannot be made, nothing is planned and the error says which. " +
     `${NEXT_FORM} At most ${MAX_PLAN_LINES} changes. ${ON_A_PAGE}`,
   input: {
-    edits: z
-      .array(
-        z.object({
-          path: file,
-          boxIndex: index,
-          lineIndex: index,
-          text: z
-            .string()
-            .nullable()
-            .describe("The line's whole new text, on one line; null removes the line. With `insert`, the added line's text."),
-          insert: z.enum(["after", "before"]).optional().describe("Add `text` as a new line on this side of the line, instead of changing the line."),
-        })
-      )
-      .max(MAX_REVIEW_LINES)
-      .optional(),
-    renameGroups: z
-      .array(
-        z.object({
-          path: file,
-          groupIndex: index.describe("The group's `groupIndex` in read_presentation's `groups`."),
-          name: z.string().describe("The group's whole new name."),
-        })
-      )
-      .max(MAX_REVIEW_LINES)
-      .optional(),
+    files: FILES,
+    edits: withPath(ENTRY.edits),
+    renameGroups: withPath(ENTRY.renameGroups),
     renameGroupsNamed: RENAME_GROUPS_NAMED.describe(
       "Every group of one name renamed, across the workspace or the presentations listed, each its own change."
     ),
-    swapMacros: z
-      .array(
-        z.object({
-          path: file,
-          slideIndex: index.optional(),
-          slides: SLIDES,
-          from: z.string().describe("The macro on the slide to replace, by name or uuid."),
-          to: z.string().describe("The configured macro to put in its place, by name or uuid."),
-        })
-      )
-      .max(MAX_REVIEW_LINES)
-      .optional(),
-    addMacros: z
-      .array(z.object({ path: file, slideIndex: index.optional(), slides: SLIDES, macro: z.string().describe("The configured macro to add, by name or uuid.") }))
-      .max(MAX_REVIEW_LINES)
-      .optional(),
-    removeMacros: z
-      .array(z.object({ path: file, slideIndex: index.optional(), slides: SLIDES, macro: z.string().describe("The macro on the slide to take off, by name or uuid.") }))
-      .max(MAX_REVIEW_LINES)
-      .optional(),
-    moveSlides: z
-      .array(
-        z.object({
-          path: file,
-          slideIndex: index,
-          toGroup: index.optional().describe("The group's `groupIndex`; the slide goes at its end unless `beforeSlide` is given."),
-          beforeSlide: index.optional().describe("The slide, in that group, to put it before."),
-        })
-      )
-      .max(MAX_REVIEW_LINES)
-      .optional(),
-    addSlides: z
-      .array(
-        z.object({
-          path: file,
-          like: index.describe("The slide it is made from: its look, macros and other text boxes."),
-          lines: z.array(z.string()).min(1).describe("What the first of its text boxes holding words reads, one line each."),
-          toGroup: index.optional().describe("The group it goes into, at its end unless `beforeSlide` is given."),
-          beforeSlide: index.optional().describe("The slide to put it before. With neither, right after `like`."),
-        })
-      )
-      .max(MAX_REVIEW_LINES)
-      .optional(),
-    duplicateSlides: z
-      .array(
-        z.object({
-          path: file,
-          slideIndex: index,
-          toGroup: index.optional().describe("The group the copy goes into, at its end unless `beforeSlide` is given."),
-          beforeSlide: index.optional().describe("The slide to put the copy before. With neither, right after the slide."),
-        })
-      )
-      .max(MAX_REVIEW_LINES)
-      .optional(),
-    removeSlides: z.array(z.object({ path: file, slideIndex: index })).max(MAX_REVIEW_LINES).optional(),
-    dropGroups: z
-      .array(z.object({ path: file, groupIndex: index.describe("A group the plan's other changes leave empty, or one that is empty.") }))
-      .max(MAX_REVIEW_LINES)
-      .optional(),
-    applyStyles: APPLY_STYLES,
+    swapMacros: withPath(ENTRY.swapMacros),
+    addMacros: withPath(ENTRY.addMacros),
+    removeMacros: withPath(ENTRY.removeMacros),
+    moveSlides: withPath(ENTRY.moveSlides),
+    addSlides: withPath(ENTRY.addSlides),
+    duplicateSlides: withPath(ENTRY.duplicateSlides),
+    removeSlides: withPath(ENTRY.removeSlides),
+    dropGroups: withPath(ENTRY.dropGroups),
+    applyStyles: withPath(ENTRY.applyStyles, "The presentation to restyle."),
     review: REVIEW,
     contextSlides: CONTEXT_SLIDES,
     lang: LANG,
@@ -239,30 +244,37 @@ export const planEdits = defineOperation({
   touches: "plans",
   editing: true,
   async run(args, ctx) {
-    const { edits = [], review, contextSlides, lang } = args;
+    const { files, review, contextSlides, lang } = args;
     const open = await editable(ctx);
     const { shown, radius } = showing({ contextSlides, lang });
     const max = review !== undefined ? MAX_REVIEW_LINES : MAX_PLAN_LINES;
+    for (const entry of files ?? []) {
+      if (!Object.keys(ENTRY).some((key) => (entry[key as keyof typeof ENTRY]?.length ?? 0) > 0)) {
+        throw new UserError(`${entry.path} is listed in \`files\` with no change to it.`);
+      }
+    }
+    // Both forms as one: each file's entries after the top-level ones, every entry with its path.
+    const edits = joined(args.edits, files, "edits");
     // The slides named by range first: refusing one costs nothing, and reading the workspace for groups by name does.
-    const swaps = bySlide(args.swapMacros, max);
-    const adds = bySlide(args.addMacros, max);
-    const removals = bySlide(args.removeMacros, max);
+    const swaps = bySlide(joined(args.swapMacros, files, "swapMacros"), max);
+    const adds = bySlide(joined(args.addMacros, files, "addMacros"), max);
+    const removals = bySlide(joined(args.removeMacros, files, "removeMacros"), max);
     const named = await groupsNamed([open.root], args.renameGroupsNamed);
     const structural: RequestedChange[] = [
-      ...(args.renameGroups ?? []).map((r) => ({ kind: "renameGroup" as const, ...r })),
+      ...joined(args.renameGroups, files, "renameGroups").map((r) => ({ kind: "renameGroup" as const, ...r })),
       ...named.requests,
       ...swaps.map((r) => ({ kind: "swapMacro" as const, ...r })),
       ...adds.map((r) => ({ kind: "addMacro" as const, ...r })),
       ...removals.map((r) => ({ kind: "removeMacro" as const, ...r })),
-      ...(args.moveSlides ?? []).map((r) => ({ kind: "moveSlide" as const, ...r })),
-      ...(args.duplicateSlides ?? []).map((r) => ({ kind: "duplicateSlide" as const, ...r })),
-      ...(args.addSlides ?? []).map((r) => ({ kind: "addSlide" as const, ...r })),
-      ...(args.removeSlides ?? []).map((r) => ({ kind: "removeSlide" as const, ...r })),
-      ...(args.dropGroups ?? []).map((r) => ({ kind: "dropGroup" as const, ...r })),
+      ...joined(args.moveSlides, files, "moveSlides").map((r) => ({ kind: "moveSlide" as const, ...r })),
+      ...joined(args.duplicateSlides, files, "duplicateSlides").map((r) => ({ kind: "duplicateSlide" as const, ...r })),
+      ...joined(args.addSlides, files, "addSlides").map((r) => ({ kind: "addSlide" as const, ...r })),
+      ...joined(args.removeSlides, files, "removeSlides").map((r) => ({ kind: "removeSlide" as const, ...r })),
+      ...joined(args.dropGroups, files, "dropGroups").map((r) => ({ kind: "dropGroup" as const, ...r })),
     ];
     // Each presentation's restyles, a change a slide, and the slides left alone, said beside the plan.
     const restyles = [];
-    for (const request of args.applyStyles ?? []) {
+    for (const request of joined(args.applyStyles, files, "applyStyles")) {
       const { requests, report } = await restylesOf([open.root], request);
       structural.push(...requests);
       restyles.push(report);
