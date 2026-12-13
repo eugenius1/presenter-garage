@@ -4,6 +4,10 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defaultWorkspace, type RegisteredWorkspace } from "../database";
+import { discover } from "../commands/discover";
+import { activeWorkspace } from "../commands/source";
+import { defaultWorkspaceDir } from "../session";
+import { sqlite, writeRegistry } from "./songs";
 import {
   exportPreferences,
   olderActive,
@@ -74,6 +78,8 @@ describe("ProPresenter 20 and 21's record of its workspaces", () => {
     for (const text of ["", "Workspaces=", "Workspaces=[\"{\\\\u0022Name\";", "Paths={};", "Workspaces={};", "Workspaces=[\"{\\\"\"];"]) {
       expect(parseProPaths(text), text).toEqual([]);
     }
+    // A list that is not JSON at all.
+    expect(parseProPaths("Workspaces=[not json];")).toEqual([]);
     expect(parseProPaths(proPaths([{ Name: "No path", Active: true }, { Active: true, Path: WINDOWS_PATH }]))).toEqual([
       { name: "", path: WINDOWS_PATH, active: true },
     ]);
@@ -88,6 +94,8 @@ describe("ProPresenter 20 and 21's record of its workspaces", () => {
       { isActive: false, name: "ProPresenter", url: pathToFileURL(path.join(tmp, "Documents", "ProPresenter")).href + "/" },
       { isActive: true, name: "Youth", url: pathToFileURL(youth).href + "/" },
       { isActive: false, name: "Web", url: "https://example.com/" },
+      // No name: kept, named "".
+      { isActive: false, url: pathToFileURL(path.join(tmp, "Unnamed")).href },
       // One that names no path this system can have (an encoded slash): left out rather than losing the rest.
       { isActive: false, name: "Odd", url: "file:///Volumes/a%2Fb/" },
     ]);
@@ -95,6 +103,7 @@ describe("ProPresenter 20 and 21's record of its workspaces", () => {
     expect(read.map((w) => [w.name, w.active])).toEqual([
       ["ProPresenter", false],
       ["Youth", true],
+      ["", false],
     ]);
     // The url decoded, its escaped space included.
     expect(path.resolve(read[1].path)).toBe(youth);
@@ -123,6 +132,18 @@ describe("ProPresenter 20 and 21's record of its workspaces", () => {
     expect(await exportPreferences(path.join(tmp, "no-defaults"))).toBe("");
   });
 
+  it.skipIf(process.platform === "win32")("hands back what the command prints, asking only to export", async () => {
+    // `echo` in place of `defaults`, to see the arguments it is given: an export, never a write.
+    expect(await exportPreferences("/bin/echo")).toBe("export com.renewedvision.propresenter -\n");
+  });
+
+  it("reads this system's own record when none is given, and never fails for it", async () => {
+    // Whatever this computer holds: on one without ProPresenter, nothing.
+    for (const platform of ["win32", "darwin"] as const) expect(Array.isArray(await recordedWorkspaces(platform))).toBe(true);
+    const found = await olderActive([]);
+    expect(found === undefined || typeof found === "string").toBe(true);
+  });
+
   it("is the one workspace marked active, only while its folder is there", async () => {
     const youth = path.join(tmp, "Youth");
     fs.mkdirSync(youth);
@@ -144,6 +165,55 @@ describe("ProPresenter 20 and 21's record of its workspaces", () => {
     expect(await olderActive([], record)).toBe(youth);
     // Any registered workspace, open or not, its folder there or not, makes the record stale.
     expect(await olderActive([{ root: path.join(tmp, "gone"), active: false }], record)).toBeUndefined();
+  });
+});
+
+describe("every place that asks which workspace is open, with ProPresenter 20 or 21's record", () => {
+  let tmp: string;
+  let youth: string;
+  let record: RecordedWorkspace[];
+  beforeEach(() => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pg-recorded-"));
+    youth = path.join(tmp, "UserWorkspaces", "Youth");
+    fs.mkdirSync(youth, { recursive: true });
+    record = [
+      { name: "Youth", path: youth, active: true },
+      { name: "Gone", path: path.join(tmp, "Gone"), active: false },
+    ];
+  });
+  afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const nowhere = () => path.join(tmp, "nowhere");
+
+  it("opens the recorded workspace by default, find_workspaces calls it active, and so does the source `active`", async () => {
+    const dirs = { workspaces: nowhere(), folders: path.join(tmp, "UserWorkspaces"), documents: nowhere(), recorded: record };
+    expect(await defaultWorkspaceDir(dirs)).toBe(youth);
+    const found = await discover(dirs);
+    expect(found.active).toBe(youth);
+    expect(found.recorded.map((w) => [w.name, w.present])).toEqual([
+      ["Youth", true],
+      ["Gone", false],
+    ]);
+    expect(await activeWorkspace(nowhere(), record)).toBe(youth);
+  });
+
+  it("falls back to Documents with no record, and says neither record names a workspace", async () => {
+    const dirs = { workspaces: nowhere(), folders: nowhere(), documents: path.join(tmp, "Documents"), recorded: [] };
+    expect(await defaultWorkspaceDir(dirs)).toBe(path.join(tmp, "Documents"));
+    expect((await discover(dirs)).active).toBeUndefined();
+    await expect(activeWorkspace(nowhere(), [])).rejects.toThrow("records none whose folder is still there");
+    // Documents is the person's own, there or not.
+    expect(await defaultWorkspaceDir({ ...dirs, documents: undefined })).toBe(path.join(os.homedir(), "Documents", "ProPresenter"));
+    // With nothing given, this computer's own record is read, whatever it holds.
+    expect(Array.isArray((await discover({ workspaces: nowhere(), folders: nowhere(), documents: nowhere() })).recorded)).toBe(true);
+  });
+
+  it.skipIf(!sqlite)("leaves the record alone beside a registry, even one with nothing open", async () => {
+    const registry = path.join(tmp, "Workspaces");
+    writeRegistry(registry, path.join(registry, "ebcb5c83-0000-4000-8000-000000000000"), undefined, false);
+    const dirs = { workspaces: registry, folders: nowhere(), documents: path.join(tmp, "Documents"), recorded: record };
+    expect(await defaultWorkspaceDir(dirs)).toBe(path.join(tmp, "Documents"));
+    expect((await discover(dirs)).active).toBeUndefined();
+    await expect(activeWorkspace(registry, record)).rejects.toThrow("ProPresenter 22 has no active workspace on this computer.");
   });
 });
 

@@ -5,7 +5,7 @@ import type { ChosenFile, NativeFolder } from "@presenter-garage/core/lib/deskto
 import { UserError, openRoots } from "./workspace";
 import { databaseAt, defaultWorkspace, folderWorkspaces, registeredWorkspaces, staleNotes, workspaceLabel, type RegisteredWorkspace } from "./database";
 import { defaultBackupDir, openBackupDir } from "./write";
-import { olderActive } from "./recorded-workspaces";
+import { olderActive, type RecordedWorkspace } from "./recorded-workspaces";
 import { describeFolder, type OpenFolder } from "./folder-reads";
 import { PlanStore, type Plan, type PlannedFile, type PlanShown } from "./plans";
 import { planChosenFixes } from "./planning";
@@ -118,17 +118,20 @@ export async function presentWorkspaces(): Promise<RegisteredWorkspace[]> {
  *
  * The older record is not even read once ProPresenter 22 has registered a
  * workspace, one whose folder has gone included: the upgrade leaves it naming
- * the folder it upgraded from.
+ * the folder it upgraded from. Each is looked for where this computer keeps
+ * it, unless `dirs` names another place, as a test does.
  */
-export async function defaultWorkspaceDir(): Promise<string> {
-  const documents = path.join(os.homedir(), "Documents", "ProPresenter");
-  const registered = await registeredWorkspaces();
+export async function defaultWorkspaceDir(
+  dirs: { workspaces?: string; folders?: string; documents?: string; recorded?: readonly RecordedWorkspace[] } = {}
+): Promise<string> {
+  const documents = dirs.documents ?? path.join(os.homedir(), "Documents", "ProPresenter");
+  const registered = await registeredWorkspaces(dirs.workspaces);
   return defaultWorkspace({
     registered: await present(registered),
-    recorded: await olderActive(registered),
+    recorded: await olderActive(registered, dirs.recorded),
     documents,
     documentsExists: await isFolder(documents),
-    folders: await folderWorkspaces(),
+    folders: await folderWorkspaces(dirs.folders),
   });
 }
 

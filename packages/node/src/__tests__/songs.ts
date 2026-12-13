@@ -191,14 +191,14 @@ export function writeWorkspace(dir: string, songs: Record<string, WorkspaceSong>
   }
 }
 
-/** ProPresenter 22's registry, beside the workspaces, naming `root` the active one, made from `copiedFrom`. */
-export function writeRegistry(dir: string, root: string, copiedFrom?: string): void {
+/** ProPresenter 22's registry, beside the workspaces, naming `root` (the active one unless `active` is false), made from `copiedFrom`. */
+export function writeRegistry(dir: string, root: string, copiedFrom?: string, active = true): void {
   fs.mkdirSync(dir, { recursive: true });
   const db = new sqlite!.DatabaseSync(path.join(dir, "registry-v1.sqlite3"));
   db.exec(REGISTRY_SCHEMA);
   const id = "1ca74a0b-0000-4000-8000-000000000009";
   db.prepare("INSERT INTO workspaces VALUES (?, ?, ?, ?, ?, ?)").run(id, root, "ProPresenter", "cloud-1", "22.9.0", "available");
-  db.prepare("INSERT INTO meta VALUES (?, ?)").run("active_local_uuid", id);
+  if (active) db.prepare("INSERT INTO meta VALUES (?, ?)").run("active_local_uuid", id);
   if (copiedFrom) db.prepare("INSERT INTO meta VALUES (?, ?)").run(`copied_from:${id}`, copiedFrom);
   db.close();
 }
