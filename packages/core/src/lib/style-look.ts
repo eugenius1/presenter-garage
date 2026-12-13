@@ -253,14 +253,14 @@ export interface LookChange {
 }
 
 /**
- * An element as an order names it: its own name, or, for one without, its
- * kind, a text box or another element, with its place among those of its
- * kind counting from 1 (`n`), so that two unnamed text boxes building the
- * other way round read apart; or `none` for a build naming no element of the
- * slide. A kind is data, not words, so that what is found never depends on
- * the language it is said in.
+ * An element as an order names it: its kind, a text box or another element,
+ * with its place among those of its kind counting from 1 (`n`), and its own
+ * name where it has one, so that two text boxes building the other way round
+ * read apart whether they have no name or the same one; or `none` for a build
+ * naming no element of the slide. A kind is data, not words, so that what is
+ * found never depends on the language it is said in.
  */
-export type OrderName = { name: string } | { kind: "textBox" | "otherElement"; n: number } | { kind: "none" };
+export type OrderName = { kind: "textBox" | "otherElement"; n: number; name?: string } | { kind: "none" };
 
 /**
  * What restyling `slide` (an `rv.data.PresentationSlide`) with `style`
@@ -350,7 +350,7 @@ export function lookChanges(slide: any, style: SlideStyle): LookChange[] {
 /** An order as it is and as it would be: each element by its name, "—" where it has none, and by its kind as well ({@link OrderName}). */
 function orderChange(property: LookProperty, was: readonly Placed[], now: readonly Placed[]): LookChange {
   const names = (order: readonly Placed[]): OrderName[] =>
-    order.map((e) => (e.name ? { name: e.name } : e.index < 0 ? { kind: "none" } : { kind: e.text ? "textBox" : "otherElement", n: e.index + 1 }));
+    order.map((e) => (e.index < 0 ? { kind: "none" } : { kind: e.text ? "textBox" : "otherElement", n: e.index + 1, ...(e.name ? { name: e.name } : {}) }));
   const said = (order: readonly Placed[]) => order.map((e) => e.name || "—").join(", ") || "—";
   return { property, was: said(was), now: said(now), order: { was: names(was), now: names(now) } };
 }

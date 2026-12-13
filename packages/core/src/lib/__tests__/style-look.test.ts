@@ -374,20 +374,25 @@ describe("a look as a person chooses by", () => {
     expect(said("en", lookChanges(slide, shaped))).toContain("“(text box 1)”, (text box 1) → (text box 1), (other element 1)");
   });
 
-  it("tells unnamed text boxes apart by their place when they build the other way round", () => {
-    const two: SlideStyle = { ...style(), baseSlide: Slide.fromObject(Slide.toObject(style().baseSlide)) };
-    const second = Slide.toObject(two.baseSlide).elements[0];
-    second.element.uuid = { string: "STYLE-LYRICS-2" };
-    two.baseSlide.elements.push(messageType("rv.data.Slide.Element").fromObject(second));
-    for (const wrapper of two.baseSlide.elements) wrapper.element.name = "";
-    two.baseSlide.element_build_order = ["STYLE-LYRICS", "STYLE-LYRICS-2"].map((string) => messageType("rv.data.UUID").fromObject({ string }));
-    const { bytes } = applyStyle(syntheticMacroSong(), two, { skipMacros: ["Bienvenue"], replaceOtherElements: true });
-    const slide = slidesOf(decodePresentation(bytes))[1];
-    slide.base_slide.element_build_order.reverse();
-    const [build] = lookChanges(slide, two);
-    expect(wordsFor("en").describeChange({ n: 1, kind: "applyStyle", slideIndex: 1, style: "Pour importation", lines: [], look: [build] })).toContain(
-      "(text box 2), (text box 1) → (text box 1), (text box 2)"
-    );
+  it("tells text boxes apart by their place when they build the other way round, unnamed or of one name", () => {
+    // A slide given a style of two text boxes of these names, then built the other way round.
+    const reversed = (names: [string, string]) => {
+      const two: SlideStyle = { ...style(), baseSlide: Slide.fromObject(Slide.toObject(style().baseSlide)) };
+      const second = Slide.toObject(two.baseSlide).elements[0];
+      second.element.uuid = { string: "STYLE-LYRICS-2" };
+      two.baseSlide.elements.push(messageType("rv.data.Slide.Element").fromObject(second));
+      two.baseSlide.elements.forEach((wrapper: any, i: number) => (wrapper.element.name = names[i]));
+      two.baseSlide.element_build_order = ["STYLE-LYRICS", "STYLE-LYRICS-2"].map((string) => messageType("rv.data.UUID").fromObject({ string }));
+      const { bytes } = applyStyle(syntheticMacroSong(), two, { skipMacros: ["Bienvenue"], replaceOtherElements: true });
+      const slide = slidesOf(decodePresentation(bytes))[1];
+      slide.base_slide.element_build_order.reverse();
+      return wordsFor("en").describeChange({ n: 1, kind: "applyStyle", slideIndex: 1, style: "Pour importation", lines: [], look: lookChanges(slide, two) });
+    };
+    expect(reversed(["", ""])).toContain("(text box 2), (text box 1) → (text box 1), (text box 2)");
+    // Two boxes of one name are said by their place too, so the reader sees which one moves.
+    expect(reversed(["Lyrics", "Lyrics"])).toContain("“Lyrics” (text box 2), “Lyrics” (text box 1) → “Lyrics” (text box 1), “Lyrics” (text box 2)");
+    // A name no other element shares needs nothing more.
+    expect(reversed(["Verse", "Lyrics"])).toContain("“Lyrics”, “Verse” → “Verse”, “Lyrics”");
   });
 
   it("says the order the elements build in, each by the element it builds", () => {
@@ -401,7 +406,11 @@ describe("a look as a person chooses by", () => {
     slide.base_slide.element_build_order.reverse();
     expect(compareLook(slide, shaped).differences).toEqual(["buildOrder"]);
     expect(lookChanges(slide, shaped)).toEqual([
-      { property: "buildOrder", was: "Badge, Lyrics", now: "Lyrics, Badge", order: { was: [{ name: "Badge" }, { name: "Lyrics" }], now: [{ name: "Lyrics" }, { name: "Badge" }] } },
+      { property: "buildOrder", was: "Badge, Lyrics", now: "Lyrics, Badge", order: {
+          was: [{ kind: "otherElement", n: 1, name: "Badge" }, { kind: "textBox", n: 1, name: "Lyrics" }],
+          now: [{ kind: "textBox", n: 1, name: "Lyrics" }, { kind: "otherElement", n: 1, name: "Badge" }],
+        },
+      },
     ]);
     // A style that adds an element brings its build order too, said beside the count.
     const plain = slidesOf(restyled())[1];
