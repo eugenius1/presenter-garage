@@ -21,7 +21,7 @@ export interface SourceSpec {
   path: string;
 }
 
-/** `bas=private/machines/bas`, a bare path (labelled by its folder's name), or `active`. */
+/** `office=private/machines/office`, a bare path (labelled by its folder's name), or `active`. */
 export function parseSource(arg: string): SourceSpec {
   const at = arg.indexOf("=");
   // A Windows drive letter is not a label: `C:\…` has no `=` anyway, and a

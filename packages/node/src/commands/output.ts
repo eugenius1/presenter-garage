@@ -87,7 +87,7 @@ export interface CompareWritten {
  * and a text view of every song.
  *
  * A pair's two text views share one name, the first side's, under each
- * side's label, so `git diff --no-index --word-diff text/bas text/haut`
+ * side's label, so `git diff --no-index --word-diff text/office text/stage`
  * sets each song against its match. A song only one side has keeps its own
  * name, and one that would take a name already used gets a number.
  */

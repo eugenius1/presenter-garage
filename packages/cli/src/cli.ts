@@ -149,7 +149,7 @@ it takes.
 
 A source is a folder of .pro files, a ProPresenter 22 workspace folder, or
 "active" (the workspace ProPresenter has open), with a label in front:
-  bas=private/machines/bas   haut=active
+  office=private/machines/office   stage=active
 A presentation, file or folder after a source is a path inside it, as ls
 lists it (Chants/Gloire.pro); every other path is from the folder the
 command runs in.

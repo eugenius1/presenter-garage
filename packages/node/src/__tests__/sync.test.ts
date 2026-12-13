@@ -24,8 +24,8 @@ import { createWritableWorkspace, putPresentation } from "./database-writable";
 
 const UUID = "5a1e0000-0000-4000-8000-000000000001";
 
-/** bas: the workspace brought in. */
-const BAS: SongSpec = {
+/** office: the workspace brought in. */
+const OFFICE: SongSpec = {
   name: "Gloire",
   uuid: UUID,
   groups: [
@@ -35,8 +35,8 @@ const BAS: SongSpec = {
   ],
 };
 
-/** haut: the base, which the plan writes into. */
-const HAUT: SongSpec = {
+/** stage: the base, which the plan writes into. */
+const STAGE: SongSpec = {
   name: "Gloire",
   uuid: UUID,
   groups: [
@@ -48,8 +48,8 @@ const HAUT: SongSpec = {
 };
 
 let tmp: string;
-let bas: string;
-let haut: string;
+let office: string;
+let stage: string;
 
 /** A ProPresenter folder: the song under Libraries, and the configured groups and macros beside it. */
 function library(dir: string, spec: SongSpec) {
@@ -61,25 +61,25 @@ function library(dir: string, spec: SongSpec) {
 
 beforeEach(() => {
   tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pg-sync-")));
-  bas = path.join(tmp, "bas");
-  haut = path.join(tmp, "haut");
-  library(bas, BAS);
-  library(haut, HAUT);
+  office = path.join(tmp, "office");
+  stage = path.join(tmp, "stage");
+  library(office, OFFICE);
+  library(stage, STAGE);
 });
 
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-const read = () => Promise.all([readSource({ label: "bas", path: bas }), readSource({ label: "haut", path: haut })]);
+const read = () => Promise.all([readSource({ label: "office", path: office }), readSource({ label: "stage", path: stage })]);
 
 /** compare.json for the two, and a decisions.json taking `choose(itemId)` for each item. */
 async function decide(choose: (item: string) => "a" | "b" | "skip" | undefined, version: 1 | 2 = 2) {
   const [a, b] = await read();
-  const written = await writeCompare(path.join(tmp, "out"), a, b, { prefer: "haut", rules: { set: DEFAULT_RULES } as never });
+  const written = await writeCompare(path.join(tmp, "out"), a, b, { prefer: "stage", rules: { set: DEFAULT_RULES } as never });
   const compare = JSON.parse(fs.readFileSync(written.files.json, "utf8"));
   const decisions: DecisionsFile = {
     format: "presenter-garage/decisions",
     version,
-    compare: { a: { label: "bas", root: compare.a.root }, b: { label: "haut", root: compare.b.root } },
+    compare: { a: { label: "office", root: compare.a.root }, b: { label: "stage", root: compare.b.root } },
     decisions: compare.pairs.map((pair: any) => {
       const items = Object.fromEntries(
         (pair.differences ?? []).flatMap((d: any) => d.items.map((item: any) => [item.id, choose(item.id)]).filter(([, c]: any) => c))
@@ -96,19 +96,19 @@ async function decide(choose: (item: string) => "a" | "b" | "skip" | undefined, 
 describe("items", () => {
   it("are each run of lines, a group's name, a slide or a group only one side has, and a slide's macros", async () => {
     const [a, b] = await read();
-    const [pair] = compareSongs(a.songs, b.songs, { labels: { a: "bas", b: "haut" }, prefer: "haut" });
+    const [pair] = compareSongs(a.songs, b.songs, { labels: { a: "office", b: "stage" }, prefer: "stage" });
     expect(pair.differences!.flatMap((d) => d.items.map((i) => [i.id, i.kind, i.label, i.cannot ?? null]))).toEqual([
       ["0.0", "lines", "slide 1, lines 2–3", null],
       ["1.0", "name", "group name", null],
       ["1.1", "macros", "slide 1, macros", null],
-      ["2.0", "slide", "slide 2, only in haut", null],
+      ["2.0", "slide", "slide 2, only in stage", null],
       ["3.0", "group", "the whole group", null],
     ]);
   });
 
   it("say what only the other side has cannot be written", () => {
-    const [item] = itemsOf(4, { name: "Pont", slides: [{ lines: ["x"], macros: [] }] }, undefined, "b", { a: "bas", b: "haut" });
-    expect(item.cannot).toMatch(/only bas has this group/);
+    const [item] = itemsOf(4, { name: "Pont", slides: [{ lines: ["x"], macros: [] }] }, undefined, "b", { a: "office", b: "stage" });
+    expect(item.cannot).toMatch(/only office has this group/);
   });
 
   it("run between the lines both slides share", () => {
@@ -129,7 +129,7 @@ describe("items", () => {
 });
 
 describe("what an item asks of the base", () => {
-  const labels = { a: "bas", b: "haut" };
+  const labels = { a: "office", b: "stage" };
   const group = (name: string, slides: { lines: string[]; macros?: string[] }[]) => ({ name, slides: slides.map((s) => ({ macros: [], ...s })) });
   const place = (slides: number[][], groupIndexes = [0]) => ({
     groupIndexes,
@@ -138,14 +138,14 @@ describe("what an item asks of the base", () => {
 
   it("says why a name, a slide's text or its macros cannot be taken, from the words alone", () => {
     const byName = (a: string, b: string) => itemsOf(0, group(a, [{ lines: ["x"] }]), group(b, [{ lines: ["x"] }]), "b", labels)[0].cannot;
-    expect(byName("Refrain", "")).toMatch(/no group in haut/);
+    expect(byName("Refrain", "")).toMatch(/no group in stage/);
     expect(byName("", "Refrain")).toMatch(/cannot be renamed to no name/);
     const [lines] = itemsOf(0, group("V", [{ lines: ["x", "y"] }]), group("V", [{ lines: [] }]), "b", labels);
-    expect(lines.cannot).toMatch(/no text in haut/);
+    expect(lines.cannot).toMatch(/no text in stage/);
     const [macros] = itemsOf(0, group("V", [{ lines: ["x"], macros: [] }]), group("V", [{ lines: ["x"], macros: ["Louange"] }]), "b", labels);
     expect(macros.cannot).toMatch(/come off the slide/);
     const [blank] = itemsOf(0, group("V", [{ lines: [] }, { lines: ["x"] }]), group("V", [{ lines: ["x"] }]), "b", labels);
-    expect(blank.cannot).toMatch(/no text in bas/);
+    expect(blank.cannot).toMatch(/no text in office/);
   });
 
   it("asks for a slide only the other side has as a new slide, made from the nearest slide with the same macros, where the groups align", () => {
@@ -224,7 +224,7 @@ describe("a plan from decisions", () => {
     expect(result.notPlanned).toEqual([]);
     expect(result.planned.map((p) => p.item)).toEqual(["0.0", "1.0", "1.1", "2.0", "3.0"]);
     const [file] = result.files;
-    expect(file.path).toBe(path.join(haut, "Libraries", "Chants", "Gloire.pro"));
+    expect(file.path).toBe(path.join(stage, "Libraries", "Chants", "Gloire.pro"));
     expect(linesOf(file).map(({ fix }) => [fix.before, fix.after])).toEqual([
       ["soit béni", null],
       ["à jamais", "soit glorifié"],
@@ -235,7 +235,7 @@ describe("a plan from decisions", () => {
     const plan = newPlan(result.files);
     const run = await applyPlan([b.root], plan, new Set([1, 2, 3, 4, 5, 6, 7]), path.join(tmp, "Backups"));
     expect(run.files.map((f) => f.written)).toEqual([true]);
-    const [after] = (await readSource({ label: "haut", path: haut })).songs;
+    const [after] = (await readSource({ label: "stage", path: stage })).songs;
     expect(after.groups).toEqual(a.songs[0].groups);
   });
 
@@ -250,7 +250,7 @@ describe("a plan from decisions", () => {
 
   it("lists what the file refuses, with why, and plans the rest", async () => {
     // No configured macros: the swap cannot be planned, and nothing else waits on it.
-    fs.rmSync(path.join(haut, "Configuration", "Macros"));
+    fs.rmSync(path.join(stage, "Configuration", "Macros"));
     const input = await decide(() => "a");
     const [a, b] = await read();
     const result = await planSync(input, a, b);
@@ -261,7 +261,7 @@ describe("a plan from decisions", () => {
 
   it("refuses a song that changed since the comparison", async () => {
     const input = await decide(() => "a");
-    writeLibrary(path.join(haut, "Libraries"), { "Chants/Gloire.pro": { ...HAUT, groups: HAUT.groups.slice(0, 2) } });
+    writeLibrary(path.join(stage, "Libraries"), { "Chants/Gloire.pro": { ...STAGE, groups: STAGE.groups.slice(0, 2) } });
     const [a, b] = await read();
     const result = await planSync(input, a, b);
     expect(result.files).toEqual([]);
@@ -271,7 +271,7 @@ describe("a plan from decisions", () => {
   it("refuses a decision whose comparison names other files than the ones it was decided on", async () => {
     const input = await decide(() => "a");
     // A copy of the base's song, word for word: only the file names tell them apart.
-    writeLibrary(path.join(haut, "Libraries"), { "Chants/Copie.pro": HAUT });
+    writeLibrary(path.join(stage, "Libraries"), { "Chants/Copie.pro": STAGE });
     input.compare.pairs[0].b = { file: "Chants/Copie.pro" };
     const [a, b] = await read();
     const result = await planSync(input, a, b);
@@ -282,7 +282,7 @@ describe("a plan from decisions", () => {
   it("counts a song nobody decided on as undecided when one of its files is gone", async () => {
     const input = await decide(() => undefined);
     input.decisions.decisions = [];
-    fs.rmSync(path.join(bas, "Libraries", "Chants", "Gloire.pro"));
+    fs.rmSync(path.join(office, "Libraries", "Chants", "Gloire.pro"));
     const [a, b] = await read();
     const result = await planSync(input, a, b);
     expect([result.files, result.notPlanned, result.undecided]).toEqual([[], [], 1]);
@@ -297,11 +297,11 @@ describe("a plan from decisions", () => {
   it("ranks neither side by a rule one side could not run, and says so", async () => {
     const ranking = async (notRun?: string[]) => {
       const [a, b] = await read();
-      // A style rule broken in bas's first verse: haut, lacking the theme, ran nothing.
+      // A style rule broken in office's first verse: stage, lacking the theme, ran nothing.
       const [song] = a.songs;
       song.findings.push({ rule: "navy", check: "slide-style", tier: 2, slideIndex: 0, group: 0, groups: [0], detail: {} as never });
       song.breaks = [0, 1, 0];
-      const written = await writeCompare(path.join(tmp, "out"), a, { ...b, ...(notRun && { notRun }) }, { prefer: "bas", rules: { set: DEFAULT_RULES } as never });
+      const written = await writeCompare(path.join(tmp, "out"), a, { ...b, ...(notRun && { notRun }) }, { prefer: "office", rules: { set: DEFAULT_RULES } as never });
       const compare = JSON.parse(fs.readFileSync(written.files.json, "utf8"));
       const verse = compare.pairs[0].differences.find((d: any) => d.group === "Couplet 1");
       return { decidedBy: verse.decidedBy.by, notes: written.notes };
@@ -314,11 +314,11 @@ describe("a plan from decisions", () => {
 
   it("refuses decisions made the other way round", async () => {
     const [a, b] = await read();
-    const written = await writeCompare(path.join(tmp, "out"), a, b, { prefer: "haut", rules: { set: DEFAULT_RULES } as never });
+    const written = await writeCompare(path.join(tmp, "out"), a, b, { prefer: "stage", rules: { set: DEFAULT_RULES } as never });
     const file = path.join(tmp, "swapped.json");
     fs.writeFileSync(
       file,
-      JSON.stringify({ format: "presenter-garage/decisions", version: 2, compare: { a: { label: "haut", root: haut }, b: { label: "bas", root: bas } }, decisions: [] })
+      JSON.stringify({ format: "presenter-garage/decisions", version: 2, compare: { a: { label: "stage", root: stage }, b: { label: "office", root: office } }, decisions: [] })
     );
     await expect(readSyncInput(written.files.json, file)).rejects.toThrow(/the other way round/);
   });
@@ -328,10 +328,10 @@ describe("a plan from decisions, the cases around it", () => {
   /** Write decisions.json as given, beside a fresh compare.json, and read both back. */
   async function input(decisions: (compare: any) => unknown[], version: 1 | 2 = 2) {
     const [a, b] = await read();
-    const written = await writeCompare(path.join(tmp, "out"), a, b, { prefer: "haut", rules: { set: DEFAULT_RULES } as never });
+    const written = await writeCompare(path.join(tmp, "out"), a, b, { prefer: "stage", rules: { set: DEFAULT_RULES } as never });
     const compare = JSON.parse(fs.readFileSync(written.files.json, "utf8"));
     const file = path.join(tmp, "decisions.json");
-    const sides = { a: { label: "bas", root: compare.a.root }, b: { label: "haut", root: compare.b.root } };
+    const sides = { a: { label: "office", root: compare.a.root }, b: { label: "stage", root: compare.b.root } };
     fs.writeFileSync(file, JSON.stringify({ format: "presenter-garage/decisions", version, compare: sides, decisions: decisions(compare) }));
     return { files: { compare: written.files.json, decisions: file }, compare, read: () => readSyncInput(written.files.json, file) };
   }
@@ -358,7 +358,7 @@ describe("a plan from decisions, the cases around it", () => {
   });
 
   it("lists what no plan can make: a song only the other side has, one it does not know, one decided on another comparison", async () => {
-    writeLibrary(path.join(bas, "Libraries"), { "Chants/Nouveau.pro": { name: "Nouveau", groups: [{ name: "V", slides: [["Neuf"]] }] } });
+    writeLibrary(path.join(office, "Libraries"), { "Chants/Nouveau.pro": { name: "Nouveau", groups: [{ name: "V", slides: [["Neuf"]] }] } });
     const run = await input((c) => [
       { id: c.pairs.find((p: any) => p.bucket === "onlyA").id, name: "Nouveau", pick: "a", fingerprint: c.pairs.find((p: any) => p.bucket === "onlyA").fingerprint },
       { id: "a:Chants/Gone.pro", name: "Gone", pick: "a" },
@@ -367,7 +367,7 @@ describe("a plan from decisions, the cases around it", () => {
     const [a, b] = await read();
     const result = await planSync(await run.read(), a, b);
     expect(result.notPlanned.map((p) => [p.song, p.reason])).toEqual([
-      ["Nouveau", "only bas has this song: a new presentation cannot be made; copy the file in"],
+      ["Nouveau", "only office has this song: a new presentation cannot be made; copy the file in"],
       ["Gone", "this comparison has no such song"],
       ["Gloire", "it was decided on another comparison, whose versions of the song differ from this one's"],
     ]);
@@ -376,8 +376,8 @@ describe("a plan from decisions, the cases around it", () => {
   it("refuses a song whose file changed after the workspaces were read", async () => {
     const decided = await decide(() => "a");
     const [a, b] = await read();
-    writeLibrary(path.join(haut, "Libraries"), {
-      "Chants/Gloire.pro": { ...HAUT, groups: [{ name: "Couplet 1", slides: [["Que ton nom", "soit loué", "à jamais"], ["Pour toujours"]] }, ...HAUT.groups.slice(1)] },
+    writeLibrary(path.join(stage, "Libraries"), {
+      "Chants/Gloire.pro": { ...STAGE, groups: [{ name: "Couplet 1", slides: [["Que ton nom", "soit loué", "à jamais"], ["Pour toujours"]] }, ...STAGE.groups.slice(1)] },
     });
     const result = await planSync(decided, a, b);
     expect(result.files).toEqual([]);
@@ -391,8 +391,8 @@ describe("a plan from decisions, the cases around it", () => {
       groups: [{ name: "Couplet 1", slides: [{ lines: ["Que ton nom", "soit glorifié", "à jamais"], macros: ["Bienvenue", "Louange"] }, ["Seul"]] }],
     };
     const mine: SongSpec = { name: "Gloire", uuid: UUID, groups: [{ name: "Couplet 1", slides: [{ lines: ["Que ton nom"], macros: ["Bienvenue"] }, ["Seul"]] }] };
-    writeLibrary(path.join(bas, "Libraries"), { "Chants/Gloire.pro": other });
-    writeLibrary(path.join(haut, "Libraries"), { "Chants/Gloire.pro": mine });
+    writeLibrary(path.join(office, "Libraries"), { "Chants/Gloire.pro": other });
+    writeLibrary(path.join(stage, "Libraries"), { "Chants/Gloire.pro": mine });
     const result = await planSync(await decide(() => "a"), ...(await read()));
     expect(result.notPlanned).toEqual([]);
     expect(linesOf(result.files[0]).map(({ fix }) => [fix.insert, fix.after])).toEqual([
@@ -400,7 +400,7 @@ describe("a plan from decisions, the cases around it", () => {
       ["after", "à jamais"],
     ]);
     const plan = newPlan(result.files);
-    await applyPlan([haut], plan, new Set([1, 2, 3]), path.join(tmp, "Backups"));
+    await applyPlan([stage], plan, new Set([1, 2, 3]), path.join(tmp, "Backups"));
     const [, b] = await read();
     expect(b.songs[0].groups).toEqual((await read())[0].songs[0].groups);
   });
@@ -415,13 +415,13 @@ describe("songs matched by their words", () => {
   });
 
   it("are paired and flagged for a person, with copies on one side named, and plan like any pair", async () => {
-    fs.rmSync(path.join(bas, "Libraries"), { recursive: true });
-    fs.rmSync(path.join(haut, "Libraries"), { recursive: true });
-    writeLibrary(path.join(bas, "Libraries"), {
+    fs.rmSync(path.join(office, "Libraries"), { recursive: true });
+    fs.rmSync(path.join(stage, "Libraries"), { recursive: true });
+    writeLibrary(path.join(office, "Libraries"), {
       "Chants/Adonai.pro": adonai("5a1e0000-0000-4000-8000-0000000000a1", "Adonai", "à jamais"),
       "Chants/Adonai 2.pro": adonai("5a1e0000-0000-4000-8000-0000000000a2", "Adonai 2", "à jamais"),
     });
-    writeLibrary(path.join(haut, "Libraries"), { "Chants/Tu es saint.pro": adonai("5a1e0000-0000-4000-8000-0000000000b1", "Tu es saint") });
+    writeLibrary(path.join(stage, "Libraries"), { "Chants/Tu es saint.pro": adonai("5a1e0000-0000-4000-8000-0000000000b1", "Tu es saint") });
     const decided = await decide(() => "a");
     const compare = JSON.parse(fs.readFileSync(path.join(tmp, "out", fs.readdirSync(path.join(tmp, "out")).at(-1)!, "compare.json"), "utf8"));
     const matched = compare.pairs.find((p: any) => p.matchedBy === "words");
@@ -437,8 +437,8 @@ describe("songs matched by their words", () => {
 
 describe.skipIf(!sqlite)("a plan into a ProPresenter 22 workspace", () => {
   it("plans the same items into the workspace's document, listing what a workspace cannot have with why", async () => {
-    haut = createWritableWorkspace(path.join(tmp, "pp22"));
-    putPresentation(haut, "Gloire", workspacePresentation(proFile(HAUT)));
+    stage = createWritableWorkspace(path.join(tmp, "pp22"));
+    putPresentation(stage, "Gloire", workspacePresentation(proFile(STAGE)));
     const input = await decide(() => "a");
     const [a, b] = await read();
     expect(b.kind).toBe("database");

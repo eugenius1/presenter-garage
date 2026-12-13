@@ -3,7 +3,7 @@
 ```bash
 npm i -g presenter-garage   # or run it without installing: npx presenter-garage <command>
 pgarage sources
-pgarage compare bas=/path/to/ProPresenter/Libraries haut=active --out compare
+pgarage compare office=/path/to/ProPresenter/Libraries stage=active --out compare
 ```
 
 It installs two names for the same command, `presenter-garage` and the
@@ -46,7 +46,7 @@ each difference from one side or the other, or skip it: a group's name, a
 slide, a run of lines, a slide's macros, with the whole group and the whole
 song as shortcuts. Download your picks as `decisions.json`. It also writes
 `compare.json` and a text view of every song, so
-`git diff --no-index --word-diff text/bas text/haut` works in a terminal,
+`git diff --no-index --word-diff text/office text/stage` works in a terminal,
 and `offers.txt`, the songs the workspace you are bringing in has something
 to offer in, each difference with what decided it; `--offers` prints that
 list too, and `report.html` starts with its Offers filter on.
@@ -117,7 +117,7 @@ changes nothing: removing a copy is yours to do in ProPresenter.
 ProPresenter 22 records no edit dates from before the upgrade, so a song
 nobody has edited since shows the date of the `.pro` file it was made
 from, found through ProPresenter's registry or given with
-`--legacy haut=/path/to/the/old/folder`, as "edited or shown"; where no
+`--legacy stage=/path/to/the/old/folder`, as "edited or shown"; where no
 such file is found, it shows only that it was not edited since the
 upgrade. Edits after the upgrade are dated from the workspace's own change
 history, leaving out

@@ -156,7 +156,7 @@ describe("check", () => {
       ["check", `lib=${library}`, "--rules-dir", team, "--out", ""],
       ["check", `lib=${library}`, "--rules-dir", ""],
       ["check", "lib=", "--rules-dir", team],
-      ["compare", `bas=${library}`, `haut=${team}`, "--out", ""],
+      ["compare", `office=${library}`, `stage=${team}`, "--out", ""],
     ]) {
       const io = capture();
       expect(await run(args, io)).toBe(2);

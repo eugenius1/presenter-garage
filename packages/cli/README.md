@@ -30,7 +30,7 @@ It installs the same command under two names, `presenter-garage` and
 
 A source is a folder of `.pro` files, a ProPresenter 22 workspace folder, or
 `active` (the workspace ProPresenter has open), with a label in front:
-`bas=~/Documents/ProPresenter haut=active`. More in
+`office=~/Documents/ProPresenter stage=active`. More in
 [docs/command-line.md](https://github.com/eugenius1/presenter-garage/blob/main/docs/command-line.md).
 
 ## Licence
