@@ -251,6 +251,8 @@ suite("a ProPresenter 22 workspace through the server", () => {
     const refused = await call("list_presentations", { notUsedSince: "2026-01-01" });
     expect(refused.isError).toBe(true);
     expect(refused.text).toContain("does not record");
+    // And says where the date it does keep, the last edit, is to be had.
+    expect(refused.text).toContain("read_presentation with `revisions`");
   });
 
   it("refuses to plan an edit in a database whose format it cannot check", async () => {
