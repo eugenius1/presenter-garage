@@ -208,7 +208,8 @@ function addedSplices(
   boxIndex: number,
   lines: readonly (string | null)[],
   added: ReadonlyMap<number, AddedLines>,
-  kind: WorkspaceKind
+  kind: WorkspaceKind,
+  ranged: boolean
 ): TextSplice[] {
   const splices: TextSplice[] = [];
   const size = (texts: readonly string[] = []) => texts.reduce((sum, text) => sum + text.length + 1, 0);
@@ -221,8 +222,9 @@ function addedSplices(
     const at = { lineIndex, line, visible: visibleOf(lines[lineIndex]!, line), added: true as const };
     if (ahead > 0 && behind > 0 && line.start === line.end) {
       // In a database the run before takes the break above's styling, the
-      // run after the empty line's, and one splice cannot say both.
-      if (kind === "database" && line.start > 0) throw new AttributeRangeError(boxIndex, "addedLine", lineIndex);
+      // run after the empty line's, and one splice cannot say both. With no
+      // ranges there is nothing for it to say.
+      if (kind === "database" && line.start > 0 && ranged) throw new AttributeRangeError(boxIndex, "addedLine", lineIndex);
       splices.push({ start: line.start, end: line.start, inserted: ahead + behind, ...at });
       continue;
     }
@@ -301,7 +303,7 @@ export function moveRanges(
 ): { start: number; end: number }[] {
   const length = before.reduce((sum, text) => sum + text.length, Math.max(before.length - 1, 0));
   const moved = mapThrough(boxIndex, textSplices(before, after), length, ranges, styles);
-  const splices = addedSplices(boxIndex, after, added, kind);
+  const splices = addedSplices(boxIndex, after, added, kind, ranges.length > 0);
   if (splices.length === 0) return moved;
   const kept = after.filter((text) => text !== null);
   const now = kept.reduce((sum, text) => sum + text.length, Math.max(kept.length - 1, 0));

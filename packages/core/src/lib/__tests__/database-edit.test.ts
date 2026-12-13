@@ -596,6 +596,15 @@ describe("moveRanges with added lines", () => {
     );
   });
 
+  it("refuses lines added on both sides of an empty line of a database, unless the box has no ranges", () => {
+    const box = ["Que ton nom,", "", "sois glorifie"];
+    const both = new Map([[1, { before: ["a"], after: ["b"] }]]);
+    expect(() => moveRanges(0, box, box, [{ start: 0, end: 12, caps: true }], undefined, both, "database")).toThrow(
+      new AttributeRangeError(0, "addedLine", 1)
+    );
+    expect(moveRanges(0, box, box, [], undefined, both, "database")).toEqual([]);
+  });
+
   it("refuses lines added beside a line that goes", () => {
     expect(() => moveRanges(0, lines, [lines[0], null, lines[2]], perLine, undefined, added(1, "after", "x2"))).toThrow(
       AttributeRangeError
