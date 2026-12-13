@@ -423,7 +423,7 @@ export type StructureRequest =
  * - `ambiguousGroup`: two configured groups go by the new name.
  * - `groupTie`: the group is tied to a configured group, and the configured group of the new name has no uuid to tie it to.
  * - `noMacroList`: ProPresenter's configured macros could not be read, so no macro can be put on a slide.
- * - `noIdentification`: the slide's macro records no uuid or name of its own to replace.
+ * - `noIdentification`: the slide's macro records no uuid or name of its own to replace or take off.
  * - `unknownMacro`: no configured macro has that name or uuid.
  * - `macroCollection`: the slide records which collection its macro is in, and the new macro is in none that has a uuid.
  * - `noTemplate`: no slide of the presentation triggers a macro, so how a macro action is stored cannot be copied from one.
@@ -433,7 +433,7 @@ export type StructureRequest =
  * - `placement`: the presentation's slides are not each in exactly one group, once, so where a slide is or goes is not plain.
  * - `noUuid`: a slide or group the change needs to name has no uuid, or a macro to take off is on an action with none of its own.
  * - `noPlace`: no place was given for the slide, or the slide to put it before is not in the group named.
- * - `conflict`: one change needs a slide or group as another change leaves it: a slide placed beside one that is moved or removed (a copy placed after its own slide included), a slide copied or given or relieved of a macro that is removed, or copied as well as given or relieved of a macro, a new slide's template whose macro is swapped or taken off, a slide given a macro whose macro another change swaps, a group renamed that is dropped.
+ * - `conflict`: one change needs a slide or group as another change leaves it: a slide placed beside one that is moved or removed (a copy placed after its own slide included), a slide copied or given or relieved of a macro that is removed, or copied as well as given or relieved of a macro, a new slide's template whose macro is swapped or taken off, a slide given a macro whose macro another change swaps, or relieved of the macro another change swaps one of its macros for, a group renamed that is dropped.
  * - `referenced`: something else in the presentation names the slide or group to take out, which would be left naming nothing.
  * - `notEmpty`: the group to drop still holds slides once the plan's other changes are made.
  * - `changed`: the presentation is no longer as it was read when the slide to restyle was chosen.

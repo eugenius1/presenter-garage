@@ -1,4 +1,6 @@
+import path from "node:path";
 import { z } from "zod";
+import { isPresentationFile } from "@presenter-garage/core/lib/folder";
 import { readStructure, type StructureRequest } from "@presenter-garage/core/lib/structure";
 import type { RequestedChange } from "../edits";
 import { open } from "../presentations";
@@ -91,22 +93,40 @@ export async function groupsNamed(
   const reports: RenamedByName[] = [];
   if (!entries?.length) return { requests, reports };
   const { groups: configured } = await rulesConfiguration(roots);
+  // Each presentation's groups read once, however many entries look in it: undefined for one that cannot be read.
+  const read = new Map<string, Promise<{ name: string }[] | undefined>>();
+  const groupsOf = (file: string) => {
+    let groups = read.get(file);
+    if (!groups) {
+      groups = readFoundFile(file)
+        .then((found): { name: string }[] | undefined => readStructure(open(file, found.bytes).raw).groups)
+        .catch(() => undefined);
+      read.set(file, groups);
+    }
+    return groups;
+  };
+  let workspace: string[] | undefined;
   for (const { from, to, presentations } of entries) {
     if (!configured) throw new UserError(`ProPresenter's configured groups could not be read, so no group can be renamed to “${to}” by name.`);
     if (!configured.some((g) => g.name === to)) throw new UserError(`No configured group is named exactly “${to}”: read_configuration lists them.`);
     let files: string[];
-    if (presentations) files = await Promise.all(presentations.map((p) => resolveInRoots(roots, p)));
-    else {
-      const found = await findPresentations(roots);
-      if (found.truncated) throw new UserError("The workspace holds too many presentations to look through whole: list the presentations to rename groups in.");
-      files = found.files;
+    if (presentations) {
+      // Each file once, however it is spelled, and only presentations, as plan_edits takes any other.
+      const resolved = await Promise.all(presentations.map((p) => resolveInRoots(roots, p)));
+      for (const [i, file] of resolved.entries()) if (!isPresentationFile(path.basename(file))) throw new UserError(`Not a presentation (.pro) file: ${presentations[i]}`);
+      files = [...new Set(resolved)];
+    } else {
+      if (!workspace) {
+        const found = await findPresentations(roots);
+        if (found.truncated) throw new UserError("The workspace holds too many presentations to look through whole: list the presentations to rename groups in.");
+        workspace = found.files;
+      }
+      files = workspace;
     }
     const report: RenamedByName = { from, to, groups: 0, presentations: 0, unreadable: [] };
     for (const file of files) {
-      let groups;
-      try {
-        groups = readStructure(open(file, (await readFoundFile(file)).bytes).raw).groups;
-      } catch {
+      const groups = await groupsOf(file);
+      if (!groups) {
         report.unreadable.push(file);
         continue;
       }

@@ -361,6 +361,15 @@ describe("taking a macro off", () => {
     ]))).toBe("duplicate");
   });
 
+  it("refuses a macro action recording no macro, and takes off one recording a name but no uuid", () => {
+    const leading = (doc: any) => doc.cues.find((c: any) => c.name === "Leading").actions[1];
+    const unrecorded = song((doc) => delete leading(doc).macro.identification);
+    expect(refusal(() => plan(unrecorded, [{ kind: "removeMacro", slideIndex: 1, macro: "Louange" }]))).toBe("noIdentification");
+    const nameOnly = song((doc) => delete leading(doc).macro.identification.parameter_uuid);
+    const [change] = plan(nameOnly, [{ kind: "removeMacro", slideIndex: 1, macro: "Louange" }]);
+    expect(structureOf(apply(nameOnly, [change])).slides[1].macros).toEqual([]);
+  });
+
   it("refuses one another change needs: a slide removed or copied, a new slide's template, an added macro's shape", () => {
     const bytes = song();
     const refused = (requests: StructureRequest[]) => refusal(() => plan(bytes, requests));
@@ -373,6 +382,8 @@ describe("taking a macro off", () => {
     // A macro added and another taken off one slide, and one moved slide relieved of its macro.
     expect(refused([{ kind: "removeMacro", slideIndex: 3, macro: "Louange" }, { kind: "addMacro", slideIndex: 3, macro: "Bienvenue" }])).toBeUndefined();
     expect(refused([off, { kind: "moveSlide", slideIndex: 1, toGroup: 2 }])).toBeUndefined();
+    // Swapped onto the slide and taken off it: which of the two actions it means could not be told.
+    expect(refused([{ kind: "swapMacro", slideIndex: 3, from: "Lumières", to: "Louange" }, { kind: "removeMacro", slideIndex: 3, macro: "Louange" }])).toBe("conflict");
   });
 
   it("refuses at apply time an action something has come to name since the plan, or one no longer triggering the macro", () => {

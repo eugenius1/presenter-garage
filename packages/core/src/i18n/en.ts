@@ -517,7 +517,7 @@ export const en = {
         noGroupList: "ProPresenter's configured groups could not be read, so whether the new name brings a colour or a tie to a configured group cannot be told",
         ambiguousGroup: "two configured groups go by that name",
         groupTie: "the group is tied to a configured group, and the configured group of that name has no uuid to tie it to",
-        noIdentification: "the slide's macro records no uuid or name of its own to replace",
+        noIdentification: "the slide's macro records no uuid or name of its own to replace or take off",
         noTemplate: "no slide of this presentation triggers a macro to copy how a macro is stored from; add the first one in ProPresenter",
         noTextBox: "the slide a new one is made from has no text box to put its words in",
         badText: "a new slide needs at least one line, each on one line, with no line breaks or other control characters",

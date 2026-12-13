@@ -157,6 +157,8 @@ export function planStructure(
   const templates = new Set(planned.flatMap((c) => (c?.kind === "addSlide" ? [c.template.cueUuid] : [])));
   // A macro added is not added where another change swaps one: the swap could make the slide trigger it already.
   const swapped = new Set(planned.flatMap((c) => (c?.kind === "swapMacro" ? [c.cueUuid] : [])));
+  // Nor taken off where a swap puts the same macro: which of the two it means could not be told.
+  const swappedTo = new Set(planned.flatMap((c) => (c?.kind === "swapMacro" && c.after.uuid ? [`${c.cueUuid}:${c.after.uuid.toLowerCase()}`] : [])));
   // A macro added is stored as another macro's action is, which must still be there to be read back against.
   const macroTemplates = new Set(planned.flatMap((c) => (c?.kind === "addMacro" ? [`${c.template.cueUuid}:${c.template.actionIndex}`] : [])));
   for (const [i, change] of planned.entries()) {
@@ -174,6 +176,7 @@ export function planStructure(
     if ((change.kind === "swapMacro" || change.kind === "removeMacro") && templates.has(change.cueUuid)) throw conflict();
     if (change.kind === "addMacro" && swapped.has(change.cueUuid)) throw conflict();
     if (change.kind === "removeMacro" && macroTemplates.has(`${change.cueUuid}:${change.actionIndex}`)) throw conflict();
+    if (change.kind === "removeMacro" && change.macro.uuid && swappedTo.has(`${change.cueUuid}:${change.macro.uuid.toLowerCase()}`)) throw conflict();
     if (change.kind === "renameGroup" && dropped.has(change.groupIndex)) throw conflict();
   }
   // A restyle is made alone: it replaces the boxes the others' words and checks are addressed by.

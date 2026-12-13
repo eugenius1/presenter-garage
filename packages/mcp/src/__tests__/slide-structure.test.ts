@@ -235,8 +235,16 @@ describe("macros over ranges of slides, and groups renamed by name, through the 
   });
 
   it("renames only in the presentations listed, and refuses a name nobody configured or no group has", async () => {
-    const planned = (await call("plan_edits", { renameGroupsNamed: [{ from: "Bridge", to: "Refrain", presentations: [OTHER] }] })).json();
+    // Named twice, once by its full path: one presentation, its group renamed once.
+    const planned = (await call("plan_edits", { renameGroupsNamed: [{ from: "Bridge", to: "Refrain", presentations: [OTHER, other()] }] })).json();
     expect(planned.files.map((f: { name: string; path: string }) => path.basename(f.path))).toEqual(["Other Song.pro"]);
+    expect(planned.renamedByName).toMatchObject([{ groups: 1, presentations: 1 }]);
+    fs.writeFileSync(path.join(path.dirname(file), "notes.txt"), "Bridge");
+    try {
+      expect((await call("plan_edits", { renameGroupsNamed: [{ from: "Bridge", to: "Refrain", presentations: ["Libraries/Chants/notes.txt"] }] })).text).toMatch(/Not a presentation \(\.pro\) file/);
+    } finally {
+      fs.rmSync(path.join(path.dirname(file), "notes.txt"), { force: true });
+    }
     expect((await call("plan_edits", { renameGroupsNamed: [{ from: "Chorus", to: "Chœur" }] })).text).toMatch(/No configured group is named exactly “Chœur”/);
     expect((await call("plan_edits", { renameGroupsNamed: [{ from: "Pont", to: "Refrain" }] })).text).toMatch(/No group is named exactly “Pont” in the workspace/);
   });

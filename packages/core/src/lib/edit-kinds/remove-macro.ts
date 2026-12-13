@@ -20,8 +20,14 @@ function actionIn(cue: any, change: MacroRemoval): number {
   const actions: any[] = cue?.actions ?? [];
   const at = actions.flatMap((action, i) => (uuidOf(action?.uuid) === change.actionUuid ? [i] : []));
   const id = at.length === 1 ? actions[at[0]]?.macro?.identification : undefined;
-  if (!id || !sameUuid(uuidOf(id.parameter_uuid), change.macro.uuid) || (id.parameter_name ?? "") !== change.macro.name) throw new StaleChange("stale");
+  if (!id || !recordedAs(uuidOf(id.parameter_uuid), id.parameter_name, change.macro)) throw new StaleChange("stale");
   return at[0];
+}
+
+/** Whether an action's macro identification records `macro`: its uuid, or none where the plan read none, and its name. */
+function recordedAs(uuid: unknown, name: unknown, macro: MacroRef): boolean {
+  const sameId = typeof uuid === "string" && uuid !== "" ? sameUuid(uuid, macro.uuid) : !macro.uuid;
+  return sameId && (typeof name === "string" ? name : "") === macro.name;
 }
 
 /**
@@ -45,6 +51,8 @@ export const removeMacro: StructureKind<MacroRemoval> = {
     once(`macro:${request.slideIndex}:${macro.actionIndex}`, request);
     const cue = cueOf(slide.cueUuid);
     const action = cue?.actions?.[macro.actionIndex];
+    // What says which macro it triggers, read again when it is taken off: an action with none cannot be told apart.
+    if (!action?.macro?.identification) throw new StructureError("noIdentification", request);
     const actionUuid = uuidOf(action?.uuid);
     // Found again by its uuid when made: it must be the action's own.
     if (!actionUuid || (cue.actions as any[]).filter((a) => uuidOf(a?.uuid)?.toLowerCase() === actionUuid.toLowerCase()).length !== 1) {
@@ -92,7 +100,7 @@ export const removeMacro: StructureKind<MacroRemoval> = {
     if (found.length !== 1) throw new FixError("stale");
     const toId = locate(found[0], ["macro", "identification"]);
     const recorded = toId && valueAt(found[0], toId);
-    if (!isObject(recorded) || !sameUuid(recorded.parameter_uuid, change.macro.uuid) || (recorded.parameter_name ?? "") !== change.macro.name) {
+    if (!isObject(recorded) || !recordedAs(recorded.parameter_uuid, recorded.parameter_name, change.macro)) {
       throw new FixError("stale");
     }
     // Named anywhere but by itself, even in what the conversion leaves out: taken out, it would leave that naming nothing.

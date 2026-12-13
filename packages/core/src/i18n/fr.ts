@@ -530,7 +530,7 @@ export const fr: Dictionary = {
         noGroupList: "les groupes configurés dans ProPresenter n’ont pas pu être lus : on ne peut donc pas savoir si le nouveau nom apporte une couleur ou un lien à un groupe configuré",
         ambiguousGroup: "deux groupes configurés portent ce nom",
         groupTie: "le groupe est lié à un groupe configuré, et le groupe configuré de ce nom n’a pas d’uuid auquel le lier",
-        noIdentification: "la macro de la diapositive n’enregistre ni uuid ni nom à remplacer",
+        noIdentification: "la macro de la diapositive n’enregistre ni uuid ni nom à remplacer ou retirer",
         noTemplate: "aucune diapositive de cette présentation ne déclenche de macro dont copier la façon d’enregistrer une macro ; ajoutez la première dans ProPresenter",
         noTextBox: "la diapositive dont la nouvelle est faite n’a pas de zone de texte où mettre ses mots",
         badText: "une nouvelle diapositive demande au moins une ligne, chacune sur une seule ligne, sans saut de ligne ni autre caractère de contrôle",

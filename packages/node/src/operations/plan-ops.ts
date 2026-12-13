@@ -243,13 +243,17 @@ export const planEdits = defineOperation({
     const open = await editable(ctx);
     const { shown, radius } = showing({ contextSlides, lang });
     const max = review !== undefined ? MAX_REVIEW_LINES : MAX_PLAN_LINES;
+    // The slides named by range first: refusing one costs nothing, and reading the workspace for groups by name does.
+    const swaps = bySlide(args.swapMacros, max);
+    const adds = bySlide(args.addMacros, max);
+    const removals = bySlide(args.removeMacros, max);
     const named = await groupsNamed([open.root], args.renameGroupsNamed);
     const structural: RequestedChange[] = [
       ...(args.renameGroups ?? []).map((r) => ({ kind: "renameGroup" as const, ...r })),
       ...named.requests,
-      ...bySlide(args.swapMacros, max).map((r) => ({ kind: "swapMacro" as const, ...r })),
-      ...bySlide(args.addMacros, max).map((r) => ({ kind: "addMacro" as const, ...r })),
-      ...bySlide(args.removeMacros, max).map((r) => ({ kind: "removeMacro" as const, ...r })),
+      ...swaps.map((r) => ({ kind: "swapMacro" as const, ...r })),
+      ...adds.map((r) => ({ kind: "addMacro" as const, ...r })),
+      ...removals.map((r) => ({ kind: "removeMacro" as const, ...r })),
       ...(args.moveSlides ?? []).map((r) => ({ kind: "moveSlide" as const, ...r })),
       ...(args.duplicateSlides ?? []).map((r) => ({ kind: "duplicateSlide" as const, ...r })),
       ...(args.addSlides ?? []).map((r) => ({ kind: "addSlide" as const, ...r })),

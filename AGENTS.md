@@ -119,7 +119,8 @@ Structural changes are planned by the MCP server's `plan_edits`
 `addSlides`, `removeSlides`, `dropGroups`, and `applyStyles`, a slide given a
 theme style's or another slide's look, a change a slide, alone in its
 presentation; each named as `plan_edits` takes it, its edit kind the
-singular, as `applyStyle`) and go through the same `applyPlan()`,
+singular, as `applyStyle`, but `renameGroupsNamed`, which plans
+`renameGroup`s) and go through the same `applyPlan()`,
 `applyFixes()` and `stageDatabaseEdits()` as text, never a path beside them.
 In a database, a copy, and a style put into a slide, is written through
 Loro's JSON form, the one way `loro-crdt` writes a whole double
