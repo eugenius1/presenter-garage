@@ -301,6 +301,10 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
       expect(io.stdout).toContain(`office: 1 not read; ${index} says which, and why`);
       expect(io.stdout).not.toContain("Ancienne");
       expect(JSON.parse(fs.readFileSync(index, "utf8")).source.failures).toEqual([{ file: "Chants/Chords.pro", reason: expect.stringContaining("This is a text file") }]);
+      // A source with no label is called by its letter, not its folder's name, which may be a uuid.
+      const unlabelled = capture();
+      expect(await run(["dump", office, "--out", path.join(tmp, "dump-unlabelled")], unlabelled)).toBe(0);
+      expect(unlabelled.stdout).toContain("a: 1 not read;");
     });
 
     it("dates a ProPresenter 22 workspace from the folder --legacy names for it, and shows its progress at a terminal", async () => {
@@ -408,6 +412,7 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
         return io.stderr.split("\n")[0];
       };
       expect(await said(["compare", `office=${office}`, `stage=${stage}`, "--out", tmp, "--prefer", "neither"])).toBe("--prefer takes office or stage, the labels given, not neither.");
+      expect(await said(["compare", office, stage, "--out", tmp, "--prefer", "neither"])).toBe("--prefer takes a or b, the labels given, not neither.");
       expect(await said(["ls", `office=${office}`, "--sort", "size"])).toMatch(/^--sort: /);
       expect(await said(["show", `office=${office}`, "Chants/Same.pro", "--query", "x"])).toBe("show takes no --query.");
       expect(await said(["duplicates", `office=${office}`])).toBe("duplicates needs --out.");
@@ -422,9 +427,6 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
       const underFile = capture();
       expect(await run(["dump", `office=${office}`, "--out", path.join(file, "results")], underFile)).toBe(1);
       expect(underFile.stderr).toContain("is not a folder");
-      const unlabelled = capture();
-      expect(await run(["dump", path.parse(tmp).root, "--out", tmp], unlabelled)).toBe(1);
-      expect(unlabelled.stderr).toContain("a label");
     });
 
     it("has no command that applies a plan: guard 3 is never a flag", () => {

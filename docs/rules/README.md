@@ -18,7 +18,7 @@ command line:
 
 ```bash
 pgarage rules --rules-dir path/to/rules-folder
-pgarage check stage=active --rules-dir path/to/rules-folder
+pgarage check active --rules-dir path/to/rules-folder
 ```
 
 `rules` lists the rules and says whether `RULES.md` has changed since they

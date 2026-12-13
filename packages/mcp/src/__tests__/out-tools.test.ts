@@ -148,12 +148,12 @@ describe("compare_workspaces", () => {
     expect(result.json()).toMatchObject({
       answer: "accept",
       summary: { matched: 1, buckets: { onlyA: 1, onlyB: 1 } },
-      a: { label: "church", songs: 2 },
-      b: { label: "other", songs: 2 },
-      files: { report: path.join(out, "report.html"), text: { a: path.join(out, "text", "church"), b: path.join(out, "text", "other") } },
+      a: { label: "a", songs: 2 },
+      b: { label: "b", songs: 2 },
+      files: { report: path.join(out, "report.html"), text: { a: path.join(out, "text", "a"), b: path.join(out, "text", "b") } },
     });
     expect(listing(out)).toEqual(
-      expect.arrayContaining(["compare.json", "report.html", "text/church/Songs/Holy.txt", "text/other/Songs/Holy.txt", "text/other/Songs/Elsewhere.txt"])
+      expect.arrayContaining(["compare.json", "report.html", "text/a/Songs/Holy.txt", "text/b/Songs/Holy.txt", "text/b/Songs/Elsewhere.txt"])
     );
   });
 
