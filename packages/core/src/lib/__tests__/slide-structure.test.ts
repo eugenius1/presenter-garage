@@ -259,6 +259,22 @@ describe("adding a macro", () => {
     expect(refusal(() => apply(bytes, [change]))).toBeUndefined();
   });
 
+  it("adds a copy of a template whose macro another change in the run swaps first", () => {
+    const bytes = song();
+    const changes = plan(bytes, [
+      { kind: "swapMacro", slideIndex: 1, from: "Louange", to: "Bienvenue" },
+      { kind: "addMacro", slideIndex: 5, macro: "Louange" },
+    ]);
+    expect(changes.find((c) => c.kind === "addMacro")).toMatchObject({ template: { slideIndex: 1 } });
+    for (let mask = 1; mask < 4; mask++) {
+      const chosen = changes.filter((_, i) => mask & (1 << i));
+      expect(refusal(() => apply(bytes, chosen)), `changes ${mask.toString(2)}`).toBeUndefined();
+    }
+    const slides = structureOf(apply(bytes, changes)).slides;
+    expect(slides[1].macros.map((m) => m.name)).toEqual(["Bienvenue"]);
+    expect(slides[5].macros.map((m) => m.name)).toEqual(["Louange"]);
+  });
+
   it("adds an action after the slide's last, copied from a macro action already there, switched on", () => {
     const bytes = song();
     const [change] = plan(bytes, [{ kind: "addMacro", slideIndex: 5, macro: "Louange" }]);

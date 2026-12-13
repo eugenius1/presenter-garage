@@ -7,8 +7,14 @@ import { caseLike, ownUuids, renamedBy, sameUuid, sameUuids, StaleChange, Struct
 import type { StructureKind } from "../edit";
 import { collectionFor, configuredMacro, copyHolds, copyMessage, cueIn, fits, MACRO_FIELDS, renameUuids, renaming, setMacro, shapeOf } from "./shared";
 
-/** Whether the template is still every field it was planned on: a copy of anything else is not the one chosen. */
-const asPlanned = (template: unknown, change: MacroAdd) => !!template && shapeOf("rv.data.Action", template) === change.template.shape;
+/**
+ * What of the template the copy takes: every field but those it sets itself, so a macro swapped on the template in
+ * the same run, which changes only those, leaves the copy as planned.
+ */
+const shapeTaken = (action: unknown) => shapeOf("rv.data.Action", action, MACRO_FIELDS);
+
+/** Whether the template is still what it was planned on, everywhere the copy takes from it: a copy of anything else is not the one chosen. */
+const asPlanned = (template: unknown, change: MacroAdd) => !!template && shapeTaken(template) === change.template.shape;
 
 /** A macro put on a slide: a new action after its last, a copy of a macro action the presentation already has. */
 export const addMacro: StructureKind<MacroAdd> = {
@@ -42,7 +48,7 @@ export const addMacro: StructureKind<MacroAdd> = {
         ...(collection && { collection }),
         actionName: target.name,
       },
-      template: { slideIndex: template.slideIndex, cueUuid: template.cueUuid, actionIndex: template.m.actionIndex, shape: shapeOf("rv.data.Action", templateAction) },
+      template: { slideIndex: template.slideIndex, cueUuid: template.cueUuid, actionIndex: template.m.actionIndex, shape: shapeTaken(templateAction) },
     };
   },
 

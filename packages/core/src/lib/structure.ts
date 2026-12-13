@@ -200,8 +200,9 @@ export interface MacroAdd {
    * The macro action whose shape the new one copies, field for field, with
    * its uuid, name and macro replaced: one triggering the same macro if any
    * slide has one, or else the first macro action in the presentation.
-   * `shape` is every field of it as planned (`shapeOf()`): one changed since,
-   * its delay say, is refused, as the copy a person chose was of it as it was.
+   * `shape` is every field of it the copy takes, as planned (`shapeOf()`, all
+   * but the macro and name the copy sets): one changed since, its delay say,
+   * is refused, as the copy a person chose was of it as it was.
    */
   template: { slideIndex: number; cueUuid: string; actionIndex: number; shape: string };
 }

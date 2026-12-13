@@ -132,9 +132,9 @@ export const MACRO_FIELDS: Footprint[] = [
   ["macro", "identification", "parent_collection", "parameter_name"],
 ];
 
-/** Every field of a message, as one string: what a change planned on it finds again only if nothing in it changed. */
-export function shapeOf(typeName: string, message: unknown): string {
-  return exact(messageType(typeName).toObject(copyMessage(typeName, message) as never, { longs: String, enums: String, bytes: String }));
+/** Every field of a message but `except`, as one string: what a change planned on it finds again only if none of them changed. */
+export function shapeOf(typeName: string, message: unknown, except: readonly Footprint[] = []): string {
+  return exact(outside(messageType(typeName).toObject(copyMessage(typeName, message) as never, { longs: String, enums: String, bytes: String }), except));
 }
 
 /**

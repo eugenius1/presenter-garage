@@ -336,6 +336,23 @@ describe.skipIf(!sqlite)("macros added and taken off in a database", () => {
     expect(macros[5]).toEqual(["Louange", "Bienvenue"]);
   });
 
+  it("adds a copy of a template whose macro the same run swaps, whichever are chosen", async () => {
+    const edit = await plan("Song", [
+      { kind: "swapMacro", slideIndex: 1, from: "Louange", to: "Bienvenue" },
+      { kind: "addMacro", slideIndex: 5, macro: "Louange" },
+    ]);
+    expect(edit.changes.find((c) => c.kind === "addMacro")).toMatchObject({ template: { slideIndex: 1 } });
+    const snapshot = snapshotOf("Song");
+    for (let mask = 1; mask < 1 << edit.changes.length; mask++) {
+      const chosen = edit.changes.filter((_, i) => mask & (1 << i));
+      expect(() => rehearseDatabaseEdit(snapshot, chosen), `changes ${mask.toString(2)}`).not.toThrow();
+    }
+    const run = await write([edit]);
+    expect(run.outcomes.map((o) => [o.written, o.reason])).toEqual([[true, undefined]]);
+    const macros = readStructure(await read("Song")).slides.map((s) => s.macros.map((m) => m.name));
+    expect([macros[1], macros[5]]).toEqual([["Bienvenue"], ["Louange"]]);
+  });
+
   it("takes off a macro before the slide's own action, beside a line edited on that slide", async () => {
     const edit = await plan("First", [{ kind: "removeMacro", slideIndex: 3, macro: "Louange" }]);
     const document = (await ws.find(path.join(root, "Libraries", "Default", "First.pro")))!;
