@@ -2,6 +2,7 @@
 // and the one place the pieces of a splice are joined; split, each half
 // would have to know where the other decides delimiters and \ucN.
 import type { RtfLine } from "./rtf";
+import type { WorkspaceKind } from "./ranges";
 
 /**
  * Putting a line back: every change to a text box's RTF, as a splice of the
@@ -464,8 +465,15 @@ function breakSource(rtf: string, line: RtfLine | undefined): string | undefined
  *   ends, inside the group it is in, as Return pressed there would.
  * - **Before** a line, it goes where text typed at that line's start would,
  *   after its formatting, as the text followed by a break: the state the old
- *   line starts in. Before an empty last line it goes before that line's
- *   formatting instead, which is all that keeps it a line.
+ *   line starts in, as ProPresenter 20.0.1 types it. Before an empty last
+ *   line it goes before that line's formatting instead, which is all that
+ *   keeps it a line.
+ * - **Before** a line of a ProPresenter 22 database (`kind`), but the
+ *   first, it goes at the break before that line, as after the line above:
+ *   the state that break is in. ProPresenter 22 types a line added there in
+ *   the break's formatting, not the line's (#84), and the attribute ranges
+ *   move by the same rule (`moveRanges()` in `ranges.ts`), so the new line
+ *   never comes out with one and not the other.
  *
  * The break is the one already between the two lines the new one goes
  * between, or failing that any break in the box, or `\par` in a box that
@@ -487,10 +495,12 @@ export function insertLineEdit(
   lines: readonly RtfLine[],
   index: number,
   side: InsertSide,
-  text: string
+  text: string,
+  kind: WorkspaceKind = "folder"
 ): SourceEdit | null {
   const line = lines[index];
   if (!rtf.startsWith("{\\rtf") || !line || text === "") return null;
+  if (kind === "database" && side === "before" && index > 0) return insertLineEdit(rtf, lines, index - 1, "after", text);
   const brk =
     breakSource(rtf, side === "after" ? line : lines[index - 1]) ??
     breakSource(rtf, lines.find((l) => l.breakStart !== undefined)) ??

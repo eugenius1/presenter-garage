@@ -147,7 +147,7 @@ export function planDatabaseEdit(root: Json, edits: readonly Edit[]): DatabaseEd
   const before = readPresentation(message);
   const structure = readStructure(message);
   const expected = structural(() => expectStructure(structure, changes));
-  const replacements = spliceBoxes(before, fixes);
+  const replacements = spliceBoxes(before, fixes, "database");
   const addresses = new Map(textBoxAddresses(message).map((a) => [a.boxIndex, a]));
 
   const boxes: BoxEdit[] = [];
@@ -160,7 +160,7 @@ export function planDatabaseEdit(root: Json, edits: readonly Edit[]): DatabaseEd
     root,
     message,
     boxWords(boxIndex, words) {
-      const rtf = spliceBoxes(before, words).get(boxIndex) ?? before.textBoxes.find((b) => b.boxIndex === boxIndex)?.rtf;
+      const rtf = spliceBoxes(before, words, "database").get(boxIndex) ?? before.textBoxes.find((b) => b.boxIndex === boxIndex)?.rtf;
       if (rtf === undefined) throw new FixError("stale");
       return boxEdit(root, before, addresses.get(boxIndex), boxIndex, rtf, words);
     },
@@ -229,7 +229,7 @@ function boxEdit(
     const style = stableJson({ ...attribute, range: null });
     return range ? [{ index, ...range, caps: isCapitalization(attribute), ...kindOf(attribute), style }] : [];
   });
-  const moved = rangesAfter(box, fixes, present);
+  const moved = rangesAfter(box, fixes, present, "database");
   for (const [fix, said] of moved.styling) styling?.set(fix, said);
   const ranges: RangeMove[] = present.flatMap(({ index, start, end }, i) =>
     moved.moved[i].start !== start || moved.moved[i].end !== end ? [{ index, ...moved.moved[i] }] : []

@@ -110,7 +110,7 @@ describe("the review page", () => {
     expect(screen.getByText(/^Group renamed: “Verse” → “Verse 1”\./)).toBeInTheDocument();
     expect(screen.getByText("slide 1 · Verse · Lights (off)")).toBeInTheDocument();
     expect(screen.getByText("1. slide 1, Verse, text box 1, line 1")).toBeInTheDocument();
-    expect(screen.getByText("Styling: All Caps on the whole line, as on the line beside it")).toBeInTheDocument();
+    expect(screen.getByText("Styling: All Caps on the whole line, taken from the line beside it")).toBeInTheDocument();
     // Lyrics and notes are text, never markup.
     expect(screen.getByText("<img src=x onerror=alert(1)>")).toBeInTheDocument();
     expect(screen.getByText("<b>Sing</b>")).toBeInTheDocument();

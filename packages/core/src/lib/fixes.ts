@@ -34,7 +34,7 @@ import {
 } from "./rtf-edit";
 import { groupBy } from "./collections";
 import type { RawDoc } from "./decode";
-import { AttributeRangeError, rangesAfter, type LineStyling } from "./ranges";
+import { AttributeRangeError, rangesAfter, type LineStyling, type WorkspaceKind } from "./ranges";
 import { readStructure, sameStructure, type SlideAdd } from "./structure";
 import { countEdits, split, type Edit } from "./edit";
 import { asRead, readsBackWhole } from "./read-back";
@@ -290,7 +290,9 @@ export interface LineChange {
  * - `emptyLine`: a line added with no text. A blank line between two others
  *   is what the blank-line check reports.
  * - `besideRemoved`: a line added beside a line the same plan removes, whose
- *   formatting it would have taken.
+ *   formatting it would have taken; in a database, also a line added before
+ *   one whose line above the plan removes, with the break it would take its
+ *   formatting from.
  * - `unsupported`: the change would not read back as asked once spliced --
  *   emptying a last line with nothing else on it, which reads as no line at
  *   all, or a box that is not an RTF document.
@@ -344,8 +346,13 @@ export class EditError extends Error {
  * it and with each on its own, as the person may untick the rest, so a set
  * of edits that would only fail `applyFixes`' read-back is refused before
  * anybody is asked to approve it rather than after.
+ *
+ * `kind` is which ProPresenter the file is for, which decides where a line
+ * added before another takes its formatting from (`insertLineEdit`): a
+ * ProPresenter 22 database's plan is made for a database, or a line added
+ * there comes out with the RTF's formatting and not the ranges'.
  */
-export function planLineEdits(doc: PresentationDoc, changes: readonly LineChange[]): LineFix[] {
+export function planLineEdits(doc: PresentationDoc, changes: readonly LineChange[], kind: WorkspaceKind = "folder"): LineFix[] {
   const boxes = new Map(doc.textBoxes.map((box) => [box.boxIndex, box]));
   const seen = new Set<string>();
   const removed = new Set(changes.filter((c) => !c.insert && c.text === null).map(fixKey));
@@ -363,7 +370,10 @@ export function planLineEdits(doc: PresentationDoc, changes: readonly LineChange
       // the commonest reason to add one.
       if (!change.text) throw new EditError("emptyLine", change);
       if (removed.has(fixKey(change))) throw new EditError("besideRemoved", change);
-      const edit = insertLineEdit(box.rtf, box.lines, line.index, change.insert, change.text);
+      // In a database, a line added before another goes at the break above it, which a removed line above takes with it.
+      const above = { boxIndex: change.boxIndex, lineIndex: change.lineIndex - 1 };
+      if (kind === "database" && change.insert === "before" && removed.has(fixKey(above))) throw new EditError("besideRemoved", change);
+      const edit = insertLineEdit(box.rtf, box.lines, line.index, change.insert, change.text, kind);
       edits = edit && [edit];
     } else {
       const key = fixKey(change);
@@ -506,7 +516,7 @@ export function applyFixes(bytes: Uint8Array, edits: readonly Edit[]): Uint8Arra
     throw e instanceof FixError ? e : new FixError("unreadable");
   }
 
-  const replacements = spliceBoxes(before, fixes);
+  const replacements = spliceBoxes(before, fixes, "folder");
   let planned;
   try {
     planned = presentationRanges(doc, before, fixes);
@@ -571,7 +581,7 @@ export function presentationRanges(raw: RawDoc, before: PresentationDoc, fixes: 
   for (const boxIndex of new Set(fixes.map((fix) => fix.boxIndex))) {
     const box = before.textBoxes.find((b) => b.boxIndex === boxIndex)!;
     const present = ranges.get(boxIndex) ?? [];
-    const after = rangesAfter(box, fixes, present);
+    const after = rangesAfter(box, fixes, present, "folder");
     moved.set(boxIndex, present.map((range, i) => ({ ...range, ...after.moved[i] })));
     for (const [fix, said] of after.styling) styling.set(fix, said);
     if (after.cutBack) cutBack.add(boxIndex);
@@ -601,10 +611,11 @@ export function verifyRanges(after: ReadonlyMap<number, readonly AttributeRange[
  * Each edited box's new RTF, by box, from the boxes as they read now.
  *
  * Throws `stale` when a box no longer holds the source a fix was planned
- * against. Shared by every writer, so that what a box becomes is worked out
- * one way whatever it is then written into.
+ * against, or a line added before another was planned for the other `kind`
+ * of workspace. Shared by every writer, so that what a box becomes is worked
+ * out one way whatever it is then written into.
  */
-export function spliceBoxes(before: PresentationDoc, fixes: readonly LineFix[]): Map<number, string> {
+export function spliceBoxes(before: PresentationDoc, fixes: readonly LineFix[], kind: WorkspaceKind): Map<number, string> {
   const byBox = new Map<number, SourceEdit[]>();
   for (const fix of fixes) {
     // ProPresenter may have been open all along. A fix carries offsets into
@@ -615,6 +626,16 @@ export function spliceBoxes(before: PresentationDoc, fixes: readonly LineFix[]):
     const box = before.textBoxes.find((b) => b.boxIndex === fix.boxIndex);
     if (box?.rtf !== fix.source || box.lines[fix.lineIndex]?.text !== fix.before) {
       throw new FixError("stale");
+    }
+    // Where a line added before another is written decides the formatting
+    // it takes, which its ranges then follow (`moveRanges()`): one planned
+    // for the other kind of workspace would take one and not the other.
+    if (fix.insert === "before") {
+      const edit = fix.after === null ? null : insertLineEdit(box.rtf, box.lines, fix.lineIndex, "before", fix.after, kind);
+      const [planned, ...more] = fix.edits;
+      if (!edit || more.length > 0 || planned?.start !== edit.start || planned.end !== edit.end || planned.insert !== edit.insert) {
+        throw new FixError("stale");
+      }
     }
 
     const edits = byBox.get(fix.boxIndex);

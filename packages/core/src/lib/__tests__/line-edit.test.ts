@@ -692,8 +692,12 @@ describe("planning line edits on a presentation", () => {
     // Read back: a splice that does not give what was promised is not written.
     const wrong = fixes.map((fix) => ({ ...fix, edits: [{ ...fix.edits[0], insert: "\\par different" }] }));
     expect(() => applyFixes(bytes(), wrong)).toThrow(new FixError("verifyFailed"));
+    // A line said to go before whose splice puts it after is not where a line added before goes, in this kind of workspace.
     const promisedElsewhere = fixes.map((fix) => ({ ...fix, insert: "before" as const }));
-    expect(() => applyFixes(bytes(), promisedElsewhere)).toThrow(new FixError("verifyFailed"));
+    expect(() => applyFixes(bytes(), promisedElsewhere)).toThrow(new FixError("stale"));
+    // And one said to go after whose splice puts it before reads back otherwise than promised.
+    const before = planLineEdits(doc(), [{ boxIndex: 0, lineIndex: 0, text: "added", insert: "before" }]);
+    expect(() => applyFixes(bytes(), before.map((fix) => ({ ...fix, insert: "after" as const })))).toThrow(new FixError("verifyFailed"));
   });
 
   it("is refused as stale against a file that changed since it was planned", () => {

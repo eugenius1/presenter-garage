@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { applyFixes, EditError, FixError, planLineEdits, presentationRanges, verifyRanges, type LineChange } from "../fixes";
 import { decodePresentation, openPresentation, readPresentation, textBoxRanges, type AttributeRange } from "../presentation";
 import type { LineFix } from "../fixes";
-import { AttributeRangeError, rangesAfter, type Range } from "../ranges";
+import { AttributeRangeError, carriesOver, rangesAfter, type Range } from "../ranges";
 import { hasRealLibrary, libraryFiles, readWorkspaceFile } from "./corpus";
 import { capsByLine, insidePair, syntheticTextPresentation, textLines, withAttributes } from "./synthetic";
 
@@ -158,13 +158,32 @@ describe("moving a .pro file's ranges with its text", () => {
     expect(() => applyFixes(bytes, fixes)).toThrow(new FixError("attributeRanges"));
   });
 
-  it("takes only All Caps for capitals, refusing a line added beside title case", () => {
+  it("gives a line added beside a line part in capitals the capitals at its edge, as ProPresenter 20.0.1 types one (#84)", () => {
+    // All Caps on "line" at the end of the first line, and on "And" at the start of the second.
     const bytes = withAttributes(syntheticTextPresentation(), {
+      0: [
+        { range: { start: 7, end: 11 }, capitalization: "CAPITALIZATION_ALL_CAPS" },
+        { range: { start: 12, end: 15 }, capitalization: "CAPITALIZATION_ALL_CAPS" },
+      ],
+    });
+    expect(shown(write(bytes, [{ boxIndex: 0, lineIndex: 0, text: "new", insert: "after" }]), 0)).toEqual(["A tidy LINE", "NEW", "AND another"]);
+    expect(shown(write(bytes, [{ boxIndex: 0, lineIndex: 1, text: "new", insert: "before" }]), 0)).toEqual(["A tidy LINE", "NEW", "AND another"]);
+    // On "A" alone, the new line after is typed after "line", not in capitals.
+    const first = withAttributes(syntheticTextPresentation(), { 0: [{ range: { start: 0, end: 1 }, capitalization: "CAPITALIZATION_ALL_CAPS" }] });
+    expect(shown(write(first, [{ boxIndex: 0, lineIndex: 0, text: "new", insert: "after" }]), 0)).toEqual(["A tidy line", "new", "And another"]);
+  });
+
+  it("gives a line added beside title case its title case, and refuses one beside start case", () => {
+    // ProPresenter carried title case over as it carries All Caps (#84); start case was never watched.
+    const titled = withAttributes(syntheticTextPresentation(), {
       0: [{ range: { start: 0, end: 11 }, capitalization: "CAPITALIZATION_TITLE_CASE" }],
     });
-    expect(textBoxRanges(decodePresentation(bytes)).get(0)![0].caps).toBe(false);
-    const fixes = plan(bytes, [{ boxIndex: 0, lineIndex: 0, text: "new", insert: "after" }]);
-    expect(() => applyFixes(bytes, fixes)).toThrow(new FixError("attributeRanges"));
+    expect(textBoxRanges(decodePresentation(titled)).get(0)![0].caps).toBe(false);
+    expect(ranges(write(titled, [{ boxIndex: 0, lineIndex: 0, text: "new", insert: "after" }]), 0)).toEqual([[0, 15]]);
+    const started = withAttributes(syntheticTextPresentation(), {
+      0: [{ range: { start: 0, end: 11 }, capitalization: "CAPITALIZATION_START_CASE" }],
+    });
+    expect(() => write(started, [{ boxIndex: 0, lineIndex: 0, text: "new", insert: "after" }])).toThrow(new FixError("attributeRanges"));
   });
 
   it("refuses a file whose ranges do not read back where they were planned", () => {
@@ -213,19 +232,23 @@ function capsOnLines(lines: readonly string[], ranges: readonly { start: number;
 }
 
 /**
- * Over a real workspace: beside every line of every box with ranges, a line
- * added after it and one before it, and the line itself lengthened. Each
- * that is not refused leaves every line in capitals exactly where it was,
- * and an added line in capitals exactly where its neighbour is. Then one
- * file write per presentation, with the first line added to each box that
- * took one, wherever it went, reads back with every range where it was
- * planned. A ChordPro chart, which shares the extension, is passed over as
- * the app passes it over. Only a machine with a workspace runs it.
+ * Whether the character a line added beside `text` takes its formatting
+ * from is in capitals: its last but spaces and tabs after it, its first
+ * before it. Undefined for a blank line, which has none.
  */
+function capsAtEdge(text: string, start: number, ranges: readonly { start: number; end: number; caps?: boolean }[], side: "before" | "after"): boolean | undefined {
+  if (text.trim() === "") return undefined;
+  const at = start + (side === "after" ? text.trimEnd().length - 1 : text.length - text.trimStart().length);
+  return ranges.some((r) => r.caps && r.start <= at && at < r.end);
+}
+
 /** A fix as `rangesAfter` reads it: which line, which side, what it says. */
 const fix = (lineIndex: number, after: string | null, insert?: "before" | "after"): LineFix =>
   ({ boxIndex: 0, lineIndex, ...(insert && { insert }), after, before: "", slideIndex: 0, cueName: "", kinds: [], edits: [] }) as unknown as LineFix;
 const CAPS = { caps: true, kind: "capitalization", value: 1, style: "caps" };
+/** Styling an added line takes as it takes All Caps, and styling it never takes. */
+const GRADIENT = { caps: false, kind: "text_gradient_fill", style: "gradient" };
+const ORIGINAL_FONT = { caps: false, kind: "original_font", style: "font" };
 
 describe("what each line shows, whichever of the others is chosen", () => {
   it("refuses a line added beside a change whose range a removal on the next line brings to it", () => {
@@ -234,25 +257,25 @@ describe("what each line shows, whichever of the others is chosen", () => {
     // removing "B" leaves its range where the new line goes, and it would be.
     const box = { boxIndex: 0, lines: [{ text: "" }, { text: "B" }] };
     const fixes = [fix(0, "A"), fix(0, "new", "after"), fix(1, null)];
-    expect(() => rangesAfter(box, fixes, [{ start: 1, end: 2, ...CAPS }])).toThrow(new AttributeRangeError(0, "dependsOnChoice", 0));
+    expect(() => rangesAfter(box, fixes, [{ start: 1, end: 2, ...CAPS }], "folder")).toThrow(new AttributeRangeError(0, "dependsOnChoice", 0));
     // As the person would have left it, it was refused at apply.
-    expect(() => rangesAfter(box, [fixes[1], fixes[2]], [{ start: 1, end: 2, ...CAPS }])).toThrow(AttributeRangeError);
+    expect(() => rangesAfter(box, [fixes[1], fixes[2]], [{ start: 1, end: 2, ...CAPS }], "folder")).toThrow(AttributeRangeError);
   });
 
   it("never moves a range's end between the halves of a pair", () => {
     // A pair only in the new text: a splice that stopped inside it moved a
     // range over the replaced "X" onto the new character's high half alone.
     const box = { boxIndex: 0, lines: [{ text: "X\uDE00" }] };
-    expect(() => rangesAfter(box, [fix(0, "😀")], [{ start: 0, end: 1, ...CAPS }])).toThrow(new AttributeRangeError(0, "replacedAcrossEdge", 0));
+    expect(() => rangesAfter(box, [fix(0, "😀")], [{ start: 0, end: 1, ...CAPS }], "folder")).toThrow(new AttributeRangeError(0, "replacedAcrossEdge", 0));
     // A lone high half before a pair: a range over the lone half goes to the
     // character replacing it, one over the whole line stays the whole line.
     const lone = { boxIndex: 0, lines: [{ text: "\uD800😀" }] };
-    expect(rangesAfter(lone, [fix(0, "A😀")], [{ start: 0, end: 1, ...CAPS }]).moved).toEqual([{ start: 0, end: 1 }]);
-    expect(rangesAfter(lone, [fix(0, "A😀")], [{ start: 0, end: 3, ...CAPS }]).moved).toEqual([{ start: 0, end: 3 }]);
+    expect(rangesAfter(lone, [fix(0, "A😀")], [{ start: 0, end: 1, ...CAPS }], "folder").moved).toEqual([{ start: 0, end: 1 }]);
+    expect(rangesAfter(lone, [fix(0, "A😀")], [{ start: 0, end: 3, ...CAPS }], "folder").moved).toEqual([{ start: 0, end: 3 }]);
 
     // Over the old "😀" alone, the new one is typed at its edge: refused, as for any character.
     const shared = { boxIndex: 0, lines: [{ text: "a😀b" }] };
-    expect(() => rangesAfter(shared, [fix(0, "a😁😀b")], [{ start: 1, end: 3, ...CAPS }])).toThrow(new AttributeRangeError(0, "typedAtEdge", 0));
+    expect(() => rangesAfter(shared, [fix(0, "a😁😀b")], [{ start: 1, end: 3, ...CAPS }], "folder")).toThrow(new AttributeRangeError(0, "typedAtEdge", 0));
 
     let kept = 0;
     const changes = [["\uD800😀", "A😀"], ["\uD83DA", "\uD83DB"], ["X\uDE00", "😀"], ["\uD83DA", "😀"], ["😀x", "😁x"], ["a😀b", "a😁😀b"]];
@@ -263,7 +286,7 @@ describe("what each line shows, whichever of the others is chosen", () => {
           if (insidePair(before, start) || insidePair(before, end)) continue;
           let moved: { start: number; end: number }[];
           try {
-            ({ moved } = rangesAfter({ boxIndex: 0, lines: [{ text: before }] }, [fix(0, after)], [{ start, end, ...CAPS }]));
+            ({ moved } = rangesAfter({ boxIndex: 0, lines: [{ text: before }] }, [fix(0, after)], [{ start, end, ...CAPS }], "folder"));
           } catch (error) {
             expect(error).toBeInstanceOf(AttributeRangeError);
             continue;
@@ -282,11 +305,11 @@ describe("what each line shows, whichever of the others is chosen", () => {
     const lines = ["one", "two", "three", "four", "five", "six", "seven"];
     const box = { boxIndex: 0, lines: lines.map((text) => ({ text })) };
     const fixes = [fix(0, "One"), fix(0, "new", "after"), fix(6, "Seven"), fix(6, "last", "after")];
-    const { styling } = rangesAfter(box, fixes, [{ start: 0, end: lines.join("\n").length, ...CAPS }]);
+    const { styling } = rangesAfter(box, fixes, [{ start: 0, end: lines.join("\n").length, ...CAPS }], "folder");
     expect(fixes.map((f) => styling.get(f)!.ranges.map((r) => r.after))).toEqual([["One"], ["new"], ["Seven"], ["last"]]);
   });
 
-  it("holds every line to what it was shown for every choice of the others, on small boxes at random", { timeout: 60_000 }, () => {
+  it.each(["folder", "database"] as const)("holds every line to what it was shown for every choice of the others, on small boxes at random, in a %s", { timeout: 60_000 }, (kind) => {
     // What is tried at plan time is the changes near each line; this checks
     // that against every choice there is, as an apply of it would run. It
     // fails with only the changes at the same line tried, and passes with
@@ -308,7 +331,7 @@ describe("what each line shows, whichever of the others is chosen", () => {
       const ranges: Range[] = Array.from({ length: 1 + random(2) }, () => {
         const a = random(length + 1);
         const b = random(length + 1);
-        return { start: Math.min(a, b), end: Math.max(a, b), ...(random(4) === 0 ? { caps: false, kind: "font", style: "font" } : CAPS) };
+        return { start: Math.min(a, b), end: Math.max(a, b), ...[CAPS, CAPS, GRADIENT, ORIGINAL_FONT][random(4)] };
       });
       const fixes: LineFix[] = [];
       for (const [i] of lines.entries()) {
@@ -320,7 +343,7 @@ describe("what each line shows, whichever of the others is chosen", () => {
       const box = { boxIndex: 0, lines: lines.map((text) => ({ text })) };
       let all: ReturnType<typeof rangesAfter>;
       try {
-        all = rangesAfter(box, fixes, ranges);
+        all = rangesAfter(box, fixes, ranges, kind);
       } catch (e) {
         if (!(e instanceof AttributeRangeError)) throw e;
         continue;
@@ -332,7 +355,7 @@ describe("what each line shows, whichever of the others is chosen", () => {
         const at = JSON.stringify({ lines, ranges, chosen: chosen.map((f) => [f.lineIndex, f.insert, f.after]) });
         let some: ReturnType<typeof rangesAfter>;
         try {
-          some = rangesAfter(box, chosen, ranges);
+          some = rangesAfter(box, chosen, ranges, kind);
         } catch (e) {
           throw new Error(`refused at apply: ${at}`, { cause: e });
         }
@@ -345,6 +368,18 @@ describe("what each line shows, whichever of the others is chosen", () => {
   });
 });
 
+/**
+ * Over a real workspace: beside every line of every box with ranges, a line
+ * added after it and one before it, and the line itself lengthened. Each
+ * that is not refused leaves every line in capitals exactly where it was,
+ * and an added line in capitals exactly where the character it takes its
+ * formatting from is, as ProPresenter 20.0.1 types one (#84): the last of
+ * the line it goes after, the first of the line it goes before. Then one
+ * file write per presentation, with the first line added to each box that
+ * took one, wherever it went, reads back with every range where it was
+ * planned. A ChordPro chart, which shares the extension, is passed over as
+ * the app passes it over. Only a machine with a workspace runs it.
+ */
 describe.skipIf(!hasRealLibrary)("moving the ranges of a real workspace", () => {
   const files: { file: string; bytes: Uint8Array }[] = [];
 
@@ -356,8 +391,8 @@ describe.skipIf(!hasRealLibrary)("moving the ranges of a real workspace", () => 
   it("keeps every line's capitals, and gives an added line its neighbour's", () => {
     type Operation = "after" | "before" | "lengthened";
     const counts = Object.fromEntries(
-      (["after", "before", "lengthened"] as const).map((op) => [op, { tried: 0, refused: 0, kept: 0 }])
-    ) as Record<Operation, { tried: number; refused: number; kept: number }>;
+      (["after", "before", "lengthened"] as const).map((op) => [op, { tried: 0, refused: 0, kept: 0, styling: 0 }])
+    ) as Record<Operation, { tried: number; refused: number; kept: number; styling: number }>;
     const failures: string[] = [];
     let boxes = 0;
     let filesWritten = 0;
@@ -378,6 +413,7 @@ describe.skipIf(!hasRealLibrary)("moving the ranges of a real workspace", () => 
         boxes++;
         const lines = box.lines.map((l) => l.text);
         const was = capsOnLines(lines, present);
+        const starts = lines.map((_, i) => lines.slice(0, i).reduce((sum, t) => sum + t.length + 1, 0));
         let added = false;
         for (const [index, text] of lines.entries()) {
           const tries: [Operation, LineChange, string[], boolean[]][] = [];
@@ -387,7 +423,7 @@ describe.skipIf(!hasRealLibrary)("moving the ranges of a real workspace", () => 
               side,
               { boxIndex: box.boxIndex, lineIndex: index, text: "pg added", insert: side },
               lines.toSpliced(at, 0, "pg added"),
-              was.toSpliced(at, 0, was[index]),
+              was.toSpliced(at, 0, capsAtEdge(text, starts[index], present, side) ?? was[index]),
             ]);
           }
           tries.push(["lengthened", { boxIndex: box.boxIndex, lineIndex: index, text: `${text} pg` }, lines.with(index, `${text} pg`), was]);
@@ -408,6 +444,17 @@ describe.skipIf(!hasRealLibrary)("moving the ranges of a real workspace", () => 
             } catch (e) {
               if (!(e instanceof AttributeRangeError)) throw e;
               counts[op].refused++;
+              // An added line refused only for styling ProPresenter does not
+              // carry over to a typed line, an original font above all:
+              // settled, not a guess.
+              if (!change.insert) continue;
+              const settled = { boxIndex: box.boxIndex, lines: box.lines };
+              try {
+                rangesAfter(settled, fixes, present.filter(carriesOver), "folder");
+                counts[op].styling++;
+              } catch (again) {
+                if (!(again instanceof AttributeRangeError)) throw again;
+              }
               continue;
             }
             const got = capsOnLines(after, moved);
@@ -437,10 +484,13 @@ describe.skipIf(!hasRealLibrary)("moving the ranges of a real workspace", () => 
     expect(filesWritten).toBeGreaterThan(100);
     // Counted for each operation, so a rule that refuses one of them
     // wholesale shows here even while the others carry the total.
-    for (const [op, { tried, refused, kept }] of Object.entries(counts)) {
+    // Refusals for styling that does not carry over are as many as a
+    // library has of it -- most of one library's, which keeps an original
+    // font on every line (#84) -- so only the rest are held to a share.
+    for (const [op, { tried, refused, kept, styling }] of Object.entries(counts)) {
       expect(kept + refused, op).toBe(tried);
       expect(tried, op).toBeGreaterThan(1000);
-      expect(refused, op).toBeLessThan(tried / 10);
+      expect(refused - styling, op).toBeLessThan(tried / 20);
     }
   }, 300_000);
 });

@@ -292,7 +292,11 @@ over hand-written documents built to hit each trap above.
 attribute ranges to the text: the boxes ProPresenter 20 showed capitals
 drifting in, built with one All Caps range to a line, and over a real
 workspace, every line of every box with ranges lengthened and given a line on
-either side, each line left in capitals exactly where it was.
+either side, each line left in capitals exactly where it was, and a new
+line in capitals exactly where the character it takes its formatting from
+is. `added-line-formatting.test.ts` beside it is what ProPresenter 20.0.1
+and 22.0.1 were watched doing to a line added beside formatting (#84), case
+by case, which `moveRanges()` follows.
 
 ## Checked against ProPresenter
 
@@ -446,6 +450,16 @@ capitals on the wrong characters, in a `.pro` file as in a database. Every
 writer moves them by `rangesAfter()` in `packages/core/src/lib/ranges.ts`
 and nothing else; a box whose ranges it cannot move without a guess is
 refused, not written approximately.
+
+**A line added before another is formatted differently by the two
+ProPresenters.** 20.0.1 types it in the formatting of the line below it,
+22 in that of the break above it (#84). So a line added before another
+goes into the RTF of a ProPresenter 22 workspace at the break above
+(`insertLineEdit()`, given the workspace's kind by `planLineEdits()`), and
+its ranges move by the same rule (`rangesAfter()`, given the kind by its
+writer). The two have to agree, or the new line comes out bold and not in
+capitals, which neither ProPresenter does; `spliceBoxes()` refuses as
+`stale` a line added before another that was planned for the other kind.
 
 **Loro has two kinds of number, and JavaScript one.** ProPresenter 22 keeps
 a number as Loro's integer or its double as the message's field is one or

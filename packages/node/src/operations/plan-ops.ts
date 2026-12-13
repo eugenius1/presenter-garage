@@ -159,7 +159,8 @@ export const planEdits = defineOperation({
     "Each text edit names a line by the `path`, `boxIndex` and `lineIndex` read_presentation or list_presentations' " +
     "`text` search gave it, and the whole text the line should read afterwards, or null to remove the line. Only what " +
     "differs is touched, so formatting elsewhere on the line is kept. With `insert`, the edit adds `text` as a new line " +
-    "after (or before) that line instead, leaving it as it is; the new line takes its All Caps, and several added on one " +
+    "after (or before) that line instead, leaving it as it is; the new line takes its formatting as ProPresenter would " +
+    "(in a ProPresenter 22 workspace, a line added before another takes the line above's), and several added on one " +
     "side of one line read in the order given. Line indexes always name lines as they read now, before " +
     "any edit. A group is named by its `groupIndex` in read_presentation's `groups`, and renamed to exactly " +
     "the name given (a non-breaking space is a different name); a name in ProPresenter's configured groups " +
