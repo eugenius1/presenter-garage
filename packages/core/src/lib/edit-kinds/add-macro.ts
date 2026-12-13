@@ -8,13 +8,19 @@ import type { StructureKind } from "../edit";
 import { collectionFor, configuredMacro, copyHolds, copyMessage, cueIn, fits, MACRO_FIELDS, renameUuids, renaming, setMacro, shapeOf } from "./shared";
 
 /**
- * What of the template the copy takes: every field but those it sets itself, so a macro swapped on the template in
- * the same run, which changes only those, leaves the copy as planned.
+ * The fields the copy sets itself rather than take from its template: its name, switch and macro, and the macro's
+ * collection only where the change records one (`setMacro()`, `toLoro()`); one recording none keeps the template's.
  */
-const shapeTaken = (action: unknown) => shapeOf("rv.data.Action", action, MACRO_FIELDS);
+const setByCopy = (collection: boolean) => (collection ? MACRO_FIELDS : MACRO_FIELDS.filter((path) => !path.includes("parent_collection")));
+
+/**
+ * What of the template the copy takes: every field but those it sets itself, so a macro swapped on the template in
+ * the same run, which changes only those, leaves the copy as planned, and anything else changed since is refused.
+ */
+const shapeTaken = (action: unknown, collection: boolean) => shapeOf("rv.data.Action", action, setByCopy(collection));
 
 /** Whether the template is still what it was planned on, everywhere the copy takes from it: a copy of anything else is not the one chosen. */
-const asPlanned = (template: unknown, change: MacroAdd) => !!template && shapeTaken(template) === change.template.shape;
+const asPlanned = (template: unknown, change: MacroAdd) => !!template && shapeTaken(template, !!change.macro.collection) === change.template.shape;
 
 /** A macro put on a slide: a new action after its last, a copy of a macro action the presentation already has. */
 export const addMacro: StructureKind<MacroAdd> = {
@@ -48,7 +54,7 @@ export const addMacro: StructureKind<MacroAdd> = {
         ...(collection && { collection }),
         actionName: target.name,
       },
-      template: { slideIndex: template.slideIndex, cueUuid: template.cueUuid, actionIndex: template.m.actionIndex, shape: shapeTaken(templateAction) },
+      template: { slideIndex: template.slideIndex, cueUuid: template.cueUuid, actionIndex: template.m.actionIndex, shape: shapeTaken(templateAction, !!collection) },
     };
   },
 
@@ -133,6 +139,6 @@ export const addMacro: StructureKind<MacroAdd> = {
   check(before, after, change) {
     const template = cueIn(before, change.template.cueUuid)?.actions?.[change.template.actionIndex];
     const added = cueIn(after, change.cueUuid)?.actions?.find((action: any) => uuidOf(action?.uuid) === change.uuids[0][1]);
-    return copyHolds("rv.data.Action", template, added, change.uuids, MACRO_FIELDS);
+    return copyHolds("rv.data.Action", template, added, change.uuids, setByCopy(!!change.macro.collection));
   },
 };

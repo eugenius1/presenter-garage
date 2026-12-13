@@ -6,6 +6,7 @@ import { kindOf } from "../edit";
 import {
   ownUuids,
   readStructure,
+  StaleChange,
   StructureError,
   type MacroAdd,
   type MacroRemoval,
@@ -273,6 +274,36 @@ describe("adding a macro", () => {
     const slides = structureOf(apply(bytes, changes)).slides;
     expect(slides[1].macros.map((m) => m.name)).toEqual(["Bienvenue"]);
     expect(slides[5].macros.map((m) => m.name)).toEqual(["Louange"]);
+
+    // The template records a collection, which the copy then sets itself: a swap beside it still leaves the add as planned.
+    const collected = song((doc) => {
+      doc.cues.find((c: any) => c.name === "Leading").actions[1].macro.identification.parent_collection = {
+        parameter_uuid: { string: "00000000-0000-4000-8000-000000006978" },
+        parameter_name: "Default Collection",
+      };
+    });
+    const both = plan(collected, [
+      { kind: "swapMacro", slideIndex: 1, from: "Louange", to: "Bienvenue" },
+      { kind: "addMacro", slideIndex: 5, macro: "Louange" },
+    ]);
+    expect(both.find((c) => c.kind === "addMacro")).toMatchObject({ template: { slideIndex: 1 }, macro: { collection: { name: "Default Collection" } } });
+    expect(refusal(() => apply(collected, both))).toBeUndefined();
+  });
+
+  it("refuses as stale a template given a collection since the plan, which a copy recording none would take", () => {
+    const bytes = song();
+    const [change] = plan(bytes, [{ kind: "addMacro", slideIndex: 5, macro: "Louange" }]) as MacroAdd[];
+    expect(change.macro.collection).toBeUndefined();
+    // By name alone: a uuid would also be one the copy has no new one for, refused on that count.
+    const collected = song((doc) => {
+      doc.cues.find((c: any) => c.uuid?.string === change.template.cueUuid).actions[change.template.actionIndex].macro.identification.parent_collection = {
+        parameter_name: "Default Collection",
+      };
+    });
+    expect(refusal(() => apply(collected, [change]))).toBe("stale");
+    // Refused when the copy is made, not only by reading back the structure afterwards.
+    expect(() => kindOf(change).toMessage(decodePresentation(collected), change)).toThrow(StaleChange);
+    expect(() => kindOf(change).toMessage(decodePresentation(bytes), change)).not.toThrow();
   });
 
   it("adds an action after the slide's last, copied from a macro action already there, switched on", () => {
