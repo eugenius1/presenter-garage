@@ -184,7 +184,7 @@ Presentation text is written in place — by the web app's fixer, the MCP
 server's edit tools and the desktop app, all through `applyFixes()`, and into
 a ProPresenter 22 workspace by the MCP server and the desktop app through
 `stageDatabaseEdits()` — and so is a presentation's structure, a group
-renamed or dropped, a macro swapped or added, a slide moved, copied, added
+renamed or dropped, a macro swapped, added or taken off, a slide moved, copied, added
 with its own words or removed (`packages/core/src/lib/structure.ts`; each kind
 of edit, a line of text included, in its own module in `edit-kinds/` behind
 the `EditKind` seam in `edit.ts`, which `structure-plan.ts`,

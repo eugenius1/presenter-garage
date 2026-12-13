@@ -85,6 +85,15 @@ export type PlannedChange =
       /** The slide whose macro action the new one is stored as. */
       like: number;
     }
+  | {
+      n: number;
+      kind: "removeMacro";
+      slideIndex: number;
+      /** Among the slide's macros. */
+      macroIndex: number;
+      group?: string;
+      macro: string;
+    }
   | { n: number; kind: "moveSlide"; slideIndex: number; from: PlannedPlace; to: PlannedPlace }
   | { n: number; kind: "duplicateSlide"; slideIndex: number; group?: string; to: PlannedPlace }
   /**

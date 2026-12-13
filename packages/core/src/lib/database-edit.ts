@@ -316,11 +316,18 @@ export function checkDatabaseEdit(before: Json, after: Json, edit: DatabaseEdit,
       if (range && !(range.start >= 0 && range.start <= range.end && range.end <= length)) throw new FixError("verifyFailed");
     }
   };
+  // Where each box is now, by the document as edited: a macro taken off a slide moves the actions after it.
+  const afterAt = new Map(textBoxAddresses(message).map((a) => [a.boxIndex, a]));
   for (const box of edit.boxes) {
     // Every place the box is now, a copy's included, which reads as it does: a removed slide's box is in none. A new
     // slide made from it reads its own words, its ranges its own, so it is checked below against them, never here,
     // wherever it stands beside its template.
-    for (const [now, source] of sources.entries()) if (source === box.boxIndex && !edit.added?.has(now)) within(now, box.path);
+    for (const [now, source] of sources.entries()) {
+      if (source !== box.boxIndex || edit.added?.has(now)) continue;
+      const path = loroPathOf(after, afterAt.get(now));
+      if (!path) throw new FixError("verifyFailed");
+      within(now, path);
+    }
   }
   const copies = edit.ops.flatMap((op) => (op.op === "copyMap" ? [op] : []));
   for (const [now, add] of edit.added ?? []) {

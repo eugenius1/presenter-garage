@@ -17,6 +17,7 @@ import type { Footprint, FootprintContext } from "./footprint";
 import { renameGroup } from "./edit-kinds/rename-group";
 import { swapMacro } from "./edit-kinds/swap-macro";
 import { addMacro } from "./edit-kinds/add-macro";
+import { removeMacro } from "./edit-kinds/remove-macro";
 import { moveSlide } from "./edit-kinds/move-slide";
 import { duplicateSlide } from "./edit-kinds/duplicate-slide";
 import { addSlide } from "./edit-kinds/add-slide";
@@ -156,14 +157,30 @@ let registry: Kinds | undefined;
  * an object built on load could meet a kind module still loading.
  */
 export function kinds(): Kinds {
-  return (registry ??= { renameGroup, swapMacro, addMacro, moveSlide, duplicateSlide, addSlide, removeSlide, dropGroup, applyStyle });
+  return (registry ??= { renameGroup, swapMacro, addMacro, removeMacro, moveSlide, duplicateSlide, addSlide, removeSlide, dropGroup, applyStyle });
 }
 
 /** A structural change's kind. */
 export const kindOf = <C extends StructureChange>(change: C): StructureKind<C> => kinds()[change.kind] as unknown as StructureKind<C>;
 
-/** The order changes are made in, whatever order they were asked in: by phase, in the order asked within one. */
-export const inOrder = <T extends StructureChange>(changes: readonly T[]): T[] => [...changes].sort((a, b) => kindOf(a).phase - kindOf(b).phase);
+/**
+ * The order changes are made in, whatever order they were asked in: by
+ * phase, in the order asked within one. Macros added to one slide go one
+ * after another after the actions it had when planned, which every one of
+ * them was planned at (`MacroAdd.actionIndex`): each is numbered here by the
+ * ones made before it, so that any of them can be left out.
+ */
+export function inOrder<T extends StructureChange>(changes: readonly T[]): T[] {
+  const added = new Map<string, number>();
+  return [...changes]
+    .sort((a, b) => kindOf(a).phase - kindOf(b).phase)
+    .map((change) => {
+      if (change.kind !== "addMacro") return change;
+      const before = added.get(change.cueUuid) ?? 0;
+      added.set(change.cueUuid, before + 1);
+      return before === 0 ? change : ({ ...change, actionIndex: change.actionIndex + before, addedBefore: before } as T);
+    });
+}
 
 /** The slides an edit is about, by their place when planned, for showing it among them. */
 export const editSlides = (edit: Edit): number[] => (isLine(edit) ? line.slides(edit) : kindOf(edit).slides(edit));

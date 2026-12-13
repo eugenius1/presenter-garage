@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { ElicitRequestSchema, type ElicitRequest, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import { decodePresentation, readPresentation } from "@presenter-garage/core/lib/presentation";
@@ -167,5 +167,77 @@ describe("adding a slide with its own words through the MCP server", () => {
   it("refuses a new slide without words, saying which", async () => {
     const refused = await call("plan_edits", { addSlides: [{ path: SONG, like: 3, lines: ["one\u0007"] }] });
     expect(refused.text).toMatch(/a new slide like slide 3: a new slide needs at least one line/);
+  });
+});
+
+describe("macros over ranges of slides, and groups renamed by name, through the MCP server", () => {
+  const OTHER = "Libraries/Chants/Other Song.pro";
+  const other = () => path.join(path.dirname(file), "Other Song.pro");
+  beforeEach(() => fs.writeFileSync(other(), syntheticBridgeSong()));
+  afterEach(() => fs.rmSync(other(), { force: true }));
+
+  it("plans a change a slide for a range, each its own tick box, and writes those left ticked", async () => {
+    const planned = (
+      await call("plan_edits", {
+        removeMacros: [{ path: SONG, slides: [{ from: 1, to: 3 }], macro: "Louange" }],
+        addMacros: [{ path: SONG, slides: [5, 7], macro: "Bienvenue" }],
+      })
+    ).json();
+    expect(planned.files[0].changes.map((c: { n: number; kind: string; slideIndex: number }) => [c.n, c.kind, c.slideIndex])).toEqual([
+      [1, "addMacro", 5],
+      [2, "addMacro", 7],
+      [3, "removeMacro", 1],
+      [4, "removeMacro", 2],
+      [5, "removeMacro", 3],
+    ]);
+    expect(planned.files[0].changes[2]).toEqual({ n: 3, kind: "removeMacro", slideIndex: 1, macroIndex: 0, group: "Couplet\u00a01", macro: "Louange" });
+    reply = (request) => ({
+      action: "accept",
+      content: Object.fromEntries(Object.keys(form(request).requestedSchema.properties).map((k) => [k, k !== "change4"])),
+    });
+    const result = (await call("apply_edits", { planId: planned.planId })).json();
+    const said = Object.values(form(asked[0]).requestedSchema.properties);
+    expect(said[2].title).toBe("3. Macro Song (slide 2, Couplet\u00a01)");
+    expect(said[2].description.split("\n\n")[0]).toBe("Macro taken off: “Louange”, its action removed from the slide; the slide's other actions stay as they are.");
+    expect(result).toMatchObject({ answer: "accept", files: [{ written: true, structural: 4 }] });
+    expect(readStructure(read()).slides.map((s) => s.macros.map((m) => m.name))).toEqual([
+      ["Bienvenue"],
+      [],
+      ["Louange"],
+      ["Lumières"],
+      ["Louange"],
+      ["Bienvenue"],
+      ["Louange"],
+      ["Bienvenue"],
+    ]);
+  });
+
+  it("refuses slides named both ways or by a backwards range", async () => {
+    expect((await call("plan_edits", { removeMacros: [{ path: SONG, slideIndex: 1, slides: [2], macro: "Louange" }] })).text).toMatch(/one of the two/);
+    expect((await call("plan_edits", { removeMacros: [{ path: SONG, macro: "Louange" }] })).text).toMatch(/one of the two/);
+    expect((await call("plan_edits", { addMacros: [{ path: SONG, slides: [{ from: 4, to: 2 }], macro: "Louange" }] })).text).toMatch(/is backwards/);
+    expect((await call("plan_edits", { addMacros: [{ path: SONG, slides: [{ from: 0, to: 1e6 }], macro: "Louange" }] })).text).toMatch(/At most 200 changes/);
+  });
+
+  it("renames every group of one name across the workspace, each taking the configured group's look", async () => {
+    const planned = (await call("plan_edits", { renameGroupsNamed: [{ from: "Chorus", to: "Refrain" }] })).json();
+    expect(planned.renamedByName).toEqual([{ from: "Chorus", to: "Refrain", groups: 2, presentations: 2, unreadable: [] }]);
+    expect(planned.files.map((f: { changes: { kind: string; groupIndex: number }[] }) => f.changes.map((c) => [c.kind, c.groupIndex]))).toEqual([
+      [["renameGroup", 1]],
+      [["renameGroup", 1]],
+    ]);
+    const result = (await call("apply_edits", { planId: planned.planId })).json();
+    expect(result.files.map((f: { written: boolean }) => f.written)).toEqual([true, true]);
+    for (const bytes of [fs.readFileSync(file), fs.readFileSync(other())]) {
+      const chorus = readStructure(decodePresentation(new Uint8Array(bytes))).groups[1];
+      expect(chorus).toMatchObject({ name: "Refrain", color: { red: 1, green: expect.closeTo(0.27, 6), blue: 0, alpha: 0.5 } });
+    }
+  });
+
+  it("renames only in the presentations listed, and refuses a name nobody configured or no group has", async () => {
+    const planned = (await call("plan_edits", { renameGroupsNamed: [{ from: "Bridge", to: "Refrain", presentations: [OTHER] }] })).json();
+    expect(planned.files.map((f: { name: string; path: string }) => path.basename(f.path))).toEqual(["Other Song.pro"]);
+    expect((await call("plan_edits", { renameGroupsNamed: [{ from: "Chorus", to: "Chœur" }] })).text).toMatch(/No configured group is named exactly “Chœur”/);
+    expect((await call("plan_edits", { renameGroupsNamed: [{ from: "Pont", to: "Refrain" }] })).text).toMatch(/No group is named exactly “Pont” in the workspace/);
   });
 });

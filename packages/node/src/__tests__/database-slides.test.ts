@@ -272,3 +272,90 @@ describe.skipIf(!sqlite)("slides moved, copied and removed in a database", () =>
     expect(run.outcomes.map((o) => [o.written, o.reason])).toEqual([[false, "stale"]]);
   });
 });
+
+describe.skipIf(!sqlite)("macros added and taken off in a database", () => {
+  beforeEach(async () => {
+    tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-database-macros-")));
+    root = createWritableWorkspace(tmp);
+    putPresentation(root, "Song", workspacePresentation(syntheticBridgeSong()));
+    putPresentation(root, "Other", workspacePresentation(syntheticBridgeSong()));
+    // Gap's Louange before the slide's own action, so that taking it off moves the slide's.
+    const first = syntheticBridgeSong((doc) => {
+      const gap = doc.cues.find((c: Json) => c.name === "Gap");
+      gap.actions.unshift(gap.actions.splice(1, 1)[0]);
+    });
+    putPresentation(root, "First", workspacePresentation(first));
+    [root] = await openRoots([root]);
+    ws = (await databaseAt(root))!;
+  });
+
+  afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+  const actionsOf = (name: string, cueUuid: string) => {
+    const doc = new LoroDoc();
+    doc.import(snapshotOf(name));
+    const cue = (doc.getMap("root").get("cues") as LoroMap).get(cueUuid) as LoroMap;
+    const actions = (cue.get("actions") as LoroMovableList).toJSON() as Json[];
+    doc.free();
+    return actions;
+  };
+
+  it("takes a macro off, its action's entry gone from the list, the slide's other actions kept", async () => {
+    const before = await read("Song");
+    const other = snapshotOf("Other");
+    const edit = await plan("Song", [{ kind: "removeMacro", slideIndex: 3, macro: "Louange" }]);
+    const change = edit.changes[0] as Extract<StructureChange, { kind: "removeMacro" }>;
+    const was = actionsOf("Song", change.cueUuid);
+    const run = await write([edit]);
+    expect(run.outcomes.map((o) => [o.written, o.reason, o.detail])).toEqual([[true, undefined, undefined]]);
+    const after = await read("Song");
+    expect(readStructure(after).slides[3].macros.map((m) => [m.actionIndex, m.name, m.enabled])).toEqual([[1, "Lumières", false]]);
+    expect(slides(after)).toEqual(slides(before));
+    expect(actionsOf("Song", change.cueUuid)).toEqual(was.filter((a) => a.uuid !== change.actionUuid));
+    expect(Buffer.from(snapshotOf("Other")).equals(Buffer.from(other))).toBe(true);
+  });
+
+  it("adds several macros to one slide and takes others off, a macro added beside one taken off, whichever are chosen", async () => {
+    const edit = await plan("Song", [
+      { kind: "addMacro", slideIndex: 5, macro: "Louange" },
+      { kind: "addMacro", slideIndex: 5, macro: "Bienvenue" },
+      { kind: "removeMacro", slideIndex: 4, macro: "Louange" },
+      { kind: "addMacro", slideIndex: 3, macro: "Bienvenue" },
+      { kind: "removeMacro", slideIndex: 3, macro: "Louange" },
+    ]);
+    const snapshot = snapshotOf("Song");
+    for (let mask = 1; mask < 1 << edit.changes.length; mask++) {
+      const chosen = edit.changes.filter((_, i) => mask & (1 << i));
+      expect(() => rehearseDatabaseEdit(snapshot, chosen), `changes ${mask.toString(2)}`).not.toThrow();
+    }
+    const run = await write([edit]);
+    expect(run.outcomes.map((o) => [o.written, o.reason, o.detail])).toEqual([[true, undefined, undefined]]);
+    const macros = readStructure(await read("Song")).slides.map((s) => s.macros.map((m) => m.name));
+    expect(macros[3]).toEqual(["Lumières", "Bienvenue"]);
+    expect(macros[4]).toEqual([]);
+    expect(macros[5]).toEqual(["Louange", "Bienvenue"]);
+  });
+
+  it("takes off a macro before the slide's own action, beside a line edited on that slide", async () => {
+    const edit = await plan("First", [{ kind: "removeMacro", slideIndex: 3, macro: "Louange" }]);
+    const document = (await ws.find(path.join(root, "Libraries", "Default", "First.pro")))!;
+    const doc = readPresentation(decodePresentation((await readForPlanning(ws, document)).bytes));
+    const box = doc.textBoxes.find((b) => b.slideIndex === 3)!;
+    const fixes = planLineEdits(doc, [{ boxIndex: box.boxIndex, lineIndex: 0, text: "Les mots changés" }]);
+    expect(() => rehearseDatabaseEdit(snapshotOf("First"), [...fixes, ...edit.changes])).not.toThrow();
+    const run = await write([{ ...edit, edits: [...fixes, ...edit.changes] }]);
+    expect(run.outcomes.map((o) => [o.written, o.reason, o.detail])).toEqual([[true, undefined, undefined]]);
+    const after = await read("First");
+    expect((slides(after)[3][1] as string[])[0]).toBe("Les mots changés");
+    expect(readStructure(after).slides[3].macros.map((m) => [m.actionIndex, m.name])).toEqual([[1, "Lumières"]]);
+  });
+
+  it("refuses at the lock a macro no longer on its slide, and writes nothing", async () => {
+    const edit = await plan("Song", [{ kind: "removeMacro", slideIndex: 1, macro: "Louange" }]);
+    await write([await plan("Song", [{ kind: "swapMacro", slideIndex: 1, from: "Louange", to: "Bienvenue" }])]);
+    const before = snapshotOf("Song");
+    const run = await write([edit]);
+    expect(run.outcomes.map((o) => [o.written, o.reason])).toEqual([[false, "stale"]]);
+    expect(Buffer.from(snapshotOf("Song")).equals(Buffer.from(before))).toBe(true);
+  });
+});

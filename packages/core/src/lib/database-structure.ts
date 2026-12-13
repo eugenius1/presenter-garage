@@ -68,6 +68,13 @@ export type StructureOp =
    */
   | { op: "deleteUuids"; path: LoroKey[]; key: string; uuid: string; count: number }
   /**
+   * Take out of the list under `key` in the map at `path` the one item whose
+   * own `uuid` is `uuid`: a macro's action taken off a slide. By what it
+   * holds rather than where, since an op before it can have put an item in
+   * the same list.
+   */
+  | { op: "deleteItem"; path: LoroKey[]; key: string; uuid: string }
+  /**
    * A copy of the map at `from`, every string in it naming an old uuid of
    * `renames` naming the new one instead, then `sets` made in it: put under
    * `key` in the map at `to`, which holds nothing there, or at position
@@ -315,6 +322,13 @@ export function applyOps(root: Json, ops: readonly StructureOp[]): void {
       case "deleteEntry":
         delete valueAt(root, op.path)[op.key];
         break;
+      case "deleteItem": {
+        const list: Json[] = valueAt(root, op.path)[op.key];
+        const at = list.flatMap((item, p) => (isObject(item) && typeof item.uuid === "string" && sameUuid(item.uuid, op.uuid) ? [p] : []));
+        if (at.length !== 1) throw new FixError("documentShape");
+        list.splice(at[0], 1);
+        break;
+      }
       case "deleteUuids": {
         const map = valueAt(root, op.path);
         map[op.key] = map[op.key].filter((item: Json) => !namesUuid(item, op.uuid));

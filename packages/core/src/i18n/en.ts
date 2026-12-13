@@ -721,6 +721,7 @@ export const en = {
     macroAdded: "Macro added: {name}, after the slide's other actions, switched on.",
     macroCollection: "The slide records it in collection {name}.",
     macroStored: "Stored as the macro on slide {n} is, any delay or label it has included, with its own uuid.",
+    macroRemoved: "Macro taken off: {name}, its action removed from the slide; the slide's other actions stay as they are.",
     slideMoved: "Slide moved: {from} → {to}. Its text, macros and everything else on it go with it.",
     slideCopied:
       "Slide copied: a new slide in {to}, the same as slide {n} as it will read once any other change to it that is ticked here is made, with uuids of its own. Slide {n} stays where it is.",
@@ -795,7 +796,7 @@ export const en = {
     markBlank: "∅ a blank line or a slide with no text",
     markChanged: "⟦n: …⟧ the line change n changes",
     markAdded: "⟦n: added⟧ where change n adds a line",
-    markHead: "⟦n: …⟧ on a group or macro, the one change n renames or swaps",
+    markHead: "⟦n: …⟧ on a group or macro, the one change n renames, swaps or takes off",
     markMacroAdded: "⟦n: + …⟧ a macro change n adds",
     markNote: "⟦n: …⟧ after a slide's heading, what change n does to that slide or puts beside it",
     markHolds: "> a slide holding a change",

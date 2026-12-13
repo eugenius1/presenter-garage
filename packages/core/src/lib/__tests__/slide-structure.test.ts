@@ -6,6 +6,8 @@ import {
   ownUuids,
   readStructure,
   StructureError,
+  type MacroAdd,
+  type MacroRemoval,
   type SlideDuplicate,
   type StructureChange,
   type StructureConfiguration,
@@ -290,6 +292,99 @@ describe("adding a macro", () => {
   });
 });
 
+describe("adding several macros to one slide", () => {
+  it("puts each after the last, and reads back as shown whichever of them are chosen", () => {
+    const bytes = song();
+    const changes = plan(bytes, [
+      { kind: "addMacro", slideIndex: 5, macro: "Louange" },
+      { kind: "addMacro", slideIndex: 5, macro: "Bienvenue" },
+      { kind: "addMacro", slideIndex: 5, macro: "Lumières" },
+    ]);
+    for (let mask = 1; mask < 1 << changes.length; mask++) {
+      const chosen = changes.filter((_, i) => mask & (1 << i));
+      expect(refusal(() => apply(bytes, chosen)), `changes ${mask.toString(2)}`).toBeUndefined();
+      expect(structureOf(apply(bytes, chosen)).slides[5].macros.map((m) => [m.actionIndex, m.name])).toEqual(
+        chosen.map((c, i) => [1 + i, (c as MacroAdd).macro.name])
+      );
+    }
+  });
+});
+
+describe("taking a macro off", () => {
+  it("takes its action out of the slide, leaving the slide's other actions and everything else as they were", () => {
+    const bytes = song();
+    const [change] = plan(bytes, [{ kind: "removeMacro", slideIndex: 3, macro: "Louange" }]);
+    expect(change).toMatchObject({ kind: "removeMacro", slideIndex: 3, actionIndex: 1, macroIndex: 0, macro: { name: "Louange", uuid: MACROS.louange.uuid } });
+    const after = apply(bytes, [change]);
+    // The switched-off macro after it moves up one, and stays switched off.
+    expect(structureOf(after).slides[3].macros).toEqual([
+      { actionIndex: 1, uuid: MACROS.lumieres.uuid, name: "Lumières", actionName: "Lumières", enabled: false },
+    ]);
+    expect(structureOf(after).slides.map((s) => s.macros.length)).toEqual([1, 1, 1, 1, 1, 0, 1, 0]);
+    expect(texts(after)).toEqual(texts(bytes));
+  });
+
+  it("finds it by name or uuid, and takes off several on one slide, beside text edited there", () => {
+    // A macro before the slide's own action, so that taking it off moves the slide's.
+    const first = song((doc) => {
+      const gap = doc.cues.find((c: any) => c.name === "Gap");
+      gap.actions.unshift(gap.actions.splice(1, 1)[0]);
+    });
+    const doc = decodePresentation(first);
+    const box = readPresentation(doc).textBoxes.find((b) => b.slideIndex === 3)!;
+    const changes = planStructure(doc, [
+      { kind: "removeMacro", slideIndex: 3, macro: MACROS.louange.uuid.toUpperCase() },
+      { kind: "removeMacro", slideIndex: 3, macro: "Lumières" },
+    ], config);
+    const lines = planLineEdits(readPresentation(doc), [{ boxIndex: box.boxIndex, lineIndex: 0, text: "Les mots changés" }]);
+    for (let mask = 1; mask < 1 << 3; mask++) {
+      const chosen = [...changes, ...lines].filter((_, i) => mask & (1 << i));
+      expect(refusal(() => applyFixes(first, chosen)), `changes ${mask.toString(2)}`).toBeUndefined();
+    }
+    const after = applyFixes(first, [...changes, ...lines]);
+    expect(structureOf(after).slides[3].macros).toEqual([]);
+    expect(texts(after)[3][0]).toBe("Les mots changés");
+  });
+
+  it("refuses a macro the slide has not, one on an action with no uuid of its own, and the same macro twice", () => {
+    const bytes = song();
+    expect(refusal(() => plan(bytes, [{ kind: "removeMacro", slideIndex: 5, macro: "Louange" }]))).toBe("noSuchMacro");
+    const nameless = song((doc) => delete doc.cues.find((c: any) => c.name === "Leading").actions[1].uuid);
+    expect(refusal(() => plan(nameless, [{ kind: "removeMacro", slideIndex: 1, macro: "Louange" }]))).toBe("noUuid");
+    expect(refusal(() => plan(bytes, [
+      { kind: "removeMacro", slideIndex: 1, macro: "Louange" },
+      { kind: "removeMacro", slideIndex: 1, macro: "Louange" },
+    ]))).toBe("duplicate");
+    expect(refusal(() => plan(bytes, [
+      { kind: "swapMacro", slideIndex: 1, from: "Louange", to: "Bienvenue" },
+      { kind: "removeMacro", slideIndex: 1, macro: "Louange" },
+    ]))).toBe("duplicate");
+  });
+
+  it("refuses one another change needs: a slide removed or copied, a new slide's template, an added macro's shape", () => {
+    const bytes = song();
+    const refused = (requests: StructureRequest[]) => refusal(() => plan(bytes, requests));
+    const off: StructureRequest = { kind: "removeMacro", slideIndex: 1, macro: "Louange" };
+    expect(refused([off, { kind: "removeSlide", slideIndex: 1 }])).toBe("conflict");
+    expect(refused([off, { kind: "duplicateSlide", slideIndex: 1 }])).toBe("conflict");
+    expect(refused([off, { kind: "addSlide", like: 1, lines: ["Nouveau"] }])).toBe("conflict");
+    // Slide 1's Louange is the shape a Louange added elsewhere is stored as.
+    expect(refused([off, { kind: "addMacro", slideIndex: 5, macro: "Louange" }])).toBe("conflict");
+    // A macro added and another taken off one slide, and one moved slide relieved of its macro.
+    expect(refused([{ kind: "removeMacro", slideIndex: 3, macro: "Louange" }, { kind: "addMacro", slideIndex: 3, macro: "Bienvenue" }])).toBeUndefined();
+    expect(refused([off, { kind: "moveSlide", slideIndex: 1, toGroup: 2 }])).toBeUndefined();
+  });
+
+  it("refuses at apply time an action something has come to name since the plan, or one no longer triggering the macro", () => {
+    const bytes = song();
+    const [change] = plan(bytes, [{ kind: "removeMacro", slideIndex: 1, macro: "Louange" }]) as MacroRemoval[];
+    const named = song((doc) => (doc.cues[0].completion_target_uuid = { string: change.actionUuid }));
+    expect(refusal(() => apply(named, [change]))).toBe("stale");
+    const swapped = apply(bytes, plan(bytes, [{ kind: "swapMacro", slideIndex: 1, from: "Louange", to: "Bienvenue" }]));
+    expect(refusal(() => apply(swapped, [change]))).toBe("stale");
+  });
+});
+
 describe("changes chosen together", () => {
   it("refuses changes that need what another changes", () => {
     const bytes = song();
@@ -307,10 +402,9 @@ describe("changes chosen together", () => {
     expect(refused([{ kind: "moveSlide", slideIndex: 2, toGroup: 0 }, { kind: "removeSlide", slideIndex: 2 }])).toBe("duplicate");
   });
 
-  it("refuses a second change to one slide's macros beside a macro added, and taking out what something else names", () => {
+  it("refuses a macro added beside a swap on its slide, and taking out what something else names", () => {
     const bytes = song();
     const refused = (requests: StructureRequest[], with_ = bytes) => refusal(() => plan(with_, requests));
-    expect(refused([{ kind: "addMacro", slideIndex: 5, macro: "Louange" }, { kind: "addMacro", slideIndex: 5, macro: "Bienvenue" }])).toBe("conflict");
     expect(refused([{ kind: "swapMacro", slideIndex: 2, from: "Louange", to: "Bienvenue" }, { kind: "addMacro", slideIndex: 2, macro: "Bienvenue" }])).toBe("conflict");
     // Another slide's completion goes to the slide to remove.
     const pointed = song((doc) => (doc.cues[0].completion_target_uuid = { string: doc.cues.find((c: any) => c.name === "Gap").uuid.string }));
@@ -344,6 +438,8 @@ describe("changes chosen together", () => {
       { kind: "addMacro", slideIndex: 7, macro: "Bienvenue" },
       { kind: "renameGroup", groupIndex: 1, name: "Refrain" },
       { kind: "swapMacro", slideIndex: 2, from: "Louange", to: "Bienvenue" },
+      { kind: "addMacro", slideIndex: 7, macro: "Louange" },
+      { kind: "removeMacro", slideIndex: 4, macro: "Louange" },
     ]);
     // Every subset: applyFixes compares the whole structure and every line with what it promised.
     for (let mask = 1; mask < 1 << changes.length; mask++) {

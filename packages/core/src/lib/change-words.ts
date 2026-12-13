@@ -79,6 +79,7 @@ export function changeWords({ t, f, plural, list }: I18n) {
       case "addSlide":
         return f(c.newSlideAt, { group: q(change.to.group) });
       case "addMacro":
+      case "removeMacro":
       case "swapMacro":
       case "duplicateSlide":
       case "applyStyle":
@@ -95,6 +96,8 @@ export function changeWords({ t, f, plural, list }: I18n) {
           ...(change.collection ? [f(c.macroCollection, { name: q(change.collection) })] : []),
           f(c.macroStored, { n: change.like + 1 }),
         ].join(" ");
+      case "removeMacro":
+        return f(c.macroRemoved, { name: q(change.macro) });
       case "moveSlide": {
         const from = change.from.beforeSlide === undefined ? f(c.lastSlideOf, { group: q(change.from.group) }) : f(c.beforeSlide, { group: q(change.from.group), n: change.from.beforeSlide + 1 });
         return f(c.slideMoved, { from, to: place(change.to) });

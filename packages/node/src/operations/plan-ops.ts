@@ -1,8 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { createI18n, LANGUAGES, type Lang } from "@presenter-garage/core/i18n/core";
-import { isLine } from "@presenter-garage/core/lib/edit";
+import { LANGUAGES, type Lang } from "@presenter-garage/core/i18n/core";
 import { MAX_CONTEXT_SLIDES } from "@presenter-garage/core/lib/change-view";
 import {
   FORM_CONTEXT_SLIDES,
@@ -12,7 +11,6 @@ import {
   PAGE_CONTEXT_SLIDES,
   planFiles,
   planView,
-  type AppliedFile,
   type PlannedFile,
   type PlanShown,
   type RequestedChange,
@@ -21,14 +19,16 @@ import { absoluteFolder } from "../commands/out-folder";
 import { planSync, readSyncInput, writeSync } from "../commands/sync";
 import { thisComputerPeer } from "../database-peer";
 import { planRevert } from "../database-revert";
-import { changeNumbers, chosenNow, createReview, needNewPlan, readReview, writtenIn, type Review } from "../review";
+import { createReview, type Review } from "../review";
 import type { OpenedWorkspace } from "../session";
 import { UserError, openRoots } from "../workspace";
 import { openBackupDir } from "../write";
-import { defineOperation, readIn, readWhole, writeWhole, type OperationContext } from "./operation";
+import { defineOperation, readWhole, type OperationContext } from "./operation";
+import { reviewSummary } from "./review-ops";
 import { absolutePath, doubtAbout } from "./out-ops";
 import { restylesOf } from "../style-source";
 import { APPLY_STYLES, APPLY_STYLES_SAID } from "./styles";
+import { bySlide, groupsNamed, RENAME_GROUPS_NAMED, SLIDES } from "./plan-requests";
 
 /**
  * Planning slide edits, and the review folders a person chooses them in.
@@ -45,46 +45,6 @@ export async function editable(ctx: Pick<OperationContext, "session">): Promise<
   const open = await ctx.session.get();
   if (!open.backupDir) throw new UserError(`Slide text cannot be edited in ${open.root}: ${open.notes.join(" ")}`);
   return open as EditableWorkspace;
-}
-
-/** An outcome for the model: each refusal said in the app's own English sentence, the system's words after it. */
-export function sayRefusals<R extends { files: Pick<AppliedFile, "reason" | "detail">[] }>(run: R): R {
-  const refusals = createI18n("en").t.tools.presentations.refusals;
-  return { ...run, files: run.files.map((file) => (file.reason ? { ...file, detail: [refusals[file.reason], file.detail].filter(Boolean).join(": ") } : file)) };
-}
-
-/** A review in counts, for a model: never its lines, which stay on disk. */
-export function reviewSummary(review: Review) {
-  const lines = review.plan.files.reduce((sum, f) => sum + f.edits.filter(({ edit }) => isLine(edit)).length, 0);
-  const structural = review.plan.files.reduce((sum, f) => sum + f.edits.filter(({ edit }) => !isLine(edit)).length, 0);
-  return {
-    review: review.folder,
-    presentations: review.plan.files.length,
-    changes: { lines, structural },
-    chosen: chosenNow(review).size,
-    written: writtenIn(review).size,
-    /** Whether the page has ever shown it to the person; nothing is applied until it has. */
-    shown: review.choices.shown !== undefined,
-  };
-}
-
-/**
- * The changes numbered `wanted`, as plan_edits said them -- a line with the
- * box and line it is at, which a new plan names it by -- each with whether it
- * was left ticked.
- */
-function described(review: Review, wanted: ReadonlySet<number>) {
-  return planView(review.plan).flatMap((file) =>
-    [...file.lines, ...file.changes]
-      .filter(({ n }) => wanted.has(n))
-      .map((change) => ({ path: file.path, presentation: file.name, ...change, ticked: review.choices.changes[change.n]?.ticked === true }))
-  );
-}
-
-/** Every change the person left a note on, said briefly, with whether it was left ticked. */
-export function reviewNotes(review: Review) {
-  const noted = new Set(changeNumbers(review.plan).filter((n) => review.choices.changes[n]?.note));
-  return described(review, noted).map((change) => ({ ...change, note: review.choices.changes[change.n].note! }));
 }
 
 /** A review just made, put in front of the person where the surface can, and said in counts. */
@@ -152,7 +112,8 @@ export const planEdits = defineOperation({
   title: "Plan slide edits",
   description:
     "Work out changes to slides, writing nothing: their text (`edits`), and their structure -- a group renamed " +
-    "(`renameGroups`), a macro on a slide swapped for another (`swapMacros`) or added to it (`addMacros`), a slide moved " +
+    "(`renameGroups`), or every group of one name renamed (`renameGroupsNamed`), a macro on a slide swapped for another " +
+    "(`swapMacros`), added to it (`addMacros`) or taken off it (`removeMacros`), a slide moved " +
     "(`moveSlides`), copied (`duplicateSlides`) or removed (`removeSlides`), a new slide added with its own words " +
     "(`addSlides`), a group left empty dropped (`dropGroups`), slides given a theme style's or another slide's look " +
     "(`applyStyles`). " +
@@ -163,9 +124,14 @@ export const planEdits = defineOperation({
     "side of one line read in the order given. Line indexes always name lines as they read now, before " +
     "any edit. A group is named by its `groupIndex` in read_presentation's `groups`, and renamed to exactly " +
     "the name given (a non-breaking space is a different name); a name in ProPresenter's configured groups " +
-    "(read_configuration) brings that group's colour with it. A macro is named on its slide by name or uuid, " +
-    "and swapped for a configured macro, named the same way; an added macro goes after the slide's other actions, stored " +
-    "as a macro on another slide of the presentation is (with none, it cannot be added). A slide and the slide it goes " +
+    "(read_configuration) brings that group's colour with it. `renameGroupsNamed` finds every group named exactly " +
+    "`from`, in the whole workspace or the `presentations` listed, and renames each to `to`, which must be a configured " +
+    "group's name: one change, and one tick box, a group. A macro is named on its slide by name or uuid, " +
+    "and swapped for a configured macro, named the same way, or taken off, the slide's other actions left as they are; " +
+    "an added macro goes after the slide's other actions, stored " +
+    "as a macro on another slide of the presentation is (with none, it cannot be added), and several can be added to one " +
+    "slide. A macro change names its slide by `slideIndex`, or several by `slides`, e.g. [3, { from: 5, to: 9 }], both " +
+    "ends included: one change, and one tick box, a slide. A slide and the slide it goes " +
     "before are named by `slideIndex`, a group by `groupIndex`, all as read now: a slide moved or copied goes into " +
     "`toGroup`, before `beforeSlide` (a slide of that group) or at the group's end; a copy with neither goes right after " +
     "its slide. A new slide is made from slide `like`, its look, macros and other boxes kept and the first of its text " +
@@ -203,11 +169,15 @@ export const planEdits = defineOperation({
       )
       .max(MAX_REVIEW_LINES)
       .optional(),
+    renameGroupsNamed: RENAME_GROUPS_NAMED.describe(
+      "Every group of one name renamed, across the workspace or the presentations listed, each its own change."
+    ),
     swapMacros: z
       .array(
         z.object({
           path: file,
-          slideIndex: index,
+          slideIndex: index.optional(),
+          slides: SLIDES,
           from: z.string().describe("The macro on the slide to replace, by name or uuid."),
           to: z.string().describe("The configured macro to put in its place, by name or uuid."),
         })
@@ -215,7 +185,11 @@ export const planEdits = defineOperation({
       .max(MAX_REVIEW_LINES)
       .optional(),
     addMacros: z
-      .array(z.object({ path: file, slideIndex: index, macro: z.string().describe("The configured macro to add, by name or uuid.") }))
+      .array(z.object({ path: file, slideIndex: index.optional(), slides: SLIDES, macro: z.string().describe("The configured macro to add, by name or uuid.") }))
+      .max(MAX_REVIEW_LINES)
+      .optional(),
+    removeMacros: z
+      .array(z.object({ path: file, slideIndex: index.optional(), slides: SLIDES, macro: z.string().describe("The macro on the slide to take off, by name or uuid.") }))
       .max(MAX_REVIEW_LINES)
       .optional(),
     moveSlides: z
@@ -268,10 +242,14 @@ export const planEdits = defineOperation({
     const { edits = [], review, contextSlides, lang } = args;
     const open = await editable(ctx);
     const { shown, radius } = showing({ contextSlides, lang });
+    const max = review !== undefined ? MAX_REVIEW_LINES : MAX_PLAN_LINES;
+    const named = await groupsNamed([open.root], args.renameGroupsNamed);
     const structural: RequestedChange[] = [
       ...(args.renameGroups ?? []).map((r) => ({ kind: "renameGroup" as const, ...r })),
-      ...(args.swapMacros ?? []).map((r) => ({ kind: "swapMacro" as const, ...r })),
-      ...(args.addMacros ?? []).map((r) => ({ kind: "addMacro" as const, ...r })),
+      ...named.requests,
+      ...bySlide(args.swapMacros, max).map((r) => ({ kind: "swapMacro" as const, ...r })),
+      ...bySlide(args.addMacros, max).map((r) => ({ kind: "addMacro" as const, ...r })),
+      ...bySlide(args.removeMacros, max).map((r) => ({ kind: "removeMacro" as const, ...r })),
       ...(args.moveSlides ?? []).map((r) => ({ kind: "moveSlide" as const, ...r })),
       ...(args.duplicateSlides ?? []).map((r) => ({ kind: "duplicateSlide" as const, ...r })),
       ...(args.addSlides ?? []).map((r) => ({ kind: "addSlide" as const, ...r })),
@@ -285,7 +263,7 @@ export const planEdits = defineOperation({
       structural.push(...requests);
       restyles.push(report);
     }
-    const said = restyles.length > 0 ? { restyles } : {};
+    const said = { ...(restyles.length > 0 && { restyles }), ...(named.reports.length > 0 && { renamedByName: named.reports }) };
     if (review !== undefined) {
       return { ...(await reviewed(ctx, open, await planFiles([open.root], edits, structural, MAX_REVIEW_LINES, radius), review, shown)), ...said };
     }
@@ -389,83 +367,6 @@ export const planSyncOp = defineOperation({
     const written = await writeSync(dir, result, workspaces, { root: open.root, backupDir: open.backupDir }, ctx.reviewsDir);
     const shown = written.review ? await presented(ctx, written.review) : { out: written.out };
     return { answer, ...shown, sync: written.summary, report: written.files };
-  },
-});
-
-const FOLDER = z.string().describe("The review folder a plan made with `review`, as an absolute path: the answer's `review`.");
-
-export const openReview = defineOperation({
-  name: "open_review",
-  title: "Open a review of slide edits",
-  description:
-    "Show the person a review folder's page again -- after a break, or in a new session -- with their choices " +
-    "as they left them. Writes no ProPresenter file; the page records in the review that it was shown, and keeps a " +
-    "read-only copy of itself, review.html, in the folder, for the person to look at or send. Answers with the page's " +
-    "`url`, whether it reached the person, what to do next, and counts. Never tick, untick or note anything for the " +
-    "person, and never edit the review folder's files: the choices are theirs.",
-  input: { folder: FOLDER },
-  touches: "plans",
-  editing: true,
-  async run({ folder }, ctx) {
-    if (!ctx.present) throw new UserError("A review's page can only be shown by the MCP server.");
-    const { url, opened, next } = await ctx.present(await readReview(folder, ctx.reviewsDir));
-    // Read again: the person may have changed their choices while the page was being put in front of them.
-    const review = await readReview(folder, ctx.reviewsDir);
-    return {
-      url,
-      opened,
-      next,
-      changes: changeNumbers(review.plan).length,
-      chosen: chosenNow(review).size,
-      written: writtenIn(review).size,
-      notes: reviewNotes(review).length,
-    };
-  },
-});
-
-export const readReviewOp = defineOperation({
-  name: "read_review",
-  title: "Read a review's choices and notes",
-  description:
-    "Read where a review stands, writing nothing: how many changes there are, chosen and written; every change the " +
-    "person left a note on, said briefly, with whether they left it ticked; how many changes are in a presentation an " +
-    "earlier apply wrote, and so need a new plan; and what the last apply did. Read the notes before planning again: " +
-    "they say why a change was unticked, or what else to change, and may say a rule is wrong.",
-  input: { folder: FOLDER },
-  touches: "reads",
-  editing: true,
-  grows: { keys: ["notes"], page: 50 },
-  async run({ folder }, ctx) {
-    const review = await readReview(folder, ctx.reviewsDir);
-    const last = review.runs.at(-1);
-    return {
-      ...reviewSummary(review),
-      // In a presentation an earlier apply wrote: plan these again to make them.
-      needNewPlan: needNewPlan(review).length,
-      ...(last && {
-        lastApply: {
-          at: last.at,
-          written: last.written.length,
-          // Each refusal said as apply_edits says it: the page says its own in the person's language.
-          files: sayRefusals({ files: last.files.map(({ name, written, reason, detail }) => ({ name, written, reason, detail })) }).files,
-        },
-      }),
-      notes: reviewNotes(review),
-    };
-  },
-  // Everything, for the person or a later look: every run, and every change that needs a new plan.
-  async writeOut({ folder }, ctx, out) {
-    // Taken before the review is read: one switched to meanwhile is refused, not missed.
-    const read = readIn(ctx.session);
-    const review = await readReview(folder, ctx.reviewsDir);
-    const whole = {
-      ...reviewSummary(review),
-      needNewPlan: described(review, new Set(needNewPlan(review))),
-      runs: review.runs.map((run) => ({ ...run, files: sayRefusals(run).files })),
-      notes: reviewNotes(review),
-    };
-    // Kept out of the workspace open as well as the review's own, which can be another.
-    return writeWhole("read_review", ["needNewPlan", "runs", "notes"], whole, out, read, [review.root]);
   },
 });
 

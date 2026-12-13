@@ -212,7 +212,7 @@ export const applyStyle: StructureKind<StyleApply> = {
   slides: (change) => [change.slideIndex],
 
   footprint(change, at) {
-    const slide = [...at.cue(change.cueUuid), "actions", change.actionIndex, "slide", "presentation"];
+    const slide = [...at.action(change.cueUuid, change.actionIndex), "slide", "presentation"];
     return [...REPLACED.map((field) => [...slide, "base_slide", field]), [...slide, "template_guidelines"]];
   },
 

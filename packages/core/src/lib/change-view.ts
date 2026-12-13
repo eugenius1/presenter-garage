@@ -148,6 +148,7 @@ function marksOn(at: number, change: PlannedChange): SlideMark[] {
     case "dropGroup":
       return change.slides.includes(at) ? [{ n, kind: "groupDropped" }] : [];
     case "swapMacro":
+    case "removeMacro":
       return change.slideIndex === at ? [{ n, kind: "macro", index: change.macroIndex }] : [];
     case "addMacro":
       return change.slideIndex === at ? [{ n, kind: "macroAdded", name: change.macro }] : [];

@@ -735,6 +735,7 @@ export const fr: Dictionary = {
     macroAdded: "Macro ajoutée : {name}, après les autres actions de la diapositive, activée.",
     macroCollection: "La diapositive l'enregistre dans la collection {name}.",
     macroStored: "Enregistrée comme l'est la macro de la diapositive {n}, avec son délai ou son libellé s'il y en a, et son propre uuid.",
+    macroRemoved: "Macro retirée : {name}, son action enlevée de la diapositive ; les autres actions de la diapositive restent telles quelles.",
     slideMoved: "Diapositive déplacée : {from} → {to}. Son texte, ses macros et tout ce qu'elle porte la suivent.",
     slideCopied:
       "Diapositive copiée : une nouvelle diapositive dans {to}, identique à la diapositive {n} telle qu'elle se lira une fois faite toute autre modification cochée ici qui la touche, avec ses propres uuid. La diapositive {n} reste où elle est.",
@@ -805,7 +806,7 @@ export const fr: Dictionary = {
     markBlank: "∅ une ligne vide ou une diapositive sans texte",
     markChanged: "⟦n: …⟧ la ligne que change la modification n",
     markAdded: "⟦n: ajoutée⟧ là où la modification n ajoute une ligne",
-    markHead: "⟦n: …⟧ sur un groupe ou une macro, celui ou celle que la modification n renomme ou remplace",
+    markHead: "⟦n: …⟧ sur un groupe ou une macro, celui ou celle que la modification n renomme, remplace ou retire",
     markMacroAdded: "⟦n: + …⟧ une macro qu'ajoute la modification n",
     markNote: "⟦n: …⟧ après l'en-tête d'une diapositive, ce que la modification n fait à cette diapositive ou met à côté",
     markHolds: "> une diapositive qui porte une modification",

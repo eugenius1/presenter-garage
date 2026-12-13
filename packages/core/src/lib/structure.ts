@@ -182,8 +182,14 @@ export interface MacroAdd {
   slideIndex: number;
   cueUuid: string;
   groupName?: string;
-  /** Where the new action goes among the cue's actions: after the last. */
+  /**
+   * Where the new action goes among the cue's actions: after the last, as
+   * planned, every macro added to one slide alike; `inOrder()` numbers each
+   * on by the ones made before it in the same run.
+   */
   actionIndex: number;
+  /** Set by `inOrder()` alone: how many macros the run adds to the slide before this one. */
+  addedBefore?: number;
   /**
    * The uuids the copied action gives things of its own, with the new one
    * the new action gives each, the action's own first.
@@ -196,6 +202,26 @@ export interface MacroAdd {
    * slide has one, or else the first macro action in the presentation.
    */
   template: { slideIndex: number; cueUuid: string; actionIndex: number };
+}
+
+/**
+ * A macro taken off a slide: its action taken out of the cue, every other
+ * action left as it is. The action is found by its own uuid, which no other
+ * change on the slide moves; the macro it triggers, as recorded, says it is
+ * still the one planned.
+ */
+export interface MacroRemoval {
+  kind: "removeMacro";
+  slideIndex: number;
+  cueUuid: string;
+  groupName?: string;
+  /** Position among the cue's actions, as read. */
+  actionIndex: number;
+  /** Position among the slide's macros, as a slide's macros are listed. */
+  macroIndex: number;
+  /** The action's own uuid, held by no other action of the cue. */
+  actionUuid: string;
+  macro: MacroRef;
 }
 
 /** Where a slide goes: into a group, before one of its slides or at its end. */
@@ -349,7 +375,7 @@ export interface StyleApply {
 }
 
 /** A change to a presentation that is not slide text. */
-export type StructureChange = GroupRename | MacroSwap | MacroAdd | SlideMove | SlideDuplicate | SlideAdd | SlideRemoval | GroupDrop | StyleApply;
+export type StructureChange = GroupRename | MacroSwap | MacroAdd | MacroRemoval | SlideMove | SlideDuplicate | SlideAdd | SlideRemoval | GroupDrop | StyleApply;
 
 /** A structural change as asked for, by a model or a person, before it is planned. */
 export type StructureRequest =
@@ -359,6 +385,8 @@ export type StructureRequest =
   | { kind: "swapMacro"; slideIndex: number; from: string; to: string }
   /** `macro` names a configured macro, by name or uuid. */
   | { kind: "addMacro"; slideIndex: number; macro: string }
+  /** `macro` names a macro on the slide, by name or uuid. */
+  | { kind: "removeMacro"; slideIndex: number; macro: string }
   /**
    * To the end of group `toGroup`, or before slide `beforeSlide` (in that
    * group, which `toGroup` may then leave out).
@@ -386,7 +414,7 @@ export type StructureRequest =
  * Why a structural change could not be planned.
  *
  * - `noSuchGroup`, `noSuchSlide`: the presentation has no such group or slide.
- * - `duplicate`: two changes name the same group, the same macro on a slide, or move or remove the same slide.
+ * - `duplicate`: two changes name the same group, the same macro on a slide (to swap or take off), or move or remove the same slide.
  * - `unchanged`: the group or the macro is already what was asked for, the slide already where it would go, or the slide already triggers that macro.
  * - `badName`: an empty name, or one holding a line break or another control character.
  * - `noSuchMacro`: the slide triggers no macro by that name or uuid.
@@ -403,9 +431,9 @@ export type StructureRequest =
  * - `badText`: a new slide's words are none, or a line holds a line break or another control character.
  * - `slideText`: the text box a new slide is made from cannot be made to read its words (`EditError`).
  * - `placement`: the presentation's slides are not each in exactly one group, once, so where a slide is or goes is not plain.
- * - `noUuid`: a slide or group the change needs to name has no uuid.
+ * - `noUuid`: a slide or group the change needs to name has no uuid, or a macro to take off is on an action with none of its own.
  * - `noPlace`: no place was given for the slide, or the slide to put it before is not in the group named.
- * - `conflict`: one change needs a slide or group as another change leaves it: a slide placed beside one that is moved or removed (a copy placed after its own slide included), a slide copied or given a macro that is removed, or copied as well as given a macro, a new slide's template whose macro is swapped, a slide given a macro whose macros another change also changes, a group renamed that is dropped.
+ * - `conflict`: one change needs a slide or group as another change leaves it: a slide placed beside one that is moved or removed (a copy placed after its own slide included), a slide copied or given or relieved of a macro that is removed, or copied as well as given or relieved of a macro, a new slide's template whose macro is swapped or taken off, a slide given a macro whose macro another change swaps, a group renamed that is dropped.
  * - `referenced`: something else in the presentation names the slide or group to take out, which would be left naming nothing.
  * - `notEmpty`: the group to drop still holds slides once the plan's other changes are made.
  * - `changed`: the presentation is no longer as it was read when the slide to restyle was chosen.

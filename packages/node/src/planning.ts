@@ -107,6 +107,7 @@ function requestSite(request: StructureRequest): string {
     case "swapMacro":
       return `slide ${request.slideIndex}, macro “${request.from}”`;
     case "addMacro":
+    case "removeMacro":
       return `slide ${request.slideIndex}, macro “${request.macro}”`;
     case "addSlide":
       return `a new slide like slide ${request.like}`;

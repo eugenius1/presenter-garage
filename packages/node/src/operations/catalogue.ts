@@ -9,7 +9,8 @@ import {
   readPresentationOp,
 } from "./read-ops";
 import { checkPresentationsOp, readRulesOp, saveRulesOp } from "./rules-ops";
-import { applyEdits, openReview, planEdits, planRevertOp, planSyncOp, readReviewOp } from "./plan-ops";
+import { applyEdits, planEdits, planRevertOp, planSyncOp } from "./plan-ops";
+import { openReview, readReviewOp } from "./review-ops";
 import { compareWorkspaces, exportWorkspace, findDuplicates } from "./out-ops";
 
 export * from "./operation";
