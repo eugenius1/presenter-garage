@@ -116,6 +116,19 @@ describe("where ProPresenter's list cannot be read", () => {
     expect(macroSource(configured, raw)).toBe(configured);
   });
 
+  it("keeps each collection the slides record a macro in, once", () => {
+    const doc = decodePresentation(syntheticMacroSong()) as any;
+    const louanges = doc.cues.flatMap((cue: any) => (cue.actions ?? []).filter((a: any) => a.macro?.identification?.parameter_name === "Louange"));
+    expect(louanges.length).toBeGreaterThan(2);
+    const collection = (name: string, uuid: string) => ({ parameter_name: name, parameter_uuid: { string: uuid } });
+    louanges.forEach((action: any, i: number) => {
+      action.macro.identification.parent_collection = i === 0 ? collection("Culte", "c0000000-0000-4000-8000-000000000002") : collection("Default", "C0000000-0000-4000-8000-000000000001");
+    });
+    const louange = macroSource({}, opened(encodePresentation(doc)).raw).macros?.find((m) => m.name === "Louange");
+    expect(louange?.collections).toEqual(["Culte", "Default"]);
+    expect(louange?.collectionRefs?.map((c) => c.uuid?.toLowerCase())).toEqual(["c0000000-0000-4000-8000-000000000002", "c0000000-0000-4000-8000-000000000001"]);
+  });
+
   it("leaves out a name the slides record with two uuids, since which macro it means cannot be told", () => {
     const doc = decodePresentation(syntheticMacroSong()) as any;
     const comma = doc.cues.find((cue: any) => cue.name === "Comma");
