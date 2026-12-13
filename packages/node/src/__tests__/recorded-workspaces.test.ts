@@ -65,6 +65,8 @@ describe("ProPresenter 20 and 21's record of its workspaces", () => {
     // Escaped one level less, or with a byte-order mark and a line ending, it reads the same.
     const plain = `Workspaces=${JSON.stringify([JSON.stringify({ Name: "Youth", Active: true, Path: WINDOWS_PATH })])};`;
     expect(parseProPaths(`\uFEFF${plain}\r\n`)).toEqual([{ name: "Youth", path: WINDOWS_PATH, active: true }]);
+    // Found among other settings, should the file keep any.
+    expect(parseProPaths(`Media=[];\r\n${plain}\r\nOther="x";`)).toEqual([{ name: "Youth", path: WINDOWS_PATH, active: true }]);
   });
 
   it("reads nothing from a proPaths file that does not parse, and skips an entry without a path", () => {
@@ -74,6 +76,9 @@ describe("ProPresenter 20 and 21's record of its workspaces", () => {
     expect(parseProPaths(proPaths([{ Name: "No path", Active: true }, { Active: true, Path: WINDOWS_PATH }]))).toEqual([
       { name: "", path: WINDOWS_PATH, active: true },
     ]);
+    // An entry that will not decode is left out, not the ones beside it.
+    const good = proPaths([{ Name: "Youth", Active: true, Path: WINDOWS_PATH }]);
+    expect(parseProPaths(good.replace('Workspaces=["', 'Workspaces=["{\\"", "'))).toEqual([{ name: "Youth", path: WINDOWS_PATH, active: true }]);
   });
 
   it("reads the userWorkspaces preference as ProPresenter 20 writes it", () => {
@@ -82,6 +87,8 @@ describe("ProPresenter 20 and 21's record of its workspaces", () => {
       { isActive: false, name: "ProPresenter", url: pathToFileURL(path.join(tmp, "Documents", "ProPresenter")).href + "/" },
       { isActive: true, name: "Youth", url: pathToFileURL(youth).href + "/" },
       { isActive: false, name: "Web", url: "https://example.com/" },
+      // One that names no path this system can have (an encoded slash): left out rather than losing the rest.
+      { isActive: false, name: "Odd", url: "file:///Volumes/a%2Fb/" },
     ]);
     const read = parseUserWorkspaces(text);
     expect(read.map((w) => [w.name, w.active])).toEqual([

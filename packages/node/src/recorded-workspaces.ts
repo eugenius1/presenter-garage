@@ -64,42 +64,60 @@ function unwrap(value: unknown): unknown {
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** The workspaces `PathSettings.proPaths` lists. Empty for anything that does not read as one. */
+/** Each entry a reader makes of one, skipping any it cannot make sense of rather than losing the rest with it. */
+function eachEntry(entries: unknown, read: (entry: unknown) => RecordedWorkspace | undefined): RecordedWorkspace[] {
+  if (!Array.isArray(entries)) return [];
+  return entries.flatMap((entry) => {
+    try {
+      const found = read(entry);
+      return found ? [found] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/**
+ * The workspaces `PathSettings.proPaths` lists. Empty for anything that does
+ * not read as one. The `Workspaces` line is found wherever it is, in case
+ * the file keeps other settings beside it.
+ */
 export function parseProPaths(text: string): RecordedWorkspace[] {
-  const list = /^\s*Workspaces\s*=\s*(\[[\s\S]*\])\s*;?\s*$/.exec(text.replace(/^﻿/, ""));
+  const list = /^\s*Workspaces\s*=\s*(\[.*\])\s*;?\s*$/m.exec(text.replace(/^\uFEFF/, ""));
   if (!list) return [];
+  let entries: unknown;
   try {
-    const entries = JSON.parse(list[1]) as unknown;
-    if (!Array.isArray(entries)) return [];
-    return entries.map(unwrap).flatMap((entry) =>
-      isObject(entry) && typeof entry.Path === "string" && entry.Path !== ""
-        ? [{ name: typeof entry.Name === "string" ? entry.Name : "", path: entry.Path, active: entry.Active === true }]
-        : []
-    );
+    entries = JSON.parse(list[1]);
   } catch {
     return [];
   }
+  return eachEntry(entries, (raw) => {
+    const entry = unwrap(raw);
+    if (!isObject(entry) || typeof entry.Path !== "string" || entry.Path === "") return undefined;
+    return { name: typeof entry.Name === "string" ? entry.Name : "", path: entry.Path, active: entry.Active === true };
+  });
 }
 
 /**
  * The workspaces the `userWorkspaces` preference lists, from the preferences
  * as `defaults export` prints them: an XML property list, the value a
- * `<data>` element of base64. Empty for anything that does not read as one,
- * and for a url that is not a file's.
+ * `<data>` element of base64. Empty for anything that does not read as one;
+ * an entry whose url is not a local file's is left out.
  */
 export function parseUserWorkspaces(plist: string): RecordedWorkspace[] {
   const data = /<key>userWorkspaces<\/key>\s*<data>([^<]*)<\/data>/.exec(plist);
   if (!data) return [];
+  let entries: unknown;
   try {
-    const entries = JSON.parse(Buffer.from(data[1].replace(/\s+/g, ""), "base64").toString("utf8")) as unknown;
-    if (!Array.isArray(entries)) return [];
-    return entries.flatMap((entry) => {
-      if (!isObject(entry) || typeof entry.url !== "string" || !entry.url.startsWith("file:")) return [];
-      return [{ name: typeof entry.name === "string" ? entry.name : "", path: fileURLToPath(entry.url), active: entry.isActive === true }];
-    });
+    entries = JSON.parse(Buffer.from(data[1].replace(/\s+/g, ""), "base64").toString("utf8"));
   } catch {
     return [];
   }
+  return eachEntry(entries, (entry) => {
+    if (!isObject(entry) || typeof entry.url !== "string" || !entry.url.startsWith("file:")) return undefined;
+    // Throws for a url no local path can be made of (another host's, on macOS), which is left out.
+    return { name: typeof entry.name === "string" ? entry.name : "", path: fileURLToPath(entry.url), active: entry.isActive === true };
+  });
 }
 
 /**
