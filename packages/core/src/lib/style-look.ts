@@ -5,6 +5,7 @@ import { messageType } from "./decode";
 import { formatColor } from "./model";
 import { shownBounds } from "./presentation";
 import { decodeRtf, extractLines } from "./rtf";
+import { isUuidKey, lookCode, lookPropertyAt, NO_CODE, NOT_LOOK } from "./look-fields";
 import { RTF_KINDS, rtfLook, type RtfKind, type RtfLook } from "./rtf-look";
 import { isTextElement, restyleRtf, slideOf, wordSources, type SlideStyle } from "./style";
 
@@ -250,6 +251,14 @@ export interface LookChange {
    * name (`change-words.ts`), where `was` and `now` give it as "—".
    */
   order?: { was: OrderName[]; now: OrderName[] };
+  /**
+   * For a property whose value is a code -- an enum's value, a oneof's
+   * choice, a set of flags -- each value as the codes it holds, paired as
+   * `was` and `now` are, `null` for an element only one side has: said in
+   * a person's language (`change-words.ts`), where `was` and `now` give
+   * the number the file holds.
+   */
+  codes?: { was: (string[] | null)[]; now: (string[] | null)[] };
 }
 
 /**
@@ -269,7 +278,8 @@ export type OrderName = { kind: "textBox" | "otherElement"; n: number; name?: st
  * and as it would be: what a person is shown to choose by. A box font that
  * is another font is among them, though the rule only notes it: restyling
  * changes it all the same. Values are said as the file holds them, numbers
- * rounded, a colour as `rgb()`; where several elements differ in one
+ * rounded, a colour as `rgb()`, a code kept as data too (`codes`) to be
+ * said in words; where several elements differ in one
  * property, each pair is said, apart by " | ".
  */
 export function lookChanges(slide: any, style: SlideStyle): LookChange[] {
@@ -316,7 +326,10 @@ export function lookChanges(slide: any, style: SlideStyle): LookChange[] {
     const was: string[] = [];
     const now: string[] = [];
     const each = (a: string, b: string) => {
-      if (a !== b) was.push(a), now.push(b);
+      if (a === b) return false;
+      was.push(a);
+      now.push(b);
+      return true;
     };
     if (property.startsWith("rtf.")) {
       const kind = property.slice(4) as RtfKind;
@@ -340,10 +353,21 @@ export function lookChanges(slide: any, style: SlideStyle): LookChange[] {
       return { property, ...pairs(was, now) };
     }
     const at = property.split(".");
+    const code = lookCode(property);
+    const codes = { was: [] as (string[] | null)[], now: [] as (string[] | null)[] };
+    // An element only one side has holds no code at all, which is not the same as a field left at its default.
+    // A list's items each keep their place, one holding no code said as such, so two lists in another order never read alike.
+    const codesOf = (value: unknown): string[] => (Array.isArray(value) ? value.flatMap((item) => (codesOf(item).length > 0 ? codesOf(item) : [NO_CODE])) : code!(value));
+    const coded = (plain: any) => (plain === undefined ? null : codesOf(valueAt(plain, at)));
+    const pair = (a: any, b: any) => {
+      if (!each(said(valueAt(a, at)), said(valueAt(b, at))) || !code) return;
+      codes.was.push(coded(a));
+      codes.now.push(coded(b));
+    };
     const plain = (wrapper: any) => wrapper && plainElement(wrapper);
-    for (const i of across(mine.text, theirs.text)) each(said(valueAt(plain(mine.text[i]), at)), said(valueAt(theirs.text[i]?.plain, at)));
-    for (const i of across(mine.other, theirs.other)) each(said(valueAt(plain(mine.other[i]), at)), said(valueAt(theirs.other[i]?.plain, at)));
-    return { property, ...pairs(was, now) };
+    for (const i of across(mine.text, theirs.text)) pair(plain(mine.text[i]), theirs.text[i]?.plain);
+    for (const i of across(mine.other, theirs.other)) pair(plain(mine.other[i]), theirs.other[i]?.plain);
+    return { property, ...pairs(was, now), ...(code && { codes }) };
   });
 }
 
@@ -366,7 +390,9 @@ function runs(values: readonly string[]): string[] {
   return out.map(({ value, count }) => (count > 1 ? `${value} ×${count}` : value));
 }
 
-const valueAt = (value: any, path: readonly string[]): unknown => path.reduce((at, key) => (at && typeof at === "object" ? at[key] : undefined), value);
+/** The value at `path`, or, past a list, the list of each item's: a property inside a repeated message is said item by item. */
+const valueAt = (value: any, path: readonly string[]): unknown => path.reduce(step, value);
+const step = (at: any, key: string): unknown => (Array.isArray(at) ? at.map((item) => step(item, key)) : at && typeof at === "object" ? at[key] : undefined);
 
 /** A font as said: its family and face, or its name, and its size. */
 function fontSaid(font: any): string {
@@ -417,12 +443,11 @@ const PLAIN = { defaults: false, arrays: true, objects: true, enums: Number, lon
  */
 function plainElement(wrapper: any): any {
   const slide = SlideElement.toObject(SlideElement.fromObject(wrapper ?? {}), PLAIN);
-  delete slide.element;
   const plain = Element.toObject(Element.fromObject(wrapper?.element ?? {}), PLAIN);
-  delete plain.name;
-  delete plain.text?.rtf_data;
-  delete plain.text?.attributes?.custom_attributes;
-  delete plain.text?.attributes?.font;
+  for (const path of NOT_LOOK.element) {
+    deleteAt(slide, path);
+    deleteAt(plain, path);
+  }
   return withoutUuids({ ...slide, ...plain });
 }
 
@@ -433,10 +458,14 @@ function plainElement(wrapper: any): any {
  */
 function plainSlide(slide: any): any {
   const plain = Slide.toObject(Slide.fromObject(slide ?? {}), PLAIN);
-  delete plain.elements;
-  delete plain.element_build_order;
-  delete plain.guidelines;
+  for (const path of NOT_LOOK.slide) deleteAt(plain, path);
   return withoutUuids(plain);
+}
+
+/** `value` without the field at `path`, where it has one. */
+function deleteAt(value: any, path: readonly string[]): void {
+  const holder = valueAt(value, path.slice(0, -1));
+  if (holder && typeof holder === "object") delete (holder as Record<string, unknown>)[path.at(-1)!];
 }
 
 /** `value` without the uuids it names, at any depth: its own, and another's, as a build names its element's (`elementUUID`). */
@@ -444,16 +473,11 @@ function withoutUuids(value: any): any {
   if (Array.isArray(value)) return value.map(withoutUuids);
   if (!value || typeof value !== "object") return value;
   const out: Record<string, unknown> = {};
-  for (const [key, v] of Object.entries(value)) if (!/uuid$/i.test(key)) out[key] = withoutUuids(v);
+  for (const [key, v] of Object.entries(value)) if (!isUuidKey(key)) out[key] = withoutUuids(v);
   return out;
 }
 
-/**
- * Where two elements, or two slides, differ: each place named by its path,
- * down to two levels inside the text (`text.attributes.paragraph_style`) or
- * the slide (`slide.background_color`) and one elsewhere (`fill`), which is
- * as far as a person needs telling.
- */
+/** Where two elements, or two slides, differ: each place named by its path, as {@link lookPropertyAt} names it. */
 function diff(a: unknown, b: unknown, path: string[], found: Set<string>): void {
   if (isEmpty(a) && isEmpty(b)) return;
   // A number protobuf left out is 0: a frame at 0 on one side may read back
@@ -461,7 +485,7 @@ function diff(a: unknown, b: unknown, path: string[], found: Set<string>): void 
   if (typeof a === "number" && b === undefined) b = 0;
   if (typeof b === "number" && a === undefined) a = 0;
   if (typeof a === "number" && typeof b === "number") {
-    if (Math.abs(a - b) > TOLERANCE || Number.isNaN(a) !== Number.isNaN(b)) found.add(name(path));
+    if (Math.abs(a - b) > TOLERANCE || Number.isNaN(a) !== Number.isNaN(b)) found.add(lookPropertyAt(path));
     return;
   }
   const objects = (v: unknown) => (v === undefined || (typeof v === "object" && v !== null)) && !Array.isArray(v);
@@ -469,7 +493,7 @@ function diff(a: unknown, b: unknown, path: string[], found: Set<string>): void 
     const left = (a as unknown[] | undefined) ?? [];
     const right = (b as unknown[] | undefined) ?? [];
     if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) {
-      found.add(name(path));
+      found.add(lookPropertyAt(path));
       return;
     }
     left.forEach((item, i) => diff(item, right[i], path, found));
@@ -481,7 +505,7 @@ function diff(a: unknown, b: unknown, path: string[], found: Set<string>): void 
     for (const key of new Set([...Object.keys(left), ...Object.keys(right)])) diff(left[key], right[key], [...path, key], found);
     return;
   }
-  if (a !== b) found.add(name(path));
+  if (a !== b) found.add(lookPropertyAt(path));
 }
 
 /** What protobuf leaves out of a message anyway: a field at its default is a field not set. */
@@ -490,10 +514,6 @@ function isEmpty(v: unknown): boolean {
   if (Array.isArray(v)) return v.length === 0;
   if (typeof v === "object") return Object.values(v as object).every(isEmpty);
   return false;
-}
-
-function name(path: readonly string[]): string {
-  return path.slice(0, path[0] === "text" ? 3 : path[0] === "slide" ? 2 : 1).join(".");
 }
 
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((v, i) => v === b[i]);

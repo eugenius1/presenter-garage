@@ -37,6 +37,10 @@ export const CLIENT = String.raw`
     if (typeof decisions[id] === "string") decisions[id] = filled(p, decisions[id]);
     else if (decisions[id].fingerprint && decisions[id].fingerprint !== p.fingerprint) delete decisions[id];
   });
+  // Which songs are folded to their heading: every one, bar those opened since, once all are folded. A view, not a pick: never saved.
+  var foldedAll = false;
+  var folded = {};
+  function isFolded(p) { return Object.prototype.hasOwnProperty.call(folded, p.id) ? folded[p.id] : foldedAll; }
   function stateOf(p) { return decisions[p.id] || (decisions[p.id] = { items: {}, fingerprint: p.fingerprint }); }
   function isDecided(p) {
     var state = decisions[p.id];
@@ -208,7 +212,18 @@ export const CLIENT = String.raw`
     if (!shown.length) { root.appendChild(el("div", { "class": "empty", text: "No song matches these filters." })); return; }
     var p = shown[at];
     var renamed = p.bucket === "renamed" ? " → " + p.b.name : "";
-    root.appendChild(el("h2", { text: nameOf(p) + renamed }));
+    var closed = isFolded(p);
+    var toggle = el("button", { type: "button", "class": "song-toggle", "aria-expanded": String(!closed), "aria-controls": "song-body" }, [
+      el("span", { "class": "caret", "aria-hidden": "true", text: closed ? "▸" : "▾" }), nameOf(p) + renamed
+    ]);
+    // Drawn again, so the focus goes to the new toggle, where the keyboard left it.
+    toggle.addEventListener("click", function () { folded[p.id] = !closed; draw(); var again = document.querySelector("#song h2 button"); if (again) again.focus(); });
+    var count = (p.differences || []).length;
+    root.appendChild(el("h2", null, [toggle, el("span", { "class": "muted", text: count + (count === 1 ? " difference" : " differences") + (isDecided(p) ? ", decided" : "") })]));
+    var body = el("div", { id: "song-body" });
+    if (closed) body.hidden = true;
+    root.appendChild(body);
+    root = body;
     root.appendChild(el("div", null, [
       el("span", { "class": "badge", text: BUCKETS[p.bucket] }),
       p.content && p.bucket === "renamed" ? el("span", { "class": "badge", text: "words: " + BUCKETS[p.content] }) : null,
@@ -230,7 +245,7 @@ export const CLIENT = String.raw`
       root.appendChild(el("div", { "class": "decide" }, buttons));
     }
     var table = el("table", { "class": "sbs" }, [el("thead", null, [el("tr", null, [el("th", { text: L.a }), el("th", { text: L.b })])])]);
-    var body = el("tbody");
+    var rows = el("tbody");
     var differences = {};
     (p.differences || []).forEach(function (d) { differences[d.row] = d; });
     p.rows.forEach(function (r, row) {
@@ -241,19 +256,19 @@ export const CLIENT = String.raw`
           return el("div", { "class": "item" }, [el("span", { "class": "what", text: it.label })].concat(itemChoices(p, [it], d.pick),
             it.cannot ? [el("span", { "class": "cannot", text: "taking " + L[other] + " here cannot be written: " + it.cannot })] : []));
         }));
-        body.appendChild(el("tr", { "class": "difference" }, [el("td", { colspan: "2" }, [
+        rows.appendChild(el("tr", { "class": "difference" }, [el("td", { colspan: "2" }, [
           el("strong", { text: (d.decide ? "Kept from " : "Take ") + L[d.pick] + " here. " }), d.reason,
           el("span", { "class": "badge decided", text: "decided by " + d.decided }),
           d.items.length > 1 ? el("span", { "class": "choices", title: "every choice in this group" }, itemChoices(p, d.items, d.pick)) : null,
           items
         ])]));
       }
-      body.appendChild(el("tr", null, [
+      rows.appendChild(el("tr", null, [
         el("td", null, [p.a ? groupView(r.a) : el("div", { "class": "none", text: "—" })]),
         el("td", null, [p.b ? groupView(r.b) : el("div", { "class": "none", text: "—" })])
       ]));
     });
-    table.appendChild(body);
+    table.appendChild(rows);
     root.appendChild(table);
   }
 
@@ -266,7 +281,8 @@ export const CLIENT = String.raw`
     var p = shown[at];
     if (e.key === "ArrowLeft" || e.key === "k") { if (at > 0) { at--; draw(); } }
     else if (e.key === "ArrowRight" || e.key === "j") { if (at < shown.length - 1) { at++; draw(); } }
-    else if (p && p.bucket !== "identical" && (e.key === "a" && p.a || e.key === "b" && p.b || e.key === "s")) decide(p, e.key === "s" ? "skip" : e.key);
+    // A folded song is decided only once it is open: its differences are what a pick is made by.
+    else if (p && p.bucket !== "identical" && !isFolded(p) && (e.key === "a" && p.a || e.key === "b" && p.b || e.key === "s")) decide(p, e.key === "s" ? "skip" : e.key);
   });
 
   $("accept-shown").addEventListener("click", function () {
@@ -285,6 +301,9 @@ export const CLIENT = String.raw`
     save();
     applyFilters(shown[at] && shown[at].id);
   });
+
+  $("collapse-all").addEventListener("click", function () { foldedAll = true; folded = {}; draw(); });
+  $("expand-all").addEventListener("click", function () { foldedAll = false; folded = {}; draw(); });
 
   $("download").addEventListener("click", function () {
     var list = data.pairs.filter(function (p) { return songPick(p); }).map(function (p) {

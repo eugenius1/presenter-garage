@@ -64,13 +64,17 @@ export function describeFinding(i18n: I18n, finding: Finding): string {
   }
 }
 
-/** A look property in words, as a person knows it, or its path in the message where they have no name for it. */
+/** A look property in words, as a person knows it, or its path in the message should the schema hold one nobody named yet. */
 export function lookPropertyName(t: I18n["t"], property: string): string {
-  const key = LOOK_PROPERTIES[property];
+  const key = lookPropertyKey(property);
   return key ? t.rules.lookProperties[key] : property;
 }
 
-/** The look properties a person has a name for; any other is shown by its path in the message, as ProPresenter's own vocabulary. */
+/** The dictionary's key for a look property's name, if it has one. */
+export const lookPropertyKey = (property: string): keyof I18n["t"]["rules"]["lookProperties"] | undefined =>
+  Object.hasOwn(LOOK_PROPERTIES, property) ? LOOK_PROPERTIES[property] : undefined;
+
+/** Every look property by the name a person knows it by: every one `everyLookProperty()` lists has one, as a test holds. */
 const LOOK_PROPERTIES: Partial<Record<string, keyof I18n["t"]["rules"]["lookProperties"]>> = {
   textBoxes: "textBoxes",
   otherElements: "otherElements",
@@ -83,23 +87,69 @@ const LOOK_PROPERTIES: Partial<Record<string, keyof I18n["t"]["rules"]["lookProp
   "rtf.caps": "rtfCaps",
   "rtf.alignment": "rtfAlignment",
   "rtf.other": "rtfOther",
+  build_in: "buildIn",
+  build_out: "buildOut",
+  info: "info",
+  reveal_type: "revealType",
+  data_links: "dataLinks",
+  childBuilds: "childBuilds",
+  reveal_from_index: "revealFrom",
+  text_scroller: "textScroller",
+  Mask: "mask",
   bounds: "bounds",
   rotation: "rotation",
   opacity: "opacity",
+  locked: "locked",
+  aspect_ratio_locked: "aspectLocked",
+  path: "path",
   fill: "fill",
   stroke: "stroke",
   shadow: "shadow",
   feather: "feather",
-  "text.scale_behavior": "scaleBehavior",
-  "text.vertical_alignment": "verticalAlignment",
-  "text.shadow": "textShadow",
-  "text.margins": "margins",
+  "text.attributes.fill": "textFillKind",
   "text.attributes.capitalization": "capitalization",
+  "text.attributes.underline_style": "underline",
+  "text.attributes.underline_color": "underlineColour",
   "text.attributes.paragraph_style": "paragraphStyle",
   "text.attributes.kerning": "kerning",
+  "text.attributes.superscript": "superscript",
+  "text.attributes.strikethrough_style": "strikethrough",
+  "text.attributes.strikethrough_color": "strikethroughColour",
+  "text.attributes.stroke_width": "textStrokeWidth",
+  "text.attributes.stroke_color": "textStroke",
+  "text.attributes.background_color": "textHighlight",
+  "text.attributes.ligature_style": "ligatures",
   "text.attributes.text_solid_fill": "textFill",
   "text.attributes.text_gradient_fill": "textGradient",
-  "text.attributes.stroke_color": "textStroke",
+  "text.attributes.cut_out_fill": "textCutOut",
+  "text.attributes.media_fill": "textMedia",
+  "text.attributes.background_effect": "textEffect",
+  "text.shadow.style": "textShadowKind",
+  "text.shadow.angle": "textShadowAngle",
+  "text.shadow.offset": "textShadowOffset",
+  "text.shadow.radius": "textShadowRadius",
+  "text.shadow.color": "textShadowColour",
+  "text.shadow.opacity": "textShadowOpacity",
+  "text.shadow.enable": "textShadowOn",
+  "text.vertical_alignment": "verticalAlignment",
+  "text.scale_behavior": "scaleBehavior",
+  "text.margins.left": "marginLeft",
+  "text.margins.right": "marginRight",
+  "text.margins.top": "marginTop",
+  "text.margins.bottom": "marginBottom",
+  "text.is_superscript_standardized": "superscriptStandard",
+  "text.transform": "transform",
+  "text.transformDelimiter": "transformDelimiter",
+  "text.chord_pro.enabled": "chordsShown",
+  "text.chord_pro.notation": "chordNotation",
+  "text.chord_pro.color": "chordColour",
+  "text.alternate_texts": "alternateTexts",
+  "text.alternate_texts.ContentType": "alternateTextKind",
+  "text.alternate_texts.key": "alternateTextKey",
+  "text.alternate_texts.plain_text": "alternateText",
+  flipMode: "flip",
+  hidden: "hidden",
+  text_line_mask: "lineMask",
   "slide.background_color": "background",
   "slide.draws_background_color": "background",
   "slide.size": "slideSize",

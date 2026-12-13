@@ -71,11 +71,11 @@ describe("arranging a song's slides through the MCP server", () => {
     const before = fs.readFileSync(file);
     const planned = (await call("plan_edits", PLAN)).json();
     expect(planned.files[0].changes).toEqual([
-      { n: 1, kind: "addMacro", slideIndex: 7, group: "Bridge", macro: "Louange", like: 1 },
-      { n: 2, kind: "moveSlide", slideIndex: 7, from: { groupIndex: 2, group: "Bridge" }, to: { groupIndex: 1, group: "Chorus", lastSlide: 6 } },
-      { n: 3, kind: "duplicateSlide", slideIndex: 0, group: "Couplet 1", to: { groupIndex: 0, group: "Couplet 1", afterSlide: 0 } },
-      { n: 4, kind: "removeSlide", slideIndex: 5, group: "Chorus", lines: [""], macros: [] },
-      { n: 5, kind: "dropGroup", groupIndex: 2, name: "Bridge", slides: [7], arrangements: [{ name: "Default", positions: [2, 4] }] },
+      { n: 1, kind: "addMacro", slideIndex: 7, group: "Bridge", macro: "Louange", like: 1, summary: expect.stringMatching(/^Macro added: “Louange”/) },
+      { n: 2, kind: "moveSlide", slideIndex: 7, from: { groupIndex: 2, group: "Bridge" }, to: { groupIndex: 1, group: "Chorus", lastSlide: 6 }, summary: expect.stringMatching(/^Slide moved: /) },
+      { n: 3, kind: "duplicateSlide", slideIndex: 0, group: "Couplet 1", to: { groupIndex: 0, group: "Couplet 1", afterSlide: 0 }, summary: expect.stringMatching(/^Slide copied: /) },
+      { n: 4, kind: "removeSlide", slideIndex: 5, group: "Chorus", lines: [""], macros: [], summary: "Slide removed from group “Chorus”: “”." },
+      { n: 5, kind: "dropGroup", groupIndex: 2, name: "Bridge", slides: [7], arrangements: [{ name: "Default", positions: [2, 4] }], summary: expect.stringMatching(/^Group dropped: “Bridge”/) },
     ]);
     expect(fs.readFileSync(file)).toEqual(before);
   });
@@ -151,6 +151,7 @@ describe("adding a slide with its own words through the MCP server", () => {
         lines: ["Brand new", "Second line"],
         was: expect.any(Array),
         to: { groupIndex: 1, group: "Chorus", beforeSlide: 5 },
+        summary: expect.stringMatching(/^Slide added: a new slide in group “Chorus”, before slide 6/),
       },
     ]);
     const { planId } = planned;
