@@ -5,11 +5,15 @@ import type { ContextSlide } from "@presenter-garage/core/lib/slide-context";
 import { reviewRuns, type ReviewSlide, type Row } from "./rows";
 import { visibleWhitespace } from "@presenter-garage/core/lib/whitespace";
 import { Becomes, ContextLine, LineText, SlideBlock } from "@presenter-garage/ui/slides";
+import { FoldableSong, FoldAllButtons } from "@presenter-garage/ui/collapse";
+import { useFolded } from "@presenter-garage/ui/folded";
 
 /**
  * Every line with something wrong, file by file, each one as it is and as it
  * would read, with a tick box on every line a fix exists for, among the
- * slides around it. The run writes only the lines left ticked.
+ * slides around it. The run writes only the lines left ticked. Each file
+ * can be folded away, and all at once, its heading still saying how many
+ * lines it has and how many are ticked; folding unticks nothing.
  */
 export function FindingsCard({
   withIssues,
@@ -49,6 +53,7 @@ export function FindingsCard({
 }) {
   const { t, f, num, plural } = useI18n();
   const p = t.tools.presentations;
+  const folded = useFolded();
 
   return (
     <div className="card">
@@ -76,53 +81,73 @@ export function FindingsCard({
         ))}
       </div>
 
+      {withIssues.length > 0 && (
+        <div className="review-actions">
+          <FoldAllButtons onFold={() => folded.foldAll(withIssues.map((report) => report.filename))} onOpen={folded.openAll} />
+        </div>
+      )}
+
       {withIssues.map((report) => {
         const lines = rows.get(report.filename) ?? [];
         const fixable = lines.filter((row) => row.fix);
-        const allOn = fixable.length > 0 && fixable.every((row) => !excluded.has(row.key));
+        const ticked = fixable.filter((row) => !excluded.has(row.key)).length;
+        const allOn = fixable.length > 0 && ticked === fixable.length;
 
         return (
           <div className="finding" key={report.filename}>
-            <h3>
-              {showFolders && (
-                <span className="finding-folder">{folderLabel(report.filename)}</span>
+            <FoldableSong
+              heading="h3"
+              name={
+                <>
+                  {showFolders && <span className="finding-folder">{folderLabel(report.filename)}</span>}
+                  {report.name || report.filename}
+                </>
+              }
+              counts={
+                <>
+                  <span className="count-badge">{report.error ? "!" : num(lines.length)}</span>
+                  {fixable.length > 0 && (
+                    <span className="song-counts">{plural(p.tickedFixes, fixable.length, { ticked: num(ticked) })}</span>
+                  )}
+                </>
+              }
+              folded={folded.isFolded(report.filename)}
+              onToggle={() => folded.toggle(report.filename)}
+            >
+              <p className="why">
+                {report.error
+                  ? report.error === "unreadable"
+                    ? f(p.problems.unreadable, { reason: report.errorDetail ?? "" })
+                    : p.problems[report.error]
+                  : f(p.slidesAndBoxes, {
+                      slides: num(report.slideCount),
+                      empty: num(report.emptyTextBoxes),
+                    })}
+              </p>
+
+              {fixable.length > 0 && (
+                <label className="option">
+                  <input
+                    type="checkbox"
+                    checked={allOn}
+                    onChange={(e) => onSetFileSelected(report.filename, e.target.checked)}
+                    disabled={running}
+                  />
+                  <span>{p.selectFile}</span>
+                </label>
               )}
-              {report.name || report.filename}
-              <span className="count-badge">{report.error ? "!" : num(lines.length)}</span>
-            </h3>
-            <p className="why">
-              {report.error
-                ? report.error === "unreadable"
-                  ? f(p.problems.unreadable, { reason: report.errorDetail ?? "" })
-                  : p.problems[report.error]
-                : f(p.slidesAndBoxes, {
-                    slides: num(report.slideCount),
-                    empty: num(report.emptyTextBoxes),
-                  })}
-            </p>
 
-            {fixable.length > 0 && (
-              <label className="option">
-                <input
-                  type="checkbox"
-                  checked={allOn}
-                  onChange={(e) => onSetFileSelected(report.filename, e.target.checked)}
-                  disabled={running}
+              {!report.error && (
+                <Review
+                  rows={lines}
+                  context={contextOf(report.filename)}
+                  slideCount={report.slideCount}
+                  excluded={excluded}
+                  running={running}
+                  onToggleRow={onToggleRow}
                 />
-                <span>{p.selectFile}</span>
-              </label>
-            )}
-
-            {!report.error && (
-              <Review
-                rows={lines}
-                context={contextOf(report.filename)}
-                slideCount={report.slideCount}
-                excluded={excluded}
-                running={running}
-                onToggleRow={onToggleRow}
-              />
-            )}
+              )}
+            </FoldableSong>
           </div>
         );
       })}

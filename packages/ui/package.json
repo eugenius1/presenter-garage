@@ -9,6 +9,8 @@
     "./i18n": "./src/i18n.tsx",
     "./theme": "./src/theme.ts",
     "./slides": "./src/slides.tsx",
+    "./collapse": "./src/collapse.tsx",
+    "./folded": "./src/folded.ts",
     "./styles.css": "./src/styles.css",
     "./review/built": "./src/review/built.ts"
   },

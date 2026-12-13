@@ -253,6 +253,58 @@ describe("showing each fix among the slides around it", () => {
   });
 });
 
+describe("folding files away", () => {
+  /** Whether a file's lines are in sight, or folded away under its heading. */
+  const shown = (name: string) => !screen.getByRole("button", { name }).closest(".finding")!.querySelector("[hidden]");
+
+  it("starts with every file open, folds each on its own, and says how many of its fixes are ticked", async () => {
+    store.set("Chants/Other Song.pro", syntheticTextPresentation("Other Song"));
+    const user = userEvent.setup();
+    renderTool();
+    await openFolder(user);
+    expect([shown("Checked Song"), shown("Other Song")]).toEqual([true, true]);
+
+    await user.click(screen.getAllByRole("checkbox", { name: "slide 2 line 2" })[0]);
+    await user.click(screen.getByRole("button", { name: "Checked Song" }));
+    expect(screen.getByRole("button", { name: "Checked Song" })).toHaveAttribute("aria-expanded", "false");
+    expect([shown("Checked Song"), shown("Other Song")]).toEqual([false, true]);
+    // Folded, its heading still says how many lines it has and how many are ticked.
+    expect(screen.getByText("3 of 4 fixes ticked")).toBeVisible();
+    expect(screen.getByText("4 of 4 fixes ticked")).toBeVisible();
+  });
+
+  it("folds and opens every file at once, unticking nothing, and a line folded away is still written", async () => {
+    store.set("Chants/Other Song.pro", syntheticTextPresentation("Other Song"));
+    const user = userEvent.setup();
+    renderTool();
+    await openFolder(user);
+    await user.click(screen.getAllByRole("checkbox", { name: "slide 2 line 2" })[0]);
+
+    await user.click(screen.getByRole("button", { name: "Collapse all" }));
+    expect([shown("Checked Song"), shown("Other Song")]).toEqual([false, false]);
+    // Folded, every ticked line still counts towards the run.
+    expect(screen.getByRole("button", { name: "Fix 7 lines" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Expand all" }));
+    expect([shown("Checked Song"), shown("Other Song")]).toEqual([true, true]);
+    expect(screen.getAllByRole("checkbox", { name: "slide 2 line 2" }).map((box) => (box as HTMLInputElement).checked)).toEqual([false, true]);
+  });
+
+  it("says so in French", async () => {
+    const user = userEvent.setup();
+    render(
+      <I18nProvider lang="fr">
+        <Presentations />
+      </I18nProvider>
+    );
+    await user.click(await screen.findByRole("button", { name: /Choisir un dossier/ }));
+    await user.click(await screen.findByRole("button", { name: "Tout replier" }));
+    expect(shown("Checked Song")).toBe(false);
+    expect(screen.getByText("4 sur 4 corrections cochées")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Tout déplier" }));
+    expect(shown("Checked Song")).toBe(true);
+  });
+});
+
 describe("the opt-in checks", () => {
   it("offers one switch per mark, all off to begin with", async () => {
     const user = userEvent.setup();

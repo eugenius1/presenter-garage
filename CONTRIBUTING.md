@@ -143,7 +143,13 @@ Three things the translation layer does properly rather than approximately:
 - **What stays untranslated.** File paths, effect names (`Adjust Color`), effect
   variable names (`Brightness=0.2`) and schema enum values (`BEHAVIOR_FILL`,
   `STOP`) are ProPresenter's own vocabulary. Translating them would make them
-  harder to match against what ProPresenter shows, not easier.
+  harder to match against what ProPresenter shows, not easier. A slide's
+  look is the exception, as a restyle and the `slide-style` rule say it:
+  every property it is compared on has a name a person reads, and every
+  code it can hold (`CAPITALIZATION_ALL_CAPS`, a flag of `info`) is said
+  in words, since a person chooses a restyle by it and ProPresenter shows
+  none of those names. `packages/core/src/lib/look-fields.ts` lists them
+  from the schema, and a test fails if either dictionary leaves one out.
 - **Analysis is language-independent.** The duplicate fingerprint is built from
   structural descriptors, never from display strings, so what counts as a
   duplicate never shifts with the interface language. An earlier version built

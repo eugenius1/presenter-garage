@@ -4,6 +4,8 @@ import { wordsFor, type ChangeWords } from "@presenter-garage/core/lib/change-wo
 import { shownGroupName } from "@presenter-garage/core/lib/slide-context";
 import { useI18n } from "../i18n";
 import { Becomes, ContextLine, LineText, SlideBlock } from "../slides";
+import { ChangeText, FoldableSong, FoldAllButtons } from "../collapse";
+import { useFolded } from "../folded";
 import { createSaver, type SaveStatus } from "./saving";
 
 /**
@@ -11,7 +13,8 @@ import { createSaver, type SaveStatus } from "./saving";
  * it as the web app draws a finding, with a tick box and a one-line note,
  * for the person to choose which are made, every change said in the
  * page's language by core's `change-words.ts`, as the confirmation form
- * says it. See
+ * says it, any details it has behind a "?" beside it. Each presentation
+ * can be folded away, and all of them at once; every one starts open. See
  * docs/design/guard3-review-file.md; the data is `ReviewData`, built by the
  * MCP server's `review-view.ts`.
  *
@@ -60,6 +63,7 @@ export function ReviewView(props: ReviewViewProps) {
   );
   const stopped = status?.kind === "stopped";
   const closed = new Set([...data.written, ...data.needNewPlan]);
+  const folded = useFolded();
 
   useEffect(() => {
     document.title = title;
@@ -132,19 +136,25 @@ export function ReviewView(props: ReviewViewProps) {
         <h1>{readOnly ? r.titleSnapshot : r.title}</h1>
         <p className="sub">{readOnly ? r.introSnapshot : r.intro}</p>
         <p className="review-warning">{warning}</p>
-        {!readOnly && (
-          <div className="review-actions">
-            <button type="button" className="btn" disabled={stopped} onClick={() => setTicked(all, true)}>
-              {r.selectAll}
-            </button>
-            <button type="button" className="btn" disabled={stopped} onClick={() => setTicked(all, false)}>
-              {r.deselectAll}
-            </button>
+        <div className="review-actions">
+          {!readOnly && (
+            <>
+              <button type="button" className="btn" disabled={stopped} onClick={() => setTicked(all, true)}>
+                {r.selectAll}
+              </button>
+              <button type="button" className="btn" disabled={stopped} onClick={() => setTicked(all, false)}>
+                {r.deselectAll}
+              </button>
+            </>
+          )}
+          {/* Folding changes nothing chosen, so it stays on in a snapshot and after a save fails. */}
+          <FoldAllButtons onFold={() => folded.foldAll(data.files.map((_, i) => String(i)))} onOpen={folded.openAll} />
+          {!readOnly && (
             <button type="button" className="btn" disabled={stopped} onClick={() => void saveCopy()}>
               {r.saveCopy}
             </button>
-          </div>
-        )}
+          )}
+        </div>
         <p className="review-status">
           <span>{plural(r.chosen, open.length, { chosen })}</span>
           {said && " · "}
@@ -180,6 +190,8 @@ export function ReviewView(props: ReviewViewProps) {
             data={data}
             readOnly={readOnly}
             disabled={stopped}
+            folded={folded.isFolded(String(i))}
+            onFold={() => folded.toggle(String(i))}
             onTick={setTicked}
             onNote={setNote}
           />
@@ -189,13 +201,19 @@ export function ReviewView(props: ReviewViewProps) {
   );
 }
 
-/** One presentation: its changes among the slides around them, and its own select and deselect all. */
+/**
+ * One presentation: its changes among the slides around them, and its own
+ * select and deselect all, under a heading that folds them away and still
+ * says how many it holds and how many are chosen.
+ */
 function FileView({
   file,
   choices,
   data,
   readOnly,
   disabled,
+  folded,
+  onFold,
   onTick,
   onNote,
 }: {
@@ -204,10 +222,12 @@ function FileView({
   data: ReviewData;
   readOnly: boolean;
   disabled: boolean;
+  folded: boolean;
+  onFold: () => void;
   onTick: (ns: readonly number[], ticked: boolean) => void;
   onNote: (n: number, note: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t, plural } = useI18n();
   const r = t.review;
   const words = useChangeWords();
   const byN = new Map(file.changes.map((change) => [change.n, change]));
@@ -225,36 +245,45 @@ function FileView({
       onNote={onNote}
     />
   );
+  // Every change it holds, and every tick box ticked, as the boxes show them, written ones included.
+  const chosen = ns.filter((n) => choices[n]?.ticked).length;
   return (
     <section className="card finding">
-      <h2>{file.name}</h2>
-      {!readOnly && (
-        <div className="review-actions">
-          <button type="button" className="btn" disabled={disabled} onClick={() => onTick(ns, true)}>
-            {r.selectFile}
-          </button>
-          <button type="button" className="btn" disabled={disabled} onClick={() => onTick(ns, false)}>
-            {r.deselectFile}
-          </button>
-        </div>
-      )}
-      {file.runs.map((run) => (
-        <div className="context-run" key={run[0].slideIndex}>
-          {run.map((slide) => (
-            <SlideBlock
-              key={slide.slideIndex}
-              slideIndex={slide.slideIndex}
-              group={shownGroupName(slide.group ?? "")}
-              macros={words.macroNames(slide.macros)}
-              holds={slide.holds}
-              empty={slide.entries.length === 0}
-            >
-              {slide.entries.map((entry, i) => ("n" in entry ? row(entry.n) : <ContextLine key={`line-${i}`} text={entry.text} />))}
-            </SlideBlock>
-          ))}
-        </div>
-      ))}
-      {file.stray.length > 0 && <ul className="rows">{file.stray.map(row)}</ul>}
+      <FoldableSong
+        heading="h2"
+        name={file.name}
+        counts={<span className="song-counts">{plural(r.chosen, ns.length, { chosen })}</span>}
+        folded={folded}
+        onToggle={onFold}
+      >
+        {!readOnly && (
+          <div className="review-actions">
+            <button type="button" className="btn" disabled={disabled} onClick={() => onTick(ns, true)}>
+              {r.selectFile}
+            </button>
+            <button type="button" className="btn" disabled={disabled} onClick={() => onTick(ns, false)}>
+              {r.deselectFile}
+            </button>
+          </div>
+        )}
+        {file.runs.map((run) => (
+          <div className="context-run" key={run[0].slideIndex}>
+            {run.map((slide) => (
+              <SlideBlock
+                key={slide.slideIndex}
+                slideIndex={slide.slideIndex}
+                group={shownGroupName(slide.group ?? "")}
+                macros={words.macroNames(slide.macros)}
+                holds={slide.holds}
+                empty={slide.entries.length === 0}
+              >
+                {slide.entries.map((entry, i) => ("n" in entry ? row(entry.n) : <ContextLine key={`line-${i}`} text={entry.text} />))}
+              </SlideBlock>
+            ))}
+          </div>
+        ))}
+        {file.stray.length > 0 && <ul className="rows">{file.stray.map(row)}</ul>}
+      </FoldableSong>
     </section>
   );
 }
@@ -301,7 +330,7 @@ function ChangeRow({
         </span>
       </div>
       {change.kind !== "line" ? (
-        <div>{words.describeChange(change)}</div>
+        <ChangeText said={words.describeChange(change)} />
       ) : (
         <>
           {change.insert ? (

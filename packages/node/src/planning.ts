@@ -22,7 +22,7 @@ import { checkPresentationFidelity } from "@presenter-garage/core/lib/presentati
 import { examine } from "@presenter-garage/core/lib/examine";
 import { AttributeRangeError } from "@presenter-garage/core/lib/ranges";
 import { CONTEXT_SLIDES, contextSlides } from "@presenter-garage/core/lib/slide-context";
-import { wordsFor } from "@presenter-garage/core/lib/change-words";
+import { wordsFor, type ChangeSaid } from "@presenter-garage/core/lib/change-words";
 import { StructureError, type StructureChange, type StructureConfiguration, type StructureRequest } from "@presenter-garage/core/lib/structure";
 import { editSlides, isLine, kindOf, type Edit } from "@presenter-garage/core/lib/edit";
 import type { PlannedChange } from "@presenter-garage/core/lib/planned-change";
@@ -69,7 +69,8 @@ export interface PlannedLine {
 
 export interface PlanResult {
   planId: string;
-  files: { path: string; name: string; lines: PlannedLine[]; changes: PlannedChange[] }[];
+  /** Each structural change with what it does in a line, and the rest where there is more, said in English as every answer is. */
+  files: { path: string; name: string; lines: PlannedLine[]; changes: (PlannedChange & ChangeSaid)[] }[];
 }
 
 export interface RequestedEdit extends LineChange {
@@ -229,7 +230,11 @@ export function planView(plan: Plan): PlanResult["files"] {
   return plan.files.map((file) => ({
     path: file.path,
     name: file.name,
-    changes: file.edits.flatMap(({ n, edit }) => (isLine(edit) ? [] : [plannedChange(n, edit)])),
+    changes: file.edits.flatMap(({ n, edit }) => {
+      if (isLine(edit)) return [];
+      const change = plannedChange(n, edit);
+      return [{ ...change, ...wordsFor("en").describeChange(change) }];
+    }),
     lines: file.edits.flatMap(({ edit: fix, n, styling }) =>
       isLine(fix)
         ? [
