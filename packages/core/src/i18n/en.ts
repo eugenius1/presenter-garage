@@ -302,25 +302,30 @@ export const en = {
 
       fix: "Fix these",
       fixHint:
-        "Nothing is written until you have a backup and have chosen what to change. Every line is shown as it is now and as it would read.",
-      fixable: ["{n} line can be fixed", "{n} lines can be fixed"],
+        "Nothing is written until you have a backup and have chosen what to change. Every change is shown as it is now and as it would be.",
+      fixable: ["{n} fix can be made", "{n} fixes can be made"],
       inFilesFix: ["in {n} file", "in {n} files"],
       selectAll: "Select all",
       selectNone: "Select none",
-      selectFile: "Select every line in this file",
+      selectFile: "Select every fix in this file",
       tickedFixes: ["{ticked} of {n} fix ticked", "{ticked} of {n} fixes ticked"],
       macroOff: "{name} (off)",
       noTextOnSlide: "no text on this slide",
       becomes: "becomes",
       lineRemoved: "the line is removed",
       noFixFor: "No automatic fix — this line has to be edited in ProPresenter.",
+      macroFix: {
+        tag: "Missing macro",
+        label: "add macro {name}",
+        none: "{name} cannot be added here: {reason}.",
+      },
       downloadBackup: "Download a backup first",
       backupCount: ["Backs up {n} file", "Backs up {n} files"],
       backupDone: "Backed up as {name}.",
       backupStale: "Your selection now covers files the backup does not. Download it again.",
       backupWhy:
         "A zip of the files as they are now, saved to your downloads. Keep it until you have opened the songs in ProPresenter and are happy with them.",
-      applyFixes: ["Fix {n} line", "Fix {n} lines"],
+      applyFixes: ["Make {n} fix", "Make {n} fixes"],
       applying: "Saving {n}…",
       backingUp: "Backing up {n}…",
       fixing: "Fixing {n}…",
@@ -338,7 +343,7 @@ export const en = {
       // the team's own folder. Findings are listed, never fixed from here.
       teamRules: {
         title: "Team rules",
-        hint: "Load the rules.json your team compiled from its RULES.md. What the rules find is listed below the text fixes and nothing is changed from it.",
+        hint: "Load the rules.json your team compiled from its RULES.md. What the rules find is listed below the fixes. A macro a slide lacks is offered among the fixes, to add; nothing else is changed from it.",
         load: "Load rules.json…",
         useTeam: "Use the team's rules",
         clear: "Stop using rules",

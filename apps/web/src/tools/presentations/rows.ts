@@ -8,7 +8,8 @@ import {
 } from "@presenter-garage/core/lib/presentation";
 import { groupBy } from "@presenter-garage/core/lib/collections";
 import { placeAmongSlides, type ContextLine, type ContextSlide } from "@presenter-garage/core/lib/slide-context";
-import type { CheckName, RuleSet } from "@presenter-garage/core/lib/rules";
+import type { CheckName, Finding, RuleSet } from "@presenter-garage/core/lib/rules";
+import type { MacroAdd, StructureRefusal } from "@presenter-garage/core/lib/structure";
 
 /**
  * What the list of findings is made of: which kinds of finding there are,
@@ -66,6 +67,42 @@ export interface Row {
   fix?: LineFix;
 }
 
+/**
+ * A macro a team's rule found a slide lacks, as the list shows it: the
+ * change adding it, ticked like a line, or why none can be made. Shown
+ * whichever kinds of line are on screen: no pill is about macros.
+ */
+export interface MacroRow {
+  key: string;
+  slideIndex: number;
+  groupName?: string;
+  /** As the rule names it. */
+  macro: string;
+  finding: Finding;
+  change?: MacroAdd;
+  refusal?: StructureRefusal;
+}
+
+/** Anything the list of findings shows with a tick box, or with why it has none. */
+export type ShownRow = Row | MacroRow;
+
+export const isMacroRow = (row: ShownRow): row is MacroRow => "macro" in row;
+
+/** Whether a row has a fix to tick. */
+export const canFix = (row: ShownRow) => (isMacroRow(row) ? row.change !== undefined : row.fix !== undefined);
+
+/** A file's missing macros, by slide and name: which is what a save leaves alone, so an unticked one keeps its key. */
+export const macroRowsFor = ({ report, macroFixes }: Examined): MacroRow[] =>
+  (macroFixes ?? []).map(({ slideIndex, groupName, macro, finding, change, refusal }) => ({
+    key: `${report.filename} macro:${JSON.stringify([slideIndex, macro])}`,
+    slideIndex,
+    ...(groupName !== undefined && { groupName }),
+    macro,
+    finding,
+    ...(change && { change }),
+    ...(refusal && { refusal }),
+  }));
+
 /** Address a line uniquely across the whole workspace. */
 const rowKey = (filename: string, line: { boxIndex: number; lineIndex: number }) =>
   `${filename} ${fixKey(line)}`;
@@ -98,8 +135,11 @@ export function rowsFor({ report, fixable }: Examined, shown: ReadonlySet<TextIs
   return issues.length === 0 ? [] : rowsOf(report.filename, issues, planFixes(fixable, issues));
 }
 
-/** The file a row's key belongs to: everything before its line's address. */
-export const fileOfKey = (key: string) => key.slice(0, key.lastIndexOf(" "));
+/** The file a row's key belongs to: everything before its line's or macro's address, which holds no space before its own. */
+export const fileOfKey = (key: string) => {
+  const macro = key.lastIndexOf(" macro:[");
+  return key.slice(0, macro >= 0 ? macro : key.lastIndexOf(" "));
+};
 
 /**
  * A fixable line by its box and what it says rather than where it is: a line
@@ -111,9 +151,9 @@ export const lineOf = (row: Row) => JSON.stringify([row.fix!.boxIndex, row.text]
 /** Every kind, for what has to hold whichever are on screen. */
 export const EVERY_KIND: ReadonlySet<TextIssueKind> = new Set(ALL_KINDS);
 
-/** One slide of a run shown around rows: its lines in order, each a row where one is on it, or a line only to read. */
-export interface ReviewSlide extends Omit<ContextSlide, "lines"> {
-  items: ({ row: Row } | { line: ContextLine })[];
+/** One slide of a run shown around rows: its lines in order, each a row where one is on it, or a line only to read; a macro's row first. */
+export interface ReviewSlide<R extends ShownRow = ShownRow> extends Omit<ContextSlide, "lines"> {
+  items: ({ row: R } | { line: ContextLine })[];
   /** Whether a row is on it, which sets it apart from the slides only there to read. */
   holdsRow: boolean;
 }
@@ -125,11 +165,11 @@ export interface ReviewSlide extends Omit<ContextSlide, "lines"> {
  * a row whose slide is not in `context`, in `stray`, so a line that can be
  * ticked is never left off the screen; a line only to read is never a row.
  */
-export function reviewRuns(
-  rows: readonly Row[],
+export function reviewRuns<R extends ShownRow>(
+  rows: readonly R[],
   context: readonly ContextSlide[],
   slideCount: number
-): { runs: ReviewSlide[][]; stray: Row[] } {
+): { runs: ReviewSlide<R>[][]; stray: R[] } {
   const { runs, stray } = placeAmongSlides(rows, context, slideCount);
   return {
     runs: runs.map((run) =>

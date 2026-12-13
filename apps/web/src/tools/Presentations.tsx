@@ -43,7 +43,10 @@ import {
   OPTIONAL_KINDS,
   optionalFrom,
   rowsFor,
-  type Row,
+  canFix,
+  isMacroRow,
+  macroRowsFor,
+  type ShownRow,
 } from "./presentations/rows";
 import { useFixRun } from "./presentations/useFixRun";
 import { useTeamRules, type LoadedRules } from "./presentations/useTeamRules";
@@ -203,16 +206,6 @@ export function Presentations() {
   /** Whether anything could be written back at all, before the reader chooses. */
   const canWrite = bridge ? !bridge.readOnly && native !== null : access === "readwrite" && handle !== null;
 
-  const withIssues = useMemo(
-    () => reports.filter((r) => r.issues.some((i) => shown.has(i.kind)) || r.error),
-    [reports, shown]
-  );
-
-  const totalIssues = useMemo(
-    () => reports.reduce((n, r) => n + r.issues.filter((i) => shown.has(i.kind)).length, 0),
-    [reports, shown]
-  );
-
   // One pass over every finding, rather than one per kind per use per render:
   // a large workspace holds thousands, and every tick of a box re-renders.
   const counts = useMemo(() => {
@@ -229,13 +222,23 @@ export function Presentations() {
    * folder again, so pressing a filter stays instant on a workspace of hundreds.
    */
   const rows = useMemo(() => {
-    const byFile = new Map<string, Row[]>();
+    const byFile = new Map<string, ShownRow[]>();
     for (const one of examined) {
-      const lines = rowsFor(one, shown);
+      // A team's rules' missing macros as well as the lines, whichever kinds are on screen.
+      const lines = [...rowsFor(one, shown), ...macroRowsFor(one)];
       if (lines.length > 0) byFile.set(one.report.filename, lines);
     }
     return byFile;
   }, [examined, shown]);
+
+  const withIssues = useMemo(() => reports.filter((r) => rows.has(r.filename) || r.error), [reports, rows]);
+
+  const totalIssues = useMemo(
+    () =>
+      reports.reduce((n, r) => n + r.issues.filter((i) => shown.has(i.kind)).length, 0) +
+      [...rows.values()].reduce((n, lines) => n + lines.filter(isMacroRow).length, 0),
+    [reports, rows, shown]
+  );
 
   /** The slides around each file's findings, which its rows are shown among. */
   const contextByFile = useMemo(() => new Map(examined.map((one) => [one.report.filename, one.context])), [examined]);
@@ -245,19 +248,20 @@ export function Presentations() {
   const chosen = useMemo(
     () =>
       [...rows]
-        .map(([path, lines]) => ({
-          path,
-          fixes: lines.filter((row) => row.fix && !excluded.has(row.key)).map((row) => row.fix!),
-        }))
-        .filter((plan) => plan.fixes.length > 0),
+        .map(([path, lines]) => {
+          const ticked = lines.filter((row) => canFix(row) && !excluded.has(row.key));
+          return {
+            path,
+            fixes: ticked.flatMap((row) => (!isMacroRow(row) && row.fix ? [row.fix] : [])),
+            macros: ticked.filter(isMacroRow),
+          };
+        })
+        .filter((plan) => plan.fixes.length + plan.macros.length > 0),
     [rows, excluded]
   );
 
-  const chosenLines = useMemo(() => chosen.reduce((n, plan) => n + plan.fixes.length, 0), [chosen]);
-  const fixableLines = useMemo(
-    () => [...rows.values()].reduce((n, lines) => n + lines.filter((r) => r.fix).length, 0),
-    [rows]
-  );
+  const chosenLines = useMemo(() => chosen.reduce((n, plan) => n + plan.fixes.length + plan.macros.length, 0), [chosen]);
+  const fixableLines = useMemo(() => [...rows.values()].reduce((n, lines) => n + lines.filter(canFix).length, 0), [rows]);
 
   const fileByPath = useMemo(() => new Map(files.map((file) => [file.path, file])), [files]);
 
@@ -305,7 +309,8 @@ export function Presentations() {
         examine(
           file.path,
           bytes,
-          set ? (doc) => checkRules(doc, set, { song, ...(library ? { library } : {}) }, config) : undefined
+          set ? (doc) => checkRules(doc, set, { song, ...(library ? { library } : {}) }, config) : undefined,
+          config
         )
       );
     }
@@ -366,6 +371,8 @@ export function Presentations() {
         for (const row of rowsFor(one, EVERY_KIND)) {
           if (row.fix && unticked.has(lineOf(row))) next.add(row.key);
         }
+        // A missing macro by its slide and name, which no save moves: one unticked and still missing stays unticked.
+        for (const row of macroRowsFor(one)) if (prev.has(row.key)) next.add(row.key);
       }
       return next;
     });
@@ -581,7 +588,7 @@ export function Presentations() {
     setExcluded((prev) => {
       const next = new Set(prev);
       for (const row of rows.get(filename) ?? []) {
-        if (!row.fix) continue;
+        if (!canFix(row)) continue;
         if (on) next.delete(row.key);
         else next.add(row.key);
       }
@@ -596,7 +603,7 @@ export function Presentations() {
       return;
     }
     const every = new Set<string>();
-    for (const lines of rows.values()) for (const row of lines) if (row.fix) every.add(row.key);
+    for (const lines of rows.values()) for (const row of lines) if (canFix(row)) every.add(row.key);
     setExcluded(every);
   }
 

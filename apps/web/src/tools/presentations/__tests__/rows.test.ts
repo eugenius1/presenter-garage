@@ -20,11 +20,11 @@ function review(bytes: Uint8Array, kinds: TextIssueKind[]) {
 const song = syntheticTextPresentation("Song");
 
 /** What a run shows: each slide's number and, in order, its rows by key and its other lines by text. */
-const shape = (run: ReviewSlide[]) =>
+const shape = (run: ReviewSlide<Row>[]) =>
   run.map((slide) => [slide.slideIndex, slide.items.map((item) => ("row" in item ? `row ${item.row.lineIndex}` : item.line.text))]);
 
 /** Every row a set of runs shows, in order. */
-const shown = (runs: ReviewSlide[][]): Row[] =>
+const shown = (runs: ReviewSlide<Row>[][]): Row[] =>
   runs.flatMap((run) => run.flatMap((slide) => slide.items.flatMap((item) => ("row" in item ? [item.row] : []))));
 
 describe("reviewRuns", () => {

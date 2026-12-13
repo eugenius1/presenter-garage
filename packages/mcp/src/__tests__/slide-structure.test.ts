@@ -191,7 +191,15 @@ describe("macros over ranges of slides, and groups renamed by name, through the 
       [4, "removeMacro", 2],
       [5, "removeMacro", 3],
     ]);
-    expect(planned.files[0].changes[2]).toEqual({ n: 3, kind: "removeMacro", slideIndex: 1, macroIndex: 0, group: "Couplet\u00a01", macro: "Louange" });
+    expect(planned.files[0].changes[2]).toEqual({
+      n: 3,
+      kind: "removeMacro",
+      slideIndex: 1,
+      macroIndex: 0,
+      group: "Couplet\u00a01",
+      macro: "Louange",
+      summary: "Macro taken off: “Louange”, its action removed from the slide; the slide's other actions stay as they are.",
+    });
     reply = (request) => ({
       action: "accept",
       content: Object.fromEntries(Object.keys(form(request).requestedSchema.properties).map((k) => [k, k !== "change4"])),

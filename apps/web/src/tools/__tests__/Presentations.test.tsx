@@ -9,9 +9,11 @@ import {
   checkPresentation,
   decodePresentation,
   encodePresentation,
+  openPresentation,
   readPresentation,
   writeTextBoxes,
 } from "@presenter-garage/core/lib/presentation";
+import { readStructure } from "@presenter-garage/core/lib/structure";
 import { MACROS, rtfWithHeader, syntheticMacroSong, syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
 import { examine } from "@presenter-garage/core/lib/examine";
 import { applyFixes, fixKey, planFixes } from "@presenter-garage/core/lib/fixes";
@@ -182,7 +184,7 @@ describe("finding and showing fixes", () => {
     await openFolder(user);
 
     // Four findings in the fixture, on four separate lines.
-    expect(screen.getByRole("button", { name: "Fix 4 lines" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Make 4 fixes" })).toBeInTheDocument();
   });
 
   it("follows the filters", async () => {
@@ -195,7 +197,7 @@ describe("finding and showing fixes", () => {
     await user.click(screen.getByRole("button", { name: /^Double space/ }));
 
     // Only the blank line is left showing, so only it is offered.
-    expect(await screen.findByRole("button", { name: "Fix 1 line" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Make 1 fix" })).toBeInTheDocument();
   });
 });
 
@@ -283,7 +285,7 @@ describe("folding files away", () => {
     await user.click(screen.getByRole("button", { name: "Collapse all" }));
     expect([shown("Checked Song"), shown("Other Song")]).toEqual([false, false]);
     // Folded, every ticked line still counts towards the run.
-    expect(screen.getByRole("button", { name: "Fix 7 lines" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Make 7 fixes" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Expand all" }));
     expect([shown("Checked Song"), shown("Other Song")]).toEqual([true, true]);
     expect(screen.getAllByRole("checkbox", { name: "slide 2 line 2" }).map((box) => (box as HTMLInputElement).checked)).toEqual([false, true]);
@@ -333,7 +335,7 @@ describe("the opt-in checks", () => {
     // The comma check is a separate decision and stays off.
     expect(screen.queryByRole("button", { name: /^Trailing comma/ })).not.toBeInTheDocument();
     // One more line to fix than before, and it is the full stop.
-    expect(screen.getByRole("button", { name: "Fix 5 lines" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Make 5 fixes" })).toBeInTheDocument();
     expect(screen.getByText("je te loue")).toBeInTheDocument();
   });
 
@@ -460,7 +462,7 @@ describe("the guard before anything is written", () => {
     renderTool();
     await openFolder(user);
 
-    expect(screen.getByRole("button", { name: "Fix 4 lines" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Make 4 fixes" })).toBeDisabled();
     expect(store.get("Chants/Checked Song.pro")).toBe(original);
   });
 
@@ -480,7 +482,7 @@ describe("the guard before anything is written", () => {
     expect(downloads.captured[0].blob.size).toBeGreaterThan(0);
     expect(store.get("Chants/Checked Song.pro")).toBe(original);
 
-    const save = await screen.findByRole("button", { name: "Fix 4 lines" });
+    const save = await screen.findByRole("button", { name: "Make 4 fixes" });
     await waitFor(() => expect(save).toBeEnabled());
     await user.click(save);
 
@@ -509,13 +511,13 @@ describe("the guard before anything is written", () => {
     await openFolder(user);
 
     // Back up with one file deselected, then put it back in.
-    const perFile = screen.getAllByRole("checkbox", { name: /Select every line/ });
+    const perFile = screen.getAllByRole("checkbox", { name: /Select every fix/ });
     await user.click(perFile[1]);
     await user.click(screen.getByRole("button", { name: /Download a backup/ }));
     await waitFor(() => expect(downloads.captured).toHaveLength(1));
 
     await user.click(perFile[1]);
-    expect(await screen.findByRole("button", { name: /^Fix 8 lines/ })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: /^Make 8 fixes/ })).toBeDisabled();
     expect(
       screen.getByText(/selection now covers files the backup does not/)
     ).toBeInTheDocument();
@@ -531,10 +533,10 @@ describe("the guard before anything is written", () => {
 
     // Leave one line out of the run.
     await user.click(screen.getByRole("checkbox", { name: "slide 2 line 2" }));
-    expect(await screen.findByRole("button", { name: "Fix 3 lines" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Make 3 fixes" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /Download a backup/ }));
-    await user.click(await screen.findByRole("button", { name: "Fix 3 lines" }));
+    await user.click(await screen.findByRole("button", { name: "Make 3 fixes" }));
 
     await screen.findByText("1 file fixed");
     const kinds = issuesIn(store.get("Chants/Checked Song.pro")!).map((i) => i.kind);
@@ -659,7 +661,7 @@ describe("showing how far a run has got", () => {
     await waitFor(() => expect(downloads.captured).toHaveLength(1));
 
     const held = holdReads();
-    await user.click(await screen.findByRole("button", { name: /^Fix / }));
+    await user.click(await screen.findByRole("button", { name: /^Make \d/ }));
 
     // Writing back into the folder is a different phase from backing up, and
     // says so.
@@ -794,7 +796,7 @@ describe("the desktop app", () => {
     expect(boxes().every((b) => b.checked)).toBe(true);
     await user.click(screen.getByRole("button", { name: "Select none" }));
     expect(boxes().some((b) => b.checked)).toBe(false);
-    expect(screen.getByRole("button", { name: /^Fix \d+ lines?$/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Select all" }));
     expect(boxes().every((b) => b.checked)).toBe(true);
   });
@@ -809,7 +811,7 @@ describe("the desktop app", () => {
     expect(screen.getByText(/Served by Claude's MCP server, and read-only/)).toBeInTheDocument();
     expect(screen.getByText(/Nothing is written from this page/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Read again" })).toBeInTheDocument();
-    for (const name of [/^Fix \d+ lines?$/, /Download/, /^Select (all|none)$/]) {
+    for (const name of [/^Make \d+ fix(es)?$/, /Download/, /^Select (all|none)$/]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
     expect(applied).toEqual([]);
@@ -834,7 +836,7 @@ describe("the desktop app", () => {
     expect(screen.queryByRole("button", { name: /Download a backup/ })).not.toBeInTheDocument();
     const boxes = screen.getAllByRole("checkbox", { name: /^slide \d+ line \d+$/ });
     await user.click(boxes[0]);
-    await user.click(screen.getByRole("button", { name: /^Fix \d+ lines?$/ }));
+    await user.click(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ }));
     await waitFor(() => expect(applied).toHaveLength(1));
 
     const [file] = applied[0];
@@ -865,7 +867,7 @@ describe("the desktop app", () => {
     const user = userEvent.setup();
     renderTool();
     await openFolder(user);
-    await user.click(screen.getByRole("button", { name: /^Fix \d+ lines?$/ }));
+    await user.click(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ }));
     await user.click(await screen.findByRole("button", { name: "Show backups" }));
 
     expect(await screen.findByText(/The backup folder could not be opened/)).toBeInTheDocument();
@@ -881,13 +883,13 @@ describe("the desktop app", () => {
     await openFolder(user);
 
     // Leave out the whole of the first song; save the second.
-    await user.click(screen.getAllByRole("checkbox", { name: "Select every line in this file" })[0]);
-    await user.click(screen.getByRole("button", { name: /^Fix \d+ lines?$/ }));
+    await user.click(screen.getAllByRole("checkbox", { name: "Select every fix in this file" })[0]);
+    await user.click(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ }));
     await waitFor(() => expect(applied).toHaveLength(1));
     expect(applied[0].map((file) => file.path)).toEqual([`${ROOT}/Chants/Other Song.pro`]);
     await screen.findByRole("button", { name: "Show backups" });
 
-    await user.click(screen.getByRole("button", { name: /^Fix \d+ lines?$/ }));
+    await user.click(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ }));
     await waitFor(() => expect(applied).toHaveLength(2));
     expect(applied[1].map((file) => file.path)).toEqual([`${ROOT}/Chants/Other Song.pro`]);
   });
@@ -923,7 +925,7 @@ describe("the desktop app", () => {
     const kept = screen.getByRole("checkbox", { name: "slide 4 line 3" });
     await user.click(kept);
     if (hide) await user.click(screen.getByRole("button", { name: /^Trailing space/ }));
-    await user.click(screen.getByRole("button", { name: /^Fix \d+ lines?$/ }));
+    await user.click(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ }));
     await screen.findByRole("button", { name: "Show backups" });
     if (hide) await user.click(screen.getByRole("button", { name: /^Trailing space/ }));
 
@@ -954,7 +956,7 @@ describe("the desktop app", () => {
     await user.click(screen.getByRole("checkbox", { name: untick }));
     // Whatever changed the file before the save, the save is refused as stale.
     store.set("Chants/Checked Song.pro", withBox(after));
-    await user.click(screen.getByRole("button", { name: /^Fix \d+ lines?$/ }));
+    await user.click(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ }));
     await waitFor(() => expect(applied).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
 
@@ -1026,7 +1028,7 @@ describe("the desktop app", () => {
     await openFolder(user);
     expect(screen.getByText(/Quit ProPresenter before saving/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /^Fix \d+ lines?$/ }));
+    await user.click(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ }));
     expect(await screen.findByText(/ProPresenter has this workspace open, so nothing was written/)).toBeInTheDocument();
     expect(screen.queryByText("English from the shell")).not.toBeInTheDocument();
   });
@@ -1078,7 +1080,7 @@ describe("the desktop app", () => {
     await openFolder(user);
 
     await user.click(screen.getByRole("button", { name: "Open" }));
-    await user.click(screen.getByRole("button", { name: /^Fix \d+ lines?$/ }));
+    await user.click(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ }));
     finishOpen();
     expect(await screen.findByText(WORKSPACE)).toBeInTheDocument();
     // Hidden while a run is in progress, so counted once it is over.
@@ -1110,15 +1112,15 @@ describe("the desktop app", () => {
     const user = userEvent.setup();
     renderTool();
     await openFolder(user);
-    expect(screen.getByRole("button", { name: /^Fix \d+ lines?$/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Open" }));
     expect(await screen.findByText("/ws/1")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Fix \d+ lines?$/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Make \d+ fix(es)?$/ })).not.toBeInTheDocument();
     expect(screen.queryAllByRole("checkbox", { name: /^slide \d+ line \d+$/ })).toHaveLength(0);
 
     finishRead();
-    expect(await screen.findByRole("button", { name: /^Fix \d+ lines?$/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Make \d+ fix(es)?$/ })).toBeInTheDocument();
   });
 
   it("writes to a Cloud workspace, with the Cloud warning beside the button", async () => {
@@ -1127,7 +1129,7 @@ describe("the desktop app", () => {
     renderTool();
     await openFolder(user);
     expect(screen.getByText(/^This is a ProPresenter Cloud workspace\. If the same text box was changed on another computer/)).toBeInTheDocument();
-    const fix = screen.getByRole("button", { name: /^Fix \d+ lines?$/ });
+    const fix = screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ });
     expect(fix).toBeEnabled();
     await user.click(fix);
     expect(applied).toHaveLength(1);
@@ -1173,8 +1175,39 @@ describe("the desktop app", () => {
       await openFolder(user);
 
       await user.click(screen.getByRole("button", { name: "Use the team's rules" }));
-      // Only the slides with no macro at all, not the ones carrying it under its old name.
-      expect(await screen.findAllByText(/Missing/)).toHaveLength(3);
+      // Only the slides with no macro at all, not the ones carrying it under its old name: each listed, and each offered to add.
+      expect(await screen.findAllByText(/Missing "Praise"/)).toHaveLength(3);
+      expect(screen.getAllByText("Missing macro")).toHaveLength(3);
+    });
+
+    it("sends each macro left ticked as asked and as shown, and keeps one unticked unticked after the save", async () => {
+      store.clear();
+      store.set("Chants/Macro Song.pro", syntheticMacroSong());
+      configuration = { macros: [{ name: "Louange", uuid: MACROS.louange.uuid, collections: [] }], problems: [] };
+      const rules = { version: 1, rules: [{ id: "praise", check: "slide-macros", tier: 3, where: "rest", required: ["Louange"] }], exceptions: [] };
+      teamRules = async () => ({ set: parseRules(rules), stale: false, defaulted: false, json: RULES_PATH });
+      vi.stubGlobal(BRIDGE_GLOBAL, fakeBridge());
+      const user = userEvent.setup();
+      renderTool();
+      await openFolder(user);
+
+      await user.click(screen.getByRole("button", { name: "Use the team's rules" }));
+      const [first] = await screen.findAllByRole("checkbox", { name: /add macro Louange$/ });
+      await user.click(first);
+      await user.click(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ }));
+      await waitFor(() => expect(applied).toHaveLength(1));
+
+      const [file] = applied[0];
+      expect(file.changes?.map(({ request }) => request)).toEqual([
+        { kind: "addMacro", slideIndex: 5, macro: "Louange" },
+        { kind: "addMacro", slideIndex: 7, macro: "Louange" },
+      ]);
+      expect(file.changes?.map(({ shown }) => (shown.kind === "addMacro" ? [shown.kind, shown.slideIndex, shown.macro] : shown.kind))).toEqual([
+        ["addMacro", 5, "Louange"],
+        ["addMacro", 7, "Louange"],
+      ]);
+      await waitFor(() => expect(screen.getByRole("checkbox", { name: "slide 1 add macro Louange" })).not.toBeChecked());
+      expect(screen.getByRole("checkbox", { name: "slide 6 add macro Louange" })).toBeChecked();
     });
 
     it("falls back to the names slides recorded when the folder's lists cannot be read", async () => {
@@ -1283,13 +1316,48 @@ describe("the team's rules", () => {
     expect((await screen.findAllByText(/is not in the group list/)).length).toBeGreaterThan(0);
   });
 
+  it("offers each macro a slide lacks, ticked, and adds only the ones left ticked, with the lines, after the backup", async () => {
+    const user = userEvent.setup();
+    const downloads = captureDownloads();
+    renderTool();
+    await openFolder(user);
+    const lines = Number(/\d+/.exec(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ }).textContent!)![0]);
+
+    await load(user, rulesFile({ version: 1, rules: [{ id: "praise", check: "slide-macros", tier: 3, where: "rest", required: ["Louange"] }], exceptions: [] }));
+    // Slides 1, 6 and 8 have no Louange; a browser adds it as the song's other slides store it.
+    const offered = await screen.findAllByRole("checkbox", { name: /add macro Louange$/ });
+    expect(offered.map((box) => box.getAttribute("aria-label"))).toEqual(["slide 1 add macro Louange", "slide 6 add macro Louange", "slide 8 add macro Louange"]);
+    for (const box of offered) expect(box).toBeChecked();
+    expect(screen.getAllByText(/^Macro added: “Louange”/)).toHaveLength(3);
+    expect(screen.getByRole("button", { name: `Make ${lines + 3} fixes` })).toBeInTheDocument();
+
+    await user.click(offered[0]);
+    await user.click(screen.getByRole("button", { name: /Download a backup/ }));
+    await waitFor(() => expect(downloads.captured).toHaveLength(1));
+    const save = screen.getByRole("button", { name: `Make ${lines + 2} fixes` });
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.click(save);
+
+    await screen.findByText("1 file fixed");
+    const written = store.get("Chants/Macro Song.pro")!;
+    const opened = openPresentation(written);
+    if (opened.problem) throw new Error(opened.problem);
+    const macros = readStructure(opened.raw).slides.map((slide) => slide.macros.map((m) => m.name));
+    expect([macros[0], macros[5], macros[7]]).toEqual([["Bienvenue"], ["Louange"], ["Louange"]]);
+    // The lines went in the same write.
+    expect(issuesIn(written).filter((issue) => issue.kind === "leadingSpace")).toEqual([]);
+    // The one left unticked is still missing, and offered again once the folder is read again.
+    expect(await screen.findAllByRole("checkbox", { name: /add macro Louange$/ })).toHaveLength(1);
+    downloads.restore();
+  });
+
   it("keeps a line the person unticked unticked when rules are loaded", async () => {
     const user = userEvent.setup();
     renderTool();
     await openFolder(user);
-    const fix = () => screen.getByRole("button", { name: /^Fix \d+ lines?$/ }).textContent;
+    const fix = () => screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ }).textContent;
     const all = fix();
-    await user.click(screen.getAllByRole("checkbox", { name: "Select every line in this file" })[0]);
+    await user.click(screen.getAllByRole("checkbox", { name: "Select every fix in this file" })[0]);
     const fewer = fix();
     expect(fewer).not.toBe(all);
     await load(user, rulesFile(groupRules));
@@ -1321,7 +1389,7 @@ describe("the team's rules", () => {
     const user = userEvent.setup();
     renderTool();
     await openFolder(user);
-    const before = screen.getByRole("button", { name: /^Fix \d+ lines?$/ }).textContent;
+    const before = screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ }).textContent;
 
     await load(user, rulesFile(groupRules));
     expect((await screen.findAllByText(/is not in the group list/)).length).toBeGreaterThan(0);
@@ -1329,7 +1397,7 @@ describe("the team's rules", () => {
     expect(screen.getAllByText(/^slide \d+ · \S/).length).toBeGreaterThan(0);
     expect(screen.getByText("Rules in use: rules.json")).toBeInTheDocument();
     // The text fixes are what they were, and the findings carry no tick boxes of their own.
-    expect(screen.getByRole("button", { name: /^Fix \d+ lines?$/ }).textContent).toBe(before);
+    expect(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ }).textContent).toBe(before);
     for (const found of screen.getAllByText(/is not in the group list/)) {
       expect(found.closest("li")!.querySelector("input")).toBeNull();
     }

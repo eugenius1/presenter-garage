@@ -4,6 +4,8 @@ import type { TextIssueKind } from "./presentation";
 import type { RangeRefusal } from "./database-edit";
 import type { Group, Row } from "./song-view";
 import type { StructureDifference } from "./structure-diff";
+import type { MacroFixRequest } from "./macro-fixes";
+import type { PlannedChange } from "./planned-change";
 import type { RevisionAuthor } from "./revision";
 
 /**
@@ -11,9 +13,9 @@ import type { RevisionAuthor } from "./revision";
  *
  * The page runs sandboxed, with no Node and no file system: everything it
  * reads comes through here, and the only thing it can change on disk is the
- * set of lines a person ticked. There is deliberately no call that writes
- * bytes to a path. The shell reads each file again, works the fixes out
- * again from what it read, and writes them through `packages/node`, the same
+ * set of lines and macros a person ticked. There is deliberately no call
+ * that writes bytes to a path. The shell reads each file again, works the
+ * fixes out again from what it read, and writes them through `packages/node`, the same
  * path the MCP server uses, where the four guards in AGENTS.md are kept.
  *
  * Types only, so the page, the shell's preload and its main process agree on
@@ -73,13 +75,25 @@ export interface ChosenLine {
   after: string | null;
 }
 
-/** The lines ticked in one presentation, and what the page knew of it when they were shown. */
+/**
+ * A macro a person ticked to be added to a slide: what was asked, and the
+ * change as it was shown, which planning it again on the file as read now
+ * must give exactly.
+ */
+export interface ChosenChange {
+  request: MacroFixRequest;
+  shown: PlannedChange;
+}
+
+/** The lines and macros ticked in one presentation, and what the page knew of it when they were shown. */
 export interface ChosenFile {
   path: string;
   sha256: string;
   /** The checks that were switched on and shown, which decide what each fix does. */
   kinds: TextIssueKind[];
   lines: ChosenLine[];
+  /** Macros a team's rules found missing, each added to its slide. */
+  changes?: ChosenChange[];
 }
 
 /** Why a presentation was left alone. Every one has a sentence under `refusals` in the dictionaries. */
