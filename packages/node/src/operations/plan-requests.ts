@@ -146,7 +146,7 @@ export async function groupsNamed(
       if (named.length === 0) continue;
       report.presentations++;
       report.groups += named.length;
-      for (const groupIndex of named) requests.push({ path: file, kind: "renameGroup", groupIndex, name: to } satisfies StructureRequest & { path: string });
+      for (const groupIndex of named) requests.push({ path: file, kind: "renameGroup", groupIndex, name: to, from, configured: true } satisfies StructureRequest & { path: string });
     }
     if (report.groups === 0) {
       const where = presentations ? "those presentations" : "the workspace";

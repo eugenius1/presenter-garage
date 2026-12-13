@@ -553,6 +553,8 @@ export const fr: Dictionary = {
         moreText: "elle a plus de zones de texte que le style n’a de place, et les mots des autres seraient perdus",
         changed: "la présentation a changé pendant que le changement de style était planifié ; planifiez-le à nouveau",
         restyleAlone: "une diapositive qui prend l’apparence d’un style est modifiée seule : ne planifiez aucune autre modification de la même présentation avec elle",
+        renamedSince: "le groupe ne porte plus le nom sous lequel il a été trouvé ; planifiez à nouveau",
+        notConfigured: "aucun groupe configuré ne porte plus ce nom, comme renommer tous les groupes d’un même nom l’exige ; planifiez à nouveau",
       },
     },
     mediaBin: {

@@ -200,8 +200,10 @@ export interface MacroAdd {
    * The macro action whose shape the new one copies, field for field, with
    * its uuid, name and macro replaced: one triggering the same macro if any
    * slide has one, or else the first macro action in the presentation.
+   * `shape` is every field of it as planned (`shapeOf()`): one changed since,
+   * its delay say, is refused, as the copy a person chose was of it as it was.
    */
-  template: { slideIndex: number; cueUuid: string; actionIndex: number };
+  template: { slideIndex: number; cueUuid: string; actionIndex: number; shape: string };
 }
 
 /**
@@ -379,8 +381,12 @@ export type StructureChange = GroupRename | MacroSwap | MacroAdd | MacroRemoval 
 
 /** A structural change as asked for, by a model or a person, before it is planned. */
 export type StructureRequest =
-  /** `look`, from a revert only: the colour and tie a revision had (unset for none), not those the name brings. */
-  | { kind: "renameGroup"; groupIndex: number; name: string; look?: Omit<GroupLook, "name"> }
+  /**
+   * `look`, from a revert only: the colour and tie a revision had (unset for none), not those the name brings.
+   * `from` and `configured`, from a rename by name only: the name the group was found by, which it must still have,
+   * and that `name` must be a configured group's, as it was when the groups were found.
+   */
+  | { kind: "renameGroup"; groupIndex: number; name: string; look?: Omit<GroupLook, "name">; from?: string; configured?: true }
   /** `from` names a macro on the slide, `to` a configured macro, each by name or uuid. */
   | { kind: "swapMacro"; slideIndex: number; from: string; to: string }
   /** `macro` names a configured macro, by name or uuid. */
@@ -467,7 +473,9 @@ export type StructureRefusal =
   | "noStyleBox"
   | "moreText"
   | "changed"
-  | "restyleAlone";
+  | "restyleAlone"
+  | "renamedSince"
+  | "notConfigured";
 
 export class StructureError extends Error {
   readonly reason: StructureRefusal;

@@ -251,6 +251,14 @@ describe("dropping a group", () => {
 });
 
 describe("adding a macro", () => {
+  it("refuses as stale a template changed since the plan, so the copy is the one chosen", () => {
+    const bytes = song();
+    const [change] = plan(bytes, [{ kind: "addMacro", slideIndex: 5, macro: "Louange" }]) as MacroAdd[];
+    const delayed = song((doc) => (doc.cues.find((c: any) => c.uuid?.string === change.template.cueUuid).actions[change.template.actionIndex].delay_time = 10));
+    expect(refusal(() => apply(delayed, [change]))).toBe("stale");
+    expect(refusal(() => apply(bytes, [change]))).toBeUndefined();
+  });
+
   it("adds an action after the slide's last, copied from a macro action already there, switched on", () => {
     const bytes = song();
     const [change] = plan(bytes, [{ kind: "addMacro", slideIndex: 5, macro: "Louange" }]);

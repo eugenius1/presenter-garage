@@ -5,7 +5,10 @@ import { isObject } from "../database";
 import { inGroup } from "../planned-change";
 import { caseLike, ownUuids, renamedBy, sameUuid, sameUuids, StaleChange, StructureError, uuidOf, type MacroAdd } from "../structure";
 import type { StructureKind } from "../edit";
-import { collectionFor, configuredMacro, copyHolds, copyMessage, cueIn, fits, MACRO_FIELDS, renameUuids, renaming, setMacro } from "./shared";
+import { collectionFor, configuredMacro, copyHolds, copyMessage, cueIn, fits, MACRO_FIELDS, renameUuids, renaming, setMacro, shapeOf } from "./shared";
+
+/** Whether the template is still every field it was planned on: a copy of anything else is not the one chosen. */
+const asPlanned = (template: unknown, change: MacroAdd) => !!template && shapeOf("rv.data.Action", template) === change.template.shape;
 
 /** A macro put on a slide: a new action after its last, a copy of a macro action the presentation already has. */
 export const addMacro: StructureKind<MacroAdd> = {
@@ -39,7 +42,7 @@ export const addMacro: StructureKind<MacroAdd> = {
         ...(collection && { collection }),
         actionName: target.name,
       },
-      template: { slideIndex: template.slideIndex, cueUuid: template.cueUuid, actionIndex: template.m.actionIndex },
+      template: { slideIndex: template.slideIndex, cueUuid: template.cueUuid, actionIndex: template.m.actionIndex, shape: shapeOf("rv.data.Action", templateAction) },
     };
   },
 
@@ -56,7 +59,7 @@ export const addMacro: StructureKind<MacroAdd> = {
     const cue = cueIn(raw, change.cueUuid);
     const template = cueIn(raw, change.template.cueUuid)?.actions?.[change.template.actionIndex];
     if ((cue.actions?.length ?? 0) !== change.actionIndex || !template?.macro?.identification) throw new StaleChange("stale");
-    if (!sameUuids(ownUuids(template), change.uuids)) throw new StaleChange("stale");
+    if (!sameUuids(ownUuids(template), change.uuids) || !asPlanned(template, change)) throw new StaleChange("stale");
     const action = copyMessage("rv.data.Action", template);
     renameUuids(action, renamedBy(change.uuids));
     action.name = change.macro.actionName;
@@ -77,7 +80,9 @@ export const addMacro: StructureKind<MacroAdd> = {
     const template = valueAt(root, from);
     const toId = templateKey !== undefined && isObject(template) && locate(template, ["macro", "identification"]);
     if (!toId) throw new FixError("documentShape");
-    checkUuids(cueIn(message, change.template.cueUuid)?.actions?.[change.template.actionIndex], change.uuids, template);
+    const read = cueIn(message, change.template.cueUuid)?.actions?.[change.template.actionIndex];
+    if (!asPlanned(read, change)) throw new FixError("stale");
+    checkUuids(read, change.uuids, template);
 
     // As `toMessage()` makes one: the action enabled, named after its macro, and triggering it.
     const { macro } = change;

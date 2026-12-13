@@ -540,6 +540,8 @@ export const en = {
         moreText: "it has more boxes of words than the style has room for, and the words of the others would be lost",
         changed: "the presentation changed while the restyle was being planned; plan it again",
         restyleAlone: "a slide given a style's look is restyled on its own: plan no other change to the same presentation with it",
+        renamedSince: "the group is no longer named as it was when it was found; plan it again",
+        notConfigured: "no configured group is named that any more, as renaming every group of one name needs; plan it again",
       },
     },
     mediaBin: {

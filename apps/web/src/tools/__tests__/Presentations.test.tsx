@@ -1353,6 +1353,31 @@ describe("the team's rules", () => {
     downloads.restore();
   });
 
+  it("writes nothing for a macro whose action to copy changed after it was offered", async () => {
+    const user = userEvent.setup();
+    const downloads = captureDownloads();
+    renderTool();
+    await openFolder(user);
+    await load(user, rulesFile({ version: 1, rules: [{ id: "praise", check: "slide-macros", tier: 3, where: "rest", required: ["Louange"] }], exceptions: [] }));
+    await screen.findAllByRole("checkbox", { name: /add macro Louange$/ });
+    // Offered as a copy of the song's Louange; that action now waits ten seconds.
+    const doc = decodePresentation(store.get("Chants/Macro Song.pro")!) as any;
+    for (const cue of doc.cues) for (const action of cue.actions ?? []) if (action.macro) action.delay_time = 10;
+    const delayed = encodePresentation(doc);
+    store.set("Chants/Macro Song.pro", delayed);
+
+    await user.click(screen.getByRole("button", { name: /Download a backup/ }));
+    await waitFor(() => expect(downloads.captured).toHaveLength(1));
+    const save = screen.getByRole("button", { name: /^Make \d+ fixes$/ });
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.click(save);
+
+    await screen.findByText(/1 file was left alone/);
+    expect(screen.getByText(/changed since it was scanned/)).toBeInTheDocument();
+    expect(store.get("Chants/Macro Song.pro")).toEqual(delayed);
+    downloads.restore();
+  });
+
   it("keeps a line the person unticked unticked when rules are loaded", async () => {
     const user = userEvent.setup();
     renderTool();
