@@ -46,3 +46,41 @@ export async function connect(
   await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
   return { client, session, call: (name: string, args: Record<string, unknown> = {}) => callTool(client, name, args) };
 }
+
+/** The lists of changes `plan_edits` takes under each file in `files`. */
+const PER_FILE = new Set([
+  "edits",
+  "renameGroups",
+  "swapMacros",
+  "addMacros",
+  "removeMacros",
+  "moveSlides",
+  "duplicateSlides",
+  "addSlides",
+  "removeSlides",
+  "dropGroups",
+  "applyStyles",
+]);
+
+/**
+ * `plan_edits`' arguments from changes each written with its file beside
+ * it, as a test reads most plainly: grouped by file into `files`, the only
+ * form the tool takes, in the order each file is first named. Anything
+ * else (`review`, `lang`, `renameGroupsNamed`) is passed as it is.
+ */
+export function byFile(args: Record<string, unknown>): Record<string, unknown> {
+  const files = new Map<string, Record<string, unknown[]>>();
+  const rest: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(args)) {
+    if (!PER_FILE.has(key) || !Array.isArray(value)) {
+      rest[key] = value;
+      continue;
+    }
+    for (const { path, ...entry } of value as { path: string }[]) {
+      const lists = files.get(path) ?? {};
+      files.set(path, lists);
+      (lists[key] ??= []).push(entry);
+    }
+  }
+  return { ...rest, ...(files.size > 0 && { files: [...files].map(([path, lists]) => ({ path, ...lists })) }) };
+}

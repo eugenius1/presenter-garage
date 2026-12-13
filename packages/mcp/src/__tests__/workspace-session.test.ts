@@ -9,7 +9,7 @@ import { syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/
 import { describeFolder } from "@presenter-garage/node/folder-reads";
 import { isProPresenterWorkspace, WorkspaceSession, type SessionOptions } from "@presenter-garage/node/session";
 import { ClientRoots } from "../client-roots";
-import { connect } from "./connect";
+import { connect, byFile } from "./connect";
 
 /**
  * One workspace at a time, the session's: the default the server starts on,
@@ -196,7 +196,7 @@ describe("switch_workspace", () => {
       await call("switch_workspace", { path: second });
       const listed = (await call("list_themes")).json();
       expect(listed).toMatchObject({ themes: [{ name: "Ours", path: path.join(themes[1], "Theme"), styles: [{ name: "Second look" }] }], unreadable: [] });
-      const planned = await call("plan_edits", { applyStyles: [{ path: songFile(second), theme: "Ours" }] });
+      const planned = await call("plan_edits", byFile({ applyStyles: [{ path: songFile(second), theme: "Ours" }] }));
       expect(planned.isError, planned.text).toBe(false);
       expect(planned.json().restyles[0].style).toBe("Second look");
       await client.close();
@@ -274,7 +274,7 @@ describe("switch_workspace", () => {
     const { client, call } = await asking();
     const before = fs.readFileSync(songFile(first));
     const { planId } = (
-      await call("plan_edits", { edits: [{ path: songFile(first), boxIndex: 0, lineIndex: 0, text: "Planned in the first" }] })
+      await call("plan_edits", byFile({ edits: [{ path: songFile(first), boxIndex: 0, lineIndex: 0, text: "Planned in the first" }] }))
     ).json();
     await call("switch_workspace", { path: second });
     expect(asked).toHaveLength(1);
@@ -295,7 +295,7 @@ describe("switch_workspace", () => {
   it("remembers the workspace of the newest plan however many were made before it", async () => {
     const { client, call } = await asking();
     const plan = async (k: number) =>
-      (await call("plan_edits", { edits: [{ path: songFile(first), boxIndex: 0, lineIndex: 0, text: `Plan ${k}` }] })).json().planId as string;
+      (await call("plan_edits", byFile({ edits: [{ path: songFile(first), boxIndex: 0, lineIndex: 0, text: `Plan ${k}` }] }))).json().planId as string;
     const oldest = await plan(0);
     for (let k = 1; k < 51; k++) await plan(k);
     const newest = await plan(51);
@@ -312,7 +312,7 @@ describe("switch_workspace", () => {
     const { client, call } = connected;
     const before = fs.readFileSync(songFile(first));
     const { planId } = (
-      await call("plan_edits", { edits: [{ path: songFile(first), boxIndex: 0, lineIndex: 0, text: "Planned in the first" }] })
+      await call("plan_edits", byFile({ edits: [{ path: songFile(first), boxIndex: 0, lineIndex: 0, text: "Planned in the first" }] }))
     ).json();
     // The client's roots change while the confirmation is on screen.
     client.setRequestHandler(ElicitRequestSchema, async (request) => {

@@ -2,7 +2,6 @@ import { z } from "zod";
 import { styleSlots } from "@presenter-garage/core/lib/style";
 import { findThemes, readFoundFile } from "../workspace";
 import { readThemeStyles } from "../themes";
-import { MAX_REVIEW_LINES } from "../edits";
 
 /** Themes and slide styles: `list_themes`, and `plan_edits`' `applyStyles`. */
 
@@ -44,7 +43,7 @@ export const APPLY_STYLES_SAID =
 
 const slideIndex = z.number().int().min(0);
 
-/** One presentation to restyle, and how: without its path, as `plan_edits`' `files` lists it under the file. */
+/** `plan_edits`' `applyStyles`: one presentation to restyle, and how, listed under it in `files`. */
 export const APPLY_STYLE = z.object({
   theme: z.string().optional().describe("Take the style from this theme, by name as list_themes gives it."),
   fromPresentation: z.string().optional().describe("Or take it from a slide of this presentation."),
@@ -61,9 +60,3 @@ export const APPLY_STYLE = z.object({
   skipDistinctMacro: z.boolean().optional().describe("Leave alone slides carrying a different macro from most (default true)."),
   replaceOtherElements: z.boolean().optional().describe("Restyle slides holding images or shapes too, which removes them (default false)."),
 });
-
-/** `plan_edits`' `applyStyles`: the presentations to restyle, and how. */
-export const APPLY_STYLES = z
-  .array(APPLY_STYLE.extend({ path: z.string().describe("The presentation to restyle.") }))
-  .max(MAX_REVIEW_LINES)
-  .optional();

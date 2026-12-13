@@ -120,8 +120,8 @@ Structural changes are planned by the MCP server's `plan_edits`
 theme style's or another slide's look, a change a slide, alone in its
 presentation; each named as `plan_edits` takes it, its edit kind the
 singular, as `applyStyle`, but `renameGroupsNamed`, which plans
-`renameGroup`s; each list given file by file under `files` or at the top
-level with a `path` an entry, both made the same requests by `joined()` in
+`renameGroup`s; every list but that one given under its file in `files`,
+made requests by `inFiles()` in
 `packages/node/src/operations/plan-requests.ts`) and go through the same
 `applyPlan()`, `applyFixes()` and `stageDatabaseEdits()` as text, never a
 path beside them.

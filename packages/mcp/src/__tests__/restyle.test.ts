@@ -9,7 +9,7 @@ import { decodePresentation, encodePresentation, readPresentation, slidesInOrder
 import { slideOf, themeStyles } from "@presenter-garage/core/lib/style";
 import { compareLook } from "@presenter-garage/core/lib/style-look";
 import { syntheticMacroSong, syntheticMacrosFile, syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
-import { connect } from "./connect";
+import { connect, byFile } from "./connect";
 
 /**
  * Giving a song's slides a theme style's look through the MCP server, end
@@ -109,7 +109,7 @@ const RESTYLE = { applyStyles: [{ path: SONG, theme: "louanges", style: "Pour im
 describe("giving a song's slides a theme style through the MCP server", () => {
   it("plans a change a slide, each with its look as it is and as it would be, and says which slides it leaves alone", async () => {
     const before = fs.readFileSync(file);
-    const planned = (await call("plan_edits", RESTYLE)).json();
+    const planned = (await call("plan_edits", byFile(RESTYLE))).json();
     const changes = planned.files[0].changes;
     expect(changes.map((c: any) => c.slideIndex)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(changes[0]).toMatchObject({ kind: "applyStyle", slideIndex: 1, style: "Pour importation", theme: "Louanges", lines: ["Fine here", " leading space"] });
@@ -159,7 +159,7 @@ describe("giving a song's slides a theme style through the MCP server", () => {
 
   it("asks with a tick box a slide, writes only those left ticked, and each reads back with the style's look", async () => {
     const before = slides(read());
-    const { planId } = (await call("plan_edits", RESTYLE)).json();
+    const { planId } = (await call("plan_edits", byFile(RESTYLE))).json();
     reply = (request) => ({
       action: "accept",
       content: Object.fromEntries(Object.keys(form(request).requestedSchema.properties).map((k) => [k, k !== "change2"])),
@@ -189,32 +189,32 @@ describe("giving a song's slides a theme style through the MCP server", () => {
   });
 
   it("restyles only the slides asked for, and none that has the look already", async () => {
-    const only = (await call("plan_edits", { applyStyles: [{ ...RESTYLE.applyStyles[0], slides: [2, 3] }] })).json();
+    const only = (await call("plan_edits", byFile({ applyStyles: [{ ...RESTYLE.applyStyles[0], slides: [2, 3] }] }))).json();
     expect(only.files[0].changes.map((c: any) => c.slideIndex)).toEqual([2, 3]);
     expect(only.restyles[0].leftAlone).toContainEqual({ slideIndex: 4, label: "Doubled", reason: "notChosen" });
     await call("apply_edits", { planId: only.planId });
-    const again = (await call("plan_edits", RESTYLE)).json();
+    const again = (await call("plan_edits", byFile(RESTYLE))).json();
     expect(again.restyles[0].leftAlone).toContainEqual({ slideIndex: 2, label: "Trailing", reason: "hasLook" });
     expect(again.files[0].changes.map((c: any) => c.slideIndex)).toEqual([1, 4, 5, 6, 7]);
   });
 
   it("takes a look from another presentation's slide, numbered as read_presentation numbers it", async () => {
-    const planned = (await call("plan_edits", { applyStyles: [{ path: SONG, fromPresentation: STYLED, style: 1 }] })).json();
+    const planned = (await call("plan_edits", byFile({ applyStyles: [{ path: SONG, fromPresentation: STYLED, style: 1 }] }))).json();
     expect(planned.restyles[0]).toMatchObject({ style: "Styled 2" });
     expect(planned.files[0].changes[0]).toMatchObject({ kind: "applyStyle", style: "Styled 2", from: path.join(church, STYLED) });
   });
 
   it("refuses a restyle beside another change to the same presentation", async () => {
-    const mixed = await call("plan_edits", { ...RESTYLE, edits: [{ path: SONG, boxIndex: 1, lineIndex: 0, text: "Changed" }] });
+    const mixed = await call("plan_edits", byFile({ ...RESTYLE, edits: [{ path: SONG, boxIndex: 1, lineIndex: 0, text: "Changed" }] }));
     expect(mixed.isError).toBe(true);
     expect(mixed.text).toMatch(/restyled on its own, with no other change to the same presentation/);
-    const structural = await call("plan_edits", { ...RESTYLE, removeSlides: [{ path: SONG, slideIndex: 0 }] });
+    const structural = await call("plan_edits", byFile({ ...RESTYLE, removeSlides: [{ path: SONG, slideIndex: 0 }] }));
     expect(structural.text).toMatch(/restyled on its own/);
   });
 
   it("says what is wrong with a style it cannot use, or a song it would not change", async () => {
     const error = async (request: Record<string, unknown>) => {
-      const result = await call("plan_edits", { applyStyles: [{ path: SONG, ...request }] });
+      const result = await call("plan_edits", byFile({ applyStyles: [{ path: SONG, ...request }] }));
       expect(result.isError).toBe(true);
       return result.text;
     };

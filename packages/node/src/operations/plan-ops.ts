@@ -28,7 +28,7 @@ import { reviewSummary } from "./review-ops";
 import { absolutePath, doubtAbout } from "./out-ops";
 import { restylesOf } from "../style-source";
 import { APPLY_STYLE, APPLY_STYLES_SAID } from "./styles";
-import { bySlide, groupsNamed, joined, RENAME_GROUPS_NAMED, SLIDES } from "./plan-requests";
+import { bySlide, groupsNamed, inFiles, RENAME_GROUPS_NAMED, SLIDES } from "./plan-requests";
 
 /**
  * Planning slide edits, and the review folders a person chooses them in.
@@ -107,11 +107,7 @@ const ON_A_PAGE =
 const file = z.string().describe("The .pro file.");
 const index = z.number().int().min(0);
 
-/**
- * Each kind of change `plan_edits` takes, as one entry, without the file it
- * is in: listed under that file in `files`, or at the top level with its
- * own `path`. Both forms are the same requests by the time they are planned.
- */
+/** Each kind of change `plan_edits` takes, as one entry, listed under the file it is in. */
 const ENTRY = {
   edits: z.object({
     boxIndex: index,
@@ -158,9 +154,6 @@ const ENTRY = {
 /** A list of one kind of entry, as long as a plan may be. */
 const listOf = <T extends z.ZodRawShape>(entry: z.ZodObject<T>) => z.array(entry).max(MAX_REVIEW_LINES).optional();
 
-/** The same, at the top level: each entry names its file. */
-const withPath = <T extends z.ZodRawShape>(entry: z.ZodObject<T>, what = "The .pro file.") => listOf(entry.extend({ path: z.string().describe(what) }));
-
 const FILES = z
   .array(
     z.object({
@@ -180,7 +173,7 @@ const FILES = z
   )
   .max(MAX_REVIEW_LINES)
   .optional()
-  .describe("The changes, file by file: each presentation's `path`, and the changes to it, listed as the top-level lists are but without a `path` of their own.");
+  .describe("The changes, file by file: each presentation's `path`, and the changes to it.");
 
 export const planEdits = defineOperation({
   name: "plan_edits",
@@ -192,9 +185,8 @@ export const planEdits = defineOperation({
     "(`swapMacros`), added to it (`addMacros`) or taken off it (`removeMacros`), a slide moved " +
     "(`moveSlides`), copied (`duplicateSlides`) or removed (`removeSlides`), a new slide added with its own words " +
     "(`addSlides`), a group left empty dropped (`dropGroups`), slides given a theme style's or another slide's look " +
-    "(`applyStyles`). Each of these lists can also be given at the top level instead, every entry with its own " +
-    "`path`; the two forms can be mixed, and every change is planned alike. Every group of one name renamed " +
-    "(`renameGroupsNamed`), which spans presentations, is given only at the top level. " +
+    "(`applyStyles`). Every group of one name renamed (`renameGroupsNamed`), which spans presentations, is given " +
+    "beside `files` instead. " +
     "Each text edit names a line by the `boxIndex` and `lineIndex` read_presentation or list_presentations' " +
     "`text` search gave it, and the whole text the line should read afterwards, or null to remove the line. Only what " +
     "differs is touched, so formatting elsewhere on the line is kept. With `insert`, the edit adds `text` as a new line " +
@@ -223,20 +215,9 @@ export const planEdits = defineOperation({
     `${NEXT_FORM} At most ${MAX_PLAN_LINES} changes. ${ON_A_PAGE}`,
   input: {
     files: FILES,
-    edits: withPath(ENTRY.edits),
-    renameGroups: withPath(ENTRY.renameGroups),
     renameGroupsNamed: RENAME_GROUPS_NAMED.describe(
       "Every group of one name renamed, across the workspace or the presentations listed, each its own change."
     ),
-    swapMacros: withPath(ENTRY.swapMacros),
-    addMacros: withPath(ENTRY.addMacros),
-    removeMacros: withPath(ENTRY.removeMacros),
-    moveSlides: withPath(ENTRY.moveSlides),
-    addSlides: withPath(ENTRY.addSlides),
-    duplicateSlides: withPath(ENTRY.duplicateSlides),
-    removeSlides: withPath(ENTRY.removeSlides),
-    dropGroups: withPath(ENTRY.dropGroups),
-    applyStyles: withPath(ENTRY.applyStyles, "The presentation to restyle."),
     review: REVIEW,
     contextSlides: CONTEXT_SLIDES,
     lang: LANG,
@@ -248,33 +229,36 @@ export const planEdits = defineOperation({
     const open = await editable(ctx);
     const { shown, radius } = showing({ contextSlides, lang });
     const max = review !== undefined ? MAX_REVIEW_LINES : MAX_PLAN_LINES;
+    if (!files?.length && !args.renameGroupsNamed?.length) {
+      throw new UserError("No edits given: list them under `files`, each presentation's `path` beside the changes to it.");
+    }
     for (const entry of files ?? []) {
       if (!Object.keys(ENTRY).some((key) => (entry[key as keyof typeof ENTRY]?.length ?? 0) > 0)) {
         throw new UserError(`${entry.path} is listed in \`files\` with no change to it.`);
       }
     }
-    // Both forms as one: each file's entries after the top-level ones, every entry with its path.
-    const edits = joined(args.edits, files, "edits");
+    // Every file's entries of each kind as one list, each with its file's path.
+    const edits = inFiles(files, "edits");
     // The slides named by range first: refusing one costs nothing, and reading the workspace for groups by name does.
-    const swaps = bySlide(joined(args.swapMacros, files, "swapMacros"), max);
-    const adds = bySlide(joined(args.addMacros, files, "addMacros"), max);
-    const removals = bySlide(joined(args.removeMacros, files, "removeMacros"), max);
+    const swaps = bySlide(inFiles(files, "swapMacros"), max);
+    const adds = bySlide(inFiles(files, "addMacros"), max);
+    const removals = bySlide(inFiles(files, "removeMacros"), max);
     const named = await groupsNamed([open.root], args.renameGroupsNamed);
     const structural: RequestedChange[] = [
-      ...joined(args.renameGroups, files, "renameGroups").map((r) => ({ kind: "renameGroup" as const, ...r })),
+      ...inFiles(files, "renameGroups").map((r) => ({ kind: "renameGroup" as const, ...r })),
       ...named.requests,
       ...swaps.map((r) => ({ kind: "swapMacro" as const, ...r })),
       ...adds.map((r) => ({ kind: "addMacro" as const, ...r })),
       ...removals.map((r) => ({ kind: "removeMacro" as const, ...r })),
-      ...joined(args.moveSlides, files, "moveSlides").map((r) => ({ kind: "moveSlide" as const, ...r })),
-      ...joined(args.duplicateSlides, files, "duplicateSlides").map((r) => ({ kind: "duplicateSlide" as const, ...r })),
-      ...joined(args.addSlides, files, "addSlides").map((r) => ({ kind: "addSlide" as const, ...r })),
-      ...joined(args.removeSlides, files, "removeSlides").map((r) => ({ kind: "removeSlide" as const, ...r })),
-      ...joined(args.dropGroups, files, "dropGroups").map((r) => ({ kind: "dropGroup" as const, ...r })),
+      ...inFiles(files, "moveSlides").map((r) => ({ kind: "moveSlide" as const, ...r })),
+      ...inFiles(files, "duplicateSlides").map((r) => ({ kind: "duplicateSlide" as const, ...r })),
+      ...inFiles(files, "addSlides").map((r) => ({ kind: "addSlide" as const, ...r })),
+      ...inFiles(files, "removeSlides").map((r) => ({ kind: "removeSlide" as const, ...r })),
+      ...inFiles(files, "dropGroups").map((r) => ({ kind: "dropGroup" as const, ...r })),
     ];
     // Each presentation's restyles, a change a slide, and the slides left alone, said beside the plan.
     const restyles = [];
-    for (const request of joined(args.applyStyles, files, "applyStyles")) {
+    for (const request of inFiles(files, "applyStyles")) {
       const { requests, report } = await restylesOf([open.root], request);
       structural.push(...requests);
       restyles.push(report);

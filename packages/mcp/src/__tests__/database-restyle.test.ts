@@ -14,7 +14,7 @@ import { workspaceDocument, workspacePresentation } from "@presenter-garage/core
 import { sqlite, storeOf } from "@presenter-garage/node/__tests__/database-db";
 import { createWritableWorkspace, putPresentation, putTheme } from "@presenter-garage/node/__tests__/database-writable";
 import { readKinds, typedSpelling } from "@presenter-garage/node/loro-kinds";
-import { callTool, connect } from "./connect";
+import { callTool, connect, byFile } from "./connect";
 
 /**
  * A song's slides given a theme style's look in a ProPresenter 22
@@ -114,7 +114,7 @@ describe.skipIf(!sqlite)("giving slides a theme style in a ProPresenter 22 works
 
   it("copies the theme's slide into each slide, its words in the style's box, and reads back the style's look", async () => {
     const before = (await call("read_presentation", { path: SONG })).json();
-    const planned = (await call("plan_edits", { applyStyles: [{ path: SONG, theme: "Louanges" }] })).json();
+    const planned = (await call("plan_edits", byFile({ applyStyles: [{ path: SONG, theme: "Louanges" }] }))).json();
     expect(planned.files[0].changes.map((c: { slideIndex: number }) => c.slideIndex)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     const result = (await call("apply_edits", { planId: planned.planId })).json();
     expect((asked[0].params as { message: string }).message).toContain("Quit ProPresenter first");
@@ -154,7 +154,7 @@ describe.skipIf(!sqlite)("giving slides a theme style in a ProPresenter 22 works
 
   it("takes a look from a slide of another presentation of the same workspace, as its document holds it", async () => {
     const restyle = async (request: Record<string, unknown>) => {
-      const planned = (await call("plan_edits", { applyStyles: [request] })).json();
+      const planned = (await call("plan_edits", byFile({ applyStyles: [request] }))).json();
       return (await call("apply_edits", { planId: planned.planId })).json();
     };
     expect((await restyle({ path: SONG, theme: "Louanges" })).files[0].written).toBe(true);
@@ -167,7 +167,7 @@ describe.skipIf(!sqlite)("giving slides a theme style in a ProPresenter 22 works
     // A client that cannot ask: the person chooses on the review page, and the plan goes through its plan.json.
     const { client: reviewer, call: review } = await connect(root, { backupDir: path.join(dir, "Backups"), reviewsDir: path.join(dir, "Reviews"), openUrl: async () => true });
     try {
-      const planned = (await review("plan_edits", { applyStyles: [{ path: SONG, theme: "Louanges" }], review: path.join(dir, "out") })).json();
+      const planned = (await review("plan_edits", byFile({ applyStyles: [{ path: SONG, theme: "Louanges" }], review: path.join(dir, "out") }))).json();
       expect(planned.restyles[0].restyled).toEqual([1, 2, 3, 4, 5, 6, 7]);
       expect((await fetch(`${planned.url}review.json`)).status).toBe(200);
       const result = (await review("apply_edits", { review: planned.review })).json();

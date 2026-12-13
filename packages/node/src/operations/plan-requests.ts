@@ -57,17 +57,12 @@ export function bySlide<E extends { slideIndex?: number; slides?: SlideRanges }>
 }
 
 /**
- * One kind of `plan_edits` entry in both its forms as one list: those given
- * at the top level, each with its own path, then those listed under each
- * file in `files`, given that file's path. Planned alike from here on.
+ * One kind of `plan_edits` entry, from every file in `files` as one list,
+ * each entry given its file's path: the requests planned from here on.
  */
-export function joined<F extends { path: string }, K extends keyof F>(
-  top: readonly (EntryOf<F, K> & { path: string })[] | undefined,
-  files: readonly F[] | undefined,
-  key: K
-): (EntryOf<F, K> & { path: string })[] {
+export function inFiles<F extends { path: string }, K extends keyof F>(files: readonly F[] | undefined, key: K): (EntryOf<F, K> & { path: string })[] {
   const listed = (file: F) => (file[key] ?? []) as readonly EntryOf<F, K>[];
-  return [...(top ?? []), ...(files ?? []).flatMap((file) => listed(file).map((entry) => ({ ...(entry as object), path: file.path }) as EntryOf<F, K> & { path: string }))];
+  return (files ?? []).flatMap((file) => listed(file).map((entry) => ({ ...(entry as object), path: file.path }) as EntryOf<F, K> & { path: string }));
 }
 
 /** What one of a `files` entry's lists holds. */
