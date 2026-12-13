@@ -15,8 +15,8 @@ import { run, type Io } from "../cli";
 
 const UUID = "5a1e0000-0000-4000-8000-000000000003";
 let tmp: string;
-let office: string;
-let stage: string;
+let annex: string;
+let main: string;
 const saved = { HOME: process.env.HOME, XDG_DATA_HOME: process.env.XDG_DATA_HOME, APPDATA: process.env.APPDATA };
 
 function capture(): Io & { stdout: string; stderr: string } {
@@ -34,10 +34,10 @@ function library(dir: string, spec: SongSpec) {
 beforeAll(() => {
   tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pg-plan-sync-")));
   for (const key of ["HOME", "XDG_DATA_HOME", "APPDATA"] as const) process.env[key] = path.join(tmp, "home");
-  office = path.join(tmp, "office");
-  stage = path.join(tmp, "stage");
-  library(office, { name: "Gloire", uuid: UUID, groups: [{ name: "Refrain", slides: [["Gloire à toi", "pour toujours"]] }] });
-  library(stage, { name: "Gloire", uuid: UUID, groups: [{ name: "Refrain", slides: [["Gloire à toi", "à jamais"]] }] });
+  annex = path.join(tmp, "annex");
+  main = path.join(tmp, "main");
+  library(annex, { name: "Gloire", uuid: UUID, groups: [{ name: "Refrain", slides: [["Gloire à toi", "pour toujours"]] }] });
+  library(main, { name: "Gloire", uuid: UUID, groups: [{ name: "Refrain", slides: [["Gloire à toi", "à jamais"]] }] });
 });
 
 afterAll(() => {
@@ -50,7 +50,7 @@ afterAll(() => {
 
 /** compare, then a decisions.json taking `pick` for every item. */
 async function decided(pick: "a" | "b") {
-  expect(await run(["compare", `office=${office}`, `stage=${stage}`, "--out", path.join(tmp, "compare"), "--prefer", "stage", "--json"], capture())).toBe(0);
+  expect(await run(["compare", `annex=${annex}`, `main=${main}`, "--out", path.join(tmp, "compare"), "--prefer", "main", "--json"], capture())).toBe(0);
   const folder = path.join(tmp, "compare", fs.readdirSync(path.join(tmp, "compare")).sort().at(-1)!);
   const compare = JSON.parse(fs.readFileSync(path.join(folder, "compare.json"), "utf8"));
   const decisions = path.join(tmp, `decisions-${pick}.json`);
@@ -59,7 +59,7 @@ async function decided(pick: "a" | "b") {
     JSON.stringify({
       format: "presenter-garage/decisions",
       version: 2,
-      compare: { a: { label: "office", root: compare.a.root }, b: { label: "stage", root: compare.b.root } },
+      compare: { a: { label: "annex", root: compare.a.root }, b: { label: "main", root: compare.b.root } },
       decisions: compare.pairs.map((p: any) => ({
         id: p.id,
         pick,
@@ -73,7 +73,7 @@ async function decided(pick: "a" | "b") {
 
 describe("plan-sync", () => {
   it("plans what the decisions take into a review folder, says what to do next, and writes to no workspace", async () => {
-    const before = fs.readFileSync(path.join(stage, "Libraries", "Chants", "Gloire.pro"));
+    const before = fs.readFileSync(path.join(main, "Libraries", "Chants", "Gloire.pro"));
     const { folder, decisions } = await decided("a");
     const io = capture();
     expect(await run(["plan-sync", folder, decisions, "--review", path.join(tmp, "plans")], io)).toBe(0);
@@ -82,7 +82,7 @@ describe("plan-sync", () => {
     expect(io.stdout).not.toMatch(/jamais|toujours/);
     const review = io.stdout.match(/^Review: (.*)$/m)![1];
     expect(fs.readdirSync(review).sort()).toEqual(["choices.json", "plan.json", "runs.json", "sync.json", "sync.txt"]);
-    expect(fs.readFileSync(path.join(stage, "Libraries", "Chants", "Gloire.pro"))).toEqual(before);
+    expect(fs.readFileSync(path.join(main, "Libraries", "Chants", "Gloire.pro"))).toEqual(before);
     // The plan's hash is kept in the app's own folder, here the temporary home: `Reviews`, or `reviews` on Linux.
     expect(fs.readdirSync(path.join(tmp, "home"), { recursive: true }).join("\n")).toMatch(/reviews/i);
   });
@@ -99,7 +99,7 @@ describe("plan-sync", () => {
 
   it("keeps the backup folder out of the other workspace as well as the base", async () => {
     const { folder, decisions } = await decided("a");
-    const inside = path.join(office, "Backups");
+    const inside = path.join(annex, "Backups");
     const io = capture();
     expect(await run(["plan-sync", folder, decisions, "--review", path.join(tmp, "plans-c"), "--backup-dir", inside], io)).toBe(1);
     expect(io.stderr).toContain(`The backup folder ${inside} is inside a workspace`);

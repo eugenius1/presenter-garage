@@ -30,8 +30,8 @@ It installs the same command under two names, `presenter-garage` and
 
 A source is a folder of `.pro` files, a ProPresenter 22 workspace folder, or
 `active` (the workspace ProPresenter has open). `compare` calls its two
-`a` and `b`, or what you label them: `office=~/Documents/ProPresenter
-stage=active`. More in
+`a` and `b`, or what you label them: `annex=~/Documents/ProPresenter
+main=active`. More in
 [docs/command-line.md](https://github.com/eugenius1/presenter-garage/blob/main/docs/command-line.md).
 
 ## Licence

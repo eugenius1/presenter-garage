@@ -31,7 +31,7 @@ A source is a folder of `.pro` files, a ProPresenter 22 workspace folder, or
 `active` (the workspace ProPresenter has open). The two are called `a` and
 `b`, in the order given, in the report, in the folders of text it writes
 and to `--prefer`; to call one something else, put a label in front, as
-`office=/path/to/ProPresenter/Libraries stage=active`. Songs
+`annex=/path/to/ProPresenter/Libraries main=active`. Songs
 are matched by their internal ID, then by name, with `_` read as `'`, curly
 apostrophes as straight ones and accents however they were composed, then
 by their words, as `duplicates` reads them ([below](#duplicates)): a song saved under

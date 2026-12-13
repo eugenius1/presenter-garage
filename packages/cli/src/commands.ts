@@ -210,7 +210,7 @@ const shellQuote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 /** The labels given the two workspaces compared, and `--prefer`, one of them, as the operation takes them. */
 function compared([open, other]: readonly string[], prefer: string | undefined) {
   // Each label names a folder of text views, so two the file system takes for one would share it.
-  if (labelKey(open) === labelKey(other)) throw new InputError(`The workspaces are labelled ${open} and ${other}, one name to the file system: give each its own, as office=… stage=…, or leave them a and b`);
+  if (labelKey(open) === labelKey(other)) throw new InputError(`The workspaces are labelled ${open} and ${other}, one name to the file system: give each its own, as annex=… main=…, or leave them a and b`);
   if (prefer !== undefined && prefer !== open && prefer !== other) throw new InputError(`--prefer takes ${open} or ${other}, the labels given, not ${prefer}.`);
   return { labels: { open, other }, ...(prefer !== undefined && { prefer: prefer === open ? "open" : "other" }) };
 }

@@ -22,7 +22,7 @@ export interface SourceSpec {
 }
 
 /**
- * `office=private/machines/office`, or a path or `active` with no label,
+ * `annex=private/machines/annex`, or a path or `active` with no label,
  * which takes `unlabelled`: its letter among the sources, `a` then `b`, as
  * a folder's own name may be a uuid, or the same as the other's.
  */
