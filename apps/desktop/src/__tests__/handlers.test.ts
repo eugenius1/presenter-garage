@@ -13,7 +13,7 @@ import { decodeMacrosDocument } from "@presenter-garage/core/lib/configuration";
 import { openPresentation } from "@presenter-garage/core/lib/presentation";
 import { readStructure, type MacroAdd } from "@presenter-garage/core/lib/structure";
 import { planStructure } from "@presenter-garage/core/lib/structure-plan";
-import { macroSource, shownAs } from "@presenter-garage/core/lib/macro-fixes";
+import { macroSource, macroUuidOf, shownAs } from "@presenter-garage/core/lib/macro-fixes";
 import { sqlite, storeOf } from "@presenter-garage/node/__tests__/database-db";
 import { createWritableWorkspace, presentationRoot, putConfiguration, putPresentation } from "@presenter-garage/node/__tests__/database-writable";
 import { CHANNELS } from "../channels";
@@ -81,7 +81,7 @@ async function macroChosen(file: string, slideIndex: number, macro: string): Pro
   const { macros } = await bridge.readConfiguration();
   const request = { kind: "addMacro" as const, slideIndex, macro };
   const [change] = planStructure(opened.raw, [request], macroSource({ ...(macros && { macros }) }, opened.raw));
-  return { path: file, sha256, kinds: KINDS, lines: [], changes: [{ request, shown: shownAs(change as MacroAdd) }] };
+  return { path: file, sha256, kinds: KINDS, lines: [], changes: [{ request, shown: shownAs(change as MacroAdd), uuid: macroUuidOf(change as MacroAdd) }] };
 }
 
 /** Each slide's macros by name, as the page would read them again. */
@@ -409,10 +409,12 @@ describe("a folder of .pro files", () => {
       await bridge.pickFolder();
       const choice = await macroChosen(file, 1, "Bienvenue");
       const [{ request, shown: said }] = choice.changes!;
-      const tampered = { ...choice, changes: [{ request, shown: { ...said, macro: "Louange" } }] };
-      const elsewhere = { ...choice, changes: [{ request: { ...request, slideIndex: 2 }, shown: said }] };
+      const tampered = { ...choice, changes: [{ ...choice.changes![0], shown: { ...said, macro: "Louange" } }] };
+      const elsewhere = { ...choice, changes: [{ ...choice.changes![0], request: { ...request, slideIndex: 2 } }] };
+      // The same words, another macro: as though the list now named a different macro so.
+      const another = { ...choice, changes: [{ ...choice.changes![0], uuid: "0badc0de-0000-4000-8000-000000000009" }] };
 
-      for (const sent of [tampered, elsewhere]) {
+      for (const sent of [tampered, elsewhere, another]) {
         const run = await bridge.applyFixes([sent]);
         expect(run.files).toEqual([expect.objectContaining({ written: false, reason: "stale", structural: 1 })]);
       }
@@ -641,6 +643,18 @@ describe.skipIf(!sqlite)("a ProPresenter 22 workspace", () => {
     expect(fs.existsSync(run.files[0].backup!)).toBe(true);
     const after = await macrosOf(file);
     expect(after[5]).toEqual([...before[5], "Bienvenue"]);
+  });
+
+  it("counts a macro refused as stale among the structural changes, as a run does", async () => {
+    putConfiguration(root, "Macros", workspaceDocument("rv.data.MacrosDocument", decodeMacrosDocument(syntheticMacrosFile())));
+    putPresentation(root, "Macro Song", workspacePresentation(syntheticBridgeSong()), { lastShared: "synced" });
+    const folder = await bridge.openWorkspace(root);
+    const choice = await macroChosen(folder.files.find((f) => f.name.startsWith("Macro Song"))!.path, 5, "Bienvenue");
+    fs.writeFileSync(path.join(root, "imprint.cloud"), "");
+
+    const run = await bridge.applyFixes([choice]);
+
+    expect(run.files).toEqual([expect.objectContaining({ written: false, reason: "stale", lines: 0, structural: 1 })]);
   });
 
   it("writes nothing while ProPresenter has the workspace open", async () => {

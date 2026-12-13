@@ -254,6 +254,15 @@ describe("macros over ranges of slides, and groups renamed by name, through the 
     } finally {
       fs.rmSync(path.join(path.dirname(file), "notes.txt"), { force: true });
     }
+    // A presentation that cannot be read may hold the group: it is named, not taken to hold none.
+    const broken = path.join(path.dirname(file), "Broken.pro");
+    fs.writeFileSync(broken, Buffer.from([0xff, 0xff, 0xff]));
+    try {
+      const unread = (await call("plan_edits", { renameGroupsNamed: [{ from: "Pont", to: "Refrain", presentations: [broken] }] })).text;
+      expect(unread).toMatch(/No group is named exactly “Pont” in those presentations that could be read; these could not: .*Broken\.pro\. Nothing was planned/);
+    } finally {
+      fs.rmSync(broken, { force: true });
+    }
     expect((await call("plan_edits", { renameGroupsNamed: [{ from: "Chorus", to: "Chœur" }] })).text).toMatch(/No configured group is named exactly “Chœur”/);
     expect((await call("plan_edits", { renameGroupsNamed: [{ from: "Pont", to: "Refrain" }] })).text).toMatch(/No group is named exactly “Pont” in the workspace/);
   });

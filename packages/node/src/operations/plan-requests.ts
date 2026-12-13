@@ -148,7 +148,12 @@ export async function groupsNamed(
       report.groups += named.length;
       for (const groupIndex of named) requests.push({ path: file, kind: "renameGroup", groupIndex, name: to } satisfies StructureRequest & { path: string });
     }
-    if (report.groups === 0) throw new UserError(`No group is named exactly “${from}” in ${presentations ? "those presentations" : "the workspace"}. Nothing was planned.`);
+    if (report.groups === 0) {
+      const where = presentations ? "those presentations" : "the workspace";
+      // Not "no group": one may be in a presentation that could not be read.
+      const unread = report.unreadable.length > 0 ? ` that could be read; these could not: ${report.unreadable.join(", ")}` : "";
+      throw new UserError(`No group is named exactly “${from}” in ${where}${unread}. Nothing was planned.`);
+    }
     reports.push(report);
   }
   return { requests, reports };

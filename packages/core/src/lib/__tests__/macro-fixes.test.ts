@@ -63,6 +63,14 @@ describe("the macros a team's rules find missing", () => {
     ]);
   });
 
+  it("offers a macro whatever it is named, a name spelling its own uuid included", () => {
+    const odd = { name: "uuid:00000000-0000-4000-8000-000000000001", uuid: "00000000-0000-4000-8000-000000000001", collections: [] };
+    const listed = { macros: [...configured.macros, odd] };
+    const set = rules({ id: "a", check: "slide-macros", tier: 3, where: "rest", required: [odd.name] });
+    const fixes = missingMacroFixes(raw, checkRules(doc, set, { song: "Macro Song" }, listed), listed);
+    expect(fixes.map((fix) => [fix.slideIndex, fix.change?.macro.uuid])).toEqual([0, 1, 2, 3, 4, 5, 6, 7].map((slide) => [slide, odd.uuid]));
+  });
+
   it("offers no second copy of a macro on its slide but switched off", () => {
     const set = rules({ id: "a", check: "slide-macros", tier: 3, where: "rest", required: ["Lumières"] });
     const gap = missingMacroFixes(raw, findings(doc, set), configured).find((fix) => fix.slideIndex === 3);

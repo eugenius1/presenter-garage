@@ -29,7 +29,7 @@ import type { PlannedChange } from "@presenter-garage/core/lib/planned-change";
 
 export type { PlannedChange, PlannedGroup, PlannedPlace } from "@presenter-garage/core/lib/planned-change";
 import { planStructure } from "@presenter-garage/core/lib/structure-plan";
-import { macroSource, sameAsShown, shownAs } from "@presenter-garage/core/lib/macro-fixes";
+import { macroSource, macroUuidOf, sameAsShown, shownAs } from "@presenter-garage/core/lib/macro-fixes";
 import type { AppliedFile } from "./apply";
 import { UserError, readFoundFile, resolveInRoots } from "./workspace";
 import { LossyFile, UnsyncedDocument, DatabaseRefused } from "./paths";
@@ -413,7 +413,9 @@ export async function planChosenFixes(
         refuse("stale");
         continue;
       }
-      if (changes.some((change, i) => change.kind !== "addMacro" || !sameAsShown(shownAs(change), asked[i].shown))) {
+      const asShown = (change: StructureChange, { shown, uuid }: (typeof asked)[number]) =>
+        change.kind === "addMacro" && sameAsShown(shownAs(change), shown) && macroUuidOf(change) === uuid?.toLowerCase();
+      if (changes.some((change, i) => !asShown(change, asked[i]))) {
         refuse("stale");
         continue;
       }

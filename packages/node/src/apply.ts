@@ -20,7 +20,7 @@ export interface AppliedFile extends NativeFileOutcome {
 }
 
 /** A file's chosen edits in counts, the structural ones only when there are any. */
-function counted(edits: readonly Edit[]): Pick<AppliedFile, "lines" | "structural"> {
+export function counted(edits: readonly Edit[]): Pick<AppliedFile, "lines" | "structural"> {
   const { lines, structural } = countEdits(edits);
   return structural ? { lines, structural } : { lines };
 }

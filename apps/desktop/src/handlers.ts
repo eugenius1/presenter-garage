@@ -219,7 +219,8 @@ function isChosenChange(v: unknown): v is ChosenChange {
     isIndex(v.request.slideIndex) &&
     isString(v.request.macro) &&
     isRecord(v.shown) &&
-    v.shown.kind === "addMacro"
+    v.shown.kind === "addMacro" &&
+    (v.uuid === null || isString(v.uuid))
   );
 }
 

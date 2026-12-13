@@ -265,7 +265,7 @@ export function Presentations() {
 
   const fileByPath = useMemo(() => new Map(files.map((file) => [file.path, file])), [files]);
 
-  const fixRun = useFixRun({ bridge, handle, files, fileByPath, chosen, shown, displayed, scan, rescan });
+  const fixRun = useFixRun({ bridge, handle, files, fileByPath, chosen, shown, displayed, rescan });
   const { running } = fixRun;
 
   /** Read and check each file, saying which one is being read, until a later folder overtakes it. */
@@ -338,9 +338,11 @@ export function Presentations() {
   }
 
   /**
-   * Read again only the files a save in the desktop app touched, keeping
-   * what is in hand for the rest: nothing else can have changed, and reading
-   * a whole workspace through the shell again is seconds of copying for nothing.
+   * Read the files a save touched again, keeping what is unticked, and what
+   * is in hand for the rest: the desktop app reads only the files it saved,
+   * since nothing else can have changed and reading a whole workspace through
+   * the shell again is seconds of copying for nothing; a browser, whose save
+   * is file by file, reads the folder.
    */
   async function rescan(list: FolderFile[], mine: number) {
     const examined = await examineAll(list, mine);

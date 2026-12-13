@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { decodeGroupsDocument, decodeMacrosDocument, readGroups, readMacros } from "../configuration";
 import { applyFixes, FixError, planLineEdits } from "../fixes";
-import { decodePresentation, readPresentation } from "../presentation";
+import { decodePresentation, encodePresentation, readPresentation } from "../presentation";
+import { kindOf } from "../edit";
 import {
   ownUuids,
   readStructure,
@@ -368,6 +369,31 @@ describe("taking a macro off", () => {
     const nameOnly = song((doc) => delete leading(doc).macro.identification.parameter_uuid);
     const [change] = plan(nameOnly, [{ kind: "removeMacro", slideIndex: 1, macro: "Louange" }]);
     expect(structureOf(apply(nameOnly, [change])).slides[1].macros).toEqual([]);
+  });
+
+  it("says a macro recorded with no name by the name of its action", () => {
+    const lights = song((doc) => {
+      const action = doc.cues.find((c: any) => c.name === "Leading").actions[1];
+      action.name = "Lights";
+      delete action.macro.identification.parameter_name;
+    });
+    const [change] = plan(lights, [{ kind: "removeMacro", slideIndex: 1, macro: "Lights" }]);
+    expect(kindOf(change).view(1, change)).toMatchObject({ kind: "removeMacro", macro: "Lights" });
+    expect(structureOf(apply(lights, [change])).slides[1].macros).toEqual([]);
+  });
+
+  it("reads back the action gone, not left in place with its macro emptied", () => {
+    const bytes = song();
+    const [change] = plan(bytes, [{ kind: "removeMacro", slideIndex: 1, macro: "Louange" }]) as MacroRemoval[];
+    const before = decodePresentation(bytes);
+    const taken = decodePresentation(apply(bytes, [change]));
+    const emptied = decodePresentation(bytes) as any;
+    delete emptied.cues.find((c: any) => c.name === "Leading").actions[1].macro;
+    const check = kindOf(change).check!;
+    expect(check(before, taken, change, undefined as never)).toBe(true);
+    // Its macro gone, the slide reads as though it were taken off, but the action is still there.
+    expect(structureOf(encodePresentation(emptied)).slides[1].macros).toEqual([]);
+    expect(check(before, emptied, change, undefined as never)).toBe(false);
   });
 
   it("refuses one another change needs: a slide removed or copied, a new slide's template, an added macro's shape", () => {

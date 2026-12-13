@@ -38,6 +38,9 @@ export interface MacroFixRequest {
 
 export const macroFixRequest = ({ slideIndex, macro }: Pick<MacroFix, "slideIndex" | "macro">): MacroFixRequest => ({ kind: "addMacro", slideIndex, macro });
 
+/** The macro a change adds, by uuid, which its words do not say: sent with them, and matched as they are. */
+export const macroUuidOf = (change: MacroAdd) => change.macro.uuid?.toLowerCase() ?? null;
+
 /** A change as a person is shown it, numbered or not: what a page sends back, and what planning again must give. */
 export const shownAs = (change: MacroAdd): PlannedChange => kindOf(change).view(0, change);
 
@@ -82,21 +85,23 @@ export function macroSource(config: StructureConfiguration, raw: RawDoc): Struct
  */
 export function missingMacroFixes(raw: RawDoc, findings: readonly Finding[], config: StructureConfiguration): MacroFix[] {
   const source = macroSource(config, raw);
-  const seen = new Set<string>();
-  const first = (slideIndex: number, macro: string) => {
+  // Names asked for and macros found kept apart: a name can look like anything, a uuid included.
+  const first = (seen: Set<string>, slideIndex: number, macro: string) => {
     const key = JSON.stringify([slideIndex, macro]);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   };
+  const names = new Set<string>();
+  const uuids = new Set<string>();
   return findings.flatMap((finding) => {
     if (finding.detail.kind !== "slideMacros" || finding.excepted !== undefined) return [];
     return finding.detail.missing.flatMap((macro): MacroFix[] => {
-      if (!first(finding.slideIndex, macro)) return [];
+      if (!first(names, finding.slideIndex, macro)) return [];
       const fix = { slideIndex: finding.slideIndex, ...(finding.groupName !== undefined && { groupName: finding.groupName }), macro, finding };
       try {
         const [change] = planStructure(raw, [macroFixRequest(fix)], source) as MacroAdd[];
-        return first(finding.slideIndex, `uuid:${change.macro.uuid?.toLowerCase() ?? change.macro.name}`) ? [{ ...fix, change }] : [];
+        return first(uuids, finding.slideIndex, change.macro.uuid?.toLowerCase() ?? "") ? [{ ...fix, change }] : [];
       } catch (e) {
         if (!(e instanceof StructureError)) throw e;
         return [{ ...fix, refusal: e.reason }];

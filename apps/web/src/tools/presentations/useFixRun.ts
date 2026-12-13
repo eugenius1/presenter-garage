@@ -6,7 +6,7 @@ import { fixFiles, type LineFix } from "@presenter-garage/core/lib/fixes";
 import type { TextIssueKind } from "@presenter-garage/core/lib/presentation";
 import type { DesktopBridge, NativeFileOutcome, RunRefusal } from "@presenter-garage/core/lib/desktop";
 import { zip } from "@presenter-garage/core/lib/zip";
-import { macroFixRequest, shownAs as saidAs } from "@presenter-garage/core/lib/macro-fixes";
+import { macroFixRequest, macroUuidOf, shownAs as saidAs } from "@presenter-garage/core/lib/macro-fixes";
 import type { MacroRow } from "./rows";
 
 /**
@@ -86,13 +86,11 @@ interface FixRunInputs {
   shown: ReadonlySet<TextIssueKind>;
   /** The open whose folder is on screen: a run that finds it moved on leaves the screen alone. */
   displayed: RefObject<number>;
-  /** Read the whole folder again. */
-  scan: (list: FolderFile[], mine: number) => Promise<void>;
-  /** Read again only these files, keeping what is unticked. */
+  /** Read these files again, keeping what is unticked: the chosen ones after a desktop save, the whole folder after a browser one. */
   rescan: (list: FolderFile[], mine: number) => Promise<void>;
 }
 
-export function useFixRun({ bridge, handle, files, fileByPath, chosen, shown, displayed, scan, rescan }: FixRunInputs) {
+export function useFixRun({ bridge, handle, files, fileByPath, chosen, shown, displayed, rescan }: FixRunInputs) {
   /** Whether the system would not open the backup folder when asked. */
   const [backupsUnshown, setBackupsUnshown] = useState(false);
   const [backup, setBackup] = useState<{ name: string; paths: Set<string> } | null>(null);
@@ -198,7 +196,7 @@ export function useFixRun({ bridge, handle, files, fileByPath, chosen, shown, di
             kinds,
             lines: plan.fixes.map(({ boxIndex, lineIndex, before, after }) => ({ boxIndex, lineIndex, before, after })),
             // Each macro as asked and as it was said, which the shell plans again and compares.
-            ...(plan.macros.length > 0 && { changes: plan.macros.map((row) => ({ request: macroFixRequest(row), shown: saidAs(row.change!) })) }),
+            ...(plan.macros.length > 0 && { changes: plan.macros.map((row) => ({ request: macroFixRequest(row), shown: saidAs(row.change!), uuid: macroUuidOf(row.change!) })) }),
           };
         })
       );
@@ -241,8 +239,9 @@ export function useFixRun({ bridge, handle, files, fileByPath, chosen, shown, di
       setOutcomes(result);
       // The backup describes files that no longer look like that.
       setBackup(null);
-      // Read the folder again, so what is on screen is what is on disk.
-      await scan(files, mine);
+      // Read the folder again, so what is on screen is what is on disk, a
+      // line or macro left unticked staying unticked, as after a desktop save.
+      await rescan(files, mine);
     });
   }
 

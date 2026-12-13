@@ -77,12 +77,14 @@ export interface ChosenLine {
 
 /**
  * A macro a person ticked to be added to a slide: what was asked, and the
- * change as it was shown, which planning it again on the file as read now
- * must give exactly.
+ * change as it was shown and the macro it adds, which planning it again on
+ * the file as read now must give exactly.
  */
 export interface ChosenChange {
   request: MacroFixRequest;
   shown: PlannedChange;
+  /** The macro offered, by uuid, which the words shown do not say: the one planned again must be it. */
+  uuid: string | null;
 }
 
 /** The lines and macros ticked in one presentation, and what the page knew of it when they were shown. */

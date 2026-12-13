@@ -94,7 +94,8 @@ export const canFix = (row: ShownRow) => (isMacroRow(row) ? row.change !== undef
 /** A file's missing macros, by slide and name: which is what a save leaves alone, so an unticked one keeps its key. */
 export const macroRowsFor = ({ report, macroFixes }: Examined): MacroRow[] =>
   (macroFixes ?? []).map(({ slideIndex, groupName, macro, finding, change, refusal }) => ({
-    key: `${report.filename} macro:${JSON.stringify([slideIndex, macro])}`,
+    // Encoded, so the address holds no space, however the macro is named, and `fileOfKey` finds the file before it.
+    key: `${report.filename} macro:${encodeURIComponent(JSON.stringify([slideIndex, macro]))}`,
     slideIndex,
     ...(groupName !== undefined && { groupName }),
     macro,
@@ -135,11 +136,8 @@ export function rowsFor({ report, fixable }: Examined, shown: ReadonlySet<TextIs
   return issues.length === 0 ? [] : rowsOf(report.filename, issues, planFixes(fixable, issues));
 }
 
-/** The file a row's key belongs to: everything before its line's or macro's address, which holds no space before its own. */
-export const fileOfKey = (key: string) => {
-  const macro = key.lastIndexOf(" macro:[");
-  return key.slice(0, macro >= 0 ? macro : key.lastIndexOf(" "));
-};
+/** The file a row's key belongs to: everything before its line's or macro's address, the last space, since neither holds one. */
+export const fileOfKey = (key: string) => key.slice(0, key.lastIndexOf(" "));
 
 /**
  * A fixable line by its box and what it says rather than where it is: a line

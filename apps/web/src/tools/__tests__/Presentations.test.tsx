@@ -1346,8 +1346,10 @@ describe("the team's rules", () => {
     expect([macros[0], macros[5], macros[7]]).toEqual([["Bienvenue"], ["Louange"], ["Louange"]]);
     // The lines went in the same write.
     expect(issuesIn(written).filter((issue) => issue.kind === "leadingSpace")).toEqual([]);
-    // The one left unticked is still missing, and offered again once the folder is read again.
-    expect(await screen.findAllByRole("checkbox", { name: /add macro Louange$/ })).toHaveLength(1);
+    // The one left unticked is still missing, offered again once the folder is read again, and still unticked.
+    const left = await screen.findAllByRole("checkbox", { name: /add macro Louange$/ });
+    expect(left).toHaveLength(1);
+    expect(left[0]).not.toBeChecked();
     downloads.restore();
   });
 

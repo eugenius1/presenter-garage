@@ -115,11 +115,19 @@ export const removeMacro: StructureKind<MacroRemoval> = {
     slideIndex: change.slideIndex,
     macroIndex: change.macroIndex,
     ...inGroup(change.groupName),
-    macro: change.macro.name,
+    // By the name the slide's macros are listed under, as the request found it: the recorded reference stays as read, for the checks.
+    macro: change.macro.name || change.macro.actionName || "",
   }),
 
   slides: (change) => [change.slideIndex],
 
   // The action, by its own uuid: the slide's other actions keep theirs, and are compared as they were.
   footprint: (change, at) => [at.action(change.cueUuid, { uuid: change.actionUuid })],
+
+  // The footprint lets the action change; the structure would read one left in place with its macro emptied as taken
+  // off. Taken off means gone: no action of the slide keeps its uuid.
+  check(_before, after, change) {
+    const actions = cueIn(after, change.cueUuid)?.actions;
+    return Array.isArray(actions) && !actions.some((action: any) => sameUuid(uuidOf(action?.uuid), change.actionUuid));
+  },
 };
