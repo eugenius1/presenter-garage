@@ -127,7 +127,6 @@ const READING_TOOLS = [
   "list_presentations",
   "list_themes",
   "open_app",
-  "preview_style",
   "read_configuration",
   "read_playlists",
   "read_presentation",
@@ -944,45 +943,6 @@ describe("playlists and themes", () => {
       await linked.client.close();
       fs.rmSync(root, { recursive: true, force: true });
     }
-  });
-
-  it("previews a theme style slide by slide, and writes nothing", async () => {
-    const before = fs.readFileSync(song());
-    const preview = await json("preview_style", { path: song(), theme: "white", style: "Lyrics" });
-
-    expect(preview).toMatchObject({ style: "Lyrics", fidelity: expect.stringMatching(/identical|equivalent/) });
-    expect(preview.restyled + preview.leftAlone).toBe(preview.slides.length);
-    expect(preview.slides.find((s: any) => s.label === "Leading").textBoxes).toEqual([{ lines: ["Fine here", " leading space"] }]);
-    expect(fs.readFileSync(song())).toEqual(before);
-  });
-
-  it("leaves alone the slides it is told to, and says why", async () => {
-    const preview = await json("preview_style", { path: song(), theme: "White", style: 0, skipSlides: [1] });
-    expect(preview.slides[1].skip).toBe("listed");
-    expect(preview.slides[0].skip).toBeUndefined();
-  });
-
-  it("takes a style from another presentation's slide, numbered as read_presentation numbers it", async () => {
-    const preview = await json("preview_style", { path: song(), fromPresentation: "Libraries/Default/Styled.pro", style: 1 });
-    expect(preview.style).toBe("Styled 2");
-    expect(preview.restyled).toBeGreaterThan(0);
-  });
-
-  it("says what is wrong with a style it cannot use", async () => {
-    const error = async (args: Record<string, unknown>) => {
-      const result = await server.call("preview_style", { path: song(), ...args });
-      expect(result.isError).toBe(true);
-      return result.text;
-    };
-    expect(await error({ theme: "White" })).toMatch(/2 styles.*0: Lyrics, 1: Blank/);
-    expect(await error({ theme: "White", style: "Chorus" })).toMatch(/No style "Chorus".*0: Lyrics/);
-    expect(await error({ theme: "White", style: "Blank" })).toMatch(/has no text box/);
-    expect(await error({ theme: "Navy" })).toMatch(/No theme named "Navy"/);
-    expect(await error({ theme: "Broken" })).toMatch(/not a ProPresenter theme/);
-    expect(await error({ theme: "White", fromPresentation: "Libraries/Default/Styled.pro" })).toMatch(/exactly one/);
-    expect(await error({ fromPresentation: "Libraries/Default/Styled.pro", style: 99 })).toMatch(/no slide 100/);
-    expect(await error({ fromPresentation: "Libraries/Default/Styled.pro", style: "Lyrics" })).toMatch(/`style` is the slideIndex/);
-    expect(await error({ theme: "White", style: 5 })).toMatch(/No style 5 in theme "White"/);
   });
 
   it("checks slides against a theme style named in the rules, once a song", async () => {

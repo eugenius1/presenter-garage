@@ -132,6 +132,9 @@ function slideText(words: ChangeWords, slide: ShownSlide, byN: ReadonlyMap<numbe
       case "removed":
         notes.push(mark(m.n, c.removed, "note"));
         break;
+      case "restyled":
+        notes.push(mark(m.n, f(c.restyled, { style: words.q(m.style) }), "note"));
+        break;
       case "groupDropped":
         notes.push(mark(m.n, c.itsGroupDropped, "note"));
         break;

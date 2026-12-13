@@ -4,9 +4,11 @@ import { describeFinding, findingTags } from "../../i18n/rules";
 import { messageType } from "../decode";
 import { decodePresentation, encodePresentation, readPresentation, slidesInOrder } from "../presentation";
 import { checkRules, parseRules, styleKey, unknownMacros, type Rule, type RuleSet } from "../rules";
-import { applyStyle, slideOf, type SlideStyle } from "../style";
+import { slideOf, type SlideStyle } from "../style";
+import { applyStyle } from "./restyle";
 import { rtfLook } from "../rtf-look";
-import { compareLook, fontNames } from "../style-look";
+import { compareLook, fontNames, lookChanges } from "../style-look";
+import { wordsFor } from "../change-words";
 import { MACROS, syntheticMacroSong } from "./synthetic";
 
 const Slide = messageType("rv.data.Slide");
@@ -43,6 +45,13 @@ function style(): SlideStyle {
       ],
     }),
   };
+}
+
+/** The style with a shape of its own after its text box: `element`, an `rv.data.Graphics.Element`. */
+function withShape(element: object): SlideStyle {
+  const shaped: SlideStyle = { ...style(), baseSlide: Slide.fromObject(Slide.toObject(style().baseSlide)) };
+  shaped.baseSlide.elements.push(messageType("rv.data.Slide.Element").fromObject({ info: 0, element: { uuid: { string: "STYLE-SHAPE" }, ...element } }));
+  return shaped;
 }
 
 /** The macro song restyled, all but its Bienvenue slide, as the Themes menu would leave it. */
@@ -302,6 +311,158 @@ describe("a slide's look", () => {
     // With the text set otherwise as well, the font is one more difference, not a note.
     lyricBox(slide).text.rtf_data = encode(STYLE_RTF.replace("\\qc", "\\ql"));
     expect(compareLook(slide, style())).toEqual({ differences: ["rtf.alignment", "text.attributes.font"], boxFont: false });
+  });
+});
+
+describe("a look as a person chooses by", () => {
+  const change = (slide: any) => Object.fromEntries(lookChanges(slide, style()).map(({ property, was, now }) => [property, `${was} → ${now}`]));
+
+  it("says nothing of a slide with the style's look", () => {
+    expect(lookChanges(slidesOf(restyled())[1], style())).toEqual([]);
+  });
+
+  it("says each field as it is and as it would be: numbers rounded, a colour as rgb(), a switch as a tick", () => {
+    const slide = slidesOf(restyled())[1];
+    lyricBox(slide).bounds.origin.x = 85.4567;
+    lyricBox(slide).text.scale_behavior = 0;
+    lyricBox(slide).text.rtf_data = encode(STYLE_RTF.replace("\\fs200", "\\fs150"));
+    slide.base_slide.draws_background_color = true;
+    slide.base_slide.background_color = messageType("rv.data.Color").fromObject({ alpha: 1 });
+    expect(change(slide)).toMatchObject({
+      bounds: expect.stringMatching(/^origin \(x 85\.46, y 43\), .* → origin \(x 43, y 43\), /),
+      "text.scale_behavior": "— → 2",
+      // Once a line: the box's two lines.
+      "rtf.sizes": "75 ×2 → 100 ×2",
+      "slide.draws_background_color": "✓ → —",
+      "slide.background_color": expect.stringMatching(/^rgb\(0, ?0, ?0\) → —$/),
+    });
+  });
+
+  it("says the order of the elements, a shape above the words rather than below", () => {
+    const shaped = withShape({ name: "Badge" });
+    const { bytes } = applyStyle(syntheticMacroSong(), shaped, { skipMacros: ["Bienvenue"], replaceOtherElements: true });
+    const slide = slidesOf(decodePresentation(bytes))[1];
+    expect(lookChanges(slide, shaped)).toEqual([]);
+    slide.base_slide.elements.reverse();
+    expect(compareLook(slide, shaped).differences).toEqual(["elementOrder"]);
+    expect(lookChanges(slide, shaped)).toEqual([expect.objectContaining({ property: "elementOrder", was: "Badge, Lyrics", now: "Lyrics, Badge" })]);
+  });
+
+  it("says unnamed elements in their order by their kind", () => {
+    const shaped = withShape({});
+    shaped.baseSlide.elements[0].element.name = "";
+    const { bytes } = applyStyle(syntheticMacroSong(), shaped, { skipMacros: ["Bienvenue"], replaceOtherElements: true });
+    const slide = slidesOf(decodePresentation(bytes))[1];
+    slide.base_slide.elements.reverse();
+    expect(lookChanges(slide, shaped)).toEqual([
+      {
+        property: "elementOrder",
+        was: "—, —",
+        now: "—, —",
+        order: { was: [{ kind: "otherElement", n: 1 }, { kind: "textBox", n: 1 }], now: [{ kind: "textBox", n: 1 }, { kind: "otherElement", n: 1 }] },
+      },
+    ]);
+    // Said in the reader's language, a name kept as it is.
+    const said = (lang: "en" | "fr", look: ReturnType<typeof lookChanges>) =>
+      wordsFor(lang).describeChange({ n: 1, kind: "applyStyle", slideIndex: 1, style: "Pour importation", lines: [], look });
+    expect(said("en", lookChanges(slide, shaped))).toContain("(other element 1), (text box 1) → (text box 1), (other element 1)");
+    expect(said("fr", lookChanges(slide, shaped))).toContain("(autre élément 1), (zone de texte 1) → (zone de texte 1), (autre élément 1)");
+    slide.base_slide.elements[0].element.name = "Badge";
+    expect(said("fr", lookChanges(slide, shaped))).toContain("«\u202fBadge\u202f», (zone de texte 1) → (zone de texte 1), (autre élément 1)");
+    // A name that reads like a kind is still told from one.
+    slide.base_slide.elements[0].element.name = "(text box 1)";
+    expect(said("en", lookChanges(slide, shaped))).toContain("“(text box 1)”, (text box 1) → (text box 1), (other element 1)");
+  });
+
+  it("tells text boxes apart by their place when they build the other way round, unnamed or of one name", () => {
+    // A slide given a style of two text boxes of these names, then built the other way round.
+    const reversed = (names: [string, string]) => {
+      const two: SlideStyle = { ...style(), baseSlide: Slide.fromObject(Slide.toObject(style().baseSlide)) };
+      const second = Slide.toObject(two.baseSlide).elements[0];
+      second.element.uuid = { string: "STYLE-LYRICS-2" };
+      two.baseSlide.elements.push(messageType("rv.data.Slide.Element").fromObject(second));
+      two.baseSlide.elements.forEach((wrapper: any, i: number) => (wrapper.element.name = names[i]));
+      two.baseSlide.element_build_order = ["STYLE-LYRICS", "STYLE-LYRICS-2"].map((string) => messageType("rv.data.UUID").fromObject({ string }));
+      const { bytes } = applyStyle(syntheticMacroSong(), two, { skipMacros: ["Bienvenue"], replaceOtherElements: true });
+      const slide = slidesOf(decodePresentation(bytes))[1];
+      slide.base_slide.element_build_order.reverse();
+      return wordsFor("en").describeChange({ n: 1, kind: "applyStyle", slideIndex: 1, style: "Pour importation", lines: [], look: lookChanges(slide, two) });
+    };
+    expect(reversed(["", ""])).toContain("(text box 2), (text box 1) → (text box 1), (text box 2)");
+    // Two boxes of one name are said by their place too, so the reader sees which one moves.
+    expect(reversed(["Lyrics", "Lyrics"])).toContain("“Lyrics” (text box 2), “Lyrics” (text box 1) → “Lyrics” (text box 1), “Lyrics” (text box 2)");
+    // A name no other element shares needs nothing more.
+    expect(reversed(["Verse", "Lyrics"])).toContain("“Lyrics”, “Verse” → “Verse”, “Lyrics”");
+  });
+
+  it("says the order the elements build in, each by the element it builds", () => {
+    const shaped = withShape({ name: "Badge" });
+    shaped.baseSlide.element_build_order = [{ string: "STYLE-LYRICS" }, { string: "STYLE-SHAPE" }].map((u) => messageType("rv.data.UUID").fromObject(u));
+    const { bytes } = applyStyle(syntheticMacroSong(), shaped, { skipMacros: ["Bienvenue"], replaceOtherElements: true });
+    const slide = slidesOf(decodePresentation(bytes))[1];
+    // Renamed with the slide's uuids, and still the style's order.
+    expect(slide.base_slide.element_build_order.map((u: any) => u.string)).not.toContain("STYLE-SHAPE");
+    expect(lookChanges(slide, shaped)).toEqual([]);
+    slide.base_slide.element_build_order.reverse();
+    expect(compareLook(slide, shaped).differences).toEqual(["buildOrder"]);
+    expect(lookChanges(slide, shaped)).toEqual([
+      { property: "buildOrder", was: "Badge, Lyrics", now: "Lyrics, Badge", order: {
+          was: [{ kind: "otherElement", n: 1, name: "Badge" }, { kind: "textBox", n: 1, name: "Lyrics" }],
+          now: [{ kind: "textBox", n: 1, name: "Lyrics" }, { kind: "otherElement", n: 1, name: "Badge" }],
+        },
+      },
+    ]);
+    // A style that adds an element brings its build order too, said beside the count.
+    const plain = slidesOf(restyled())[1];
+    expect(compareLook(plain, shaped).differences).toEqual(expect.arrayContaining(["otherElements", "buildOrder"]));
+    expect(lookChanges(plain, shaped)).toContainEqual(expect.objectContaining({ property: "buildOrder", was: "—", now: "Lyrics, Badge" }));
+  });
+
+  it("says how a text box the style adds sets the words restyling pours into it", () => {
+    // A slide whose second words are a shape's, and a style with a second text box to take them.
+    const worded = withShape({ name: "Words", text: { rtf_data: encode(STYLE_RTF.replace("\\fs200", "\\fs120")) } });
+    const { bytes } = applyStyle(syntheticMacroSong(), worded, { skipMacros: ["Bienvenue"], replaceOtherElements: true });
+    const slide = slidesOf(decodePresentation(bytes))[1];
+    const two: SlideStyle = { ...style(), baseSlide: Slide.fromObject(Slide.toObject(style().baseSlide)) };
+    const second = Slide.toObject(two.baseSlide).elements[0];
+    second.element.uuid = { string: "STYLE-LYRICS-2" };
+    two.baseSlide.elements.push(messageType("rv.data.Slide.Element").fromObject(second));
+    const said = Object.fromEntries(lookChanges(slide, two).map(({ property, was, now }) => [property, `${was} → ${now}`]));
+    expect(said).toMatchObject({ textBoxes: "1 → 2", "rtf.sizes": "— → 100 ×2" });
+  });
+
+  it("says every property of an element the style adds, against nothing", () => {
+    const shaped = withShape({
+      name: "Box",
+      bounds: { origin: { x: 10, y: 20 }, size: { width: 300, height: 40 } },
+      fill: { enable: true, color: { red: 1, alpha: 1 } },
+    });
+    const said = Object.fromEntries(lookChanges(slidesOf(restyled())[1], shaped).map(({ property, was, now }) => [property, `${was} → ${now}`]));
+    expect(said).toMatchObject({
+      otherElements: "0 → 1",
+      bounds: expect.stringMatching(/^— → origin \(x 10, y 20\), size \(width 300, height 40\)$/),
+      fill: expect.stringMatching(/^— → .*rgb\(255, ?0, ?0\)/),
+    });
+  });
+
+  it("says a box font once, however many boxes have another", () => {
+    const two: SlideStyle = { ...style(), baseSlide: Slide.fromObject(Slide.toObject(style().baseSlide)) };
+    const second = Slide.toObject(two.baseSlide).elements[0];
+    second.element.uuid = { string: "STYLE-LYRICS-2" };
+    two.baseSlide.elements.push(messageType("rv.data.Slide.Element").fromObject(second));
+    const { bytes } = applyStyle(syntheticMacroSong(), two, { skipMacros: ["Bienvenue"], replaceOtherElements: true });
+    const slide = slidesOf(decodePresentation(bytes))[1];
+    expect(lookChanges(slide, two)).toEqual([]);
+    // One box's font another size, which differs; the other's another font, only noted.
+    slide.base_slide.elements[0].element.text.attributes.font = messageType("rv.data.Font").fromObject({ ...BOX_FONT, size: 80 });
+    slide.base_slide.elements[1].element.text.attributes.font = messageType("rv.data.Font").fromObject({ name: "Helvetica", family: "Helvetica", size: 100 });
+    expect(lookChanges(slide, two).map((c) => c.property)).toEqual(["text.attributes.font"]);
+  });
+
+  it("says a box font that is another font among the changes, by its family and face", () => {
+    const slide = slidesOf(restyled())[1];
+    lyricBox(slide).text.attributes.font = messageType("rv.data.Font").fromObject({ name: "Helvetica", family: "Helvetica", face: "Regular", size: 72.5 });
+    expect(change(slide)).toEqual({ "text.attributes.font": "Helvetica 72.5 → CMG Sans ExtraBold 100" });
   });
 });
 

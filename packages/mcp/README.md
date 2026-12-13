@@ -15,8 +15,9 @@ read a ProPresenter workspace from disk, and edit its slide text. Part of
 - Read or check the media bin
 - Read the presentation playlists: each service and the songs, headers and
   media in it
-- List the themes, and preview giving a presentation the look of a theme slide
-  or of another presentation's slide, slide by slide
+- List the themes, and give a presentation's slides the look of a theme
+  slide or of another presentation's slide: planned slide by slide, saying
+  which it leaves alone and why, and written only as you confirm each slide
 - Edit slide text line by line -- change a line, remove one, or add one
   beside another, which takes that line's formatting: you confirm every line
   in your app before anything is written, and each file is backed up outside

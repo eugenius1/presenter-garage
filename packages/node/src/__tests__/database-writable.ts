@@ -251,6 +251,11 @@ export function putConfiguration(root: string, kind: "Groups" | "Macros", json: 
   return putStream(root, kind, null, json, { lastShared: null, absenceReason: 2 });
 }
 
+/** Store a theme as `Themes/<name>/Theme`, as ProPresenter keeps one. Returns its id. */
+export function putTheme(root: string, name: string, json: Json): Uint8Array {
+  return putStream(root, "Theme", `${name}/Theme`, json, { lastShared: null, absenceReason: 2 });
+}
+
 function putStream(
   root: string,
   kind: string,

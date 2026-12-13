@@ -1,4 +1,6 @@
-import { FixError, spliceBoxes, verifyLines, type LineFix } from "./fixes";
+import { FixError, spliceBoxes, verifyLines, verifyRestyled, type LineFix } from "./fixes";
+import { restyledAlone, restyledBoxes, restyleReadsBack } from "./edit-kinds/apply-style";
+import { cueIn } from "./edit-kinds/shared";
 import { readPresentation, textBoxAddresses, type PresentationDoc, type TextBoxAddress } from "./presentation";
 import { isAllCaps, rangesAfter, type LineStyling } from "./ranges";
 import { decodeRtf, encodeRtf } from "./rtf";
@@ -6,6 +8,7 @@ import { readStructure, sameStructure, type PresentationStructure, type SlideAdd
 import { addedBoxes, boxSources, expectStructure, reordered, structural } from "./structure-apply";
 import { isObject, presentationFromDatabase } from "./database";
 import { inOrder, isLine, kindOf as editKind, split, type Edit, type LoroContext } from "./edit";
+import type { RawDoc } from "./decode";
 import { applyOps, comparable, cueKey, locate, valueAt, type LoroKey, type StructureOp, type ValueEdit } from "./database-structure";
 
 /**
@@ -58,6 +61,8 @@ export interface DatabaseEdit {
   slides?: number[];
   /** The boxes of new slides, by their place once the ops are made, each with the change whose words it holds (`addedBoxes()`). */
   added?: Map<number, SlideAdd>;
+  /** Every box's lines once the ops are made, where they restyle a slide (`restyledBoxes()`). */
+  restyled?: string[][];
   /** One per fix, in the order of the fixes. */
   styling: LineStyling[];
   /** The presentation as read from the document the edit was planned on, for `checkDatabaseEdit`. */
@@ -136,6 +141,7 @@ function rangeOf(attribute: Json): { start: number; end: number } | undefined {
  */
 export function planDatabaseEdit(root: Json, edits: readonly Edit[]): DatabaseEdit {
   if (edits.length === 0) throw new FixError("unchanged");
+  restyledAlone(edits);
   const { lines: fixes, changes } = split(edits);
   const { message } = presentationFromDatabase(root);
   const before = readPresentation(message);
@@ -168,12 +174,14 @@ export function planDatabaseEdit(root: Json, edits: readonly Edit[]): DatabaseEd
   }
   const slides = reordered(structure, expected, changes);
   const added = addedBoxes(before, expected, slides, changes);
+  const restyled = restyledBoxes(message, before, changes);
   return {
     boxes: boxes.sort((a, b) => a.boxIndex - b.boxIndex),
     values,
     ops,
     ...(slides && { slides }),
     ...(added.size > 0 && { added }),
+    ...(restyled && { restyled: restyled.lines }),
     styling: fixes.map((fix) => styling.get(fix)!),
     before,
     structure: expected,
@@ -282,14 +290,19 @@ export function checkDatabaseEdit(before: Json, after: Json, edit: DatabaseEdit,
   }
   let read: PresentationDoc;
   let structure: PresentationStructure;
+  let message: RawDoc;
   try {
-    const { message } = presentationFromDatabase(after);
+    ({ message } = presentationFromDatabase(after));
     read = readPresentation(message);
     structure = readStructure(message);
   } catch {
     throw new FixError("verifyFailed");
   }
-  verifyLines(read, edit.before, fixes, edit.slides, edit.added);
+  if (edit.restyled) {
+    verifyRestyled(read, edit.restyled);
+    // Each restyled slide, through the conversion: its words in the boxes that held them, and the style's look.
+    for (const change of edits) if (change.kind === "applyStyle" && !restyleReadsBack(cueIn(message, change.cueUuid)?.actions?.[change.actionIndex]?.slide?.presentation, change)) throw new FixError("verifyFailed");
+  } else verifyLines(read, edit.before, fixes, edit.slides, edit.added);
   // The whole structure through the conversion too, every group, slide, arrangement and macro.
   if (!sameStructure(structure, edit.structure)) throw new FixError("verifyFailed");
   // Every range of every edited box within its text and the right way round,

@@ -2,6 +2,8 @@ import { createI18n, type I18n, type Lang } from "../i18n/core";
 import type { LineChange, StylingNote } from "./change-view";
 import type { PlannedChange, PlannedPlace, PlannedRef, PlannedTie } from "./planned-change";
 import type { SlideMacro } from "./presentation";
+import { lookPropertyName } from "../i18n/rules";
+import type { OrderName } from "./style-look";
 
 /**
  * How a planned change is said to whoever reads it, in their language:
@@ -79,6 +81,7 @@ export function changeWords({ t, f, plural, list }: I18n) {
       case "addMacro":
       case "swapMacro":
       case "duplicateSlide":
+      case "applyStyle":
         return on(change.slideIndex, change.group);
     }
   };
@@ -124,6 +127,38 @@ export function changeWords({ t, f, plural, list }: I18n) {
         }
         if (change.actionName) said.push(f(c.actionRenamed, { before: q(change.actionName.before), after: q(change.actionName.after) }));
         return said.join(" ");
+      }
+      case "applyStyle": {
+        const style = change.theme !== undefined ? f(c.themeStyle, { style: q(change.style), theme: q(change.theme) }) : f(c.slideStyle, { style: q(change.style) });
+        // An order's elements without a name are said by their kind, in the reader's language; a name is
+        // quoted, so that one a person gave, "(text box 1)" say, never reads as a kind, and followed by the
+        // kind too where two elements on either side share it, so that the reader sees which one moves.
+        const order = (names: OrderName[], shared: ReadonlySet<string>) =>
+          names
+            .map((e) => {
+              if (e.kind === "none") return "—";
+              const kind = f(c[e.kind], { n: e.n });
+              return e.name === undefined ? kind : shared.has(e.name) ? `${q(e.name)} ${kind}` : q(e.name);
+            })
+            .join(", ") || "—";
+        const sharedNames = (sides: OrderName[][]) => {
+          const shared = new Set<string>();
+          for (const side of sides) {
+            const seen = new Set<string>();
+            for (const e of side) {
+              if (!("name" in e) || e.name === undefined) continue;
+              if (seen.has(e.name)) shared.add(e.name);
+              seen.add(e.name);
+            }
+          }
+          return shared;
+        };
+        const looks = change.look.map(({ property, was, now, order: names }) => {
+          if (!names) return f(c.lookChanged, { property: lookPropertyName(t, property), was, now });
+          const shared = sharedNames([names.was, names.now]);
+          return f(c.lookChanged, { property: lookPropertyName(t, property), was: order(names.was, shared), now: order(names.now, shared) });
+        });
+        return [f(c.slideRestyled, { style, lines: lines(change.lines) }), f(c.lookChanges, { list: looks.join("; ") })].join(" ");
       }
       case "renameGroup": {
         const { before, after } = change;

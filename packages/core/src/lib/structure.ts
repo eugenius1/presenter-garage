@@ -7,6 +7,8 @@ import type { RawDoc } from "./decode";
 import type { LineFix } from "./fixes";
 import { formatColor } from "./model";
 import { slidesInOrder } from "./presentation";
+import type { TypedNode } from "./database-structure";
+import type { LookChange } from "./style-look";
 
 /**
  * A presentation's structure, and the changes to it that are not slide text:
@@ -297,8 +299,57 @@ export interface GroupDrop {
   arrangements: { index: number; name: string; positions: number[] }[];
 }
 
+/**
+ * A style as a plan carries it: the look a slide is given, and where it was
+ * read from, for saying so.
+ */
+export interface StyleLook {
+  /** The style's name, as its theme lists it, or the presentation and slide it was copied from. */
+  name: string;
+  /** The theme it is a style of; unset for a slide of a presentation (`from`). */
+  theme?: string;
+  /** The presentation whose slide it is, for a style copied from a slide. */
+  from?: string;
+  /** The style's slide and the guides that come with it, as `encodeLook()` in `style.ts` gives them. */
+  look: Uint8Array;
+  /**
+   * For a slide of a ProPresenter 22 workspace: the same style as the
+   * document it was read from holds it, every number of its own kind, its
+   * slide's map and the list of its guides (none for a style with none).
+   * What is put into the slide's document, renamed.
+   */
+  loro?: { slide: TypedNode; guides?: TypedNode };
+}
+
+/** A slide given a style's look: its elements replaced by the style's, its words poured into the style's text boxes. */
+export interface StyleApply {
+  kind: "applyStyle";
+  slideIndex: number;
+  cueUuid: string;
+  /** The cue's action holding the slide. */
+  actionIndex: number;
+  groupName?: string;
+  style: StyleLook;
+  /**
+   * Every uuid the style owns -- each element, each build, each guide --
+   * with the one it takes on the slide: a box taking the slide's words,
+   * that box's uuid; anything else, a new one (`styleUuids()`).
+   */
+  uuids: [string, string][];
+  /** The slide's elements when planned, by uuid, in order: what the style's replace. */
+  elements: string[];
+  /**
+   * Each of its boxes holding words, when planned, in order (`wordSources()`
+   * in `style.ts`): the box's uuid, which the style's box taking its words
+   * takes, and its lines, which that box must read back.
+   */
+  words: { uuid?: string; lines: string[] }[];
+  /** What of its look changes, as it is and as it would be (`lookChanges()`): what the person chooses by. */
+  look: LookChange[];
+}
+
 /** A change to a presentation that is not slide text. */
-export type StructureChange = GroupRename | MacroSwap | MacroAdd | SlideMove | SlideDuplicate | SlideAdd | SlideRemoval | GroupDrop;
+export type StructureChange = GroupRename | MacroSwap | MacroAdd | SlideMove | SlideDuplicate | SlideAdd | SlideRemoval | GroupDrop | StyleApply;
 
 /** A structural change as asked for, by a model or a person, before it is planned. */
 export type StructureRequest =
@@ -321,7 +372,15 @@ export type StructureRequest =
    */
   | { kind: "addSlide"; like: number; lines: string[]; toGroup?: number; beforeSlide?: number }
   | { kind: "removeSlide"; slideIndex: number }
-  | { kind: "dropGroup"; groupIndex: number };
+  | { kind: "dropGroup"; groupIndex: number }
+  /** The style as read by whoever asked (`StyleLook`): the server reads it from a theme or a presentation. */
+  | {
+      kind: "applyStyle";
+      slideIndex: number;
+      style: StyleLook;
+      /** The presentation as whoever chose the slide read it (`presentationSeen()`), which it must still be. */
+      seen?: string;
+    };
 
 /**
  * Why a structural change could not be planned.
@@ -349,6 +408,7 @@ export type StructureRequest =
  * - `conflict`: one change needs a slide or group as another change leaves it: a slide placed beside one that is moved or removed (a copy placed after its own slide included), a slide copied or given a macro that is removed, or copied as well as given a macro, a new slide's template whose macro is swapped, a slide given a macro whose macros another change also changes, a group renamed that is dropped.
  * - `referenced`: something else in the presentation names the slide or group to take out, which would be left naming nothing.
  * - `notEmpty`: the group to drop still holds slides once the plan's other changes are made.
+ * - `changed`: the presentation is no longer as it was read when the slide to restyle was chosen.
  */
 export type StructureRefusal =
   | "noSuchGroup"
@@ -374,7 +434,12 @@ export type StructureRefusal =
   | "noPlace"
   | "conflict"
   | "notEmpty"
-  | "referenced";
+  | "referenced"
+  | "notASlide"
+  | "noStyleBox"
+  | "moreText"
+  | "changed"
+  | "restyleAlone";
 
 export class StructureError extends Error {
   readonly reason: StructureRefusal;

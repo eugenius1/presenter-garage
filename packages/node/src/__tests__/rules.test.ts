@@ -163,7 +163,6 @@ describe("the theme styles slide-style rules name", () => {
     fs.copyFileSync(path.join(dir, "Themes", "Louanges", "Theme"), path.join(dir, "Themes", "Louangès", "Theme"));
     await expect(themeStyle(await openRoots([dir]), "louanges", "Heavy Zoom")).rejects.toThrow(/2 themes are named "louanges".*Name one by its path/);
     expect((styleProblem(new StyleError("lossy"), "Louanges") as Error).message).toMatch(/^Louanges: carries something the schema does not declare/);
-    expect((styleProblem(new StyleError("verifyFailed"), "Louanges") as Error).message).toMatch(/^Louanges: verifyFailed/);
     const other = new Error("not a style's");
     expect(styleProblem(other, "Louanges")).toBe(other);
   });

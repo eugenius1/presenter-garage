@@ -108,8 +108,8 @@ style a slide came from.
 **Look** (of a slide)
 Everything about a slide's elements that applying a style sets: how many
 text boxes and other elements, each one's frame, fill, shadow and text
-settings, and what its text's RTF sets. Not its words, uuids or names. A
-slide has a style's look when nothing but those differs.
+settings, and what its text's RTF sets on the text it shows. Not its words,
+uuids or names. A slide has a style's look when nothing but those differs.
 
 **Stored group order**
 The order of a song's slides as ProPresenter numbers them: its groups as

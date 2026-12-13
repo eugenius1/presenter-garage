@@ -50,8 +50,7 @@ one ProPresenter has open; the assistant opens another once you approve.
   - `read_rules`: read the team's `RULES.md` and the `rules.json` compiled from it.
   - `save_rules`: check and save the team's rules as `rules.json`.
 - **Editing:**
-  - `preview_style`: preview giving a presentation a theme slide's look, without changing it.
-  - `plan_edits`: work out changes to slides, text or structure, without writing anything.
+  - `plan_edits`: work out changes to slides, text or structure, or a theme style's look given to them, without writing anything.
   - `plan_revert`: work out the changes that put a ProPresenter 22 presentation back as it read at a revision.
   - `plan_sync`: plan what your decisions on a comparison take from the other workspace.
   - `open_review`: open a review page again, your choices and notes as you left them.

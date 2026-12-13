@@ -4,6 +4,7 @@ import { FixError } from "@presenter-garage/core/lib/fixes";
 import type { StructureOp, DatabaseEdit } from "@presenter-garage/core/lib/database-edit";
 import { checkCopies, editDocument } from "../loro-edit";
 import { DOUBLE, jsonText, readKinds, typedSpelling, unmarked } from "../loro-kinds";
+import type { TypedNode } from "@presenter-garage/core/lib/database-structure";
 
 /**
  * Copies made on Loro documents built by hand, each number written as the
@@ -146,5 +147,47 @@ describe("a copy made through Loro's JSON form", () => {
     elements.insert(0, { name: "x" });
     doc.commit();
     expect(refusal(() => checkCopies(doc, [op]))).toBe("verifyFailed");
+  });
+});
+
+describe("a style put in through Loro's JSON form", () => {
+  const map = (value: Record<string, TypedNode>): TypedNode => ({ type: "Map", value });
+  const v = (value: Json): TypedNode => ({ type: "Value", value });
+  const cueOf = (doc: LoroDoc) => doc.getMap("root").get("cue") as LoroMap;
+
+  it("empties a list and puts maps, lists and values in, each number of its own kind, and reads them back", () => {
+    const { doc } = cueDoc({ a: 1, size: { w: d(1) } });
+    const ops: StructureOp[] = [
+      { op: "emptyList", path: ["cue"], key: "elements", count: 1 },
+      { op: "put", path: ["cue", "elements"], key: 0, node: map({ name: v("put"), x: v(d(43)) }) },
+      { op: "put", path: ["cue", "names"], key: 1, node: v("B") },
+      { op: "put", path: ["cue"], key: "guides", node: { type: "List", value: [map({ at: v(d(840)) })] } },
+      { op: "put", path: ["cue"], key: "size", node: v({ w: d(1920) }) },
+      { op: "put", path: ["cue"], key: "data", node: v(new Uint8Array([1, 2])) },
+    ];
+    editDocument(doc, copies(ops));
+    expect(() => checkCopies(doc, ops)).not.toThrow();
+    const cue = cueOf(doc);
+    expect((cue.get("elements") as LoroMovableList).toJSON()).toEqual([{ name: "put", x: 43 }]);
+    expect((cue.get("names") as LoroList).toJSON()).toEqual(["A", "B"]);
+    expect(cue.get("data")).toEqual(new Uint8Array([1, 2]));
+    const spelling = typedSpelling(readKinds(doc, [cue])[0]);
+    expect(spelling).toContain('"x":{"type":"Value","value":"double:43"}');
+    expect(spelling).toContain('"at":{"type":"Value","value":"double:840"}');
+
+    // What the document holds afterwards is not what was put: refused at read-back.
+    (cue.get("guides") as LoroList).delete(0, 1);
+    doc.commit();
+    expect(refusal(() => checkCopies(doc, ops))).toBe("verifyFailed");
+  });
+
+  it("refuses a put over a container, a container over a value, bytes or anything but the end in a list, and a list emptied of more than it holds", () => {
+    const put = (path: (string | number)[], key: string | number, node: TypedNode) => refusal(() => editDocument(cueDoc({ a: 1 }).doc, copies([{ op: "put", path, key, node }])));
+    expect(put(["cue"], "nested", v("x"))).toBe("documentShape");
+    expect(put(["cue"], "a", map({}))).toBe("documentShape");
+    expect(put(["cue", "names"], 0, v("x"))).toBe("documentShape");
+    expect(put(["cue", "names"], 1, v(new Uint8Array([1])))).toBe("newContainer");
+    expect(refusal(() => editDocument(cueDoc({ a: 1 }).doc, copies([{ op: "emptyList", path: ["cue"], key: "names", count: 2 }])))).toBe("documentShape");
+    expect(refusal(() => editDocument(cueDoc({ a: 1 }).doc, copies([{ op: "emptyList", path: ["cue"], key: "a", count: 1 }])))).toBe("documentShape");
   });
 });

@@ -27,6 +27,8 @@ import { UserError, openRoots } from "../workspace";
 import { openBackupDir } from "../write";
 import { defineOperation, readIn, readWhole, writeWhole, type OperationContext } from "./operation";
 import { absolutePath, doubtAbout } from "./out-ops";
+import { restylesOf } from "../style-source";
+import { APPLY_STYLES, APPLY_STYLES_SAID } from "./styles";
 
 /**
  * Planning slide edits, and the review folders a person chooses them in.
@@ -152,7 +154,8 @@ export const planEdits = defineOperation({
     "Work out changes to slides, writing nothing: their text (`edits`), and their structure -- a group renamed " +
     "(`renameGroups`), a macro on a slide swapped for another (`swapMacros`) or added to it (`addMacros`), a slide moved " +
     "(`moveSlides`), copied (`duplicateSlides`) or removed (`removeSlides`), a new slide added with its own words " +
-    "(`addSlides`), a group left empty dropped (`dropGroups`). " +
+    "(`addSlides`), a group left empty dropped (`dropGroups`), slides given a theme style's or another slide's look " +
+    "(`applyStyles`). " +
     "Each text edit names a line by the `path`, `boxIndex` and `lineIndex` read_presentation or list_presentations' " +
     "`text` search gave it, and the whole text the line should read afterwards, or null to remove the line. Only what " +
     "differs is touched, so formatting elsewhere on the line is kept. With `insert`, the edit adds `text` as a new line " +
@@ -168,6 +171,7 @@ export const planEdits = defineOperation({
     "its slide. A new slide is made from slide `like`, its look, macros and other boxes kept and the first of its text " +
     "boxes holding words reading `lines`, and goes where a copy of `like` would. " +
     "A group is dropped only when the plan's other changes leave it empty, and from every arrangement too. " +
+    APPLY_STYLES_SAID +
     "No change may need a slide another moves or removes. Returns a `planId`, every line as it is and as " +
     "it would read (an added line with `before` null), and every structural change as it is and as it would " +
     "be; a line's `styling` says what the change does to formatting ranges on it (All Caps, say), which the " +
@@ -253,6 +257,7 @@ export const planEdits = defineOperation({
       .array(z.object({ path: file, groupIndex: index.describe("A group the plan's other changes leave empty, or one that is empty.") }))
       .max(MAX_REVIEW_LINES)
       .optional(),
+    applyStyles: APPLY_STYLES,
     review: REVIEW,
     contextSlides: CONTEXT_SLIDES,
     lang: LANG,
@@ -273,9 +278,19 @@ export const planEdits = defineOperation({
       ...(args.removeSlides ?? []).map((r) => ({ kind: "removeSlide" as const, ...r })),
       ...(args.dropGroups ?? []).map((r) => ({ kind: "dropGroup" as const, ...r })),
     ];
-    if (review !== undefined) return reviewed(ctx, open, await planFiles([open.root], edits, structural, MAX_REVIEW_LINES, radius), review, shown);
+    // Each presentation's restyles, a change a slide, and the slides left alone, said beside the plan.
+    const restyles = [];
+    for (const request of args.applyStyles ?? []) {
+      const { requests, report } = await restylesOf([open.root], request);
+      structural.push(...requests);
+      restyles.push(report);
+    }
+    const said = restyles.length > 0 ? { restyles } : {};
+    if (review !== undefined) {
+      return { ...(await reviewed(ctx, open, await planFiles([open.root], edits, structural, MAX_REVIEW_LINES, radius), review, shown)), ...said };
+    }
     const made = ctx.session.keep(open, await planFiles([open.root], edits, structural, MAX_PLAN_LINES, radius), shown);
-    return { planId: made.id, files: planView(made) };
+    return { planId: made.id, files: planView(made), ...said };
   },
 });
 

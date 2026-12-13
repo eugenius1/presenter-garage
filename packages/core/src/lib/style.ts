@@ -1,23 +1,11 @@
 // Kept whole: one operation, giving slides another slide's look, from the plan
-// (`planStyle`) through applying it and checking the result against that plan.
+// (`planStyle`) through rebuilding a slide around its words (`restyle`).
 
-import {
-  canonicalObject,
-  checkTypeFidelity,
-  messageType,
-  newUuid,
-  wireCopy,
-  type RawDoc,
-} from "./decode";
-import {
-  checkPresentationFidelity,
-  decodePresentation,
-  encodePresentation,
-  shownBounds,
-  slidesInOrder,
-} from "./presentation";
+import { canonicalObject, checkTypeFidelity, messageType, wireCopy, type RawDoc } from "./decode";
+import { checkPresentationFidelity, decodePresentation, shownBounds, slidesInOrder } from "./presentation";
 import { decodeRtf, encodeRtf, extractLines } from "./rtf";
 import { endsWithControlWord } from "./rtf-edit";
+import { caseLike, ownUuids } from "./structure";
 
 /**
  * Giving one presentation's slides the look of another's.
@@ -38,19 +26,16 @@ import { endsWithControlWord } from "./rtf-edit";
  * The words are what must survive. A style slide's RTF carries its own sample
  * text ("You called my name", or another song's chorus), so the new box is the
  * style's RTF with that text spliced out and the target's spliced in, leaving
- * the font table, colours and paragraph settings around it untouched. The
- * result is then read back, and a slide whose words come back different from
- * what it said before is refused rather than written.
+ * the font table, colours and paragraph settings around it untouched.
  *
- * Nothing here writes a file. {@link applyStyle} returns bytes, and the caller
- * saves them as a copy: this is not one of the in-place write paths AGENTS.md
- * allows, and does not try to become one.
+ * Nothing here writes a file: a slide is restyled in place only as an edit
+ * of a plan (`applyStyle` in `edit-kinds/apply-style.ts`), through the
+ * write path AGENTS.md describes, which reads every restyled slide back.
  */
 
-const Presentation = messageType("rv.data.Presentation");
 const ThemeDocument = messageType("rv.data.Template.Document");
 const Slide = messageType("rv.data.Slide");
-const Cue = messageType("rv.data.Cue");
+const PresentationSlide = messageType("rv.data.PresentationSlide");
 const CustomAttribute = messageType("rv.data.Graphics.Text.Attributes.CustomAttribute");
 const IntRange = messageType("rv.data.IntRange");
 const AlignmentGuide = messageType("rv.data.AlignmentGuide");
@@ -79,8 +64,7 @@ export interface SlideStyle {
 export type StyleErrorCode =
   | "lossy"
   | "noSuchSlide"
-  | "noTextBox"
-  | "verifyFailed";
+  | "noTextBox";
 
 export class StyleError extends Error {
   readonly code: StyleErrorCode;
@@ -161,6 +145,8 @@ export interface StyleOptions {
 }
 
 export type SkipReason =
+  /** It already has the style's look: restyling it would change nothing compared (`compareLook()`). */
+  | "hasLook"
   | "listed"
   | "macro"
   | "distinctMacro"
@@ -364,9 +350,16 @@ export function restyleRtf(styleRtf: string, lines: readonly string[]): string {
   const declared = [...before.matchAll(/\\uc(\d+)/g)].at(-1)?.[1];
   const fallback = "?".repeat(declared === undefined ? 1 : Number(declared));
 
+  // What the style puts between its first two lines can close a group the
+  // first line opened (`{\b A\par }B`), or open one the second closes. Once,
+  // that is the style's own nesting; put between every two lines it would
+  // close the document itself before the words end. So it goes as it is
+  // between the first two, and between any later two with every brace it
+  // does not match itself taken out.
+  const between = ownGroupsOnly(separator);
   let body = "";
   lines.forEach((line, i) => {
-    if (i > 0) body += separator;
+    if (i > 0) body += i === 1 ? separator : between;
     const text = escapeRtf(line, fallback);
     // A control word with nothing after it would swallow the first letter.
     // Only the tail matters, and it lies in `body` once there is one.
@@ -375,10 +368,30 @@ export function restyleRtf(styleRtf: string, lines: readonly string[]): string {
   });
 
   // The sample can straddle groups -- `{\b Gloire} nom` -- and cutting it
-  // out takes a brace with it. Put back whatever the cut unbalanced.
-  const depth = groupDepth(styleRtf.slice(start, end));
+  // out takes a brace with it; and the words, with no second line, can lack
+  // a brace the style puts between its first two. Put back whatever the
+  // words leave unbalanced against the sample they replace.
+  const depth = groupDepth(styleRtf.slice(start, end)) - groupDepth(body);
   const rebalance = depth < 0 ? "}".repeat(-depth) : "{".repeat(depth);
   return before + body + rebalance + styleRtf.slice(end);
+}
+
+/** `rtf` without the braces it does not match itself: one closing a group opened before it, or opening one it leaves open. Escaped braces are kept. */
+function ownGroupsOnly(rtf: string): string {
+  const unmatched = new Set<number>();
+  const open: number[] = [];
+  for (let i = 0; i < rtf.length; i++) {
+    if (rtf[i] === "\\") i++;
+    else if (rtf[i] === "{") open.push(i);
+    else if (rtf[i] === "}") {
+      if (open.length > 0) open.pop();
+      else unmatched.add(i);
+    }
+  }
+  for (const i of open) unmatched.add(i);
+  let out = "";
+  for (let i = 0; i < rtf.length; i++) if (!unmatched.has(i)) out += rtf[i];
+  return out;
 }
 
 /** Groups opened minus groups closed, ignoring escaped braces. */
@@ -457,20 +470,22 @@ function originalFont(font: any, lines: readonly string[]): any {
 }
 
 /**
- * Point every reference to an old element uuid at its replacement.
+ * Point every reference to an old uuid at its replacement: `renamed` by old
+ * uuid in lower case, as `renamedBy()` gives it.
  *
  * Builds and visibility links name elements by uuid, so renaming an element
  * without them would leave a build animating something that is not there.
  */
 function remapUuids(node: any, renamed: ReadonlyMap<string, string>): void {
   if (!node || typeof node !== "object" || ArrayBuffer.isView(node)) return;
-  if (typeof node.string === "string" && renamed.has(node.string)) {
-    node.string = renamed.get(node.string);
+  if (typeof node.string === "string") {
+    const now = renamed.get(node.string.toLowerCase());
+    if (now !== undefined) node.string = now;
   }
   for (const value of Object.values(node)) remapUuids(value, renamed);
 }
 
-interface StyleBox {
+export interface StyleBox {
   /** Which of the target's boxes with words this one takes, counting from 0. */
   slot: number;
   rtf: string;
@@ -486,14 +501,18 @@ interface StyleBox {
  * what its attributes become -- is worked out here rather than again for
  * every slide it is applied to.
  */
-interface PreparedStyle {
+export interface PreparedStyle {
   bytes: Uint8Array;
   /** Per element position, for the boxes that take words. */
   boxes: Map<number, StyleBox>;
   guidelines: any[];
 }
 
-function prepareStyle(style: SlideStyle): PreparedStyle {
+const preparedStyles = new WeakMap<SlideStyle, PreparedStyle>();
+
+export function prepareStyle(style: SlideStyle): PreparedStyle {
+  const known = preparedStyles.get(style);
+  if (known) return known;
   const boxes = new Map<number, StyleBox>();
   (style.baseSlide.elements ?? []).forEach((wrapper: any, i: number) => {
     if (!isTextElement(wrapper)) return;
@@ -507,151 +526,187 @@ function prepareStyle(style: SlideStyle): PreparedStyle {
       font: styleFont(attributes),
     });
   });
-  return {
+  const prepared = {
     bytes: Slide.encode(style.baseSlide).finish(),
     boxes,
     guidelines: style.guidelines ?? style.baseSlide.guidelines ?? [],
   };
+  preparedStyles.set(style, prepared);
+  return prepared;
 }
 
 /**
- * The style's slide, rebuilt around one target slide's words, in place.
+ * A style as one value a plan can carry: its slide and the guides that come
+ * with it, as an `rv.data.PresentationSlide` holding them, encoded. What
+ * {@link lookFrom} reads back.
+ */
+export function encodeLook(style: SlideStyle): Uint8Array {
+  const slide = PresentationSlide.create() as any;
+  slide.base_slide = style.baseSlide;
+  slide.template_guidelines = style.guidelines ?? style.baseSlide.guidelines ?? [];
+  return PresentationSlide.encode(slide).finish();
+}
+
+const looks = new WeakMap<Uint8Array, SlideStyle>();
+
+/**
+ * A style a plan carries ({@link encodeLook}), named `name`: decoded once
+ * for the bytes, so every change of a plan carrying the same style shares
+ * one, and {@link prepareStyle} works it out once. Never edited.
+ */
+export function lookFrom(bytes: Uint8Array, name: string): SlideStyle {
+  const known = looks.get(bytes);
+  if (known?.name === name) return known;
+  const slide = PresentationSlide.decode(bytes) as any;
+  const style = { name, baseSlide: slide.base_slide ?? Slide.create(), guidelines: slide.template_guidelines ?? [] };
+  looks.set(bytes, style);
+  return style;
+}
+
+/**
+ * What every text box of a slide restyled with `style` reads, in the order
+ * its elements are, as `readPresentation()` walks them: each box taking
+ * words, the lines its words leave it with (`words`, as
+ * {@link wordSources} gives them), and every other, the style's own.
+ */
+export function restyledLines(style: SlideStyle, words: readonly (readonly string[])[]): string[][] {
+  const prepared = prepareStyle(style);
+  return style.baseSlide.elements.flatMap((wrapper: any, i: number) => {
+    if (!hasRtf(wrapper)) return [];
+    const box = prepared.boxes.get(i);
+    const rtf = box ? restyleRtf(box.rtf, words[box.slot] ?? []) : decodeRtf(wrapper.element.text.rtf_data);
+    return [extractLines(rtf).map((line) => line.text)];
+  });
+}
+
+/**
+ * The attributes a style's box gives the words it takes, as copies of its
+ * own: each by its place in the box's `custom_attributes`, with the range
+ * it is given -- the one attribute covering the whole sample, once per line
+ * ({@link stretchAttribute}), and the `original_font` the box carries, over
+ * all of them. An `original_font` the box does not carry, which
+ * {@link styleBoxText} makes from its font, is not among them: in a
+ * ProPresenter 22 document only what is there can be copied
+ * (docs/propresenter-22-writing.md says why).
+ */
+export function styleAttributeCopies(box: StyleBox, attributes: readonly any[], lines: readonly string[]): { from: number; range: { start: number; end: number } }[] {
+  const out: { from: number; range: { start: number; end: number } }[] = [];
+  if (box.verdict && box.verdict !== "drop") {
+    const from = attributes.indexOf(box.verdict);
+    let offset = 0;
+    for (const line of lines) {
+      out.push({ from, range: { start: offset, end: offset + line.length } });
+      offset += line.length + 1;
+    }
+  }
+  const font = attributes.findIndex((a: any) => a?.original_font);
+  if (font >= 0 && lines.length > 0) out.push({ from: font, range: { start: 0, end: lines.join("\n").length } });
+  return out;
+}
+
+/**
+ * The boxes of a slide whose words a style's boxes take, in order: each
+ * one's element uuid, and its lines. With `textElementsOnly`, a restyled
+ * slide's words as its style's text boxes hold them, leaving out a shape's
+ * text of its own.
+ */
+export function wordSources(target: any, textElementsOnly = false): { uuid?: string; lines: string[] }[] {
+  return boxesWithText(target, textElementsOnly).map(({ wrapper, lines }) => ({ uuid: wrapper.element?.uuid?.string || undefined, lines }));
+}
+
+/**
+ * The uuid each uuid of the style's takes on slide `target`, the slide's
+ * `rv.data.PresentationSlide`: a box that takes the slide's words takes
+ * that box's uuid, as ProPresenter's Themes menu does; everything else the
+ * style's elements own (`ownUuids()`: the elements, their builds) and each
+ * of its guides is given a new one. The style slide's own uuid is not
+ * among them: the slide keeps its own.
+ */
+export function styleUuids(target: any, style: SlideStyle): [string, string][] {
+  const prepared = prepareStyle(style);
+  const sources = wordSources(target);
+  const out = new Map<string, [string, string]>();
+  style.baseSlide.elements.forEach((wrapper: any, i: number) => {
+    const box = prepared.boxes.get(i);
+    const own: string | undefined = wrapper.element?.uuid?.string || undefined;
+    const kept = box && sources[box.slot]?.uuid;
+    if (own && kept) out.set(own.toLowerCase(), [own, kept]);
+  });
+  const guides: string[] = prepared.guidelines.flatMap((guide: any) => (guide.uuid?.string ? [guide.uuid.string] : []));
+  for (const uuid of [...ownUuids({ elements: style.baseSlide.elements }), ...guides]) {
+    if (!out.has(uuid.toLowerCase())) out.set(uuid.toLowerCase(), [uuid, caseLike(uuid, crypto.randomUUID())]);
+  }
+  // A guide the style holds without a uuid is given one all the same, as
+  // every guide on a slide is its own: planned here, under a key no uuid
+  // can be, so that writing it and checking it give the same one.
+  prepared.guidelines.forEach((guide: any, i: number) => {
+    if (!guide.uuid?.string) out.set(guideKey(i), [guideKey(i), crypto.randomUUID().toUpperCase()]);
+  });
+  return [...out.values()];
+}
+
+/** What one style box's words and attributes become on a slide: its RTF, and its `custom_attributes`, from the slide's lines. */
+export function styleBoxText(box: StyleBox, lines: readonly string[]): { rtf: string; attributes: any[] } {
+  const attributes = box.verdict ? stretchAttribute(box.verdict, lines) : [];
+  if (box.font && lines.length > 0) attributes.push(originalFont(box.font, lines));
+  return { rtf: restyleRtf(box.rtf, lines), attributes };
+}
+
+/**
+ * The style's slide, rebuilt around one target slide's words, in place:
+ * `target` is the slide's `rv.data.PresentationSlide`.
  *
  * A box that takes a target box's words takes its uuid too, as ProPresenter
  * does: it is the same box in a new look, and keeping its identity keeps
- * anything outside the slide that names it pointing at it. Every other
- * element copied from the style is new, and gets a fresh one.
+ * anything outside the slide that names it pointing at it. Every other uuid
+ * the style owns is renamed as `renamed` says ({@link styleUuids}, by old
+ * uuid in lower case), wherever it is named. The slide keeps its own uuid
+ * and its own guides; the style's guides arrive as the theme's.
  */
-function restyle(target: any, style: PreparedStyle): void {
+export function restyle(target: any, style: PreparedStyle, renamed: ReadonlyMap<string, string>): void {
   const copy = Slide.decode(style.bytes) as any;
-  copy.uuid = target.base_slide?.uuid;
-  // The slide's own guides are the slide's; the style's arrive as the theme's.
-  copy.guidelines = target.base_slide?.guidelines ?? [];
-  const sources = boxesWithText(target);
-
-  const renamed = new Map<string, string>();
-  (copy.elements ?? []).forEach((wrapper: any, i: number) => {
-    const element = wrapper.element;
+  const sources = wordSources(target);
+  copy.elements.forEach((wrapper: any, i: number) => {
     const box = style.boxes.get(i);
-    const source = box && sources[box.slot];
-    // Only collected here: one remapUuids pass below renames each uuid once,
-    // so a box given the uuid another element had is not renamed again.
-    if (element?.uuid?.string) {
-      renamed.set(element.uuid.string, source?.wrapper.element?.uuid?.string ?? newUuid().string);
-    }
     if (!box) return;
-
-    const lines = source?.lines ?? [];
-    element.text.rtf_data = encodeRtf(restyleRtf(box.rtf, lines));
-    const attributes = element.text.attributes;
-    if (attributes) {
-      attributes.custom_attributes = box.verdict ? stretchAttribute(box.verdict, lines) : [];
-      if (box.font && lines.length > 0) attributes.custom_attributes.push(originalFont(box.font, lines));
-    }
+    const { rtf, attributes } = styleBoxText(box, sources[box.slot]?.lines ?? []);
+    wrapper.element.text.rtf_data = encodeRtf(rtf);
+    if (wrapper.element.text.attributes) wrapper.element.text.attributes.custom_attributes = attributes;
   });
   remapUuids(copy.elements, renamed);
+  remapUuids(copy.element_build_order, renamed);
+  if (target.base_slide?.uuid) copy.uuid = target.base_slide.uuid;
+  else delete copy.uuid;
+  copy.guidelines = target.base_slide?.guidelines ?? [];
 
   target.base_slide = copy;
-  target.template_guidelines = style.guidelines.map((guide: any) => {
+  target.template_guidelines = style.guidelines.map((guide: any, i: number) => {
     const fresh = wireCopy(AlignmentGuide, guide);
-    fresh.uuid = newUuid();
+    remapUuids(fresh, renamed);
+    const planned = fresh.uuid?.string ? undefined : renamed.get(guideKey(i));
+    if (planned) fresh.uuid = { string: planned };
     return fresh;
   });
 }
 
-export interface StyleResult {
-  bytes: Uint8Array;
-  plan: SlidePlan[];
-}
+/** The key {@link styleUuids} plans a new uuid under for a style's guide that has none: its place among the guides. */
+export const guideKey = (i: number) => `guide ${i}`;
 
 /**
- * Apply `style` to every slide the plan does not leave alone.
- *
- * Gated at both ends. The file must survive re-encoding before anything is
- * touched, and afterwards the result is decoded again and checked: every
- * restyled slide must say exactly what its plan promised, every slide left
- * alone must be unchanged in every field, and so must everything in the file
- * that is not a slide. Anything else is a {@link StyleError}, never bytes.
+ * Whether an RTF closes every group it opens, escaped braces aside, and
+ * closes none it did not open, the document's own last: text can read back
+ * right from a document whose groups do not, or that ends before its words.
  */
-export function applyStyle(
-  bytes: Uint8Array,
-  style: SlideStyle,
-  options: StyleOptions = {}
-): StyleResult {
-  if (!checkPresentationFidelity(bytes).exportSafe) throw new StyleError("lossy");
-
-  // Two decodes: one to edit, one kept as it was to check the edit against.
-  const original = decodePresentation(bytes);
-  const doc = decodePresentation(bytes);
-  const plan = planStyle(doc, style, options);
-  const prepared = prepareStyle(style);
-  slidesInOrder(doc).forEach(({ cue }, i) => {
-    if (!plan[i].skip) restyle(slideOf(cue), prepared);
-  });
-
-  const out = encodePresentation(doc);
-  verify(original, out, plan, prepared);
-  return { bytes: out, plan };
-}
-
-/** The whole cue, for a slide that was meant to be left alone. */
-const wholeCue = (cue: any) => canonicalObject(Cue, cue);
-
-/**
- * The cue with its slide's elements and theme guides taken out: what
- * restyling must not touch.
- */
-const cueOutsideElements = (cue: any) =>
-  canonicalObject(Cue, cue, (o) => {
-    for (const a of o.actions ?? []) {
-      const presentation = a.slide?.presentation;
-      if (!presentation) continue;
-      const { uuid, guidelines } = presentation.base_slide ?? {};
-      presentation.base_slide = { uuid, guidelines };
-      delete presentation.template_guidelines;
-    }
-  });
-
-function verify(original: RawDoc, after: Uint8Array, plan: SlidePlan[], style: PreparedStyle): void {
-  const result = decodePresentation(after);
-  // A guide apart from its identity, which is meant to be new on every slide.
-  const placed = (guides: any[] = []) =>
-    JSON.stringify(guides.map((g) => canonicalObject(AlignmentGuide, g, (o) => delete o.uuid)));
-  const styleGuides = placed(style.guidelines);
-  const styleIds = new Set(style.guidelines.map((g: any) => g.uuid?.string));
-  const seenIds = new Set<string>();
-  const fail = (what: string, slide?: number) =>
-    new StyleError("verifyFailed", slide === undefined ? { what } : { what, slide: String(slide + 1) });
-
-  const withoutCues = (doc: RawDoc) => canonicalObject(Presentation, { ...doc, cues: [] });
-  if (withoutCues(original) !== withoutCues(result)) throw fail("document");
-
-  // Restyling replaces slides' elements and never adds or removes a cue, so
-  // the two walks pair up slide for slide.
-  const was = slidesInOrder(original);
-  slidesInOrder(result).forEach(({ cue }, i) => {
-    const restyled = !plan[i].skip;
-    const key = restyled ? cueOutsideElements : wholeCue;
-    if (key(cue) !== key(was[i].cue)) throw fail(restyled ? "slideActions" : "untouchedSlide", i);
-    if (!restyled) return;
-    const slide = slideOf(cue);
-    const boxes = boxesWithText(slide, true);
-    if (JSON.stringify(boxes.map((b) => b.lines)) !== JSON.stringify(plan[i].textBoxes)) {
-      throw fail("words", i);
-    }
-    // Each box with words is the box that held them before, by identity too.
-    const ids = (list: { wrapper: any }[]) => JSON.stringify(list.map((b) => b.wrapper.element?.uuid?.string));
-    if (ids(boxes) !== ids(boxesWithText(slideOf(was[i].cue)))) throw fail("boxIdentity", i);
-    const guides = slide.template_guidelines ?? [];
-    if (placed(guides) !== styleGuides) throw fail("guides", i);
-    for (const g of guides) {
-      const id = g.uuid?.string;
-      if (!id || styleIds.has(id) || seenIds.has(id)) throw fail("guides", i);
-      seenIds.add(id);
-    }
-    // Text can read back right from a document whose groups no longer close.
-    for (const wrapper of slide.base_slide.elements.filter(isTextElement)) {
-      if (groupDepth(decodeRtf(wrapper.element.text.rtf_data)) !== 0) throw fail("rtf", i);
-    }
-  });
+export function balanced(rtf: string): boolean {
+  // Its end, the whitespace and NULs after it aside: scanned back from the
+  // end, as a pattern anchored there would retry every run of spaces inside.
+  let end = rtf.length;
+  while (end > 0 && /[\s\0]/.test(rtf[end - 1])) end--;
+  let depth = 0;
+  for (let i = 0; i < end; i++) {
+    if (rtf[i] === "\\") i++;
+    else if (rtf[i] === "{") depth++;
+    else if (rtf[i] === "}" && (--depth < 0 || (depth === 0 && i < end - 1))) return false;
+  }
+  return depth === 0;
 }

@@ -474,6 +474,8 @@ export const en = {
           "this Cloud presentation has changes ProPresenter has not sent to Cloud yet. Open ProPresenter, resume Cloud sync if it is paused, let it sync, quit it, and try again",
         needsChange:
           "a change chosen needs another that was not chosen: a group is dropped only once every slide it holds is moved or removed, so nothing was written",
+        restyleAlone:
+          "a slide given a style's look is restyled on its own, with no other change to the same presentation, so nothing was written",
       },
       // Why a box's formatting cannot be moved with its text, said after `refusals.attributeRanges`.
       rangeRefusals: {
@@ -526,6 +528,11 @@ export const en = {
         conflict: "another change in the plan moves, removes or drops what this one needs; plan them separately",
         notEmpty: "the group still holds slides once the plan's other changes are made",
         referenced: "something else in the presentation points at it, and would be left pointing at nothing",
+        notASlide: "it is not a slide, so it has no look to change",
+        noStyleBox: "the style has no text box to put words in",
+        moreText: "it has more boxes of words than the style has room for, and the words of the others would be lost",
+        changed: "the presentation changed while the restyle was being planned; plan it again",
+        restyleAlone: "a slide given a style's look is restyled on its own: plan no other change to the same presentation with it",
       },
     },
     mediaBin: {
@@ -747,6 +754,15 @@ export const en = {
     retied: "Tied to configured group {will} instead of {was}.",
     retiedRestored: "Tied to configured group {will} instead of {was}, as the revision has it.",
     arrangementsKeep: "Arrangements name groups by uuid, which does not change, so each keeps the group where it was.",
+    themeStyle: "the style {style} of theme {theme}",
+    slideStyle: "the look of {style}",
+    slideRestyled:
+      "Slide given {style}: every element on it replaced by the style's, with uuids of its own, and its words, {lines}, put in the style's text boxes, each box taking words keeping the uuid of the box that held them. The style's guides come with it, as the theme's; the slide's own stay.",
+    lookChanges: "Its look: {list}.",
+    lookChanged: "{property} {was} → {now}",
+    // An element of an order that has no name, said by its kind.
+    textBox: "(text box {n})",
+    otherElement: "(other element {n})",
     // Said before anything is written.
     quitFirst: "Quit ProPresenter first: while it has the workspace open, nothing is written.",
     closeFirst: "If ProPresenter has one of these open, close it first: ProPresenter may save its own copy over the change.",
@@ -797,6 +813,7 @@ export const en = {
     movedHere: "slide {n}",
     copyHere: "a copy of slide {n}",
     newHere: "a new slide: {lines}",
+    restyled: "given {style}",
   },
 
   rules: {
@@ -828,6 +845,8 @@ export const en = {
     lookProperties: {
       textBoxes: "how many text boxes",
       otherElements: "how many other elements",
+      elementOrder: "which element lies above which",
+      buildOrder: "the order the elements build in",
       boxFont: "the text box's own font",
       rtfFonts: "the text's font",
       rtfSizes: "the text's size",

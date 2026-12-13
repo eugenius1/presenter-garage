@@ -55,8 +55,7 @@ export function describeFinding(i18n: I18n, finding: Finding): string {
       // Two fields a person knows by one name, a background's colour and whether it shows, are said once, on every slide either is.
       const said = new Map<string, number[]>();
       for (const { property, slides: on } of d.differences) {
-        const key = LOOK_PROPERTIES[property];
-        const name = key ? r.lookProperties[key] : property;
+        const name = lookPropertyName(t, property);
         said.set(name, [...(said.get(name) ?? []), ...on]);
       }
       const differences = [...said].map(([property, on]) => f(r.slideStyleOn, { property, slides: slides(on) }));
@@ -65,10 +64,18 @@ export function describeFinding(i18n: I18n, finding: Finding): string {
   }
 }
 
+/** A look property in words, as a person knows it, or its path in the message where they have no name for it. */
+export function lookPropertyName(t: I18n["t"], property: string): string {
+  const key = LOOK_PROPERTIES[property];
+  return key ? t.rules.lookProperties[key] : property;
+}
+
 /** The look properties a person has a name for; any other is shown by its path in the message, as ProPresenter's own vocabulary. */
 const LOOK_PROPERTIES: Partial<Record<string, keyof I18n["t"]["rules"]["lookProperties"]>> = {
   textBoxes: "textBoxes",
   otherElements: "otherElements",
+  elementOrder: "elementOrder",
+  buildOrder: "buildOrder",
   "text.attributes.font": "boxFont",
   "rtf.fonts": "rtfFonts",
   "rtf.sizes": "rtfSizes",

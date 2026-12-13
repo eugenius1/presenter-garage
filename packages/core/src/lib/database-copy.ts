@@ -75,14 +75,29 @@ function counted(value: unknown, uuids: ReadonlySet<string>, typed: boolean, out
  */
 export function checkUuids(message: unknown, renames: readonly [string, string][], map: Json, node?: Json): void {
   if (!message || !sameUuids(ownUuids(message), renames)) throw new FixError("stale");
+  checkOwned(message, renames, map);
+  if (!node) return;
   const read = uuidsIn(message);
-  for (const uuid of uuidsIn(map, REFERENCES)) if (!read.has(uuid)) throw new FixError("lossy");
-  if (node) for (const uuid of uuidsIn({ ...node, uuid: undefined })) if (!read.has(uuid)) throw new FixError("lossy");
+  for (const uuid of uuidsIn({ ...node, uuid: undefined })) if (!read.has(uuid)) throw new FixError("lossy");
+  const owned = new Set(renames.map(([old]) => old.toLowerCase()));
+  const beside = counted({ ...node, uuid: undefined }, owned, false);
+  if ([...owned].some((u) => beside.has(u))) throw new FixError("newContainer");
+}
+
+/**
+ * The part of {@link checkUuids} any copy out of a document needs, `json`
+ * being what the document holds of what the conversion reads as `message`:
+ * every uuid in it is one the message reads (`lossy` otherwise), and each
+ * the copy renames (`renames`' old uuids) is in it only where the message
+ * has a `UUID` field holding it (`newContainer` otherwise).
+ */
+export function checkOwned(message: unknown, renames: readonly [string, string][], json: Json): void {
+  const read = uuidsIn(message);
+  for (const uuid of uuidsIn(json, REFERENCES)) if (!read.has(uuid)) throw new FixError("lossy");
   const owned = new Set(renames.map(([old]) => old.toLowerCase()));
   const fields = counted(message, owned, true);
-  const strings = counted(map, owned, false);
-  const beside = node ? counted({ ...node, uuid: undefined }, owned, false) : new Map();
-  if ([...owned].some((u) => (strings.get(u) ?? 0) !== (fields.get(u) ?? 0) || beside.has(u))) throw new FixError("newContainer");
+  const strings = counted(json, owned, false);
+  if ([...owned].some((u) => (strings.get(u) ?? 0) !== (fields.get(u) ?? 0))) throw new FixError("newContainer");
 }
 
 /** Values to set in a copy at `path`: each in a map the copy holds, over nothing or a plain value, never a map or a list. */

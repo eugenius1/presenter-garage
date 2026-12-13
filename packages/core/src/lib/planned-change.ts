@@ -1,3 +1,4 @@
+import type { LookChange } from "./style-look";
 import { canonical, colorName, type GroupLink, type GroupLook, type GroupRename, type MacroRef, type MacroSwap, type SlidePlace } from "./structure";
 
 /**
@@ -102,6 +103,20 @@ export type PlannedChange =
       slides: number[];
       /** Each arrangement naming it, and the positions in it that go. */
       arrangements: { name: string; positions: number[] }[];
+    }
+  | {
+      n: number;
+      kind: "applyStyle";
+      slideIndex: number;
+      group?: string;
+      /** The style's name, and the theme it is a style of, or the presentation whose slide it is. */
+      style: string;
+      theme?: string;
+      from?: string;
+      /** Every line of its words, box after box: what it reads before and after. */
+      lines: string[];
+      /** What of its look changes, each as it is and as it would be. */
+      look: LookChange[];
     };
 
 /** `configured` names the configured group a tie with no name of its own is to. */
