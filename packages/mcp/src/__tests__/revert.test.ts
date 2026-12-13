@@ -9,7 +9,7 @@ import { syntheticBridgeSong, syntheticGroupsFile, syntheticMacrosFile } from "@
 import { workspaceDocument, workspacePresentation } from "@presenter-garage/core/lib/__tests__/database-fixtures";
 import { sqlite } from "@presenter-garage/node/__tests__/database-db";
 import { createWritableWorkspace, putConfiguration, putPresentation } from "@presenter-garage/node/__tests__/database-writable";
-import { callTool, connect } from "./connect";
+import { callTool, connect, byFile } from "./connect";
 
 /**
  * A presentation in a ProPresenter 22 workspace put back as it read at an
@@ -54,10 +54,10 @@ suite("putting a presentation back through the server", () => {
   it("lists the revisions, plans the revert as changes to tick, and writes it once the person confirms", async () => {
     // A slide's words edited and a group renamed, written as a person's edit would be.
     const changed = (
-      await call("plan_edits", {
+      await call("plan_edits", byFile({
         edits: [{ path: song, boxIndex: 0, lineIndex: 0, text: "Changed" }],
         renameGroups: [{ path: song, groupIndex: 2, name: "Pont" }],
-      })
+      }))
     ).json();
     expect((await call("apply_edits", { planId: changed.planId })).json().files[0].written).toBe(true);
 
@@ -85,7 +85,7 @@ suite("putting a presentation back through the server", () => {
   it("plans a revert into a review folder for the person to choose on its page", async () => {
     // The person's edit of the first test, which has a time, unlike the upgrade.
     const [, edited] = (await call("read_presentation", { path: song, revisions: true })).json().revisions;
-    const changed = (await call("plan_edits", { edits: [{ path: song, boxIndex: 1, lineIndex: 0, text: "Elsewhere" }] })).json();
+    const changed = (await call("plan_edits", byFile({ edits: [{ path: song, boxIndex: 1, lineIndex: 0, text: "Elsewhere" }] }))).json();
     await call("apply_edits", { planId: changed.planId });
     const out = path.join(dir, "out");
     fs.mkdirSync(out);

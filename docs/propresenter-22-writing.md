@@ -455,11 +455,11 @@ following it after a rename, is explained by the names alone. Ties changed
 and cut were among these writes, and their groups showed as planned; whether
 ProPresenter uses a tie for anything is not known.
 
-### Slides moved, copied and removed, a group dropped, a macro added
+### Slides moved, copied and removed, a group dropped, a macro added or taken off
 
-A slide moved, copied, added or removed, a macro added and a group dropped change
-the tree of groups and slides or the slide's actions, so they are more than
-values. Each is planned as the others are,
+A slide moved, copied, added or removed, a macro added or taken off and a group
+dropped change the tree of groups and slides or the slide's actions, so they
+are more than values. Each is planned as the others are,
 from the converted message (`structure-plan.ts`), and said in the
 document's own terms by its kind's `toLoro()` (`edit-kinds/`, with the
 helpers in `database-structure.ts`), which
@@ -499,7 +499,13 @@ refuses (`documentShape`).
   actions, with new uuids for what it owns, enabled, named after the macro,
   and recording the macro's uuid and name, and its collection where the
   action copied records one. Each of those is set over a plain value or
-  nothing, never over a map.
+  nothing, never over a map. Several added to one slide go one after
+  another, each after those added before it.
+- **A macro taken off.** Its action is deleted from the slide's actions,
+  found by its own uuid (`deleteItem`), not by its place, since a macro
+  added to the same slide in the same run changes where things are; it
+  must still record the macro planned, and nothing else in the document may
+  name its uuid (`lossy`). The slide's other actions stay as they are.
 
 - **A slide added with its own words.** A slide copied, as above, from the
   slide it is made from, the first of its text boxes holding words then
@@ -581,9 +587,9 @@ that held nothing, is still to be seen.
 
 The changes are made in a fixed order, whatever order they were asked in:
 first those that name a group or slide by place (renames, swaps, macros
-added), then the slides moved, copied and removed in the order asked, each
-naming every slide and
-group by uuid, then the groups dropped. No change may place a slide beside
+added), then the slides moved, copied and removed and the macros taken off
+in the order asked, each naming every slide, group and action by uuid, then
+the groups dropped. No change may place a slide beside
 one another change moves or removes, or rename a group another drops, so
 any of them can be left unticked and the rest still read back as planned;
 planning makes the whole plan and each change alone in memory to be sure

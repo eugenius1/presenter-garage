@@ -1,6 +1,8 @@
 import { checkPresentation, openPresentation, unreadableReport, type PresentationDoc, type PresentationReport, type ReadProblem } from "./presentation";
 import { contextSlides, type ContextSlide } from "./slide-context";
 import type { Finding } from "./rules";
+import { missingMacroFixes, type MacroFix } from "./macro-fixes";
+import type { StructureConfiguration } from "./structure";
 
 /**
  * Reading a file for the presentations tool: its report, and the little of it
@@ -31,6 +33,12 @@ export interface Examined {
    * problem, and the rules look at every slide, group and macro.
    */
   findings?: Finding[];
+  /**
+   * Each macro the rules found a slide lacks, with the change adding it
+   * where one can be planned: worked out here, where the decoded message is
+   * to hand, for the same reason as `findings`.
+   */
+  macroFixes?: MacroFix[];
 }
 
 /** A file that will not open: reported, with nothing to fix. */
@@ -42,18 +50,24 @@ export function unreadable(filename: string, problem: ReadProblem, detail?: stri
   };
 }
 
-/** Read a file, report on it, and keep what a fix would need. */
+/**
+ * Read a file, report on it, and keep what a fix would need. `macros` is
+ * ProPresenter's configured list a missing macro is added from, where it
+ * could be read (`macroSource()` says what is used where it could not).
+ */
 export function examine(
   filename: string,
   bytes: Uint8Array,
-  rules?: (doc: PresentationDoc) => Finding[]
+  rules?: (doc: PresentationDoc) => Finding[],
+  macros: StructureConfiguration = {}
 ): Examined {
   const opened = openPresentation(bytes);
   if (opened.problem) return unreadable(filename, opened.problem, opened.detail);
 
-  const { doc } = opened;
+  const { doc, raw } = opened;
   let report: PresentationReport;
   let findings: Finding[] | undefined;
+  let macroFixes: MacroFix[] = [];
   try {
     report = checkPresentation(filename, doc);
     findings = rules?.(doc);
@@ -61,11 +75,17 @@ export function examine(
     // A check tripping over one file's text marks that file, not the scan.
     return unreadable(filename, "unreadable", (e as Error).message);
   }
+  try {
+    if (findings) macroFixes = missingMacroFixes(raw, findings, macros);
+  } catch {
+    // Nor does planning a macro trip the file's text fixes: what the rules found is still listed, with no fix offered.
+  }
   const wanted = new Set(report.issues.map((issue) => issue.boxIndex));
   return {
     report,
     fixable: { ...doc, textBoxes: doc.textBoxes.filter((box) => wanted.has(box.boxIndex)) },
-    context: contextSlides(doc, report.issues),
+    context: contextSlides(doc, [...report.issues, ...macroFixes.map(({ slideIndex }) => ({ slideIndex }))]),
     ...(findings ? { findings } : {}),
+    ...(macroFixes.length > 0 ? { macroFixes } : {}),
   };
 }

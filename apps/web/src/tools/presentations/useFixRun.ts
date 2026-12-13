@@ -6,6 +6,8 @@ import { fixFiles, type LineFix } from "@presenter-garage/core/lib/fixes";
 import type { TextIssueKind } from "@presenter-garage/core/lib/presentation";
 import type { DesktopBridge, NativeFileOutcome, RunRefusal } from "@presenter-garage/core/lib/desktop";
 import { zip } from "@presenter-garage/core/lib/zip";
+import { macroFixRequest, macroUuidOf, shownAs as saidAs } from "@presenter-garage/core/lib/macro-fixes";
+import type { MacroRow } from "./rows";
 
 /**
  * Writing the chosen fixes back: the web app's write path.
@@ -13,11 +15,12 @@ import { zip } from "@presenter-garage/core/lib/zip";
  * Everything that turns ticked lines into changed files is here, so the
  * guards AGENTS.md asks of this surface can be read in one place. A browser
  * that can write back does nothing until `downloadBackup` has taken a zip of
- * every file about to change (`backedUp`); every run writes only the lines in
- * `chosen`, which are the ones left ticked; and each file goes through
- * `fixFiles`, so `applyFixes` checks it against the schema and reads it back
- * before it reaches the folder. In the desktop app the shell does all of
- * that itself, from the lines as they were shown.
+ * every file about to change (`backedUp`); every run writes only the lines
+ * and macros in `chosen`, which are the ones left ticked; and each file goes
+ * through `fixFiles`, its lines and macros together in one `applyFixes`, so
+ * it is checked against the schema and read back before it reaches the
+ * folder. In the desktop app the shell does all of that itself, from the
+ * lines and macros as they were shown.
  */
 
 /**
@@ -77,19 +80,17 @@ interface FixRunInputs {
   /** The files of the folder on screen, and the same by path. */
   files: FolderFile[];
   fileByPath: ReadonlyMap<string, FolderFile>;
-  /** The fixes still ticked, by file: lines alone, since the web app offers no structural change. */
-  chosen: { path: string; fixes: LineFix[] }[];
+  /** The fixes still ticked, by file: its lines, and the macros a team's rules found missing, each added to its slide. */
+  chosen: Chosen[];
   /** The kinds on screen, which decided what every fix shown does. */
   shown: ReadonlySet<TextIssueKind>;
   /** The open whose folder is on screen: a run that finds it moved on leaves the screen alone. */
   displayed: RefObject<number>;
-  /** Read the whole folder again. */
-  scan: (list: FolderFile[], mine: number) => Promise<void>;
-  /** Read again only these files, keeping what is unticked. */
+  /** Read these files again, keeping what is unticked: the chosen ones after a desktop save, the whole folder after a browser one. */
   rescan: (list: FolderFile[], mine: number) => Promise<void>;
 }
 
-export function useFixRun({ bridge, handle, files, fileByPath, chosen, shown, displayed, scan, rescan }: FixRunInputs) {
+export function useFixRun({ bridge, handle, files, fileByPath, chosen, shown, displayed, rescan }: FixRunInputs) {
   /** Whether the system would not open the backup folder when asked. */
   const [backupsUnshown, setBackupsUnshown] = useState(false);
   const [backup, setBackup] = useState<{ name: string; paths: Set<string> } | null>(null);
@@ -194,6 +195,8 @@ export function useFixRun({ bridge, handle, files, fileByPath, chosen, shown, di
             sha256: native?.sha256 ?? "",
             kinds,
             lines: plan.fixes.map(({ boxIndex, lineIndex, before, after }) => ({ boxIndex, lineIndex, before, after })),
+            // Each macro as asked and as it was said, which the shell plans again and compares.
+            ...(plan.macros.length > 0 && { changes: plan.macros.map((row) => ({ request: macroFixRequest(row), shown: saidAs(row.change!), uuid: macroUuidOf(row.change!) })) }),
           };
         })
       );
@@ -236,8 +239,9 @@ export function useFixRun({ bridge, handle, files, fileByPath, chosen, shown, di
       setOutcomes(result);
       // The backup describes files that no longer look like that.
       setBackup(null);
-      // Read the folder again, so what is on screen is what is on disk.
-      await scan(files, mine);
+      // Read the folder again, so what is on screen is what is on disk, a
+      // line or macro left unticked staying unticked, as after a desktop save.
+      await rescan(files, mine);
     });
   }
 
@@ -275,5 +279,12 @@ export function useFixRun({ bridge, handle, files, fileByPath, chosen, shown, di
 
 export type FixRun = ReturnType<typeof useFixRun>;
 
-/** The ticked lines of each file as the edits `fixFiles` takes: each line one edit. */
-const asEdits = (chosen: readonly { path: string; fixes: LineFix[] }[]) => chosen.map(({ path, fixes }) => ({ path, edits: fixes }));
+/** What is ticked in one file. */
+export interface Chosen {
+  path: string;
+  fixes: LineFix[];
+  macros: MacroRow[];
+}
+
+/** The ticked lines and macros of each file as the edits `fixFiles` takes, together: each line one edit, each macro one change. */
+const asEdits = (chosen: readonly Chosen[]) => chosen.map(({ path, fixes, macros }) => ({ path, edits: [...fixes, ...macros.map((row) => row.change!)] }));

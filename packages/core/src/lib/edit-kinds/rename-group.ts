@@ -18,6 +18,11 @@ export const renameGroup: StructureKind<GroupRename> = {
     const group = structure.groups[request.groupIndex];
     if (!group || !doc.cue_groups?.[request.groupIndex]?.group) throw new StructureError("noSuchGroup", request);
     once(`group:${request.groupIndex}`, request);
+    // Found by its name, and the name it is given found configured, by a read before this one: both still so.
+    if (request.from !== undefined && group.name !== request.from) throw new StructureError("renamedSince", request);
+    if (request.configured && !config.groups?.some((g) => g.name === request.name)) {
+      throw new StructureError(config.groups ? "notConfigured" : "noGroupList", request);
+    }
     if (request.name.trim() === "" || hasLineControl(request.name)) throw new StructureError("badName", request);
     const before: GroupLook = lookOf(doc.cue_groups[request.groupIndex].group);
     const after = request.look ? { name: request.name, ...structuredClone(request.look) } : lookNamed(request, before, config);

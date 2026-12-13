@@ -17,9 +17,9 @@ import { textBoxAddresses } from "./presentation";
  * edit should leave.
  *
  * Paths are into a keyed form of the message, so that one edit's footprint
- * does not move under another's: `cues` and `cue_groups` are maps by uuid
- * (lower case; `#n`, its place among those, for one with none or one
- * sharing it), with
+ * does not move under another's: `cues`, `cue_groups` and each cue's
+ * `actions` are maps by uuid (lower case; `#n`, its place among those, for
+ * one with none or one sharing it), with
  * the order of their keys under `#order`. A key a footprint takes out of a
  * map is taken out of its order too, so a slide removed or copied leaves
  * every other cue's order still compared. `*` in a path is every key or
@@ -53,6 +53,7 @@ function keysOf(list: readonly Json[], uuidOf: (item: Json) => unknown): string[
 
 const cueUuid = (cue: Json) => cue?.uuid?.string;
 const groupUuid = (entry: Json) => entry?.group?.uuid?.string;
+const actionUuid = (action: Json) => action?.uuid?.string;
 
 function byKey(list: readonly Json[] | undefined, uuidOf: (item: Json) => unknown): Json {
   const items = list ?? [];
@@ -60,11 +61,16 @@ function byKey(list: readonly Json[] | undefined, uuidOf: (item: Json) => unknow
   return { [ORDER]: keys, ...Object.fromEntries(keys.map((key, i) => [key, items[i]])) };
 }
 
-/** The whole message as plain values, every field it holds, with its cues and groups keyed by uuid. */
+/**
+ * The whole message as plain values, every field it holds, with its cues
+ * and groups keyed by uuid, and each cue's actions too: a macro taken off a
+ * slide moves no other action's key, the slide's own included.
+ */
 export function keyed(raw: RawDoc): Json {
   const type = messageType("rv.data.Presentation");
   // An empty list or map kept as one, as a footprint taking out its last item leaves it.
   const plain = type.toObject(raw as never, { longs: String, enums: String, bytes: String, arrays: true, objects: true });
+  for (const cue of plain.cues ?? []) if (cue && typeof cue === "object") cue.actions = byKey(cue.actions, actionUuid);
   plain.cues = byKey(plain.cues, cueUuid);
   plain.cue_groups = byKey(plain.cue_groups, groupUuid);
   return plain;
@@ -78,8 +84,15 @@ export interface FootprintContext {
   group(uuid: string): Footprint;
   /** A group's entry in `cue_groups`, by its place there as read. */
   groupAt(index: number): Footprint;
+  /**
+   * An action of a cue: by its place among the cue's actions as read, or by
+   * its own uuid, for one a change puts there that nothing has yet.
+   */
+  action(cueUuid: string, at: number | { uuid: string }): Footprint;
   /** The text message of a box, by `TextBox.boxIndex`: the map holding its `rtf_data`. */
   text(boxIndex: number): Footprint | undefined;
+  /** The same, as a path into its cue's plain message, its actions a list: for comparing a copy of the cue with it. */
+  textInCue(boxIndex: number): Footprint | undefined;
 }
 
 /** Where things are in `raw` as it is now: later changes to the message do not move what it says. */
@@ -98,17 +111,28 @@ export function footprintContext(raw: RawDoc): FootprintContext {
     // A uuid that is not there names a key nothing has: one that is only after, a copy's, say.
     return at >= 0 ? keys[at] : uuid.toLowerCase();
   };
-  const texts = new Map(
-    textBoxAddresses(raw).map((a) => [
-      a.boxIndex,
-      ["cues", cueKeys[a.cueIndex], "actions", a.actionIndex, "slide", "presentation", "base_slide", "elements", a.elementIndex, "element", "text"],
-    ])
-  );
+  const cueKey = (uuid: string) => keyOf(cueKeys, cues, cueUuid, uuid, true);
+  const actionKeys = cues.map((cue) => keysOf([...(cue?.actions ?? [])], actionUuid));
+  const actionKey = (cueIndex: number, actionIndex: number) => actionKeys[cueIndex]?.[actionIndex] ?? `#${actionIndex}`;
+  const inText = (elementIndex: number) => ["slide", "presentation", "base_slide", "elements", elementIndex, "element", "text"];
+  const addresses = new Map(textBoxAddresses(raw).map((a) => [a.boxIndex, a]));
   return {
-    cue: (uuid) => ["cues", keyOf(cueKeys, cues, cueUuid, uuid, true)],
+    cue: (uuid) => ["cues", cueKey(uuid)],
     group: (uuid) => ["cue_groups", keyOf(groupKeys, groups, groupUuid, uuid, false)],
     groupAt: (index) => ["cue_groups", groupKeys[index] ?? `#${index}`],
-    text: (boxIndex) => texts.get(boxIndex),
+    action(uuid, at) {
+      if (typeof at !== "number") return ["cues", cueKey(uuid), "actions", at.uuid.toLowerCase()];
+      const cueIndex = cues.findIndex((cue) => cueUuid(cue) === uuid);
+      return ["cues", cueKey(uuid), "actions", actionKey(cueIndex, at)];
+    },
+    text(boxIndex) {
+      const a = addresses.get(boxIndex);
+      return a && ["cues", cueKeys[a.cueIndex], "actions", actionKey(a.cueIndex, a.actionIndex), ...inText(a.elementIndex)];
+    },
+    textInCue(boxIndex) {
+      const a = addresses.get(boxIndex);
+      return a && ["actions", a.actionIndex, ...inText(a.elementIndex)];
+    },
   };
 }
 

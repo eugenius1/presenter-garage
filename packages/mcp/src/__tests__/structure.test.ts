@@ -7,7 +7,7 @@ import { ElicitRequestSchema, type ElicitRequest, type ElicitResult } from "@mod
 import { decodePresentation, readPresentation } from "@presenter-garage/core/lib/presentation";
 import { readStructure } from "@presenter-garage/core/lib/structure";
 import { syntheticGroupsFile, syntheticMacroSong, syntheticMacrosFile } from "@presenter-garage/core/lib/__tests__/synthetic";
-import { connect } from "./connect";
+import { connect, byFile } from "./connect";
 import { plannedChange } from "@presenter-garage/node/edits";
 import { wordsFor } from "@presenter-garage/core/lib/change-words";
 import type { StructureChange } from "@presenter-garage/core/lib/structure";
@@ -79,10 +79,10 @@ describe("changing a song's structure through the MCP server", () => {
   it("plans a rename and a swap without writing, saying each as it is and as it would be", async () => {
     const before = fs.readFileSync(file);
     const planned = (
-      await call("plan_edits", {
+      await call("plan_edits", byFile({
         renameGroups: [{ path: SONG, groupIndex: 1, name: "Refrain" }],
         swapMacros: [{ path: SONG, slideIndex: 2, from: "Louange", to: "Bienvenue" }],
-      })
+      }))
     ).json();
     expect(planned.files[0].lines).toEqual([]);
     expect(planned.files[0].changes).toEqual([
@@ -114,14 +114,14 @@ describe("changing a song's structure through the MCP server", () => {
 
   it("asks with one tick box per change, among the slides around it, and writes only those left ticked", async () => {
     const { planId } = (
-      await call("plan_edits", {
+      await call("plan_edits", byFile({
         edits: [{ path: SONG, boxIndex: 0, lineIndex: 0, text: "A tidier line" }],
         renameGroups: [{ path: SONG, groupIndex: 1, name: "Refrain" }],
         swapMacros: [
           { path: SONG, slideIndex: 2, from: "Louange", to: "Bienvenue" },
           { path: SONG, slideIndex: 3, from: "Louange", to: "Bienvenue" },
         ],
-      })
+      }))
     ).json();
     reply = () => ({ action: "accept", content: { line1: true, change2: true, change3: false, change4: true } });
     const result = (await call("apply_edits", { planId })).json();
@@ -249,22 +249,22 @@ describe("changing a song's structure through the MCP server", () => {
 
   it("refuses a plan of more changes than one plan takes", async () => {
     const many = Array.from({ length: 201 }, () => ({ path: SONG, groupIndex: 0, name: "x" }));
-    expect((await call("plan_edits", { edits: [], renameGroups: many.slice(0, 200), swapMacros: [{ path: SONG, slideIndex: 0, from: "a", to: "b" }] })).text).toMatch(
+    expect((await call("plan_edits", byFile({ edits: [], renameGroups: many.slice(0, 200), swapMacros: [{ path: SONG, slideIndex: 0, from: "a", to: "b" }] }))).text).toMatch(
       /At most 200 changes in one plan/
     );
   });
 
   it("refuses at plan time what it cannot plan, saying which", async () => {
-    const refused = await call("plan_edits", { swapMacros: [{ path: SONG, slideIndex: 2, from: "Louange", to: "Nothing" }] });
+    const refused = await call("plan_edits", byFile({ swapMacros: [{ path: SONG, slideIndex: 2, from: "Louange", to: "Nothing" }] }));
     expect(refused.isError).toBe(true);
     expect(refused.text).toMatch(/slide 2, macro “Louange”: no configured macro has that name or uuid\. Nothing was planned/);
-    const empty = await call("plan_edits", {});
+    const empty = await call("plan_edits", byFile({}));
     expect(empty.text).toMatch(/No edits given/);
   });
 
   it("writes nothing when the person turns the plan down", async () => {
     const before = fs.readFileSync(file);
-    const { planId } = (await call("plan_edits", { renameGroups: [{ path: SONG, groupIndex: 0, name: "Couplet 1" }] })).json();
+    const { planId } = (await call("plan_edits", byFile({ renameGroups: [{ path: SONG, groupIndex: 0, name: "Couplet 1" }] }))).json();
     reply = () => ({ action: "decline" });
     expect((await call("apply_edits", { planId })).json()).toEqual({ answer: "decline", files: [], next: expect.stringContaining("plan again with `review`") });
     expect(fs.readFileSync(file)).toEqual(before);

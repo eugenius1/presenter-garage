@@ -5,7 +5,7 @@ import { showChanges } from "@presenter-garage/core/lib/change-view";
 import { changesAsText, marksExplained, type Mark } from "@presenter-garage/core/lib/change-text";
 import { wordsFor } from "@presenter-garage/core/lib/change-words";
 import { UserError } from "@presenter-garage/node/workspace";
-import { sayRefusals } from "@presenter-garage/node/operations/plan-ops";
+import { sayRefusals } from "@presenter-garage/node/operations/review-ops";
 import { CONFIRM_TIMEOUT_MS } from "./answer";
 import { refuseUnlessOpen, type WorkspaceSession } from "@presenter-garage/node/session";
 import type { ReviewApplyResult, ReviewSurface } from "./review-tools";

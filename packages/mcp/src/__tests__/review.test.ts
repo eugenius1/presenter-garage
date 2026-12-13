@@ -10,7 +10,7 @@ import { syntheticTextPresentation, textLines } from "@presenter-garage/core/lib
 import { sqlite } from "@presenter-garage/node/__tests__/database-db";
 import { createWritableWorkspace, presentationRoot, putPresentation } from "@presenter-garage/node/__tests__/database-writable";
 import { openInBrowser } from "../loopback";
-import { connect } from "./connect";
+import { connect, byFile } from "./connect";
 
 /**
  * Choosing slide edits on a review page: docs/design/guard3-review-file.md.
@@ -80,7 +80,7 @@ const EDITS = [
 
 /** Plan into a review, and have the page show it to the person, as their browser would, unless `shown` is false. */
 async function planReview(call: Awaited<ReturnType<typeof server>>["call"], { edits = EDITS, shown = true, lang = undefined as string | undefined } = {}) {
-  const result = await call("plan_edits", { edits, review: out, ...(lang && { lang }) });
+  const result = await call("plan_edits", byFile({ edits, review: out, ...(lang && { lang }) }));
   expect(result.isError, result.text).toBe(false);
   const planned = result.json() as { review: string; url: string; opened: string; chosen: number; presentations: number };
   if (shown) expect((await request(`${planned.url}review.json`)).status).toBe(200);
@@ -110,7 +110,7 @@ describe("planning into a review folder", () => {
   it("keeps the plan in a new folder inside the one named, answers counts rather than lines, and opens the page", async () => {
     const before = [fs.readFileSync(song), fs.readFileSync(other)];
     const { call } = await server();
-    const result = await call("plan_edits", { edits: EDITS, review: out });
+    const result = await call("plan_edits", byFile({ edits: EDITS, review: out }));
     expect(result.text).not.toContain("tidier");
     const planned = result.json();
     expect(planned).toMatchObject({ presentations: 2, changes: { lines: 3, structural: 0 }, chosen: 3, written: 0, shown: false, opened: "browser" });
@@ -126,17 +126,17 @@ describe("planning into a review folder", () => {
 
   it("never makes the folder inside the workspace, nor anywhere a relative path would land", async () => {
     const { call } = await server();
-    const result = await call("plan_edits", { edits: EDITS, review: path.join(library, "out") });
+    const result = await call("plan_edits", byFile({ edits: EDITS, review: path.join(library, "out") }));
     expect(result.isError).toBe(true);
     expect(result.text).toMatch(/inside the workspace/);
     expect(fs.existsSync(path.join(library, "out"))).toBe(false);
-    expect((await call("plan_edits", { edits: EDITS, review: "out" })).text).toMatch(/Give an absolute folder for the review, not out/);
+    expect((await call("plan_edits", byFile({ edits: EDITS, review: "out" }))).text).toMatch(/Give an absolute folder for the review, not out/);
   });
 
   it("never makes the folder it records plans in inside the workspace", async () => {
     const inside = path.join(library, "Reviews");
     const { call } = await connect(library, { backupDir: backups, reviewsDir: inside, openUrl: async () => true });
-    const result = await call("plan_edits", { edits: EDITS, review: out });
+    const result = await call("plan_edits", byFile({ edits: EDITS, review: out }));
     expect([result.isError, result.text]).toEqual([true, expect.stringMatching(/is inside a workspace/)]);
     expect(fs.existsSync(inside)).toBe(false);
   });
@@ -144,10 +144,10 @@ describe("planning into a review folder", () => {
   it("takes more than a form's 200 changes with review, up to 2,000", async () => {
     const { call } = await server();
     const many = (k: number) => Array.from({ length: k }, () => EDITS[0]);
-    expect((await call("plan_edits", { edits: many(201) })).text).toMatch(/At most 200 changes/);
+    expect((await call("plan_edits", byFile({ edits: many(201) }))).text).toMatch(/At most 200 changes/);
     // Past the count with review: refused for what the edits say, not for how many there are.
-    expect((await call("plan_edits", { edits: many(201), review: out })).text).not.toMatch(/At most/);
-    expect((await call("plan_edits", { edits: many(2001), review: out })).isError).toBe(true);
+    expect((await call("plan_edits", byFile({ edits: many(201), review: out }))).text).not.toMatch(/At most/);
+    expect((await call("plan_edits", byFile({ edits: many(2001), review: out }))).isError).toBe(true);
   });
 
   it("shows the page through the client where it can open a URL, and not in the browser", async () => {

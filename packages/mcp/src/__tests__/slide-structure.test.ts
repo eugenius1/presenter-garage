@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { ElicitRequestSchema, type ElicitRequest, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import { decodePresentation, readPresentation } from "@presenter-garage/core/lib/presentation";
@@ -58,13 +58,16 @@ afterAll(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const PLAN = {
-  moveSlides: [{ path: SONG, slideIndex: 7, toGroup: 1 }],
-  duplicateSlides: [{ path: SONG, slideIndex: 0 }],
-  removeSlides: [{ path: SONG, slideIndex: 5 }],
-  addMacros: [{ path: SONG, slideIndex: 7, macro: "Louange" }],
-  dropGroups: [{ path: SONG, groupIndex: 2 }],
-};
+/** Changes to the song, as `plan_edits` takes them: under the file they are in. */
+const song = (changes: Record<string, unknown[]>) => ({ files: [{ path: SONG, ...changes }] });
+
+const PLAN = song({
+  moveSlides: [{ slideIndex: 7, toGroup: 1 }],
+  duplicateSlides: [{ slideIndex: 0 }],
+  removeSlides: [{ slideIndex: 5 }],
+  addMacros: [{ slideIndex: 7, macro: "Louange" }],
+  dropGroups: [{ groupIndex: 2 }],
+});
 
 describe("arranging a song's slides through the MCP server", () => {
   it("plans each change as it is and as it would be, writing nothing", async () => {
@@ -128,19 +131,16 @@ describe("arranging a song's slides through the MCP server", () => {
   });
 
   it("refuses at plan time what cannot be planned, saying which", async () => {
-    const refused = await call("plan_edits", { dropGroups: [{ path: SONG, groupIndex: 2 }] });
+    const refused = await call("plan_edits", song({ dropGroups: [{ groupIndex: 2 }] }));
     expect(refused.text).toMatch(/group 2: the group still holds slides once the plan's other changes are made\. Nothing was planned/);
-    const conflict = await call("plan_edits", {
-      removeSlides: [{ path: SONG, slideIndex: 3 }],
-      moveSlides: [{ path: SONG, slideIndex: 0, beforeSlide: 3 }],
-    });
+    const conflict = await call("plan_edits", song({ removeSlides: [{ slideIndex: 3 }], moveSlides: [{ slideIndex: 0, beforeSlide: 3 }] }));
     expect(conflict.text).toMatch(/slide 0: another change in the plan moves, removes or drops what this one needs/);
   });
 });
 
 describe("adding a slide with its own words through the MCP server", () => {
   it("plans it with what it reads and what it is made from, asks, and writes it", async () => {
-    const plan = { addSlides: [{ path: SONG, like: 3, lines: ["Brand new", "Second line"], beforeSlide: 5 }] };
+    const plan = song({ addSlides: [{ like: 3, lines: ["Brand new", "Second line"], beforeSlide: 5 }] });
     const planned = (await call("plan_edits", plan)).json();
     expect(planned.files[0].changes).toEqual([
       {
@@ -166,7 +166,135 @@ describe("adding a slide with its own words through the MCP server", () => {
   });
 
   it("refuses a new slide without words, saying which", async () => {
-    const refused = await call("plan_edits", { addSlides: [{ path: SONG, like: 3, lines: ["one\u0007"] }] });
+    const refused = await call("plan_edits", song({ addSlides: [{ like: 3, lines: ["one\u0007"] }] }));
     expect(refused.text).toMatch(/a new slide like slide 3: a new slide needs at least one line/);
+  });
+});
+
+describe("macros over ranges of slides, and groups renamed by name, through the MCP server", () => {
+  const OTHER = "Libraries/Chants/Other Song.pro";
+  const other = () => path.join(path.dirname(file), "Other Song.pro");
+  beforeEach(() => fs.writeFileSync(other(), syntheticBridgeSong()));
+  afterEach(() => fs.rmSync(other(), { force: true }));
+
+  it("plans a change a slide for a range, each its own tick box, and writes those left ticked", async () => {
+    const planned = (
+      await call(
+        "plan_edits",
+        song({ removeMacros: [{ slides: [{ from: 1, to: 3 }], macro: "Louange" }], addMacros: [{ slides: [5, 7], macro: "Bienvenue" }] })
+      )
+    ).json();
+    expect(planned.files[0].changes.map((c: { n: number; kind: string; slideIndex: number }) => [c.n, c.kind, c.slideIndex])).toEqual([
+      [1, "addMacro", 5],
+      [2, "addMacro", 7],
+      [3, "removeMacro", 1],
+      [4, "removeMacro", 2],
+      [5, "removeMacro", 3],
+    ]);
+    expect(planned.files[0].changes[2]).toEqual({
+      n: 3,
+      kind: "removeMacro",
+      slideIndex: 1,
+      macroIndex: 0,
+      group: "Couplet\u00a01",
+      macro: "Louange",
+      summary: "Macro taken off: “Louange”, its action removed from the slide; the slide's other actions stay as they are.",
+    });
+    reply = (request) => ({
+      action: "accept",
+      content: Object.fromEntries(Object.keys(form(request).requestedSchema.properties).map((k) => [k, k !== "change4"])),
+    });
+    const result = (await call("apply_edits", { planId: planned.planId })).json();
+    const said = Object.values(form(asked[0]).requestedSchema.properties);
+    expect(said[2].title).toBe("3. Macro Song (slide 2, Couplet\u00a01)");
+    expect(said[2].description.split("\n\n")[0]).toBe("Macro taken off: “Louange”, its action removed from the slide; the slide's other actions stay as they are.");
+    expect(result).toMatchObject({ answer: "accept", files: [{ written: true, structural: 4 }] });
+    expect(readStructure(read()).slides.map((s) => s.macros.map((m) => m.name))).toEqual([
+      ["Bienvenue"],
+      [],
+      ["Louange"],
+      ["Lumières"],
+      ["Louange"],
+      ["Bienvenue"],
+      ["Louange"],
+      ["Bienvenue"],
+    ]);
+  });
+
+  it("refuses slides named both ways or by a backwards range", async () => {
+    expect((await call("plan_edits", song({ removeMacros: [{ slideIndex: 1, slides: [2], macro: "Louange" }] }))).text).toMatch(/one of the two/);
+    expect((await call("plan_edits", song({ removeMacros: [{ macro: "Louange" }] }))).text).toMatch(/one of the two/);
+    expect((await call("plan_edits", song({ addMacros: [{ slides: [{ from: 4, to: 2 }], macro: "Louange" }] }))).text).toMatch(/is backwards/);
+    expect((await call("plan_edits", song({ addMacros: [{ slides: [{ from: 0, to: 1e6 }], macro: "Louange" }] }))).text).toMatch(/At most 200 changes/);
+  });
+
+  it("renames every group of one name across the workspace, each taking the configured group's look", async () => {
+    const planned = (await call("plan_edits", { renameGroupsNamed: [{ from: "Chorus", to: "Refrain" }] })).json();
+    expect(planned.renamedByName).toEqual([{ from: "Chorus", to: "Refrain", groups: 2, presentations: 2, unreadable: [] }]);
+    expect(planned.files.map((f: { changes: { kind: string; groupIndex: number }[] }) => f.changes.map((c) => [c.kind, c.groupIndex]))).toEqual([
+      [["renameGroup", 1]],
+      [["renameGroup", 1]],
+    ]);
+    const result = (await call("apply_edits", { planId: planned.planId })).json();
+    expect(result.files.map((f: { written: boolean }) => f.written)).toEqual([true, true]);
+    for (const bytes of [fs.readFileSync(file), fs.readFileSync(other())]) {
+      const chorus = readStructure(decodePresentation(new Uint8Array(bytes))).groups[1];
+      expect(chorus).toMatchObject({ name: "Refrain", color: { red: 1, green: expect.closeTo(0.27, 6), blue: 0, alpha: 0.5 } });
+    }
+  });
+
+  it("renames only in the presentations listed, and refuses a name nobody configured or no group has", async () => {
+    // Named twice, once by its full path: one presentation, its group renamed once.
+    const planned = (await call("plan_edits", { renameGroupsNamed: [{ from: "Bridge", to: "Refrain", presentations: [OTHER, other()] }] })).json();
+    expect(planned.files.map((f: { name: string; path: string }) => path.basename(f.path))).toEqual(["Other Song.pro"]);
+    expect(planned.renamedByName).toMatchObject([{ groups: 1, presentations: 1 }]);
+    fs.writeFileSync(path.join(path.dirname(file), "notes.txt"), "Bridge");
+    try {
+      expect((await call("plan_edits", { renameGroupsNamed: [{ from: "Bridge", to: "Refrain", presentations: ["Libraries/Chants/notes.txt"] }] })).text).toMatch(/Not a presentation \(\.pro\) file/);
+    } finally {
+      fs.rmSync(path.join(path.dirname(file), "notes.txt"), { force: true });
+    }
+    // A presentation that cannot be read may hold the group: it is named, not taken to hold none.
+    const broken = path.join(path.dirname(file), "Broken.pro");
+    fs.writeFileSync(broken, Buffer.from([0xff, 0xff, 0xff]));
+    try {
+      const unread = (await call("plan_edits", { renameGroupsNamed: [{ from: "Pont", to: "Refrain", presentations: [broken] }] })).text;
+      expect(unread).toMatch(/No group is named exactly “Pont” in those presentations that could be read; these could not: .*Broken\.pro\. Nothing was planned/);
+    } finally {
+      fs.rmSync(broken, { force: true });
+    }
+    expect((await call("plan_edits", { renameGroupsNamed: [{ from: "Chorus", to: "Chœur" }] })).text).toMatch(/No configured group is named exactly “Chœur”/);
+    expect((await call("plan_edits", { renameGroupsNamed: [{ from: "Pont", to: "Refrain" }] })).text).toMatch(/No group is named exactly “Pont” in the workspace/);
+  });
+});
+
+describe("plan_edits given file by file", () => {
+  it("plans each file's changes under it, and refuses a file listed with nothing to change", async () => {
+    const other = path.join(path.dirname(file), "Other.pro");
+    fs.writeFileSync(other, syntheticBridgeSong());
+    try {
+      const planned = (
+        await call("plan_edits", {
+          files: [
+            { path: SONG, renameGroups: [{ groupIndex: 1, name: "Refrain" }] },
+            { path: other, removeMacros: [{ slideIndex: 4, macro: "Louange" }] },
+          ],
+        })
+      ).json();
+      expect(planned.files.map((f: { path: string; changes: { kind: string }[] }) => [path.basename(f.path), f.changes.map((c) => c.kind)])).toEqual([
+        ["Bridge Song.pro", ["renameGroup"]],
+        ["Other.pro", ["removeMacro"]],
+      ]);
+    } finally {
+      fs.rmSync(other, { force: true });
+    }
+    expect((await call("plan_edits", { files: [{ path: SONG }] })).text).toMatch(/is listed in `files` with no change to it/);
+  });
+
+  it("takes changes only under their file", async () => {
+    const before = fs.readFileSync(file);
+    const answer = await call("plan_edits", { renameGroups: [{ path: SONG, groupIndex: 1, name: "Refrain" }] });
+    expect(answer.text).toMatch(/No edits given: list them under `files`/);
+    expect(fs.readFileSync(file)).toEqual(before);
   });
 });

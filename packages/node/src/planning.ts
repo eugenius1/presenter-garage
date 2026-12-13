@@ -29,6 +29,7 @@ import type { PlannedChange } from "@presenter-garage/core/lib/planned-change";
 
 export type { PlannedChange, PlannedGroup, PlannedPlace } from "@presenter-garage/core/lib/planned-change";
 import { planStructure } from "@presenter-garage/core/lib/structure-plan";
+import { macroSource, macroUuidOf, sameAsShown, shownAs } from "@presenter-garage/core/lib/macro-fixes";
 import type { AppliedFile } from "./apply";
 import { UserError, readFoundFile, resolveInRoots } from "./workspace";
 import { LossyFile, UnsyncedDocument, DatabaseRefused } from "./paths";
@@ -108,6 +109,7 @@ function requestSite(request: StructureRequest): string {
     case "swapMacro":
       return `slide ${request.slideIndex}, macro “${request.from}”`;
     case "addMacro":
+    case "removeMacro":
       return `slide ${request.slideIndex}, macro “${request.macro}”`;
     case "addSlide":
       return `a new slide like slide ${request.like}`;
@@ -322,14 +324,18 @@ function plannedFile(real: string, doc: PresentationDoc, read: ReadForPlan, edit
 }
 
 /**
- * Plan the lines a person ticked in the desktop app.
+ * Plan the lines and macros a person ticked in the desktop app.
  *
  * The page sends what it showed, never what to write: which lines, and how
- * each read before and after. Each file is read again here, its fixes worked
- * out again from what is on disk now with the same checks the page ran, and
- * a line goes into the plan only if it comes out exactly as the person saw
- * it. A file that changed since the page read it, or a line that would now
- * read otherwise, is left alone (guard 3: what is written is what was seen).
+ * each read before and after; which macros, and each change adding one as
+ * it was said. Each file is read again here, its fixes worked out again
+ * from what is on disk now with the same checks the page ran, each macro
+ * planned again from ProPresenter's lists as they are now, and a line or a
+ * macro goes into the plan only if it comes out exactly as the person saw
+ * it. The team's rules are not run again: they only proposed the macro,
+ * and the person chose it. A file that changed since the page read it, or
+ * a change that would now read otherwise, is left alone (guard 3: what is
+ * written is what was seen).
  *
  * A file that cannot be planned is a refusal for that file, not for the run,
  * as the web app reports it. A database that cannot be written at all --
@@ -343,10 +349,14 @@ export async function planChosenFixes(
   const refused: Omit<AppliedFile, "name">[] = [];
   /** Each presentation once: two entries for one file would back it up, and write it, twice. */
   const seen = new Set<string>();
+  /** ProPresenter's lists, read once, and only for a file with a macro to add. */
+  let lists: Promise<StructureConfiguration> | undefined;
+  const configured = () => (lists ??= rulesConfiguration(roots).then(({ groups, macros }) => ({ ...(groups && { groups }), ...(macros && { macros }) })));
   let n = 0;
   for (const file of chosen) {
+    const asked = file.changes ?? [];
     const refuse = (reason: ApplyRefusal, more: Partial<AppliedFile> = {}) =>
-      refused.push({ path: file.path, lines: file.lines.length, written: false, reason, ...more });
+      refused.push({ path: file.path, lines: file.lines.length, ...(asked.length > 0 && { structural: asked.length }), written: false, reason, ...more });
 
     let real: string;
     let read: ReadForPlan;
@@ -392,20 +402,39 @@ export async function planChosenFixes(
       refuse("stale");
       continue;
     }
-    if (fixes.length === 0) {
+    // Every macro planned again, all together as they will be made, each from the lists as they are now; and each said as it was shown.
+    let changes: StructureChange[] = [];
+    if (asked.length > 0) {
+      const { raw } = open(real, read.bytes);
+      try {
+        changes = planStructure(raw, asked.map(({ request }) => request), macroSource(await configured(), raw));
+      } catch (e) {
+        if (!(e instanceof StructureError)) throw e;
+        refuse("stale");
+        continue;
+      }
+      const asShown = (change: StructureChange, { shown, uuid }: (typeof asked)[number]) =>
+        change.kind === "addMacro" && sameAsShown(shownAs(change), shown) && macroUuidOf(change) === uuid?.toLowerCase();
+      if (changes.some((change, i) => !asShown(change, asked[i]))) {
+        refuse("stale");
+        continue;
+      }
+    }
+    if (fixes.length + changes.length === 0) {
       refuse("unchanged");
       continue;
     }
 
+    const edits: Edit[] = [...fixes, ...changes];
     // The same check the MCP server makes, so the two refuse a file alike.
-    const { refusal } = planStyling(read.root !== undefined ? { root: read.root } : open(real, read.bytes), fixes);
+    const { refusal } = planStyling(read.root !== undefined ? { root: read.root } : open(real, read.bytes), edits);
     if (refusal) {
       if (refusal instanceof AttributeRangeError) refuse("attributeRanges", { rangeReason: refusal.reason });
       else refuse(refusal.reason);
       continue;
     }
-    files.push(plannedFile(real, fixable, read, fixes, n));
-    n += fixes.length;
+    files.push(plannedFile(real, fixable, read, edits, n));
+    n += edits.length;
   }
   return { plan: newPlan(files), refused };
 }

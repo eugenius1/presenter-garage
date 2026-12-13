@@ -95,7 +95,7 @@ which Chrome won't open.
 
 - **Presentations:** find stray spaces, empty lines and trailing punctuation in every song.
 - **Fixes:** every change shown before and after with a tick box; written back in Chrome and Edge after a backup zip, or downloaded as a zip elsewhere.
-- **Team rules:** load a `rules.json` to see its findings beside the text checks.
+- **Team rules:** load a `rules.json` to see its findings beside the text checks, and add any macro a slide lacks.
 - **Media Bin:** audit a media-bin playlist, compare two, bring changes across and export the result.
 - **English and French**, light or dark.
 

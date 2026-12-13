@@ -156,6 +156,17 @@ describe("renaming a group", () => {
     expect(refusal(() => plan(tied, rename, noUuid))).toBe("groupTie");
   });
 
+  it("renames a group found by name only while it has that name, to a name still configured", () => {
+    const bytes = song();
+    const byName = (from: string, name: string): StructureRequest[] => [{ kind: "renameGroup", groupIndex: 1, name, from, configured: true }];
+    expect(plan(bytes, byName("Chorus", "Refrain"))).toMatchObject([{ kind: "renameGroup", before: { name: "Chorus" }, after: { name: "Refrain" } }]);
+    // Renamed between the read that found it and this one.
+    expect(refusal(() => plan(bytes, byName("Bridge", "Refrain")))).toBe("renamedSince");
+    // The configured group renamed or gone since the name was checked.
+    expect(refusal(() => plan(bytes, byName("Chorus", "Pont")))).toBe("notConfigured");
+    expect(refusal(() => plan(bytes, byName("Chorus", "Refrain"), { macros: config.macros }))).toBe("noGroupList");
+  });
+
   it("keeps the exact name asked for, a non-breaking space a different name from a space", () => {
     const [change] = plan(song(), [{ kind: "renameGroup", groupIndex: 0, name: "Couplet 1" }]);
     expect(change.kind === "renameGroup" && change.after).toEqual({ name: "Couplet 1" });

@@ -7,9 +7,15 @@ import type { ChosenFile, DesktopBridge } from "@presenter-garage/core/lib/deskt
 import { examine } from "@presenter-garage/core/lib/examine";
 import { planFixes } from "@presenter-garage/core/lib/fixes";
 import type { TextIssueKind } from "@presenter-garage/core/lib/presentation";
-import { syntheticMacrosFile, syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
+import { syntheticBridgeSong, syntheticMacroSong, syntheticMacrosFile, syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
+import { workspaceDocument, workspacePresentation } from "@presenter-garage/core/lib/__tests__/database-fixtures";
+import { decodeMacrosDocument } from "@presenter-garage/core/lib/configuration";
+import { openPresentation } from "@presenter-garage/core/lib/presentation";
+import { readStructure, type MacroAdd } from "@presenter-garage/core/lib/structure";
+import { planStructure } from "@presenter-garage/core/lib/structure-plan";
+import { macroSource, macroUuidOf, shownAs } from "@presenter-garage/core/lib/macro-fixes";
 import { sqlite, storeOf } from "@presenter-garage/node/__tests__/database-db";
-import { createWritableWorkspace, presentationRoot, putPresentation } from "@presenter-garage/node/__tests__/database-writable";
+import { createWritableWorkspace, presentationRoot, putConfiguration, putPresentation } from "@presenter-garage/node/__tests__/database-writable";
 import { CHANNELS } from "../channels";
 import { createHandlers } from "../handlers";
 
@@ -66,6 +72,24 @@ async function chosen(file: string, pick: (lines: ChosenFile["lines"]) => Chosen
   const lines = fixes.map(({ boxIndex, lineIndex, before, after }) => ({ boxIndex, lineIndex, before, after }));
   return { path: file, sha256, kinds: KINDS, lines: pick(lines) };
 }
+
+/** A macro added to a slide, as the page plans it from the lists the shell gave it, and sends it. */
+async function macroChosen(file: string, slideIndex: number, macro: string): Promise<ChosenFile> {
+  const { bytes, sha256 } = await bridge.read(file);
+  const opened = openPresentation(bytes);
+  if (opened.problem) throw new Error(opened.problem);
+  const { macros } = await bridge.readConfiguration();
+  const request = { kind: "addMacro" as const, slideIndex, macro };
+  const [change] = planStructure(opened.raw, [request], macroSource({ ...(macros && { macros }) }, opened.raw));
+  return { path: file, sha256, kinds: KINDS, lines: [], changes: [{ request, shown: shownAs(change as MacroAdd), uuid: macroUuidOf(change as MacroAdd) }] };
+}
+
+/** Each slide's macros by name, as the page would read them again. */
+const macrosOf = async (file: string) => {
+  const opened = openPresentation((await bridge.read(file)).bytes);
+  if (opened.problem) throw new Error(opened.problem);
+  return readStructure(opened.raw).slides.map((slide) => slide.macros.map((m) => m.name));
+};
 
 /** The lines each box reads, as the page would show them. */
 const textOf = (bytes: Uint8Array) => {
@@ -354,6 +378,73 @@ describe("a folder of .pro files", () => {
     for (const outcome of run.files) expect(outcome).not.toHaveProperty("detail");
   });
 
+  describe("a macro a team's rules found missing", () => {
+    beforeEach(() => {
+      fs.mkdirSync(path.join(library, "Configuration"), { recursive: true });
+      fs.writeFileSync(path.join(library, "Configuration", "Macros"), syntheticMacrosFile());
+    });
+
+    it("adds the ticked macro to its slide, backed up first and read back", async () => {
+      const file = song("Macro Song", syntheticMacroSong());
+      const original = fs.readFileSync(file);
+      shown.push(library);
+      await bridge.pickFolder();
+      const before = await macrosOf(file);
+      const choice = await macroChosen(file, 1, "Bienvenue");
+
+      const run = await bridge.applyFixes([choice]);
+
+      expect(run.refused).toBeUndefined();
+      expect(run.files).toEqual([expect.objectContaining({ path: file, written: true, lines: 0, structural: 1 })]);
+      expect(fs.readFileSync(run.files[0].backup!)).toEqual(original);
+      const after = await macrosOf(file);
+      expect(after[1]).toEqual([...before[1], "Bienvenue"]);
+      expect(after.filter((_, i) => i !== 1)).toEqual(before.filter((_, i) => i !== 1));
+    });
+
+    it("writes nothing for a macro that would now be added otherwise than it was shown (guard 3)", async () => {
+      const file = song("Macro Song", syntheticMacroSong());
+      const original = fs.readFileSync(file);
+      shown.push(library);
+      await bridge.pickFolder();
+      const choice = await macroChosen(file, 1, "Bienvenue");
+      const [{ request, shown: said }] = choice.changes!;
+      const tampered = { ...choice, changes: [{ ...choice.changes![0], shown: { ...said, macro: "Louange" } }] };
+      const elsewhere = { ...choice, changes: [{ ...choice.changes![0], request: { ...request, slideIndex: 2 } }] };
+      // The same words, another macro: as though the list now named a different macro so.
+      const another = { ...choice, changes: [{ ...choice.changes![0], uuid: "0badc0de-0000-4000-8000-000000000009" }] };
+
+      for (const sent of [tampered, elsewhere, another]) {
+        const run = await bridge.applyFixes([sent]);
+        expect(run.files).toEqual([expect.objectContaining({ written: false, reason: "stale", structural: 1 })]);
+      }
+      expect(fs.readFileSync(file)).toEqual(original);
+    });
+
+    it("writes nothing for a macro the lists no longer have", async () => {
+      const file = song("Macro Song", syntheticMacroSong());
+      shown.push(library);
+      await bridge.pickFolder();
+      const choice = await macroChosen(file, 1, "Bienvenue");
+      const original = fs.readFileSync(file);
+      const unknown = { ...choice, changes: [{ ...choice.changes![0], request: { ...choice.changes![0].request, macro: "Nowhere" } }] };
+
+      const run = await bridge.applyFixes([unknown]);
+
+      expect(run.files).toEqual([expect.objectContaining({ written: false, reason: "stale" })]);
+      expect(fs.readFileSync(file)).toEqual(original);
+    });
+
+    it("refuses a macro sent in a shape it does not know", async () => {
+      const file = song("Macro Song", syntheticMacroSong());
+      shown.push(library);
+      await bridge.pickFolder();
+      const choice = await macroChosen(file, 1, "Bienvenue");
+      const swap = { ...choice, changes: [{ ...choice.changes![0], request: { kind: "removeMacro", slideIndex: 1, macro: "Louange" } }] };
+      await expect(bridge.applyFixes([swap as never])).rejects.toThrow();
+    });
+  });
+
   it("refuses a file the fidelity gate rates lossy when planned (guard 1)", async () => {
     const file = song("Checked Song");
     const before = fs.readFileSync(file);
@@ -535,6 +626,35 @@ describe.skipIf(!sqlite)("a ProPresenter 22 workspace", () => {
     // Read back as the page would read it again.
     const { report } = examine(file, (await bridge.read(file)).bytes);
     expect(report.issues.filter((issue) => KINDS.includes(issue.kind))).toEqual([]);
+  });
+
+  it("adds a ticked macro to a slide in the database, with a backup of the rows first", async () => {
+    putConfiguration(root, "Macros", workspaceDocument("rv.data.MacrosDocument", decodeMacrosDocument(syntheticMacrosFile())));
+    putPresentation(root, "Macro Song", workspacePresentation(syntheticBridgeSong()));
+    const folder = await bridge.openWorkspace(root);
+    const file = folder.files.find((f) => f.name.startsWith("Macro Song"))!.path;
+    const before = await macrosOf(file);
+    const choice = await macroChosen(file, 5, "Bienvenue");
+
+    const run = await bridge.applyFixes([choice]);
+
+    expect(run.refused).toBeUndefined();
+    expect(run.files).toEqual([expect.objectContaining({ path: file, written: true, structural: 1 })]);
+    expect(fs.existsSync(run.files[0].backup!)).toBe(true);
+    const after = await macrosOf(file);
+    expect(after[5]).toEqual([...before[5], "Bienvenue"]);
+  });
+
+  it("counts a macro refused as stale among the structural changes, as a run does", async () => {
+    putConfiguration(root, "Macros", workspaceDocument("rv.data.MacrosDocument", decodeMacrosDocument(syntheticMacrosFile())));
+    putPresentation(root, "Macro Song", workspacePresentation(syntheticBridgeSong()), { lastShared: "synced" });
+    const folder = await bridge.openWorkspace(root);
+    const choice = await macroChosen(folder.files.find((f) => f.name.startsWith("Macro Song"))!.path, 5, "Bienvenue");
+    fs.writeFileSync(path.join(root, "imprint.cloud"), "");
+
+    const run = await bridge.applyFixes([choice]);
+
+    expect(run.files).toEqual([expect.objectContaining({ written: false, reason: "stale", lines: 0, structural: 1 })]);
   });
 
   it("writes nothing while ProPresenter has the workspace open", async () => {
