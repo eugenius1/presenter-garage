@@ -130,8 +130,9 @@ export function changeWords({ t, f, plural, list }: I18n) {
       }
       case "applyStyle": {
         const style = change.theme !== undefined ? f(c.themeStyle, { style: q(change.style), theme: q(change.theme) }) : f(c.slideStyle, { style: q(change.style) });
-        // An order's elements without a name are said by their kind, in the reader's language.
-        const order = (names: OrderName[]) => names.map((e) => ("name" in e ? e.name : e.kind === "none" ? "—" : f(c[e.kind], { n: e.n }))).join(", ") || "—";
+        // An order's elements without a name are said by their kind, in the reader's language; a name is
+        // quoted, so that one a person gave, "(text box 1)" say, never reads as a kind.
+        const order = (names: OrderName[]) => names.map((e) => ("name" in e ? q(e.name) : e.kind === "none" ? "—" : f(c[e.kind], { n: e.n }))).join(", ") || "—";
         const looks = change.look.map(({ property, was, now, order: names }) =>
           f(c.lookChanged, { property: lookPropertyName(t, property), ...(names ? { was: order(names.was), now: order(names.now) } : { was, now }) })
         );

@@ -368,7 +368,10 @@ describe("a look as a person chooses by", () => {
     expect(said("en", lookChanges(slide, shaped))).toContain("(other element 1), (text box 1) → (text box 1), (other element 1)");
     expect(said("fr", lookChanges(slide, shaped))).toContain("(autre élément 1), (zone de texte 1) → (zone de texte 1), (autre élément 1)");
     slide.base_slide.elements[0].element.name = "Badge";
-    expect(said("fr", lookChanges(slide, shaped))).toContain("Badge, (zone de texte 1) → (zone de texte 1), (autre élément 1)");
+    expect(said("fr", lookChanges(slide, shaped))).toContain("«\u202fBadge\u202f», (zone de texte 1) → (zone de texte 1), (autre élément 1)");
+    // A name that reads like a kind is still told from one.
+    slide.base_slide.elements[0].element.name = "(text box 1)";
+    expect(said("en", lookChanges(slide, shaped))).toContain("“(text box 1)”, (text box 1) → (text box 1), (other element 1)");
   });
 
   it("tells unnamed text boxes apart by their place when they build the other way round", () => {
