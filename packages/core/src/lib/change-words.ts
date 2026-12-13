@@ -26,6 +26,20 @@ export const wordsFor = (lang: Lang): ChangeWords => {
 /** The line mark: between a slide's lines wherever they are joined on one line of text. */
 export const LINE_MARK = "⏎";
 
+/**
+ * A structural change as said: what it does, in a line, and where there is
+ * more to it than a line can hold, the rest, each part a sentence or one
+ * property of a look as it is and as it would be, for whoever opens it. A
+ * surface may fold the details away but never hides that there are some.
+ */
+export interface ChangeSaid {
+  summary: string;
+  details?: string[];
+}
+
+/** A change as one text, where nothing can be opened: its summary, then each part of its details on a line of its own. */
+export const saidAsText = ({ summary, details }: ChangeSaid): string => [summary, ...(details ?? []).map((part) => `• ${part}`)].join("\n");
+
 export function changeWords({ t, f, plural, list }: I18n) {
   const c = t.change;
   const q = (text: string) => `${c.quoteOpen}${text}${c.quoteClose}`;
@@ -87,7 +101,51 @@ export function changeWords({ t, f, plural, list }: I18n) {
   };
 
   /** A structural change as it is and as it would be, every part of it that changes said. */
-  const describeChange = (change: PlannedChange): string => {
+  const describeChange = (change: PlannedChange): ChangeSaid => (change.kind === "applyStyle" ? restyleSaid(change) : { summary: inALine(change) });
+
+  /** A look's code as said: each of its codes in words, or none where a value holds none, "—" where the element is not there. */
+  const codesSaid = (codes: readonly string[] | null) =>
+    codes === null ? "—" : codes.length === 0 ? c.none : codes.map((code) => (c.lookValues as Record<string, string>)[code] ?? code.toLowerCase().replace(/_/g, " ")).join(", ");
+  const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+  /** A slide given a style's look: the style in a line, and what is replaced and kept, and every property of its look, as details. */
+  const restyleSaid = (change: Extract<PlannedChange, { kind: "applyStyle" }>): ChangeSaid => {
+    const style = change.theme !== undefined ? f(c.themeStyle, { style: q(change.style), theme: q(change.theme) }) : f(c.slideStyle, { style: q(change.style) });
+    // An order's elements without a name are said by their kind, in the reader's language; a name is
+    // quoted, so that one a person gave, "(text box 1)" say, never reads as a kind, and followed by the
+    // kind too where two elements on either side share it, so that the reader sees which one moves.
+    const order = (names: OrderName[], shared: ReadonlySet<string>) =>
+      names
+        .map((e) => {
+          if (e.kind === "none") return "—";
+          const kind = f(c[e.kind], { n: e.n });
+          return e.name === undefined ? kind : shared.has(e.name) ? `${q(e.name)} ${kind}` : q(e.name);
+        })
+        .join(", ") || "—";
+    const sharedNames = (sides: OrderName[][]) => {
+      const shared = new Set<string>();
+      for (const side of sides) {
+        const seen = new Set<string>();
+        for (const e of side) {
+          if (!("name" in e) || e.name === undefined) continue;
+          if (seen.has(e.name)) shared.add(e.name);
+          seen.add(e.name);
+        }
+      }
+      return shared;
+    };
+    const looks = change.look.map(({ property, was, now, order: names, codes }) => {
+      const said = (values: { was: string; now: string }) => f(c.lookChanged, { property: capital(lookPropertyName(t, property)), ...values });
+      if (codes) return said({ was: codes.was.map(codesSaid).join(" | ") || "—", now: codes.now.map(codesSaid).join(" | ") || "—" });
+      if (!names) return said({ was, now });
+      const shared = sharedNames([names.was, names.now]);
+      return said({ was: order(names.was, shared), now: order(names.now, shared) });
+    });
+    return { summary: f(c.slideRestyled, { style }), details: [f(c.restyleReplaces, { lines: lines(change.lines) }), c.restyleGuides, ...looks] };
+  };
+
+  /** Every other structural change, all of it said in a line. */
+  const inALine = (change: Exclude<PlannedChange, { kind: "applyStyle" }>): string => {
     switch (change.kind) {
       case "addMacro":
         return [
@@ -127,38 +185,6 @@ export function changeWords({ t, f, plural, list }: I18n) {
         }
         if (change.actionName) said.push(f(c.actionRenamed, { before: q(change.actionName.before), after: q(change.actionName.after) }));
         return said.join(" ");
-      }
-      case "applyStyle": {
-        const style = change.theme !== undefined ? f(c.themeStyle, { style: q(change.style), theme: q(change.theme) }) : f(c.slideStyle, { style: q(change.style) });
-        // An order's elements without a name are said by their kind, in the reader's language; a name is
-        // quoted, so that one a person gave, "(text box 1)" say, never reads as a kind, and followed by the
-        // kind too where two elements on either side share it, so that the reader sees which one moves.
-        const order = (names: OrderName[], shared: ReadonlySet<string>) =>
-          names
-            .map((e) => {
-              if (e.kind === "none") return "—";
-              const kind = f(c[e.kind], { n: e.n });
-              return e.name === undefined ? kind : shared.has(e.name) ? `${q(e.name)} ${kind}` : q(e.name);
-            })
-            .join(", ") || "—";
-        const sharedNames = (sides: OrderName[][]) => {
-          const shared = new Set<string>();
-          for (const side of sides) {
-            const seen = new Set<string>();
-            for (const e of side) {
-              if (!("name" in e) || e.name === undefined) continue;
-              if (seen.has(e.name)) shared.add(e.name);
-              seen.add(e.name);
-            }
-          }
-          return shared;
-        };
-        const looks = change.look.map(({ property, was, now, order: names }) => {
-          if (!names) return f(c.lookChanged, { property: lookPropertyName(t, property), was, now });
-          const shared = sharedNames([names.was, names.now]);
-          return f(c.lookChanged, { property: lookPropertyName(t, property), was: order(names.was, shared), now: order(names.now, shared) });
-        });
-        return [f(c.slideRestyled, { style, lines: lines(change.lines) }), f(c.lookChanges, { list: looks.join("; ") })].join(" ");
       }
       case "renameGroup": {
         const { before, after } = change;

@@ -13,7 +13,7 @@ import { wordsFor } from "@presenter-garage/core/lib/change-words";
 import type { StructureChange } from "@presenter-garage/core/lib/structure";
 
 /** A change as the form and the page say it, in English. */
-const describeChange = (change: StructureChange) => wordsFor("en").describeChange(plannedChange(0, change));
+const describeChange = (change: StructureChange) => wordsFor("en").describeChange(plannedChange(0, change)).summary;
 
 /**
  * Renaming a group and swapping a macro through the MCP server, end to end:
@@ -94,6 +94,7 @@ describe("changing a song's structure through the MCP server", () => {
         before: { name: "Chorus", color: "none" },
         after: { name: "Refrain", color: "rgba(255,69,0,0.5)" },
         recolored: {},
+        summary: expect.stringMatching(/^Group renamed: “Chorus” → “Refrain”\. Colour: none → /),
       },
       {
         n: 2,
@@ -104,6 +105,8 @@ describe("changing a song's structure through the MCP server", () => {
         before: "Louange",
         after: "Bienvenue",
         actionName: { before: "Louange", after: "Bienvenue" },
+        // Said in a line: only a restyle has details.
+        summary: "Macro swapped: “Louange” → “Bienvenue”. Its action is renamed to match: “Louange” → “Bienvenue”.",
       },
     ]);
     expect(fs.readFileSync(file)).toEqual(before);

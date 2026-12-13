@@ -73,7 +73,7 @@ describe("a structural change in words", () => {
       after: { name: "Couplet", color: "rgb(255, 0, 0)" },
       recolored: {},
     };
-    expect(wordsFor("fr").describeChange(rename)).toContain("Couleur : aucune → rgb(255, 0, 0), comme dans le groupe configuré.");
-    expect(wordsFor("en").describeChange(rename)).toContain("Colour: none → rgb(255, 0, 0), as the configured group has it.");
+    expect(wordsFor("fr").describeChange(rename).summary).toContain("Couleur : aucune → rgb(255, 0, 0), comme dans le groupe configuré.");
+    expect(wordsFor("en").describeChange(rename).summary).toContain("Colour: none → rgb(255, 0, 0), as the configured group has it.");
   });
 });

@@ -8,7 +8,7 @@ import { slideOf, type SlideStyle } from "../style";
 import { applyStyle } from "./restyle";
 import { rtfLook } from "../rtf-look";
 import { compareLook, fontNames, lookChanges } from "../style-look";
-import { wordsFor } from "../change-words";
+import { saidAsText, wordsFor } from "../change-words";
 import { MACROS, syntheticMacroSong } from "./synthetic";
 
 const Slide = messageType("rv.data.Slide");
@@ -338,6 +338,74 @@ describe("a look as a person chooses by", () => {
     });
   });
 
+  it("says a code in words in the reader's language, keeping the number the file holds", () => {
+    const slide = slidesOf(restyled())[1];
+    lyricBox(slide).text.scale_behavior = 0;
+    lyricBox(slide).text.attributes.capitalization = 1;
+    slide.base_slide.elements[0].info = 2;
+    const look = lookChanges(slide, style());
+    expect(look).toContainEqual({ property: "text.scale_behavior", was: "—", now: "2", codes: { was: [["SCALE_BEHAVIOR_NONE"]], now: [["SCALE_BEHAVIOR_SCALE_FONT_DOWN"]] } });
+    expect(look).toContainEqual({ property: "text.attributes.capitalization", was: "1", now: "—", codes: { was: [["CAPITALIZATION_ALL_CAPS"]], now: [["CAPITALIZATION_NONE"]] } });
+    // Flags, each said: 2 is a text element, 3 a theme's text element.
+    expect(look).toContainEqual({ property: "info", was: "2", now: "3", codes: { was: [["INFO_IS_TEXT_ELEMENT"]], now: [["INFO_IS_TEMPLATE_ELEMENT", "INFO_IS_TEXT_ELEMENT"]] } });
+    const details = (lang: "en" | "fr") =>
+      wordsFor(lang).describeChange({ n: 1, kind: "applyStyle", slideIndex: 1, style: "Pour importation", theme: "Louanges", lines: [], look }).details;
+    expect(details("en")).toEqual(
+      expect.arrayContaining([
+        "Shrink to fit: off → the text shrinks to fit",
+        "Capitalization: all capitals → as typed",
+        "What kind of element it is: text → a theme's element, text",
+      ])
+    );
+    expect(details("fr")).toEqual(
+      expect.arrayContaining([
+        "L’ajustement automatique : désactivé → le texte rétrécit",
+        "La casse : tout en majuscules → telle que saisie",
+        "Le genre d’élément : texte → élément d’un thème, texte",
+      ])
+    );
+  });
+
+  it("says a property inside a list item by item, rather than as nothing on both sides", () => {
+    const Alternate = messageType("rv.data.Graphics.Text.AlternateText");
+    const keyed: SlideStyle = { ...style(), baseSlide: Slide.fromObject(Slide.toObject(style().baseSlide)) };
+    keyed.baseSlide.elements[0].element.text.alternate_texts = [Alternate.fromObject({ key: "fr", plain_text: "Gloire" })];
+    const slide = slidesOf(restyled())[1];
+    lyricBox(slide).text.alternate_texts = [Alternate.fromObject({ key: "en", plain_text: "Gloire" })];
+    expect(lookChanges(slide, keyed)).toEqual([{ property: "text.alternate_texts.key", was: "[en]", now: "[fr]" }]);
+  });
+
+  it("says a restyle in a line, and what it replaces and every property of its look as details, in the reader's language", () => {
+    const slide = slidesOf(restyled())[1];
+    lyricBox(slide).bounds.origin.x = 85.4567;
+    const look = lookChanges(slide, style());
+    const said = (lang: "en" | "fr") =>
+      wordsFor(lang).describeChange({ n: 1, kind: "applyStyle", slideIndex: 1, style: "Pour importation", theme: "Louanges", lines: ["Gloire"], look });
+    expect(said("en")).toEqual({
+      summary: "Slide given the style “Pour importation” of theme “Louanges”.",
+      details: [
+        "Every element on it is replaced by the style's, with uuids of its own, and its words, “Gloire”, go into the style's text boxes, each box taking words keeping the uuid of the box that held them.",
+        "The style's guides come with it, as the theme's; the slide's own stay.",
+        expect.stringMatching(/^Position and size: origin \(x 85\.46, y 43\), .* → origin \(x 43, y 43\), /),
+      ],
+    });
+    expect(said("fr")).toEqual({
+      summary: "Diapositive mise au style «\u202fPour importation\u202f» du thème «\u202fLouanges\u202f».",
+      details: [
+        expect.stringMatching(/^Chacun de ses éléments est remplacé par ceux du style, .* et ses mots, «\u202fGloire\u202f», vont dans/),
+        "Les repères du style viennent avec, comme ceux du thème ; ceux de la diapositive restent.",
+        expect.stringMatching(/^La position et la taille : origin \(x 85\.46, y 43\)/),
+      ],
+    });
+    // As plain text, where nothing can be opened: the summary, then each detail on a line of its own.
+    expect(saidAsText(said("en")).split("\n")).toEqual([
+      "Slide given the style “Pour importation” of theme “Louanges”.",
+      expect.stringMatching(/^• Every element on it is replaced/),
+      "• The style's guides come with it, as the theme's; the slide's own stay.",
+      expect.stringMatching(/^• Position and size: /),
+    ]);
+  });
+
   it("says the order of the elements, a shape above the words rather than below", () => {
     const shaped = withShape({ name: "Badge" });
     const { bytes } = applyStyle(syntheticMacroSong(), shaped, { skipMacros: ["Bienvenue"], replaceOtherElements: true });
@@ -364,7 +432,7 @@ describe("a look as a person chooses by", () => {
     ]);
     // Said in the reader's language, a name kept as it is.
     const said = (lang: "en" | "fr", look: ReturnType<typeof lookChanges>) =>
-      wordsFor(lang).describeChange({ n: 1, kind: "applyStyle", slideIndex: 1, style: "Pour importation", lines: [], look });
+      saidAsText(wordsFor(lang).describeChange({ n: 1, kind: "applyStyle", slideIndex: 1, style: "Pour importation", lines: [], look }));
     expect(said("en", lookChanges(slide, shaped))).toContain("(other element 1), (text box 1) → (text box 1), (other element 1)");
     expect(said("fr", lookChanges(slide, shaped))).toContain("(autre élément 1), (zone de texte 1) → (zone de texte 1), (autre élément 1)");
     slide.base_slide.elements[0].element.name = "Badge";
@@ -386,7 +454,7 @@ describe("a look as a person chooses by", () => {
       const { bytes } = applyStyle(syntheticMacroSong(), two, { skipMacros: ["Bienvenue"], replaceOtherElements: true });
       const slide = slidesOf(decodePresentation(bytes))[1];
       slide.base_slide.element_build_order.reverse();
-      return wordsFor("en").describeChange({ n: 1, kind: "applyStyle", slideIndex: 1, style: "Pour importation", lines: [], look: lookChanges(slide, two) });
+      return saidAsText(wordsFor("en").describeChange({ n: 1, kind: "applyStyle", slideIndex: 1, style: "Pour importation", lines: [], look: lookChanges(slide, two) }));
     };
     expect(reversed(["", ""])).toContain("(text box 2), (text box 1) → (text box 1), (text box 2)");
     // Two boxes of one name are said by their place too, so the reader sees which one moves.
@@ -510,6 +578,17 @@ describe("the slide-style rule", () => {
       'Not the look of the style "Pour importation": position and size on slides 3–5; shrink to fit on slide 6'
     );
     expect(describeFinding(createI18n("fr"), findings[0])).toContain("la position et la taille sur les diapositives 3–5");
+  });
+
+  it("names a field by the name a restyle says it by, never by its path", () => {
+    const doc = restyled();
+    const slide = slidesOf(doc)[2];
+    lyricBox(slide).text.shadow = { angle: 314 };
+    lyricBox(slide).text.attributes.ligature_style = 1;
+    const said = (lang: "en" | "fr") => describeFinding(createI18n(lang), check(doc)[0]);
+    expect(said("en")).toBe('Not the look of the style "Pour importation": ligatures on slide 3; text shadow angle on slide 3');
+    // French's narrow spaces read as spaces here.
+    expect(said("fr").replace(/\u202f/g, " ")).toBe("N’a pas l’aspect du style « Pour importation » : les ligatures sur la diapositive 3 ; l’angle de l’ombre du texte sur la diapositive 3");
   });
 
   it("leaves a slide carrying the macro alone even when it is switched off, as restyling does", () => {
