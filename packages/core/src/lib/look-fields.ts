@@ -41,6 +41,9 @@ export function lookPropertyAt(path: readonly string[]): string {
 
 const depthOf = (first: string | undefined) => (first === "text" ? 3 : first === "slide" ? 2 : 1);
 
+/** An item of a list that holds no code, said as "—" so that each item keeps its place. */
+export const NO_CODE = "—";
+
 /** Fields whose number is a set of flags, by the enum naming them. */
 const FLAGS: Record<string, string> = { info: "rv.data.Slide.Element.Info" };
 
@@ -71,7 +74,8 @@ function codeReader(property: string): CodeReader | null {
       const n = typeof value === "number" ? value : 0;
       const named = Object.entries(values).filter(([, bit]) => bit !== 0 && (n & bit) === bit);
       // Bits the schema has no name for are said as their number, so two values differing only there never read alike.
-      const rest = named.reduce((left, [, bit]) => left & ~bit, n);
+      // `info` is a uint32: kept unsigned, so a high bit left over is said as the number the file holds.
+      const rest = named.reduce((left, [, bit]) => left & ~bit, n) >>> 0;
       return [...named.map(([name]) => name), ...(rest !== 0 ? [String(rest)] : [])];
     };
   }

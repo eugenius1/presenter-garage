@@ -4,6 +4,7 @@ import type { PlannedChange, PlannedPlace, PlannedRef, PlannedTie } from "./plan
 import type { SlideMacro } from "./presentation";
 import { lookPropertyName } from "../i18n/rules";
 import type { OrderName } from "./style-look";
+import { NO_CODE } from "./look-fields";
 
 /**
  * How a planned change is said to whoever reads it, in their language:
@@ -105,7 +106,7 @@ export function changeWords({ t, f, plural, list }: I18n) {
 
   /** A look's code as said: each of its codes in words, or none where a value holds none, "—" where the element is not there. */
   const codesSaid = (codes: readonly string[] | null) =>
-    codes === null ? "—" : codes.length === 0 ? c.none : codes.map((code) => (c.lookValues as Record<string, string>)[code] ?? code.toLowerCase().replace(/_/g, " ")).join(", ");
+    codes === null ? "—" : codes.length === 0 ? c.none : codes.map((code) => (code === NO_CODE ? code : (c.lookValues as Record<string, string>)[code] ?? code.toLowerCase().replace(/_/g, " "))).join(", ");
   const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
   /** A slide given a style's look: the style in a line, and what is replaced and kept, and every property of its look, as details. */

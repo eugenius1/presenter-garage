@@ -299,7 +299,7 @@ describe("folding files away", () => {
     await user.click(await screen.findByRole("button", { name: /Choisir un dossier/ }));
     await user.click(await screen.findByRole("button", { name: "Tout replier" }));
     expect(shown("Checked Song")).toBe(false);
-    expect(screen.getByText("4 corrections cochées sur 4")).toBeVisible();
+    expect(screen.getByText("4 sur 4 corrections cochées")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Tout déplier" }));
     expect(shown("Checked Song")).toBe(true);
   });

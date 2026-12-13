@@ -5,7 +5,7 @@ import { messageType } from "./decode";
 import { formatColor } from "./model";
 import { shownBounds } from "./presentation";
 import { decodeRtf, extractLines } from "./rtf";
-import { isUuidKey, lookCode, lookPropertyAt, NOT_LOOK } from "./look-fields";
+import { isUuidKey, lookCode, lookPropertyAt, NO_CODE, NOT_LOOK } from "./look-fields";
 import { RTF_KINDS, rtfLook, type RtfKind, type RtfLook } from "./rtf-look";
 import { isTextElement, restyleRtf, slideOf, wordSources, type SlideStyle } from "./style";
 
@@ -356,7 +356,8 @@ export function lookChanges(slide: any, style: SlideStyle): LookChange[] {
     const code = lookCode(property);
     const codes = { was: [] as (string[] | null)[], now: [] as (string[] | null)[] };
     // An element only one side has holds no code at all, which is not the same as a field left at its default.
-    const codesOf = (value: unknown): string[] => (Array.isArray(value) ? value.flatMap(codesOf) : code!(value));
+    // A list's items each keep their place, one holding no code said as such, so two lists in another order never read alike.
+    const codesOf = (value: unknown): string[] => (Array.isArray(value) ? value.flatMap((item) => (codesOf(item).length > 0 ? codesOf(item) : [NO_CODE])) : code!(value));
     const coded = (plain: any) => (plain === undefined ? null : codesOf(valueAt(plain, at)));
     const pair = (a: any, b: any) => {
       if (!each(said(valueAt(a, at)), said(valueAt(b, at))) || !code) return;

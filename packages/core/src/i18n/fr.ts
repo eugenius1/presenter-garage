@@ -316,7 +316,7 @@ export const fr: Dictionary = {
       selectAll: "Tout sélectionner",
       selectNone: "Tout désélectionner",
       selectFile: "Sélectionner toutes les lignes de ce fichier",
-      tickedFixes: ["{ticked} correction cochée sur {n}", "{ticked} corrections cochées sur {n}"],
+      tickedFixes: ["{ticked} sur {n} correction cochée", "{ticked} sur {n} corrections cochées"],
       macroOff: "{name} (désactivée)",
       noTextOnSlide: "aucun texte sur cette diapositive",
       becomes: "devient",

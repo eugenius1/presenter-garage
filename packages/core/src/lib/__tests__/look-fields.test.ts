@@ -27,6 +27,8 @@ describe("the fields of a look", () => {
     expect(lookCode("info")!(undefined)).toEqual([]);
     // A bit with no name is said as its number, so that 9 and 1 never read alike.
     expect(lookCode("info")!(9)).toEqual(["INFO_IS_TEMPLATE_ELEMENT", "8"]);
+    // info is a uint32: its high bit is said unsigned.
+    expect(lookCode("info")!(2147483650)).toEqual(["INFO_IS_TEXT_ELEMENT", "2147483648"]);
     expect(lookCode("text.attributes.fill")!("text_solid_fill")).toEqual(["text_solid_fill"]);
     // A number the schema has no name for is kept as it is.
     expect(lookCode("flipMode")!(9)).toEqual(["9"]);

@@ -375,6 +375,18 @@ describe("a look as a person chooses by", () => {
     expect(lookChanges(slide, keyed)).toEqual([{ property: "text.alternate_texts.key", was: "[en]", now: "[fr]" }]);
   });
 
+  it("keeps each item of a list in its place when said as codes, one holding none included", () => {
+    const Alternate = messageType("rv.data.Graphics.Text.AlternateText");
+    const keyed: SlideStyle = { ...style(), baseSlide: Slide.fromObject(Slide.toObject(style().baseSlide)) };
+    keyed.baseSlide.elements[0].element.text.alternate_texts = [Alternate.fromObject({ key: "en" }), Alternate.fromObject({ key: "fr", plain_text: "" })];
+    const slide = slidesOf(restyled())[1];
+    lyricBox(slide).text.alternate_texts = [Alternate.fromObject({ key: "en", plain_text: "" }), Alternate.fromObject({ key: "fr" })];
+    const kind = lookChanges(slide, keyed).find((change) => change.property === "text.alternate_texts.ContentType");
+    expect(kind?.codes).toEqual({ was: [["plain_text", "—"]], now: [["—", "plain_text"]] });
+    const details = wordsFor("en").describeChange({ n: 1, kind: "applyStyle", slideIndex: 1, style: "Pour importation", theme: "Louanges", lines: [], look: [kind!] }).details;
+    expect(details).toContain("Kind of alternate text: plain text, — → —, plain text");
+  });
+
   it("says a restyle in a line, and what it replaces and every property of its look as details, in the reader's language", () => {
     const slide = slidesOf(restyled())[1];
     lyricBox(slide).bounds.origin.x = 85.4567;
