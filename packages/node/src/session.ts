@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { ChosenFile, NativeFolder } from "@presenter-garage/core/lib/desktop";
 import { UserError, openRoots } from "./workspace";
-import { databaseAt, defaultWorkspace, folderWorkspaces, registeredAt, registeredWorkspaces, staleNotes, workspaceLabel, type RegisteredWorkspace } from "./database";
+import { databaseAt, defaultWorkspace, folderWorkspaces, realRoots, registeredAt, registeredWorkspaces, staleNotes, workspaceLabel, type RegisteredWorkspace } from "./database";
 import { defaultBackupDir, openBackupDir } from "./write";
 import { olderActive, type RecordedWorkspace } from "./recorded-workspaces";
 import { describeFolder, type OpenFolder } from "./folder-reads";
@@ -107,10 +107,6 @@ const present = async (registered: RegisteredWorkspace[]) => {
   const here = await Promise.all(registered.map((w) => isFolder(w.root)));
   return registered.filter((_, i) => here[i]);
 };
-
-/** The registry's rows with each root as its real path, as `openRoots` gives every root: the registry keeps the path ProPresenter was given. */
-const realRoots = (registered: readonly RegisteredWorkspace[]): Promise<RegisteredWorkspace[]> =>
-  Promise.all(registered.map(async (w) => ({ ...w, root: await fs.realpath(w.root).catch(() => w.root) })));
 
 /** The workspaces ProPresenter 22 knows of whose folders are still there: the registry also keeps one whose folder has gone. */
 export async function presentWorkspaces(): Promise<RegisteredWorkspace[]> {

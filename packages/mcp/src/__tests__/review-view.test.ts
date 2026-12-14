@@ -208,9 +208,15 @@ describe("what a write goes into", () => {
     expect(en.changesIn(42, 7)).toBe("42 changes in 7 presentations");
     expect(en.changesIn(1, 1)).toBe("1 change in 1 presentation");
     expect(en.chosenIn({ chosen: 30, changes: 42, chosenPresentations: 5, presentations: 7 })).toBe("30 of 42 changes in 5 of 7 presentations");
+    // Every number in the reader's locale, the chosen ones as well as the totals.
+    expect(en.chosenIn({ chosen: 1000, changes: 2000, chosenPresentations: 1, presentations: 1 })).toBe("1,000 of 2,000 changes in 1 of 1 presentation");
+    expect(en.changesIn(2000, 1)).toBe("2,000 changes in 1 presentation");
     const fr = wordsFor("fr");
     expect(fr.changesIn(42, 7)).toBe("42 modifications dans 7 présentations");
     expect(fr.chosenIn({ chosen: 30, changes: 42, chosenPresentations: 5, presentations: 7 })).toBe("30 sur 42 modifications dans 5 sur 7 présentations");
+    expect(fr.chosenIn({ chosen: 1000, changes: 2000, chosenPresentations: 1, presentations: 1 })).toBe(
+      `${new Intl.NumberFormat("fr").format(1000)} sur ${new Intl.NumberFormat("fr").format(2000)} modifications dans 1 sur 1 présentation`
+    );
     expect(fr.writingTo({ name: "Culte", database: true, cloud: true })).toBe("Écriture dans Culte (espace de travail Cloud)");
   });
 });
