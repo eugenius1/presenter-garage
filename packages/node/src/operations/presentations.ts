@@ -164,7 +164,7 @@ export async function listPresentations(
         "A ProPresenter 22 workspace does not record when a presentation was last shown, in the presentation or " +
           "anywhere else, so presentations cannot be filtered or sorted by use. List them without `notUsedSince`, " +
           "`usedSince` or `sort`. Its history says roughly when it was edited: read_presentation with `revisions`, " +
-            "where an edit and an opening less than ten minutes apart share one revision."
+            "where an edit and an opening less than ten minutes apart on one computer share one revision."
       );
     }
   }

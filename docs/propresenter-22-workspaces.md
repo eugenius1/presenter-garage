@@ -360,8 +360,9 @@ So when a presentation was last shown is not kept, on disk or, as far as
 was seen, in ProPresenter
 ([#61](https://github.com/eugenius1/presenter-garage/issues/61#issuecomment-7674944440)).
 When it was last edited is roughly known, from its history: a revision
-runs while the changes in it are less than ten minutes apart, so an edit
-and an opening that close share one, dated by the later. The MCP server refuses to filter or
+runs while the changes in it come from one computer and are less than ten
+minutes apart, so an edit and an opening that close on the same computer
+share one, dated by the later of the two. The MCP server refuses to filter or
 sort a workspace's presentations by use (`listPresentations()`), rather than
 report every song as never shown.
 
