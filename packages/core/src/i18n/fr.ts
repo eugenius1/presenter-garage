@@ -686,7 +686,7 @@ export const fr: Dictionary = {
     deselectFile: "Tout décocher dans cette présentation",
     saveCopy: "Enregistrer une copie en lecture seule",
     chosen: ["{chosen} modification choisie sur {n}", "{chosen} modifications choisies sur {n}"],
-    chosenAll: "Choisies : {what}",
+    chosenAll: "Choix : {what}",
     loading: "Chargement de la revue…",
     saving: "Enregistrement…",
     saved: "Tous les choix sont enregistrés",

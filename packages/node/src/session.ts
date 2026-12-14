@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { ChosenFile, NativeFolder } from "@presenter-garage/core/lib/desktop";
 import { UserError, openRoots } from "./workspace";
-import { databaseAt, defaultWorkspace, folderWorkspaces, registeredWorkspaces, staleNotes, workspaceLabel, type RegisteredWorkspace } from "./database";
+import { databaseAt, defaultWorkspace, folderWorkspaces, registeredAt, registeredWorkspaces, staleNotes, workspaceLabel, type RegisteredWorkspace } from "./database";
 import { defaultBackupDir, openBackupDir } from "./write";
 import { olderActive, type RecordedWorkspace } from "./recorded-workspaces";
 import { describeFolder, type OpenFolder } from "./folder-reads";
@@ -107,6 +107,10 @@ const present = async (registered: RegisteredWorkspace[]) => {
   const here = await Promise.all(registered.map((w) => isFolder(w.root)));
   return registered.filter((_, i) => here[i]);
 };
+
+/** The registry's rows with each root as its real path, as `openRoots` gives every root: the registry keeps the path ProPresenter was given. */
+const realRoots = (registered: readonly RegisteredWorkspace[]): Promise<RegisteredWorkspace[]> =>
+  Promise.all(registered.map(async (w) => ({ ...w, root: await fs.realpath(w.root).catch(() => w.root) })));
 
 /** The workspaces ProPresenter 22 knows of whose folders are still there: the registry also keeps one whose folder has gone. */
 export async function presentWorkspaces(): Promise<RegisteredWorkspace[]> {
@@ -302,8 +306,11 @@ export class WorkspaceSession {
    */
   async prepare(dir: string, source: WorkspaceSource, ticket = this.begin()): Promise<PendingOpen> {
     const [root] = await openRoots([dir]);
-    const notes = staleNotes(root, await (this.options.registered ?? presentWorkspaces)());
+    const registered = await (this.options.registered ?? presentWorkspaces)();
+    const notes = staleNotes(root, registered);
     const { folder, open: listing } = await (this.options.describe ?? describeFolder)(root, this.options.listOnOpen === true);
+    // Named as the approval prompts name it (`label()`), which the review page and the confirmations say a write goes into.
+    const named = folder.database ? registeredAt(root, await realRoots(registered)) : undefined;
     let backupDir: string | undefined;
     if (!this.options.workspaceReadOnly) {
       try {
@@ -314,7 +321,7 @@ export class WorkspaceSession {
     }
     const workspace = {
       root,
-      name: folder.name,
+      name: named?.name ?? folder.name,
       source,
       kind: folder.database ? ("database" as const) : ("folder" as const),
       cloud: listing.cloud,
@@ -467,10 +474,7 @@ export class WorkspaceSession {
    * by its name as well as its path, which ends in a UUID. See `workspaceLabel`.
    */
   async label(root: string): Promise<string> {
-    const registered = await (this.options.registered ?? presentWorkspaces)();
-    // Real paths, as `openRoots` gives every root: the registry keeps the path ProPresenter was given.
-    const real = await Promise.all(registered.map(async (w) => ({ ...w, root: await fs.realpath(w.root).catch(() => w.root) })));
-    return workspaceLabel(root, real);
+    return workspaceLabel(root, await realRoots(await (this.options.registered ?? presentWorkspaces)()));
   }
 
   /** Run `work` once every write and commit before it is done. A run that fails leaves the next to go on. */
