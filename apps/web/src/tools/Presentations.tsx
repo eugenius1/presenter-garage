@@ -6,33 +6,13 @@
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { FolderOpen, X } from "lucide-react";
-import {
-  folderAccess,
-  FolderReadError,
-  isPresentationFile,
-  pickFolder,
-  readFolderFromInput,
-  readFolderHandle,
-  type FolderFile,
-} from "@presenter-garage/core/lib/folder";
-import {
-  forget,
-  handlePermission,
-  keep,
-  KEYS,
-  remember,
-  requestHandlePermission,
-} from "../lib/persistence";
+import { FolderReadError, type FolderFile } from "@presenter-garage/core/lib/folder";
+import { keep, KEYS, remember } from "../lib/persistence";
 import { examine, unreadable, type Examined } from "@presenter-garage/core/lib/examine";
 import type { TextIssueKind, TrailingPunctuation } from "@presenter-garage/core/lib/presentation";
 import { toggled } from "@presenter-garage/core/lib/collections";
 import { checkRules, libraryOfSong, type RuleConfiguration } from "@presenter-garage/core/lib/rules";
-import {
-  desktopBridge,
-  type DesktopBridge,
-  type NativeFolder,
-  type NativeWorkspace,
-} from "@presenter-garage/core/lib/desktop";
+import { desktopBridge, type NativeFolder, type NativeWorkspace } from "@presenter-garage/core/lib/desktop";
 import { useI18n } from "../i18n";
 import {
   ALL_KINDS,
@@ -54,7 +34,9 @@ import { FixCard } from "./presentations/FixCard";
 import { FindingsCard, SummaryCard } from "./presentations/FindingsCard";
 import { WorkspaceList } from "./presentations/Workspaces";
 import { HistoryCard } from "./presentations/History";
-import { nativeFiles } from "./presentations/native";
+import { bridgeSource } from "./presentations/bridge-source";
+import { browserSource, fromInput } from "./presentations/browser-source";
+import { PickerUnavailable, type FolderSource, type Opened, type Pending } from "./presentations/source";
 import { RuleFindingsCard, TeamRulesControls } from "./presentations/TeamRules";
 
 /**
@@ -76,10 +58,18 @@ export function Presentations() {
   const { t, f } = i18n;
   const p = t.tools.presentations;
 
-  // What this browser can do with a folder does not change while it is open.
-  const access = useMemo(() => folderAccess(), []);
-  /** The desktop shell, when this is the desktop app (`native`), or the MCP server serving it, which only reads (`served`). */
-  const bridge = useMemo(() => desktopBridge(), []);
+  /**
+   * Where folders come from before one is open: the desktop shell, or the
+   * MCP server serving the page, which only reads; otherwise this browser.
+   * A browser folder brings a source of its own, holding its handle and its
+   * last backup, so `source` is the open folder's.
+   */
+  const home = useMemo<FolderSource>(() => {
+    const bridge = desktopBridge();
+    return bridge ? bridgeSource(bridge) : browserSource(null);
+  }, []);
+  const [source, setSource] = useState(home);
+  const { access } = source;
   const nativeText = p.native;
   const servedText = p.served;
   const input = useRef<HTMLInputElement>(null);
@@ -116,18 +106,17 @@ export function Presentations() {
     setScannedState(next);
   };
   const [files, setFiles] = useState<FolderFile[]>([]);
-  const [handle, setHandle] = useState<unknown>(null);
   const [folderName, setFolderName] = useState<string>("");
   const [fellBack, setFellBack] = useState(false);
   /** A remembered folder whose permission has lapsed and needs one click back. */
-  const [pending, setPending] = useState<{ handle: unknown; name: string } | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState<Set<TextIssueKind>>(new Set(ALL_KINDS));
   /** Opt-in checks, remembered so the choices survive a refresh. */
   const [optional, setOptional] = useState<Set<TextIssueKind>>(new Set());
 
-  const team = useTeamRules(bridge, rulesChanged);
+  const team = useTeamRules(source.shell, rulesChanged);
   /** Why ProPresenter's own lists were not all there for the last scan, so a quiet result is not taken for a clean one. */
   const [listProblems, setListProblems] = useState<string[]>([]);
   /**
@@ -139,9 +128,9 @@ export function Presentations() {
    * drop whatever appeared since.
    */
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
-  /** In the desktop app, the folder its shell opened, with its real path. */
+  /** The folder a shell opened, with its real path. */
   const [native, setNative] = useState<NativeFolder | null>(null);
-  /** In the desktop app, ProPresenter 22's workspaces on this computer. */
+  /** ProPresenter 22's workspaces on this computer, where a shell lists them. */
   const [workspaces, setWorkspaces] = useState<NativeWorkspace[]>([]);
   /**
    * The files in alphabetical order.
@@ -203,9 +192,6 @@ export function Presentations() {
   /** A ProPresenter Cloud workspace: written as any other, with a warning beside the button. */
   const cloud = native?.database?.cloud === true;
 
-  /** Whether anything could be written back at all, before the reader chooses. */
-  const canWrite = bridge ? !bridge.readOnly && native !== null : access === "readwrite" && handle !== null;
-
   // One pass over every finding, rather than one per kind per use per render:
   // a large workspace holds thousands, and every tick of a box re-renders.
   const counts = useMemo(() => {
@@ -265,20 +251,20 @@ export function Presentations() {
 
   const fileByPath = useMemo(() => new Map(files.map((file) => [file.path, file])), [files]);
 
-  const fixRun = useFixRun({ bridge, handle, files, fileByPath, chosen, shown, displayed, rescan });
+  const fixRun = useFixRun({ source, files, fileByPath, chosen, shown, displayed, rescan });
   const { running } = fixRun;
 
   /** Read and check each file, saying which one is being read, until a later folder overtakes it. */
   async function examineAll(list: FolderFile[], mine: number): Promise<Examined[] | null> {
     const out: Examined[] = [];
-    // In the desktop app, ProPresenter's own lists for the folder open, so a
-    // macro renamed since it was put on a slide is still matched by its uuid.
-    // A browser cannot reach them, and matches by the names slides recorded.
+    // Where a shell can read them, ProPresenter's own lists for the folder open,
+    // so a macro renamed since it was put on a slide is still matched by its
+    // uuid. A browser cannot reach them, and matches by the names slides recorded.
     let config: RuleConfiguration = {};
     let problems: string[] = [];
-    if (team.inUse.current && bridge && list.some((file) => file.native)) {
+    if (team.inUse.current && source.shell && list.some((file) => file.native)) {
       try {
-        ({ problems, ...config } = await bridge.readConfiguration());
+        ({ problems, ...config } = await source.shell.readConfiguration());
       } catch (e) {
         // No lists is what a browser has too, and is said so.
         problems = [(e as Error).message];
@@ -384,7 +370,7 @@ export function Presentations() {
    * Make a freshly opened folder the one on screen, and read it. `mine` is
    * the caller's, taken before its own first wait, where it has one.
    */
-  function load(folder: { name: string; files: FolderFile[] }, folderHandle: unknown, mine = ++opening.current) {
+  function load(folder: Opened, mine = ++opening.current) {
     if (mine !== opening.current) return Promise.resolve();
     displayed.current = mine;
     setPending(null);
@@ -397,44 +383,34 @@ export function Presentations() {
     readingFiles.current = folder.files;
     setFolderName(folder.name);
     setFiles(folder.files);
-    setHandle(folderHandle);
+    setSource(folder.source);
+    setNative(folder.native ?? null);
     return scan(folder.files, mine);
   }
 
-  /** Make a folder the desktop shell opened the one on screen. */
-  function loadNative(shell: DesktopBridge, folder: NativeFolder, mine: number) {
-    if (mine !== opening.current) return Promise.resolve();
-    setNative(folder);
-    return load({ name: folder.name, files: nativeFiles(shell, folder) }, null, mine);
-  }
-
-  // The reopen on mount calls these through effect events: it must run once,
+  // The reopen on mount calls this through an effect event: it must run once,
   // yet always reach the latest render's `load`, not the first one's.
   const loadOnMount = useEffectEvent(load);
-  const loadNativeOnMount = useEffectEvent(loadNative);
 
-  /** Open a folder through the desktop shell: its dialog, or a workspace it listed. */
-  async function chooseNative(open: () => Promise<NativeFolder | null>) {
+  /** Open a folder: the shell's dialog or a workspace it listed, or this browser's picker. */
+  async function chooseFrom(open: () => Promise<Opened | null>) {
     setError(null);
+    setFellBack(false);
     const mine = ++opening.current;
     try {
       const folder = await open();
-      if (folder) await loadNative(bridge!, folder, mine);
+      if (folder) await load(folder, mine);
     } catch (e) {
+      if (e instanceof PickerUnavailable) {
+        setFellBack(true);
+        input.current?.click();
+        return;
+      }
       // An open a later one overtook says so; the one on screen has nothing to answer for.
-      if (mine === opening.current) setError((e as Error).message);
+      if (mine === opening.current || e instanceof FolderReadError) setError((e as Error).message);
     }
   }
 
-  /**
-   * Pick up where the last visit left off.
-   *
-   * A directory handle survives in IndexedDB, but permission may not: it can
-   * lapse once the last tab for the origin closes. Where it is still granted
-   * the folder is simply reread; where it is not, asking again needs a user
-   * gesture, so the folder is offered as a button rather than re-requested on
-   * load.
-   */
   useEffect(() => {
     void (async () => {
       // A record rather than a flag, so a dictionary that gains another
@@ -446,58 +422,41 @@ export function Presentations() {
     })();
   }, []);
 
+  /**
+   * Pick up where the last visit left off: the folder open last time, read
+   * again, or offered as a button where reading it again needs the person's
+   * leave (`Reopened`). From `home`, so this runs once, on mount.
+   */
   useEffect(() => {
     let cancelled = false;
 
     void (async () => {
-      // The desktop app keeps the folder itself, as a path, so there is no
-      // permission to lapse and nothing to ask for again. Asked for afresh
-      // rather than taken from `bridge`, so this runs once, on mount.
-      const shell = desktopBridge();
-      if (shell) {
-        const mine = ++opening.current;
-        try {
-          const [last, listed] = await Promise.all([shell.reopenLast(), shell.workspaces()]);
-          if (cancelled) return;
-          setWorkspaces(listed);
-          if (last) await loadNativeOnMount(shell, last, mine);
-        } catch (e) {
-          if (!cancelled) setError((e as Error).message);
-        }
-        return;
-      }
-
       const mine = ++opening.current;
-      const saved = await remember<unknown>(KEYS.presentationsFolder);
-      if (!saved || cancelled) return;
-
-      const name = (saved as { name?: string }).name ?? "";
-      if ((await handlePermission(saved, "read")) === "granted") {
-        let folder;
-        try {
-          folder = await readFolderHandle(saved, isPresentationFile);
-        } catch {
-          // The folder may have moved or been removed since.
-          await forget(KEYS.presentationsFolder);
+      try {
+        const [last, listed] = await Promise.all([home.reopen(), home.shell?.workspaces() ?? []]);
+        if (cancelled) return;
+        setWorkspaces(listed);
+        if (!last) return;
+        if ("pending" in last) {
+          if (mine === opening.current) setPending(last);
           return;
         }
-        if (!cancelled) await loadOnMount(folder, saved, mine);
-        return;
+        await loadOnMount(last, mine);
+      } catch (e) {
+        if (!cancelled) setError((e as Error).message);
       }
-
-      if (!cancelled && mine === opening.current) setPending({ handle: saved, name });
     })();
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [home]);
 
   async function reopen() {
     if (!pending) return;
-    if ((await requestHandlePermission(pending.handle, "read")) !== "granted") return;
     try {
-      await load(await readFolderHandle(pending.handle, isPresentationFile), pending.handle);
+      const folder = await pending.resume();
+      if (folder) await load(folder);
     } catch (e) {
       setPending(null);
       setError((e as Error).message);
@@ -515,52 +474,19 @@ export function Presentations() {
     setError(null);
     setScanned(null);
     setFiles([]);
-    setHandle(null);
     setNative(null);
     reading.current = "";
     readingFiles.current = [];
     setListProblems([]);
     setFolderName("");
     fixRun.clearRun();
-    if (bridge) void bridge.forgetLast();
-    else void forget(KEYS.presentationsFolder);
+    void source.forget();
+    setSource(home);
   }
 
-  async function chooseFolder() {
-    setError(null);
-    setFellBack(false);
-    let folder;
-    try {
-      folder = await pickFolder(isPresentationFile);
-    } catch (e) {
-      if (e instanceof FolderReadError) {
-        setError(e.message);
-        return;
-      }
-      // The picker can be unavailable for reasons the reader cannot act on --
-      // an embedded frame, a policy, a browser that claims the API and then
-      // refuses. Falling back to the directory input gets them a result
-      // instead of an error, at the cost of not being able to write back.
-      // Only the picker: a folder that was picked and then failed to read is
-      // not a picker that is missing.
-      setFellBack(true);
-      input.current?.click();
-      return;
-    }
-    if (!folder) return;
-    // Only a real handle is worth keeping; the input fallback hands over
-    // copies with no path back to the folder.
-    if (folder.handle) void keep(KEYS.presentationsFolder, folder.handle);
-    await load(folder, folder.handle ?? null);
-  }
-
-  /** The system's dialog in the desktop app, the picker where this browser has one, the directory input otherwise. */
+  /** The source's own way of asking for a folder, or the directory input where this browser has no picker. */
   const choose = () =>
-    bridge
-      ? void chooseNative(() => bridge.pickFolder())
-      : access === "readwrite"
-        ? void chooseFolder()
-        : input.current?.click();
+    access === "readonly" || access === "unavailable" ? input.current?.click() : void chooseFrom(() => source.open());
 
   const toggle = (kind: TextIssueKind) =>
     setActive((prev) => {
@@ -613,7 +539,7 @@ export function Presentations() {
     <>
       <div className="card">
         <h2>{p.name}</h2>
-        <p className="sub">{access === "served" ? servedText.chooseHint : bridge ? nativeText.chooseHint : p.chooseHint}</p>
+        <p className="sub">{access === "served" ? servedText.chooseHint : access === "native" ? nativeText.chooseHint : p.chooseHint}</p>
 
         <div className="editor-bar">
           {/* Once a folder is chosen it replaces the button, so what is loaded
@@ -662,32 +588,27 @@ export function Presentations() {
               const picked = e.target.files;
               if (!picked) return;
               setError(null);
-              // A folder chosen by hand supersedes the remembered one, as it
-              // does when chosen through the picker. There is no handle to
-              // keep in its place, so forget the old one rather than bring it
-              // back on the next visit.
-              void forget(KEYS.presentationsFolder);
-              const folder = readFolderFromInput(picked, isPresentationFile);
+              const folder = fromInput(picked);
               // Cleared, or choosing the same folder again to rescan it after
               // an edit would fire no change at all.
               e.target.value = "";
-              void load(folder, null);
+              void load(folder);
             }}
           />
           {busy && <span className="editor-count">{f(p.scanning, { n: busy })}</span>}
         </div>
 
-        {bridge && workspaces.length > 0 && (
+        {source.shell && workspaces.length > 0 && (
           <WorkspaceList
             workspaces={workspaces}
-            onOpen={(root) => void chooseNative(() => bridge.openWorkspace(root))}
+            onOpen={(root) => void chooseFrom(() => source.shell!.openWorkspace(root))}
             disabled={busy !== null || running}
           />
         )}
 
         <TeamRulesControls
           rules={team}
-          desktop={Boolean(bridge)}
+          desktop={source.shell !== null}
           disabled={busy !== null || running}
           listProblems={listProblems}
         />
@@ -752,8 +673,8 @@ export function Presentations() {
       {(fixableLines > 0 || fixRun.outcomes) && (
         <FixCard
           run={fixRun}
-          bridge={bridge}
-          canWrite={canWrite}
+          writes={source.writes}
+          shell={source.shell}
           cloud={cloud}
           isDatabase={Boolean(native?.database)}
           chosenFiles={chosen.length}
@@ -787,7 +708,7 @@ export function Presentations() {
       )}
 
       {/* Only a ProPresenter 22 workspace keeps a presentation's history. */}
-      {bridge && native?.database && <HistoryCard key={native.root} bridge={bridge} files={native.files} />}
+      {source.history && native?.database && <HistoryCard key={native.root} bridge={source.history} files={native.files} />}
     </>
   );
 }

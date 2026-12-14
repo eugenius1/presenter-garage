@@ -525,6 +525,27 @@ describe("the guard before anything is written", () => {
     downloads.restore();
   });
 
+  it("writes nothing over a file that changed after its backup was taken, and says so", async () => {
+    const user = userEvent.setup();
+    const downloads = captureDownloads();
+    renderTool();
+    await openFolder(user);
+
+    await user.click(screen.getByRole("button", { name: /Download a backup/ }));
+    await waitFor(() => expect(downloads.captured).toHaveLength(1));
+    // Saved by something else in between: the backup no longer holds what is there.
+    const changed = syntheticTextPresentation("Changed elsewhere");
+    store.set("Chants/Checked Song.pro", changed);
+
+    const save = await screen.findByRole("button", { name: "Make 4 fixes" });
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.click(save);
+
+    expect(await screen.findByText(/this file is not in the last backup, or has changed since it was taken/)).toBeInTheDocument();
+    expect(store.get("Chants/Checked Song.pro")).toBe(changed);
+    downloads.restore();
+  });
+
   it("writes only the lines left ticked", async () => {
     const user = userEvent.setup();
     const downloads = captureDownloads();

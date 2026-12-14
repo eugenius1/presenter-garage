@@ -21,7 +21,9 @@ export type FileRefusal =
   | "writeFailed"
   | "readBackFailed"
   | "attributeRanges"
-  | "rolledBack";
+  | "rolledBack"
+  /** In a browser, not in the last backup the page handed over, or changed since it was taken (guard 2). */
+  | "notBackedUp";
 
 export interface FileOutcome {
   path: string;

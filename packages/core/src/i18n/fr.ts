@@ -485,6 +485,8 @@ export const fr: Dictionary = {
           "une zone de texte porte une mise en forme qui ne peut pas suivre son texte sans deviner : rien n’a donc été écrit",
         rolledBack:
           "une autre présentation du même espace de travail n’a pas pu être écrite : aucune n’y a donc été écrite",
+        notBackedUp:
+          "ce fichier n’est pas dans la dernière sauvegarde, ou il a changé depuis : il n’a donc pas été écrit. Téléchargez une nouvelle sauvegarde",
         newContainer:
           "la modification copierait dans ce document de ProPresenter 22 quelque chose qui ne peut pas être copié exactement tel quel, comme une valeur mêlant des nombres entiers de deux sortes : il a donc été laissé tel quel",
         documentShape:

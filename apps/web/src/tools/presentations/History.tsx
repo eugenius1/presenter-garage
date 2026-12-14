@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState } from "react";
-import type { DesktopBridge, NativeFile, NativeRevision, NativeRevisionComparison } from "@presenter-garage/core/lib/desktop";
+import type { NativeFile, NativeRevision, NativeRevisionComparison } from "@presenter-garage/core/lib/desktop";
 import type { Group } from "@presenter-garage/core/lib/song-view";
 import { useI18n } from "../../i18n";
 import { ComparisonView, SlidesView } from "./HistoryViews";
+import type { HistoryReads } from "./source";
 
 /**
  * A ProPresenter 22 presentation's past, in the desktop app: its revisions,
@@ -20,7 +21,7 @@ type View =
   | { kind: "slides"; id: string; groups: Group[] }
   | { kind: "compare"; from: string; to: string; comparison: NativeRevisionComparison };
 
-export function HistoryCard({ bridge, files }: { bridge: DesktopBridge; files: NativeFile[] }) {
+export function HistoryCard({ bridge, files }: { bridge: HistoryReads; files: NativeFile[] }) {
   const { t, f, plural } = useI18n();
   const h = t.tools.presentations.history;
   const [query, setQuery] = useState("");
