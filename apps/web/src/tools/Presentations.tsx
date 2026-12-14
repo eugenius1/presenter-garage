@@ -392,7 +392,11 @@ export function Presentations() {
   // yet always reach the latest render's `load`, not the first one's.
   const loadOnMount = useEffectEvent(load);
 
-  /** Open a folder: the shell's dialog or a workspace it listed, or this browser's picker. */
+  /**
+   * Open a folder: the shell's dialog or a workspace it listed, or this
+   * browser's picker. An open the person starts overtakes any still under
+   * way, even one they then dismiss, as the desktop dialog always did.
+   */
   async function chooseFrom(open: () => Promise<Opened | null>) {
     setError(null);
     setFellBack(false);

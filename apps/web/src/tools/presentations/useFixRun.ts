@@ -139,10 +139,14 @@ export function useFixRun({ source, files, fileByPath, chosen, shown, displayed,
   }
 
   /** The files about to change, exactly as they stand, as one archive. */
-  const downloadBackup = () =>
-    run("backingUp", async (step) => {
-      setBackup(await source.backUp(chosen, fileByPath, step));
+  const downloadBackup = () => {
+    // A backup of a folder no longer on screen covers nothing in the one that is.
+    const mine = displayed.current;
+    return run("backingUp", async (step) => {
+      const taken = await source.backUp(chosen, fileByPath, step);
+      if (mine === displayed.current) setBackup(taken);
     });
+  };
 
   /**
    * Write what is ticked as this folder's source writes it: through the

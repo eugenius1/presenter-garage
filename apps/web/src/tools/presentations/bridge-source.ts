@@ -40,7 +40,8 @@ export function bridgeSource(bridge: DesktopBridge): FolderSource {
       return folder && opened(folder);
     },
     forget: () => bridge.forgetLast(),
-    backUp: () => Promise.reject(new Error("The shell backs up every file itself, before it writes any.")),
+    // Never offered: the page takes a backup only where a source writes `page`.
+    backUp: () => Promise.reject(new Error("backUp is not offered where the shell writes")),
     async save({ chosen, files, kinds, onFile }) {
       await onFile(chosen[0]?.path ?? "", 0, chosen.length);
       const result = await bridge.applyFixes(
