@@ -503,7 +503,7 @@ export const fr: Dictionary = {
         replacedAcrossEdge:
           "du nouveau texte remplacerait l’endroit où commence ou finit une mise en forme sur une partie de la ligne, et rien ne dit où elle doit commencer ou finir dans le nouveau texte",
         addedLine:
-          "une ligne serait ajoutée à côté d’une mise en forme autre que Tout en majuscules, ou au milieu d’une mise en forme qui ne couvre pas la ligne voisine, et rien ne dit si la nouvelle ligne doit la prendre",
+          "une ligne serait ajoutée là où elle prendrait une mise en forme que ProPresenter n’a pas été vu reporter sur une nouvelle ligne, comme une police ou une taille de police d’origine, ou au milieu d’une mise en forme qui ne couvre pas la ligne voisine, et rien ne dit si la nouvelle ligne doit la prendre",
         dependsOnChoice:
           "la mise en forme d’une ligne dépend d’une autre modification sur cette ligne ou à côté, qui pourrait être décochée : elle ne peut donc pas être montrée pour chaque choix ; planifiez ces modifications séparément",
       },
@@ -738,7 +738,7 @@ export const fr: Dictionary = {
     stylingMoves: "{attribute} sur {before} → sur {after}",
     stylingGoes: "{attribute} sur {before} part avec la ligne",
     stylingAdded: "{attribute} sur {after}",
-    stylingBeside: "{attribute} sur toute la ligne, comme sur la ligne d'à côté",
+    stylingBeside: "{attribute} sur toute la ligne, reprise de la ligne d'à côté",
     noneOfIt: "rien",
     cutBack: "une mise en forme qui dépassait la fin de la zone de texte est ramenée à sa fin, ce qui ne change rien de visible",
     noText: "aucun texte",

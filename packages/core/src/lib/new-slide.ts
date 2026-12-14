@@ -43,7 +43,7 @@ export function newSlideWords(raw: RawDoc, before: PresentationDoc, changes: rea
       throw e;
     }
     out.set(change, {
-      rtf: spliceBoxes(before, change.fixes).get(boxIndex) ?? box.rtf,
+      rtf: spliceBoxes(before, change.fixes, "folder").get(boxIndex) ?? box.rtf,
       ranges: ranges.moved.get(boxIndex) ?? ranges.before.get(boxIndex) ?? [],
       actionIndex: address.actionIndex,
       elementIndex: address.elementIndex,

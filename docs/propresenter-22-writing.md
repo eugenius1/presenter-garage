@@ -297,31 +297,51 @@ see [#65](https://github.com/eugenius1/presenter-garage/issues/65).
 
 A plan can add a line after or before an existing one (`insert` on
 `plan_edits`). In the RTF the new line is the old line's formatting
-with new text: after a line it goes at that line's break, as a break of the
-same kind and the text, so it reads in the state the old line ended in and
-the next line starts as it did; before a line it goes after that line's own
-formatting. Not a character already in the box is touched. Details and the
-edge cases are in `insertLineEdit()` in `packages/core/src/lib/rtf-edit.ts`.
+with new text: after a line it goes right after that line's last character,
+as a break of the kind the line ends in and the text, so it reads in the
+state that character is in -- even where the line's formatting is switched
+off before its break -- and the next line starts as it did; before a line it goes after that line's own
+formatting -- but in a ProPresenter 22 workspace, before any line but the
+first, at the break above it instead, as after the line above. Not a
+character already in the box is touched. Details and the edge cases are in
+`insertLineEdit()` in `packages/core/src/lib/rtf-edit.ts`.
 
-The ranges follow the same idea: a new line is to be covered by exactly the
-ranges that cover all of the line it copies. The run of added lines is one
-more splice, put in whole with its breaks at the start of the line it goes
+Where it goes follows what ProPresenter itself does when a person adds the
+line with Return and types it (#84, checked in 20.0.1 and 22.0.1 with real
+key presses). Both type a line added after another in the formatting of
+that line's last character. ProPresenter 20.0.1 types a line added before
+another in the formatting of that line's first character; ProPresenter 22
+in the formatting of the break above it, so a line added under a plain line
+is plain whatever the line below, and only before a box's first line does it
+take the line's own. The RTF's font, size, colour, bold, italic, underline
+and highlight, and the ranges' All Caps, title case and gradient, all went
+alike, and no range was ever split.
+
+The ranges follow the same rule (`moveRanges()` in
+`packages/core/src/lib/ranges.ts`), so a new line never comes out with the
+RTF's formatting and not a range's. The run of added lines is one more
+splice, put in whole with its breaks at the start of the line it goes
 before or the end of the line it goes after, and mapped through the rules
-above -- a range over the whole box still covers the whole box -- with one
-difference, since only All Caps is known to carry over to a new line:
+above -- a range over the whole box still covers the whole box -- where a
+range that covers the character the new lines take their formatting from
+is **widened** over them, and every other range at their edge stays out:
 
-- An **All Caps** range at that edge of the line, covering the line, is
-  **widened** over the new lines. "Que ton nom" in capitals with "x2" added
-  after it becomes one range over both lines. A range that stops among the
-  spaces and tabs at that edge, as one after a leading tab does, reaches
-  over them to the new lines, unless a range of the same styling is right at
-  the edge already, which then takes them, so none overlap.
-- A range on **part** of the line stays out of the new lines.
-- Any **other styling** over the whole line, or a range the new lines would
-  land inside without its covering the line, refuses the box
-  (`attributeRanges`, `addedLine`), at plan time as everything else is.
-- New lines beside a **blank** line, where a range runs from text on their
-  far side up to it, fall inside the range, whatever its styling.
+- "Que ton nom" in capitals with "x2" added after it becomes one range over
+  both lines, and so does a range over only "nom". A range that stops among
+  the spaces and tabs at that edge, as one after a leading tab does, reaches
+  over them to the new lines, unless a range of the same styling is right
+  at the edge already, which then takes them, so none overlap.
+- Only All Caps, title case and a gradient fill are taken. A new line that
+  would take any other styling refuses the box (`attributeRanges`,
+  `addedLine`), at plan time as everything else is: ProPresenter never
+  stretches an `original_font` range over typed text but puts its own
+  there, which a write that creates no container cannot, drops an
+  `original_font_size` range from the box altogether, and the rest were
+  never watched. So does a range the new lines would land inside without
+  its covering the line they go beside.
+- New lines beside a **blank** line, which ProPresenter was not watched at,
+  are taken in by a range that reaches the line, and fall inside one that
+  runs from text on their far side up to it.
 
 What each line shows has to hold whichever of the others the person leaves
 ticked, and an added line's styling can hang on the change to the line it

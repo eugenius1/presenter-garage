@@ -65,7 +65,7 @@ async function plan(name: string, changes: (doc: ReturnType<typeof readPresentat
   const planned = await readForPlanning(ws, document);
   const opened = openPresentation(planned.bytes);
   if (opened.problem) throw new Error(opened.problem);
-  const fixes: LineFix[] = planLineEdits(opened.doc, changes(opened.doc));
+  const fixes: LineFix[] = planLineEdits(opened.doc, changes(opened.doc), "database");
   return { path: document.path, documentId: document.id, sha256: planned.sha256, cloud: planned.cloud, edits: fixes };
 }
 
@@ -182,6 +182,44 @@ suite("writing slide text into a database", () => {
     doc.free();
   });
 
+  it("adds a line before another in the formatting of the break above it, as ProPresenter 22 types one (#84)", async () => {
+    let box = 0;
+    const edit = await plan("Song", (doc) => {
+      box = threeLines(doc).boxIndex;
+      return [{ boxIndex: box, lineIndex: 1, text: "Refrain", insert: "before" }];
+    });
+    // Its RTF goes at the break after the first line, as a line added after that one would.
+    const [fix] = edit.edits as LineFix[];
+    const [after] = planLineEdits(readPresentation(presentationFromDatabase((await readForPlanning(ws, await documentNamed("Song"))).root).message), [
+      { boxIndex: box, lineIndex: 0, text: "Refrain", insert: "after" },
+    ]);
+    expect(fix.edits).toEqual(after.edits);
+    const run = await write([edit]);
+    expect(run.outcomes.map((o) => [o.written, o.reason])).toEqual([[true, undefined]]);
+    expect(await linesOf("Song", box)).toEqual(["Que ton nom,", "Refrain", "pour toujours ,", "sois glorifie"]);
+
+    const doc = new LoroDoc();
+    doc.import(rows()[0].snapshot);
+    const root = doc.toJSON().root;
+    const { message } = presentationFromDatabase(root);
+    const { path: toBox } = planDatabaseEdit(root, planLineEdits(readPresentation(message), [{ boxIndex: box, lineIndex: 3, text: "x" }])).boxes[0];
+    // The All Caps of each line leaves its break out, so "Refrain" (13..20) is in neither.
+    expect(valueAt(root, toBox).attributes.custom_attributes.map((a: Json) => a.range)).toEqual([
+      { start: 0, end: 12 },
+      { start: 21, end: 36 },
+      { start: 37, end: 50 },
+    ]);
+    doc.free();
+  });
+
+  it("refuses a line added before another that was planned for a folder", async () => {
+    const document = await documentNamed("Song");
+    const planned = await readForPlanning(ws, document);
+    const { doc } = openPresentation(planned.bytes);
+    const fixes = planLineEdits(doc!, [{ boxIndex: threeLines(doc!).boxIndex, lineIndex: 1, text: "Refrain", insert: "before" }], "folder");
+    expect(() => planDatabaseEdit(planned.root, fixes)).toThrow(expect.objectContaining({ reason: "stale" }));
+  });
+
   it("backs up the row as it was, with the file it reads as, before it changes", async () => {
     const before = rows()[0];
     const run = await write([await plan("Song", (doc) => [{ boxIndex: threeLines(doc).boxIndex, lineIndex: 0, text: "Que ton nom" }])]);
@@ -289,10 +327,11 @@ suite("writing slide text into a database", () => {
   });
 
   it("refuses a line added beside formatting it would have to guess at, when planning and when applying", async () => {
-    const gradient = { __tag: "text_gradient_fill", text_gradient_fill: {} };
-    const id = putPresentation(root, "Gradient", presentationRoot((lines) => [{ start: 0, end: lines[0].length, attribute: gradient }]));
+    // ProPresenter drops an original font size from a box a line is typed in, which no write can match (#84).
+    const size = { __tag: "original_font_size", original_font_size: 55 };
+    const id = putPresentation(root, "Sized", presentationRoot((lines) => [{ start: 0, end: lines[0].length, attribute: size }]));
     ws = await open();
-    const document = await documentNamed("Gradient");
+    const document = await documentNamed("Sized");
     const planned = await readForPlanning(ws, document);
     const fixes = planLineEdits(openPresentation(planned.bytes).doc!, [{ boxIndex: 0, lineIndex: 0, text: "again", insert: "after" }]);
     expect(() => planDatabaseEdit(planned.root, fixes)).toThrow(expect.objectContaining({ reason: "addedLine", lineIndex: 0 }));

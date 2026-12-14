@@ -1059,14 +1059,14 @@ describe("editing slide text", () => {
       { boxIndex: 1, lineIndex: 0, text: "not", insert: "after" },
     ]);
     expect(planned.files[0].lines.map((l: Record<string, unknown>) => l.styling)).toEqual([
-      ["All Caps on the whole line, as on the line beside it"],
+      ["All Caps on the whole line, taken from the line beside it"],
       undefined,
     ]);
 
     const result = (await edit("apply_edits", { planId: planned.planId })).json();
     const { properties } = form(asked[0]).requestedSchema;
     expect(change(properties.line1)).toBe(
-      "Added after “A tidy line”: “new line”. Styling: All Caps on the whole line, as on the line beside it."
+      "Added after “A tidy line”: “new line”. Styling: All Caps on the whole line, taken from the line beside it."
     );
     expect(change(properties.line2)).toBe("Added after “Fine here”: “not”");
     expect(result).toMatchObject({ answer: "accept", files: [{ written: true, lines: 2 }] });
@@ -1087,7 +1087,7 @@ describe("editing slide text", () => {
       edits: [{ path: "Libraries/Default/Song.pro", boxIndex: 0, lineIndex: 0, text: "new", insert: "after" }],
     }));
     expect(result.isError).toBe(true);
-    expect(result.text).toMatch(/box 0 line 0: a text box has formatting that cannot be moved .*: a line would be added beside formatting other than All Caps/);
+    expect(result.text).toMatch(/box 0 line 0: a text box has formatting that cannot be moved .*: a line would be added where it takes formatting ProPresenter was not seen carrying over/);
   });
 
   it("refuses an added line it cannot place, saying which", async () => {

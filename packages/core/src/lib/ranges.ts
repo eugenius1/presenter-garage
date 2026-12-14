@@ -30,9 +30,11 @@ import { lineSplice } from "./rtf-edit";
  * - `replacedAcrossEdge`: a range starts or ends inside text that is
  *   replaced with other text, on a line it does not cover, so where in the
  *   new text it should start or end is a guess.
- * - `addedLine`: a line is added beside one that styling other than All
- *   Caps covers, or inside a range that does not cover the line it is added
- *   beside, so whether the new line takes it is a guess.
+ * - `addedLine`: a line added would take styling ProPresenter was not
+ *   watched carrying over to a new line (`carriesOver()`), or would land
+ *   inside a range that does not cover the line it is added beside, or goes
+ *   beside a line that is removed, so whether the new line takes it is a
+ *   guess.
  * - `dependsOnChoice`: how styling falls on a line depends on whether
  *   another change at the same line is chosen, so unticking that one would
  *   leave this one otherwise than the person was shown.
@@ -58,32 +60,52 @@ export class AttributeRangeError extends Error {
   }
 }
 
+/**
+ * Which ProPresenter a box is written for, which decides what a line added
+ * before another takes (#84): a `.pro` file in a folder, for ProPresenter 7
+ * (20.0.1 was watched), or a ProPresenter 22 database.
+ */
+export type WorkspaceKind = "folder" | "database";
+
 /** Lines added beside one line of a box, in the order they read. */
 export interface AddedLines {
   before: readonly string[];
   after: readonly string[];
 }
 
-/**
- * Whether a capitalization's value is All Caps: the number protobuf.js and a
- * snapshot keep, or its name. Small caps, title case and start case are left
- * out, since what they make of an added line is not known.
- */
+/** Whether a capitalization's value is All Caps: the number protobuf.js and a snapshot keep, or its name. */
 export function isAllCaps(value: unknown): boolean {
   return value === 1 || value === "CAPITALIZATION_ALL_CAPS";
+}
+
+/**
+ * Whether a line added beside this styling can take it. ProPresenter 20.0.1
+ * and 22.0.1 were watched carrying All Caps, title case and a gradient fill
+ * over to a typed line exactly as they carry the RTF's font, size, colour,
+ * bold, italic, underline and highlight (#84). Not the rest: an
+ * `original_font` range is never stretched over typed text, ProPresenter
+ * puts its own there, which a writer that creates no range cannot; an
+ * `original_font_size` range is dropped from an edited box altogether; and
+ * small caps, start case, chords, cut-out and media fills, background
+ * effects and the rest were never watched.
+ */
+export function carriesOver(range: Pick<Range, "caps" | "kind" | "value">): boolean {
+  if (range.caps) return true;
+  if (range.kind === "text_gradient_fill") return true;
+  return range.kind === "capitalization" && (range.value === 3 || range.value === "CAPITALIZATION_TITLE_CASE");
 }
 
 /** An attribute range, and what is known of the attribute it belongs to. */
 export interface Range {
   start: number;
   end: number;
-  /** Set when it is All Caps, the one styling an added line beside it takes. */
+  /** Set when it is All Caps. */
   caps?: boolean;
   /** Position in the box's `custom_attributes`. */
   index?: number;
   /** The attribute's member of the `Attribute` oneof, `capitalization` say. */
   kind?: string;
-  /** The member's value where it is a plain one: `1`, All Caps, for a capitalization. */
+  /** The member's value where it is a plain one: `1`, All Caps, or `3`, title case, for a capitalization. */
   value?: unknown;
   /** The attribute apart from its range, equal for two ranges of the same styling. */
   style?: unknown;
@@ -182,7 +204,13 @@ function textSplices(before: readonly string[], after: readonly (string | null)[
  * of the line it goes after. Over an empty line those are one place, so the
  * two runs are one splice.
  */
-function addedSplices(boxIndex: number, lines: readonly (string | null)[], added: ReadonlyMap<number, AddedLines>): TextSplice[] {
+function addedSplices(
+  boxIndex: number,
+  lines: readonly (string | null)[],
+  added: ReadonlyMap<number, AddedLines>,
+  kind: WorkspaceKind,
+  ranged: boolean
+): TextSplice[] {
   const splices: TextSplice[] = [];
   const size = (texts: readonly string[] = []) => texts.reduce((sum, text) => sum + text.length + 1, 0);
   for (const [lineIndex, line] of lineBounds(lines).entries()) {
@@ -193,6 +221,10 @@ function addedSplices(boxIndex: number, lines: readonly (string | null)[], added
     if (line === null) throw new AttributeRangeError(boxIndex, "addedLine", lineIndex);
     const at = { lineIndex, line, visible: visibleOf(lines[lineIndex]!, line), added: true as const };
     if (ahead > 0 && behind > 0 && line.start === line.end) {
+      // In a database the run before takes the break above's styling, the
+      // run after the empty line's, and one splice cannot say both. With no
+      // ranges there is nothing for it to say.
+      if (kind === "database" && line.start > 0 && ranged) throw new AttributeRangeError(boxIndex, "addedLine", lineIndex);
       splices.push({ start: line.start, end: line.start, inserted: ahead + behind, ...at });
       continue;
     }
@@ -230,20 +262,35 @@ function addedSplices(boxIndex: number, lines: readonly (string | null)[], added
  * 5. Anything else is a guess, and the box is refused (`AttributeRangeError`).
  *
  * Then lines added beside a line (`added`, by the line they go beside) are
- * put in whole at its start or end, through the same rules with one
- * difference: an added line takes the styling of the line it is added
- * beside, and only All Caps is known to carry over. So a run of added lines
- * at a range's edge joins it when the range is All Caps and covers that
- * line; stays out of a range that does not cover the line, which ends or
- * starts at the line's edge on a part of it; and any other styling over the
- * whole line, or a range the run would land inside without its covering the
- * line, is a guess, refused as `addedLine`. No range is created: that would
- * be a new container in the document, which nothing here writes.
+ * put in whole at its start or end, and take the styling ProPresenter gives
+ * a line typed there (#84), which is the styling of one character:
+ *
+ * - After a line, in both: its last character but spaces and tabs. Return
+ *   pressed at its end, the new line is typed in that character's styling.
+ * - Before a line, in a folder (ProPresenter 20.0.1): its first character
+ *   but spaces and tabs, the line it is added beside, as after.
+ * - Before a line, in a database (ProPresenter 22): the break before it,
+ *   which ProPresenter 22 types in when Return is pressed at a line's start;
+ *   so a line added under a plain line is plain, whatever the line below.
+ *   Before a box's first line there is no break, and it takes that line's
+ *   first character, as in a folder.
+ *
+ * A range covering that character takes the run of new lines in, the first
+ * of the same styling as at rule 4, and every other range at their edge
+ * stays out. A range the run lands inside takes it, where it covers the
+ * line the run is added beside. Only styling `carriesOver()` can be taken:
+ * a run that would take any other, or land inside a range that does not
+ * cover its line, is a guess, refused as `addedLine`. Beside a line with
+ * nothing on it but spaces and tabs, which ProPresenter was not watched
+ * at, a range that reaches the line is taken as covering it. No range is
+ * created or split: that would be a new container in the document, which
+ * nothing here writes. ProPresenter was never seen splitting one either.
  *
  * `after` has one entry per line of `before`: its new text, or null where
  * the line is removed. Ranges are in the box's characters as it reads now.
  * `styles` says which ranges are the same styling: those with equal
- * entries. Without it every range is a styling of its own.
+ * entries. Without it every range is a styling of its own. `kind` is which
+ * ProPresenter the box is written for.
  */
 export function moveRanges(
   boxIndex: number,
@@ -251,11 +298,12 @@ export function moveRanges(
   after: readonly (string | null)[],
   ranges: readonly Range[],
   styles?: readonly unknown[],
-  added: ReadonlyMap<number, AddedLines> = new Map()
+  added: ReadonlyMap<number, AddedLines> = new Map(),
+  kind: WorkspaceKind = "folder"
 ): { start: number; end: number }[] {
   const length = before.reduce((sum, text) => sum + text.length, Math.max(before.length - 1, 0));
   const moved = mapThrough(boxIndex, textSplices(before, after), length, ranges, styles);
-  const splices = addedSplices(boxIndex, after, added);
+  const splices = addedSplices(boxIndex, after, added, kind, ranges.length > 0);
   if (splices.length === 0) return moved;
   const kept = after.filter((text) => text !== null);
   const now = kept.reduce((sum, text) => sum + text.length, Math.max(kept.length - 1, 0));
@@ -263,8 +311,9 @@ export function moveRanges(
     boxIndex,
     splices,
     now,
-    moved.map((range, i) => ({ ...range, caps: ranges[i].caps })),
-    styles
+    moved.map((range, i) => ({ ...ranges[i], ...range })),
+    styles,
+    kind
   );
 }
 
@@ -274,7 +323,8 @@ function mapThrough(
   splices: readonly TextSplice[],
   length: number,
   ranges: readonly Range[],
-  styles?: readonly unknown[]
+  styles?: readonly unknown[],
+  kind: WorkspaceKind = "folder"
 ): { start: number; end: number }[] {
   if (ranges.some(({ start, end }) => !(start >= 0 && start <= end))) throw new AttributeRangeError(boxIndex, "malformed");
   const cut = ranges.map(({ start, end }) => ({ start: Math.min(start, length), end: Math.min(end, length) }));
@@ -288,6 +338,28 @@ function mapThrough(
       if (range.start <= reached) reached = Math.max(reached, range.end);
     }
     return reached >= splice.visible.end;
+  };
+  /**
+   * Lines added before a line of a database that is not the box's first:
+   * ProPresenter 22 types them in the styling of the break before them, not
+   * of the line, and `insertLineEdit()` writes their RTF there.
+   */
+  const afterBreak = (splice: TextSplice) => kind === "database" && splice.reach?.edge === "start" && splice.line.start > 0;
+  /**
+   * Whether ranges of this one's styling cover the character added lines
+   * take their styling from (`moveRanges`): the line's last but blanks after
+   * it, its first before it. Beside a blank line, which ProPresenter was not
+   * watched at, whether they cover the line.
+   */
+  const reachesEdge = (i: number, splice: TextSplice) => {
+    if (!splice.reach || splice.visible.start === splice.visible.end) return covers(i, splice);
+    const at = splice.reach.edge === "end" ? splice.visible.end - 1 : splice.visible.start;
+    return sameStyle(i).some((r) => r.start <= at && at < r.end);
+  };
+  /** Whether this range's styling is one the new text could take: over the line for typed text, at the edge for added lines. */
+  const takes = (i: number, splice: TextSplice) => (splice.added ? !afterBreak(splice) && reachesEdge(i, splice) : covers(i, splice));
+  const refuseUnlessCarried = (i: number, splice: TextSplice) => {
+    if (!carriesOver(ranges[i])) throw new AttributeRangeError(boxIndex, "addedLine", splice.lineIndex);
   };
   /**
    * Of the ranges of this one's styling that the splice's new text could
@@ -320,12 +392,13 @@ function mapThrough(
   };
 
   // Added lines landing inside a range: the new lines take it only where it
-  // covers the line they are added beside, and the line's own styling.
+  // covers the line they are added beside, and is styling that carries over.
   for (const splice of splices) {
     if (!splice.added) continue;
     for (const [i, range] of cut.entries()) {
-      if (range.start < splice.start && splice.start < range.end && !covers(i, splice)) {
-        throw new AttributeRangeError(boxIndex, "addedLine", splice.lineIndex);
+      if (range.start < splice.start && splice.start < range.end) {
+        if (!covers(i, splice)) throw new AttributeRangeError(boxIndex, "addedLine", splice.lineIndex);
+        refuseUnlessCarried(i, splice);
       }
     }
   }
@@ -339,8 +412,8 @@ function mapThrough(
         // at: the range that takes them reaches out to them, over the blanks.
         const { reach } = splice;
         if (reach?.edge === edge && x !== splice.start && x >= reach.start && x <= reach.end) {
-          const joined = covers(i, splice) ? joins(i, splice) : undefined;
-          if (joined !== undefined && !ranges[i].caps) throw new AttributeRangeError(boxIndex, "addedLine", splice.lineIndex);
+          const joined = takes(i, splice) ? joins(i, splice) : undefined;
+          if (joined !== undefined) refuseUnlessCarried(i, splice);
           if (joined === "first") return edge === "start" ? splice.start + shift : splice.start + shift + splice.inserted;
         }
         // New text replacing what lies just past this range's end, or just
@@ -360,19 +433,27 @@ function mapThrough(
         // Inside removed text with nothing put in its place: where it was.
         if (splice.inserted === 0) return at;
         // Lines added beside a blank line, where a range runs from text on
-        // their far side up to that line: they fall inside it, whatever its
-        // styling, as between any two lines it covers.
+        // their far side up to that line: they fall inside it, as between
+        // any two lines it covers, if it is styling that carries over.
         if (splice.reach && splice.visible.start === splice.visible.end) {
-          if (splice.reach.edge === "start" && edge === "end" && range.start < splice.start) return at + splice.inserted;
-          if (splice.reach.edge === "end" && edge === "start" && range.end > splice.end) return at;
+          const inside = splice.reach.edge === "start" ? edge === "end" && range.start < splice.start : edge === "start" && range.end > splice.end;
+          if (inside) {
+            refuseUnlessCarried(i, splice);
+            return edge === "end" ? at + splice.inserted : at;
+          }
+        }
+        // Lines added before a database's line: a range over the break
+        // before them -- ending where they go, from the line above -- takes
+        // them in, and every range of the line below stays out.
+        if (afterBreak(splice) && edge === "end" && range.start < x) {
+          refuseUnlessCarried(i, splice);
+          return at + splice.inserted;
         }
         // New text right at this end, or in place of text this end is inside.
-        // Over a whole line, the range it joins takes it in.
-        const joined = covers(i, splice) ? joins(i, splice) : undefined;
-        // An added line takes only All Caps from the line beside it.
-        if (splice.added && joined !== undefined && !ranges[i].caps) {
-          throw new AttributeRangeError(boxIndex, "addedLine", splice.lineIndex);
-        }
+        // Over a whole line -- or for added lines, over the character they
+        // take their styling from -- the range it joins takes it in.
+        const joined = takes(i, splice) ? joins(i, splice) : undefined;
+        if (splice.added && joined !== undefined) refuseUnlessCarried(i, splice);
         if (joined === "first") return edge === "start" ? at : at + splice.inserted;
         // Another range took the new text: this one ends before it, or starts after it.
         if (joined === "other") return edge === "end" && atEdge ? at : at + splice.inserted;
@@ -381,7 +462,8 @@ function mapThrough(
         if (range.start === range.end) return at;
         // A range that only meets the line -- ending where it starts, or
         // starting where it ends -- is not on it, and leaves it out; as does
-        // one on part of a line that lines are added beside.
+        // one that lines are added beside without its covering the
+        // character they take their styling from.
         if (edge === "end" && (x === splice.line.start || splice.added)) return at;
         if (edge === "start" && (x === splice.line.end || splice.added)) return at + splice.inserted;
         throw new AttributeRangeError(boxIndex, atEdge || !removes ? "typedAtEdge" : "replacedAcrossEdge", splice.lineIndex);
@@ -452,12 +534,15 @@ const MOST_NEAR = 12;
  * bringing the next one nearer. So every choice among those is tried, and a
  * line that would come out otherwise than shown in one of them, or a choice
  * that would be refused, refuses the plan (`dependsOnChoice`) before anybody
- * is asked. Throws `AttributeRangeError`.
+ * is asked. `kind` is which ProPresenter the box is written for, which
+ * decides what a line added before another takes. Throws
+ * `AttributeRangeError`.
  */
 export function rangesAfter(
   box: { boxIndex: number; lines: readonly { text: string }[] },
   fixes: readonly LineFix[],
-  ranges: readonly Range[]
+  ranges: readonly Range[],
+  kind: WorkspaceKind
 ): { moved: { start: number; end: number }[]; styling: Map<LineFix, LineStyling>; cutBack: boolean } {
   const mine = fixes.filter((fix) => fix.boxIndex === box.boxIndex);
   const lines = box.lines.map((line) => line.text);
@@ -469,7 +554,7 @@ export function rangesAfter(
   /** Where the ranges go with these fixes in, and what each of them shows. */
   const outcome = (chosen: readonly LineFix[]) => {
     const { after, added, texts } = layout(lines, chosen);
-    const moved = moveRanges(box.boxIndex, lines, after, ranges, styles, texts);
+    const moved = moveRanges(box.boxIndex, lines, after, ranges, styles, texts, kind);
 
     // Where every line lies once the fixes are in, added lines among them.
     const placed = new Map<LineFix | number, { start: number; end: number }>();

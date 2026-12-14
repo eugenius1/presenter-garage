@@ -46,6 +46,16 @@ const PARAGRAPH = new Set([
   "li", "ri", "fi", "sb", "sa", "sl", "slmult", "slleading", "slmaximum", "slminimum", "partightenfactor",
   "tx", "tqr", "tqc", "tqdec", "tb", "keep", "keepn", "widctlpar", "nowidctlpar", "hyphpar", "intbl", "itap",
 ]);
+/**
+ * Whether a control word sets or resets a paragraph's settings, which RTF
+ * applies as they stand where the paragraph ends.
+ */
+export function isParagraphWord(word: string): boolean {
+  return ALIGNMENT.has(word) || PARAGRAPH.has(word) || PARAGRAPH_OTHER.has(word);
+}
+/** Paragraph words this module reads no look from, but that move with a paragraph's end all the same. */
+const PARAGRAPH_OTHER = new Set(["pard", "pardirnatural", "s", "ls", "ilvl", "rtlpar", "ltrpar", "pagebb", "outlinelevel"]);
+
 /** Each a tab stop of its own, so a paragraph can have several. */
 const TAB_STOPS = new Set(["tx", "tqr", "tqc", "tqdec", "tb"]);
 

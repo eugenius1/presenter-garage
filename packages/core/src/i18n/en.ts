@@ -492,7 +492,7 @@ export const en = {
         replacedAcrossEdge:
           "new text would replace where formatting over part of the line starts or ends, and where it starts or ends in the new text is a guess",
         addedLine:
-          "a line would be added beside formatting other than All Caps, or inside formatting that does not cover the line it goes beside, and whether the new line takes it is a guess",
+          "a line would be added where it takes formatting ProPresenter was not seen carrying over to a new line, such as an original font or font size, or inside formatting that does not cover the line it goes beside, and whether the new line takes it is a guess",
         dependsOnChoice:
           "how the formatting falls on a line depends on whether another change at or near it is chosen, so it cannot be shown for every choice; plan those changes separately",
       },
@@ -722,7 +722,7 @@ export const en = {
     stylingMoves: "{attribute} on {before} → on {after}",
     stylingGoes: "{attribute} on {before} goes with the line",
     stylingAdded: "{attribute} on {after}",
-    stylingBeside: "{attribute} on the whole line, as on the line beside it",
+    stylingBeside: "{attribute} on the whole line, taken from the line beside it",
     noneOfIt: "none of it",
     cutBack: "formatting that ran past the end of the text box is cut back to its end, which changes nothing visible",
     // A slide's lines, joined by the line mark, or none.

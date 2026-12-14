@@ -335,7 +335,7 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
       insert: "after",
       before: null,
       after: "sois glorifie",
-      styling: ["All Caps on the whole line, as on the line beside it"],
+      styling: ["All Caps on the whole line, taken from the line beside it"],
     });
 
     const result = (await edit("apply_edits", { planId: planned.planId })).json();
@@ -343,22 +343,22 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
     const { properties } = (asked.at(-1)!.params as { requestedSchema: { properties: Record<string, { description: string }> } }).requestedSchema;
     // What the field says of its change, before the slides around it.
     expect(properties.line1.description.split("\n\n")[0]).toBe(
-      "Added after “sois glorifie”: “sois glorifie”. Styling: All Caps on the whole line, as on the line beside it."
+      "Added after “sois glorifie”: “sois glorifie”. Styling: All Caps on the whole line, taken from the line beside it."
     );
     const read = (await edit("read_presentation", { path: song })).json();
     expect(read.slides[6].textBoxes[0].lines.slice(-2)).toEqual(["sois glorifie", "sois glorifie"]);
   });
 
   it("refuses before anybody is asked a line added beside formatting it would have to guess at", async () => {
-    // A gradient over the whole of a one-line box: whether a new line takes it is not known.
-    const gradient = { __tag: "text_gradient_fill", text_gradient_fill: {} };
-    putPresentation(root, "Gradient", presentationRoot((lines) => [{ start: 0, end: lines.join("\n").length, attribute: gradient }]));
+    // An original font size over the whole of a one-line box, which ProPresenter drops from a box a line is typed in.
+    const size = { __tag: "original_font_size", original_font_size: 55 };
+    putPresentation(root, "Sized", presentationRoot((lines) => [{ start: 0, end: lines.join("\n").length, attribute: size }]));
     const before = asked.length;
     const refused = await edit("plan_edits", byFile({
-      edits: [{ path: "Libraries/Default/Gradient.pro", boxIndex: 4, lineIndex: 0, text: "x2", insert: "after" }],
+      edits: [{ path: "Libraries/Default/Sized.pro", boxIndex: 4, lineIndex: 0, text: "x2", insert: "after" }],
     }));
     expect(refused.isError).toBe(true);
-    expect(refused.text).toMatch(/box 4 line 0: a text box has formatting that cannot be moved .*: a line would be added beside formatting other than All Caps/);
+    expect(refused.text).toMatch(/box 4 line 0: a text box has formatting that cannot be moved .*: a line would be added where it takes formatting ProPresenter was not seen carrying over/);
     expect(asked.length).toBe(before);
   });
 

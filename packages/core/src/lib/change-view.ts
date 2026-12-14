@@ -24,7 +24,7 @@ export type StylingNote =
   | { kind: "moves"; attribute: string; before: string; after: string }
   /** On `before`, which goes with the line removed. */
   | { kind: "goes"; attribute: string; before: string }
-  /** On the whole of a line added, as on the line beside it. */
+  /** On the whole of a line added, taken from the line beside it. */
   | { kind: "likeBeside"; attribute: string }
   /** On `after` of a line added, where that is not the whole of it. */
   | { kind: "added"; attribute: string; after: string }

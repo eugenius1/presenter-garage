@@ -384,6 +384,57 @@ describe("adding a line", () => {
     expect(applyEdits(source, [edit])).toContain("\\qc\\cb3 one\\par new\\par\\pard\\cb3 two");
   });
 
+  // As ProPresenter writes a line styled without its break: the formatting
+  // is switched off before the `\par`, so the break itself is plain. Both
+  // versions type a line added after it in the line's formatting (#84).
+  const closedBeforeBreak = rtf("\\pard\\f1\\b\\i\\ul\\cf2\\cb3 alpha one\\f0\\b0\\i0\\ulnone\\cf0\\cb0 \\par plain two");
+
+  it("after a whole formatted line whose formatting stops before its break, goes in the line's formatting", () => {
+    const fixed = applyEdits(closedBeforeBreak, [insertLineEdit(closedBeforeBreak, extractLines(closedBeforeBreak), 0, "after", "new A")!]);
+    expect(fixed).toContain("\\cb3 alpha one\\par new A\\f0\\b0\\i0\\ulnone\\cf0\\cb0 \\par plain two");
+    expect(extractLines(fixed).map((l) => l.text)).toEqual(["alpha one", "new A", "plain two"]);
+  });
+
+  it("after a line formatted only at its end, goes in that end's formatting", () => {
+    const source = rtf("\\pard plain \\f1\\b\\cf2 one\\f0\\b0\\cf0 \\par two");
+    const fixed = applyEdits(source, [insertLineEdit(source, extractLines(source), 0, "after", "new")!]);
+    expect(fixed).toContain("\\b\\cf2 one\\par new\\f0\\b0\\cf0 \\par two");
+    expect(extractLines(fixed).map((l) => l.text)).toEqual(["plain one", "new", "two"]);
+  });
+
+  it("refuses to go after a line whose paragraph settings stand between its last character and its break", () => {
+    // RTF applies a paragraph's settings as they stand where it ends: written
+    // before the `\\qr`, the new break would centre "Above" and right-align the new line.
+    const source = "{\\rtf1\\qc Above\\qr \\par}";
+    expect(insertLineEdit(source, extractLines(source), 0, "after", "new")).toBeNull();
+    // At the end of the last line too, where no break follows.
+    const last = "{\\rtf1\\qc one\\par two\\qr }";
+    expect(insertLineEdit(last, extractLines(last), 1, "after", "new")).toBeNull();
+    // Nor where a group closed before the break set one: the new break would end "Above" inside it, right-aligned.
+    for (const grouped of ["{\\rtf1\\qc {\\qr Above}\\par}", "{\\rtf1\\qc {\\pard\\qr {\\b Above}}\\par two}"]) {
+      expect(insertLineEdit(grouped, extractLines(grouped), 0, "after", "new"), grouped).toBeNull();
+    }
+    // A group of character settings closed there still takes the line, inside it.
+    const bold = "{\\rtf1\\qc {\\b Above}\\par two}";
+    expect(applyEdits(bold, [insertLineEdit(bold, extractLines(bold), 0, "after", "new")!])).toBe("{\\rtf1\\qc {\\b Above\\par new}\\par two}");
+    // Character settings there are what it goes before, on purpose.
+    expect(insertLineEdit(closedBeforeBreak, extractLines(closedBeforeBreak), 0, "after", "new")).not.toBeNull();
+    // A line added before the next one still goes, after the break.
+    expect(add(source, 0, "before", ["new"])).toEqual(["new", "Above"]);
+  });
+
+  it("before a line of a database, goes at the break above in the break's formatting, plain under a plain one", () => {
+    const source = rtf("\\pard plain one\\par \\f1\\b\\cb3 alpha two\\f0\\b0\\cb0 \\par three");
+    const lines = extractLines(source);
+    const edit = insertLineEdit(source, lines, 1, "before", "new", "database")!;
+    expect(edit.start).toBe(lines[0].breakStart);
+    expect(applyEdits(source, [edit])).toContain("plain one\\par new\\par \\f1\\b\\cb3 alpha two");
+    // Above a formatted line whose formatting stops before its break, the break's: plain.
+    const below = rtf("\\pard\\f1\\b\\cb3 alpha one\\f0\\b0\\cb0 \\par plain two");
+    const fixed = applyEdits(below, [insertLineEdit(below, extractLines(below), 1, "before", "new", "database")!]);
+    expect(fixed).toContain("alpha one\\f0\\b0\\cb0 \\par new\\par plain two");
+  });
+
   it("goes after a line's formatting when added before it, so it starts as that line does", () => {
     const source = rtf("\\pard\\cb3 one\\par\\pard\\qc\\cb3 two");
     const fixed = applyEdits(source, [insertLineEdit(source, extractLines(source), 1, "before", "new")!]);
@@ -689,11 +740,25 @@ describe("planning line edits on a presentation", () => {
     // Stale: the box changed since the plan, so its offsets describe nothing.
     const moved = applyFixes(bytes(), planLineEdits(doc(), [{ boxIndex: 0, lineIndex: 1, text: "Elsewhere" }]));
     expect(() => applyFixes(moved, fixes)).toThrow(new FixError("stale"));
-    // Read back: a splice that does not give what was promised is not written.
+    // A splice other than the one that adds that line, where that line goes, is not written.
     const wrong = fixes.map((fix) => ({ ...fix, edits: [{ ...fix.edits[0], insert: "\\par different" }] }));
-    expect(() => applyFixes(bytes(), wrong)).toThrow(new FixError("verifyFailed"));
+    expect(() => applyFixes(bytes(), wrong)).toThrow(new FixError("stale"));
+    // A line said to go before whose splice puts it after is not where a line added before goes, in this kind of workspace.
     const promisedElsewhere = fixes.map((fix) => ({ ...fix, insert: "before" as const }));
-    expect(() => applyFixes(bytes(), promisedElsewhere)).toThrow(new FixError("verifyFailed"));
+    expect(() => applyFixes(bytes(), promisedElsewhere)).toThrow(new FixError("stale"));
+    // Nor the other way round.
+    const before = planLineEdits(doc(), [{ boxIndex: 0, lineIndex: 0, text: "added", insert: "before" }]);
+    expect(() => applyFixes(bytes(), before.map((fix) => ({ ...fix, insert: "after" as const })))).toThrow(new FixError("stale"));
+  });
+
+  it("writes a line added after one that is also lengthened, whatever order the fixes come in", () => {
+    const text = doc().textBoxes[0].lines[0].text;
+    const fixes = planLineEdits(doc(), [
+      { boxIndex: 0, lineIndex: 0, text: `${text} more` },
+      { boxIndex: 0, lineIndex: 0, text: "added", insert: "after" },
+    ]);
+    const lines = (bytes: Uint8Array) => readPresentation(decodePresentation(bytes)).textBoxes[0].lines.map((l) => l.text);
+    expect(lines(applyFixes(bytes(), [...fixes].reverse())).slice(0, 2)).toEqual([`${text} more`, "added"]);
   });
 
   it("is refused as stale against a file that changed since it was planned", () => {

@@ -485,8 +485,8 @@ describe("moveRanges with added lines", () => {
     ]);
   });
 
-  it("refuses a range other than a capitalization that ends where the line does", () => {
-    const plain = perLine.map(({ start, end }) => ({ start, end }));
+  it("refuses a range of styling that does not carry over that ends where the line does", () => {
+    const plain = perLine.map(({ start, end }) => ({ start, end, kind: "original_font" }));
     try {
       moveRanges(4, lines, lines, plain, undefined, added(1, "after", "x2"));
       expect.unreachable();
@@ -494,8 +494,12 @@ describe("moveRanges with added lines", () => {
       expect(e).toBeInstanceOf(AttributeRangeError);
       expect((e as AttributeRangeError).reason).toBe("addedLine");
     }
-    // One that covers both the line and the next takes the new line between them without a guess.
-    expect(moveRanges(4, lines, lines, [{ start: 13, end: 42 }], undefined, added(1, "after", "x2"))).toEqual([{ start: 13, end: 45 }]);
+    // One that covers both the line and the next takes the new line between them without a guess, if it carries over.
+    const gradient = { start: 13, end: 42, kind: "text_gradient_fill" };
+    expect(moveRanges(4, lines, lines, [gradient], undefined, added(1, "after", "x2"))).toEqual([{ start: 13, end: 45 }]);
+    expect(() => moveRanges(4, lines, lines, [{ ...gradient, kind: "original_font" }], undefined, added(1, "after", "x2"))).toThrow(
+      new AttributeRangeError(4, "addedLine", 1)
+    );
   });
 
   it("leaves a range that only meets the line out of a line added after it", () => {
@@ -513,10 +517,14 @@ describe("moveRanges with added lines", () => {
     );
   });
 
-  it("leaves a range on part of the line out of the lines added beside it", () => {
-    // All Caps on "nom," only, at the end of line 0.
+  it("widens a range over a line's end over the lines added after it, and leaves one short of the end out", () => {
+    // All Caps on "nom," only, at the end of line 0: ProPresenter types the new line in it (#84).
     expect(moveRanges(4, lines, lines, [{ start: 8, end: 12, caps: true }], undefined, added(0, "after", "x2"))).toEqual([
-      { start: 8, end: 12 },
+      { start: 8, end: 15 },
+    ]);
+    // On "Que" only: the new line is typed after "nom,", which is not in capitals.
+    expect(moveRanges(4, lines, lines, [{ start: 0, end: 3, caps: true }], undefined, added(0, "after", "x2"))).toEqual([
+      { start: 0, end: 3 },
     ]);
   });
 
@@ -574,13 +582,27 @@ describe("moveRanges with added lines", () => {
     ]);
   });
 
-  it("puts lines added at an empty line inside a range over it and its neighbours, whatever the styling", () => {
+  it("puts lines added at an empty line inside a range over it and its neighbours, of styling that carries over", () => {
     // Title Case over a whole box ending in an empty line: a line added before that line is inside it.
+    const titled = { start: 0, end: 13, kind: "capitalization", value: 3 };
     const box = ["Que ton nom,", ""];
-    expect(moveRanges(0, box, box, [{ start: 0, end: 13 }], undefined, added(1, "before", "x2"))).toEqual([{ start: 0, end: 16 }]);
+    expect(moveRanges(0, box, box, [titled], undefined, added(1, "before", "x2"))).toEqual([{ start: 0, end: 16 }]);
     // And one starting at an empty first line, a line added after it.
     const first = ["", "Que ton nom,"];
-    expect(moveRanges(0, first, first, [{ start: 0, end: 13 }], undefined, added(0, "after", "x2"))).toEqual([{ start: 0, end: 16 }]);
+    expect(moveRanges(0, first, first, [titled], undefined, added(0, "after", "x2"))).toEqual([{ start: 0, end: 16 }]);
+    // An original font is never stretched over a new line.
+    expect(() => moveRanges(0, box, box, [{ ...titled, kind: "original_font" }], undefined, added(1, "before", "x2"))).toThrow(
+      new AttributeRangeError(0, "addedLine", 1)
+    );
+  });
+
+  it("refuses lines added on both sides of an empty line of a database, unless the box has no ranges", () => {
+    const box = ["Que ton nom,", "", "sois glorifie"];
+    const both = new Map([[1, { before: ["a"], after: ["b"] }]]);
+    expect(() => moveRanges(0, box, box, [{ start: 0, end: 12, caps: true }], undefined, both, "database")).toThrow(
+      new AttributeRangeError(0, "addedLine", 1)
+    );
+    expect(moveRanges(0, box, box, [], undefined, both, "database")).toEqual([]);
   });
 
   it("refuses lines added beside a line that goes", () => {

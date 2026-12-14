@@ -181,7 +181,8 @@ export async function planFiles(
     let fixes: LineFix[] = [];
     let changes: StructureChange[] = [];
     try {
-      if (wanted.lines.length > 0) fixes = planLineEdits(doc, wanted.lines);
+      // A database's lines added before another take the break above's formatting, as ProPresenter 22 types them.
+      if (wanted.lines.length > 0) fixes = planLineEdits(doc, wanted.lines, read.root !== undefined ? "database" : "folder");
       if (wanted.structure.length > 0) changes = planStructure(raw, wanted.structure, config);
     } catch (e) {
       if (e instanceof StructureError) {
