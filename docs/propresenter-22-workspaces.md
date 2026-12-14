@@ -27,9 +27,31 @@ On first launch a one-time dialog offers **Upgrade Workspace**. Choosing it:
   Windows, and copies the media into it;
 - converts every document into the new format.
 
-The `userWorkspaces` preference in `com.renewedvision.propresenter` still
-names the old folder afterwards. Only the registry below says which workspace
-is in use.
+ProPresenter 20 and 21 record which of their workspaces is open, and the
+upgrade leaves that record naming the old folder. Only the registry below
+says which workspace is in use once there is one; the record is read only
+where there is none (`packages/node/src/recorded-workspaces.ts`):
+
+- **macOS**: the `userWorkspaces` preference in
+  `com.renewedvision.propresenter`, a data value holding JSON:
+  `[{ "isActive": true, "name": "…", "url": "file:///…/" }]`, the open one
+  marked `isActive` (20.0.1). `applicationShowDirectory` beside it names the
+  same folder as a `~/` path. ProPresenter 22 shares the preferences domain
+  and was not seen to change either.
+- **Windows**: `PathSettings.proPaths` beside the workspaces, one line,
+  `Workspaces=["…"];`. Each entry is a JSON object escaped as a string
+  twice over, so a quote reads `\\u0022` and a backslash in a path eight
+  backslashes; decoded: `Name`, `Active`, `Path` (with a trailing `\`),
+  `CloudId`, `WorkspaceSizeInBytes`, `WorkspaceType`, `LastModified` and
+  `MinimumRequiredAppVersion`. ProPresenter 22 reads it as its "legacy
+  Windows preferences", for the upgrade. The one copy seen was from a
+  computer already on 22; one from 20 or 21 has not been seen.
+
+`WorkspaceType` is still not known for certain. The copy seen had `1` for a
+local workspace. ProPresenter 22's analytics define a `WorkspaceType` enum of
+their own, `LOCAL = 0`, `CLOUD_UNDOWNLOADED = 1`, `CLOUD_DOWNLOADED = 2`,
+which that `1` does not fit, so the file's is another enum; nothing read
+here depends on it.
 
 **File → Export → Legacy Workspace** writes the old layout back out, for
 anyone who needs `.pro` files again.
@@ -125,8 +147,12 @@ the test fixtures are held to this list).
 | `LibraryData` | `Libraries/LibraryData` |
 | `Workspace`, `Stage`, `Groups`, `Macros`, `Props`, `Timers`, `Messages`, `Labels`, `ClearGroups`, `KeyMappings`, `TestPatterns`, `CommunicationDevices`, `Ccli`, `Calendar` | `Configuration/*` |
 
-Some kinds have a second row with `scope = 1`. For `PlaylistLibrary` it holds
-which playlist folders are expanded on this computer, and nothing else.
+Some kinds have a second row with `scope = 1`, kept for this computer alone:
+`Workspace` (its screens, looks, recording and audio and video inputs),
+`Timers`, `Messages`, `TestPatterns`, `CommunicationDevices`, and for
+`PlaylistLibrary`, `PlaylistMedia` and `PlaylistAudio` which playlist
+folders are expanded (`node_states`). No presentation has one. None of them
+holds a date, or names a presentation.
 
 A workspace that has been searched in also has `presentation_search`, an FTS5
 index of each presentation's name, text, notes and CCLI fields. ProPresenter
@@ -205,7 +231,8 @@ And these in particular documents:
   `video.file.local_url` (or `image`, `audio`). New beside it: `asset_id`,
   `identity_schema_version` and `source`.
 - **Dates.** `last_date_used`, `last_modified_date` and `application_info`
-  are not in a presentation any more, and have not been found elsewhere.
+  are not in a presentation any more, and nothing else records when a song
+  was last shown: see *Dates* below.
 - **The configured macros.** `Macros` holds each macro inside its
   collection, under the collection's `macros`, where the old
   `Configuration/Macros` listed every macro at the top and had each
@@ -282,6 +309,72 @@ and three of a Cloud test one:
   with this computer's own peer. ProPresenter's own operations
   (`ImportAndAttachMedia`) each use a fresh peer, as ours do.
 
+## Dates
+
+A `.pro` file says when it was last shown (`last_date_used`) and last
+edited (`last_modified_date`). ProPresenter 22 still has both in its
+schema, and its interface code still has a `lastDateUsed`, but no
+presentation of three workspaces on one Mac carried either -- 474 of a
+local one, 1,199 of a Cloud one used for services every week for three
+weeks, and 10 of a test one
+([#61](https://github.com/eugenius1/presenter-garage/issues/61)). Where else
+was looked, all read only and from copies:
+
+- **The rows kept for this computer alone** (`scope = 1`, above): settings
+  and which playlist folders are expanded. No dates, no presentations.
+- **`updated_at_ms`** is when this computer last wrote the row, for any
+  reason. In the Cloud workspace most rows are dated the day it was
+  downloaded, weeks after the last change in them; in the others, seconds
+  after the last change, whatever made it. So it dates the upgrade, a
+  download, or opening a song as readily as an edit, and is not when the
+  song was edited.
+- **Loro's change times** date edits, and are what a song's last edit is
+  read from (`isEdit()`, *A presentation's history* above). Showing a song
+  seems to write nothing: the Cloud workspace's three weeks of services
+  left six changes that only record the arrangement a song was opened on,
+  against 452 edits, and none of its songs more than one such change.
+- **`workspace_operation_receipts`**: one row per write ProPresenter made
+  to a document (`patch`, or `import-legacy-document-batch`), with
+  `created_at_ms`. They follow the same writes as `updated_at_ms`, and not
+  every song has one.
+- **The other tables** (`workspace_metadata`, the cutover and quarantine
+  tables, `presentation_search`), **the registry**, `imprint.cloud`,
+  `media-projection-cache-v1.json` and ProPresenter's preferences:
+  no dates of use. The preferences keep `recentThemes` and
+  `recentTransitions`, and nothing for presentations.
+
+Then ProPresenter 22.0.1 itself, on a Mac, with a throwaway song in a test
+Cloud workspace, the store read from a copy with ProPresenter quit before
+and after each step. Opening the song, opening it again after another, and
+showing one of its slides live changed nothing in it: neither its
+`updated_at_ms` nor its history. The only new receipts were the Workspace
+document's, one per launch, and the playlist library's. Nor does its
+interface show a date of use anywhere looked: the presentation list (it has
+no columns), a song's menu in the library and in a playlist, the View and
+Presentation menus, the search panel and the editor's Presentation tab.
+Settings and the media bin were not searched. A song's first opening does
+seem to write one change, setting `selected_arrangement` where none was
+selected; that records a choice, not a use.
+
+So when a presentation was last shown is not kept, on disk or, as far as
+was seen, in ProPresenter
+([#61](https://github.com/eugenius1/presenter-garage/issues/61#issuecomment-7674944440)).
+When it was last edited is roughly known, from its history.
+`groupRevisions()` puts a presentation's changes in causal order and joins
+each to the revision of the change just before it only when the two came
+from the same computer, carry the same message (none, for a person's edit or
+opening) and so have the same author, and the later is stamped no more than
+ten minutes after the earlier; otherwise the change starts a new revision.
+So an edit and an opening on one computer, at most ten minutes apart with no
+change between them, share a revision. A revision runs from its first
+change to its last, so where the opening came after the edit the revision
+ends at the opening, and the edit's own time is not shown. Any change
+between them keeps them apart, whether from another computer or carrying a
+message of its own, as ProPresenter's named steps and Presenter Garage's
+edits do. The MCP server refuses to filter or
+sort a workspace's presentations by use (`listPresentations()`), rather than
+report every song as never shown.
+
 ## How it was checked
 
 Two workspaces, each read from its new database and from the folder it was
@@ -314,4 +407,4 @@ The comparison is a test, skipped without a real workspace to run it on: see
   [propresenter-22-writing.md](propresenter-22-writing.md).
 - **The web app.** A browser picking a v22 workspace folder finds no `.pro`
   files. Only the MCP server reads one so far.
-- **When a song was last shown.** See *Dates* above.
+- **When a song was last shown.** Not kept: see *Dates*.

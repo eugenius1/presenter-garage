@@ -148,8 +148,9 @@ presenter-garage <command> --help says what a command does and every option
 it takes.
 
 A source is a folder of .pro files, a ProPresenter 22 workspace folder, or
-"active" (the workspace ProPresenter has open). Sources are called a and b,
-in the order given; to name one, put a label in front:
+"active" (the workspace ProPresenter has open: version 22's, or with no
+version 22 workspace, the one version 20 or 21 records). Sources are called
+a and b, in the order given; to name one, put a label in front:
   annex=private/machines/annex   main=active
 A presentation, file or folder after a source is a path inside it, as ls
 lists it (Chants/Gloire.pro); every other path is from the folder the

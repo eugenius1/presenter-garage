@@ -155,14 +155,17 @@ export async function listPresentations(
     return { total: presentations.length, truncated, presentations };
   }
 
-  // A v22 database does not keep these dates in the presentation, and
-  // nowhere else they might be has been found. Answering from their absence
-  // would report every song as never shown.
+  // ProPresenter 22 keeps no date of use, in the presentation or anywhere
+  // else in the workspace (docs/propresenter-22-workspaces.md, *Dates*).
+  // Answering from its absence would report every song as never shown.
   for (const file of named) {
     if (await isInDatabase(file)) {
       throw new UserError(
-        "A ProPresenter 22 workspace does not record in a presentation when it was last shown, " +
-          "so presentations cannot be filtered or sorted by use. List them without `notUsedSince`, `usedSince` or `sort`."
+        "A ProPresenter 22 workspace does not record when a presentation was last shown, in the presentation or " +
+          "anywhere else, so presentations cannot be filtered or sorted by use. List them without `notUsedSince`, " +
+          "`usedSince` or `sort`. Its history says roughly when it was edited: read_presentation with `revisions`, " +
+          "where an edit and an opening on one computer, at most ten minutes apart with no other change between them, " +
+          "share one revision."
       );
     }
   }

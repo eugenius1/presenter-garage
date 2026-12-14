@@ -32,6 +32,7 @@ export const listPresentationsOp = defineOperation({
     "returns ProPresenter's own `lastUsed` and `lastModified`, but is much slower: that date is stored inside each file, so " +
     "every presentation the name filter leaves is read and decoded -- about a second per 500 files on a local disk, far " +
     "longer on a network or cloud-synced folder. A plain listing only reads file names and is near-instant. " +
+    "A ProPresenter 22 workspace keeps no date of use at all, so these are refused there. " +
     "With `text` instead, finds a phrase in the slide text of every presentation (or of `folder`), ignoring case and " +
     "accents, and answers `matches`: the file, slide, group, box and line of each, the addresses plan_edits takes. " +
     CREATION_DATE_NOTE,

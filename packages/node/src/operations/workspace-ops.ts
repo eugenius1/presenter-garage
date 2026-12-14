@@ -79,7 +79,8 @@ export const findWorkspaces = defineOperation({
   description:
     "Find the ProPresenter workspaces on this computer, where ProPresenter keeps them: the ProPresenter 22 " +
     "workspaces in its registry (each with its name, whether it is Cloud, whether ProPresenter has it open, and " +
-    "whether its folder is still there), the folder workspaces ProPresenter 20 and 21 made, and Documents/ProPresenter. " +
+    "whether its folder is still there), the folder workspaces ProPresenter 20 and 21 made, the workspaces ProPresenter 20 " +
+    "or 21 records with the one it has open (stale once ProPresenter 22 has registered any), and Documents/ProPresenter. " +
     "Hand a path to switch_workspace or compare_workspaces.",
   input: {},
   touches: "reads",

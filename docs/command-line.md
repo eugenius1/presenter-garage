@@ -28,7 +28,9 @@ one version has is never proposed for dropping: it is kept, and the song is
 left for you to decide. It never writes to a workspace.
 
 A source is a folder of `.pro` files, a ProPresenter 22 workspace folder, or
-`active` (the workspace ProPresenter has open). The two are called `a` and
+`active` (the workspace ProPresenter has open: ProPresenter 22's, or on a
+computer with no ProPresenter 22 workspace, the one ProPresenter 20 or 21
+says it has open). The two are called `a` and
 `b`, in the order given, in the report, in the folders of text it writes
 and to `--prefer`; to call one something else, put a label in front, as
 `annex=/path/to/ProPresenter/Libraries main=active`. Songs

@@ -77,7 +77,9 @@ The folder has moved twice since. **ProPresenter 20** introduced workspaces,
 and one made there is a folder of the same files somewhere else: under
 `Library/Application Support/RenewedVision/ProPresenter/UserWorkspaces` on
 macOS and `%appdata%\RenewedVision\ProPresenter\LocalWorkspaces` on Windows.
-Give the server that folder and it reads it like any other.
+Give the server that folder and it reads it like any other. Started with no
+folder, it reads the one ProPresenter 20 or 21 says it has open, before
+`Documents/ProPresenter`.
 
 **ProPresenter 22** changed the format as well. A workspace is now a database
 under `Library/Application Support/RenewedVision/ProPresenter/Workspaces`, and
