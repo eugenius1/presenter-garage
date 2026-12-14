@@ -1,15 +1,24 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { PresentationReport, TextIssueKind } from "@presenter-garage/core/lib/presentation";
 import { useI18n } from "../../i18n";
 import type { ContextSlide } from "@presenter-garage/core/lib/slide-context";
-import { reviewRuns, type ReviewSlide, type Row } from "./rows";
+import { canFix, isMacroRow, reviewRuns, type MacroRow, type ReviewSlide, type Row, type ShownRow } from "./rows";
 import { visibleWhitespace } from "@presenter-garage/core/lib/whitespace";
+import { wordsFor } from "@presenter-garage/core/lib/change-words";
+import { shownAs } from "@presenter-garage/core/lib/macro-fixes";
 import { Becomes, ContextLine, LineText, SlideBlock } from "@presenter-garage/ui/slides";
+import { ChangeText, FoldableSong, FoldAllButtons } from "@presenter-garage/ui/collapse";
+import { useFolded } from "@presenter-garage/ui/folded";
 
 /**
  * Every line with something wrong, file by file, each one as it is and as it
  * would read, with a tick box on every line a fix exists for, among the
- * slides around it. The run writes only the lines left ticked.
+ * slides around it; and every macro a team's rules found a slide lacks,
+ * with what the rule found and the change adding it, said as the MCP
+ * server's review page says it, ticked the same way. The run writes only
+ * the lines and macros left ticked. Each file
+ * can be folded away, and all at once, its heading still saying how many
+ * lines it has and how many are ticked; folding unticks nothing.
  */
 export function FindingsCard({
   withIssues,
@@ -36,7 +45,7 @@ export function FindingsCard({
   active: ReadonlySet<TextIssueKind>;
   countOf: (kind: TextIssueKind) => number;
   onToggleKind: (kind: TextIssueKind) => void;
-  rows: ReadonlyMap<string, Row[]>;
+  rows: ReadonlyMap<string, ShownRow[]>;
   /** The slides around a file's findings, shown with its rows to read them by. */
   contextOf: (filename: string) => readonly ContextSlide[];
   /** The lines the reader has taken out of the run. */
@@ -49,6 +58,7 @@ export function FindingsCard({
 }) {
   const { t, f, num, plural } = useI18n();
   const p = t.tools.presentations;
+  const folded = useFolded();
 
   return (
     <div className="card">
@@ -76,53 +86,73 @@ export function FindingsCard({
         ))}
       </div>
 
+      {withIssues.length > 0 && (
+        <div className="review-actions">
+          <FoldAllButtons onFold={() => folded.foldAll(withIssues.map((report) => report.filename))} onOpen={folded.openAll} />
+        </div>
+      )}
+
       {withIssues.map((report) => {
         const lines = rows.get(report.filename) ?? [];
-        const fixable = lines.filter((row) => row.fix);
-        const allOn = fixable.length > 0 && fixable.every((row) => !excluded.has(row.key));
+        const fixable = lines.filter(canFix);
+        const ticked = fixable.filter((row) => !excluded.has(row.key)).length;
+        const allOn = fixable.length > 0 && ticked === fixable.length;
 
         return (
           <div className="finding" key={report.filename}>
-            <h3>
-              {showFolders && (
-                <span className="finding-folder">{folderLabel(report.filename)}</span>
+            <FoldableSong
+              heading="h3"
+              name={
+                <>
+                  {showFolders && <span className="finding-folder">{folderLabel(report.filename)}</span>}
+                  {report.name || report.filename}
+                </>
+              }
+              counts={
+                <>
+                  <span className="count-badge">{report.error ? "!" : num(lines.length)}</span>
+                  {fixable.length > 0 && (
+                    <span className="song-counts">{plural(p.tickedFixes, fixable.length, { ticked: num(ticked) })}</span>
+                  )}
+                </>
+              }
+              folded={folded.isFolded(report.filename)}
+              onToggle={() => folded.toggle(report.filename)}
+            >
+              <p className="why">
+                {report.error
+                  ? report.error === "unreadable"
+                    ? f(p.problems.unreadable, { reason: report.errorDetail ?? "" })
+                    : p.problems[report.error]
+                  : f(p.slidesAndBoxes, {
+                      slides: num(report.slideCount),
+                      empty: num(report.emptyTextBoxes),
+                    })}
+              </p>
+
+              {fixable.length > 0 && (
+                <label className="option">
+                  <input
+                    type="checkbox"
+                    checked={allOn}
+                    onChange={(e) => onSetFileSelected(report.filename, e.target.checked)}
+                    disabled={running}
+                  />
+                  <span>{p.selectFile}</span>
+                </label>
               )}
-              {report.name || report.filename}
-              <span className="count-badge">{report.error ? "!" : num(lines.length)}</span>
-            </h3>
-            <p className="why">
-              {report.error
-                ? report.error === "unreadable"
-                  ? f(p.problems.unreadable, { reason: report.errorDetail ?? "" })
-                  : p.problems[report.error]
-                : f(p.slidesAndBoxes, {
-                    slides: num(report.slideCount),
-                    empty: num(report.emptyTextBoxes),
-                  })}
-            </p>
 
-            {fixable.length > 0 && (
-              <label className="option">
-                <input
-                  type="checkbox"
-                  checked={allOn}
-                  onChange={(e) => onSetFileSelected(report.filename, e.target.checked)}
-                  disabled={running}
+              {!report.error && (
+                <Review
+                  rows={lines}
+                  context={contextOf(report.filename)}
+                  slideCount={report.slideCount}
+                  excluded={excluded}
+                  running={running}
+                  onToggleRow={onToggleRow}
                 />
-                <span>{p.selectFile}</span>
-              </label>
-            )}
-
-            {!report.error && (
-              <Review
-                rows={lines}
-                context={contextOf(report.filename)}
-                slideCount={report.slideCount}
-                excluded={excluded}
-                running={running}
-                onToggleRow={onToggleRow}
-              />
-            )}
+              )}
+            </FoldableSong>
           </div>
         );
       })}
@@ -144,7 +174,7 @@ function Review({
   running,
   onToggleRow,
 }: {
-  rows: Row[];
+  rows: ShownRow[];
   context: readonly ContextSlide[];
   slideCount: number;
   excluded: ReadonlySet<string>;
@@ -152,9 +182,12 @@ function Review({
   onToggleRow: (key: string) => void;
 }) {
   const { runs, stray } = reviewRuns(rows, context, slideCount);
-  const item = (row: Row) => (
-    <FindingRow key={row.key} row={row} checked={!excluded.has(row.key)} running={running} onToggle={onToggleRow} />
-  );
+  const item = (row: ShownRow) =>
+    isMacroRow(row) ? (
+      <MacroFixRow key={row.key} row={row} checked={!excluded.has(row.key)} running={running} onToggle={onToggleRow} />
+    ) : (
+      <FindingRow key={row.key} row={row} checked={!excluded.has(row.key)} running={running} onToggle={onToggleRow} />
+    );
   return (
     <>
       {runs.map((run) => (
@@ -170,7 +203,7 @@ function Review({
 }
 
 /** One slide of a run, drawn as the review page draws one, a row in place of each line it is about. */
-function ContextSlideView({ slide, item }: { slide: ReviewSlide; item: (row: Row) => ReactNode }) {
+function ContextSlideView({ slide, item }: { slide: ReviewSlide; item: (row: ShownRow) => ReactNode }) {
   const { t, f } = useI18n();
   const p = t.tools.presentations;
   return (
@@ -243,6 +276,60 @@ function FindingRow({
         <Becomes text={row.fix.after === null ? null : visibleWhitespace(row.fix.after)} />
       ) : (
         <div className="why">{p.noFixFor}</div>
+      )}
+    </li>
+  );
+}
+
+/**
+ * A macro a team's rule found the slide lacks: the change adding it, with a
+ * tick box, or why no change can be made. What else the rule found is in
+ * the team's rules' own list, not said twice here.
+ */
+function MacroFixRow({
+  row,
+  checked,
+  running,
+  onToggle,
+}: {
+  row: MacroRow;
+  checked: boolean;
+  running: boolean;
+  onToggle: (key: string) => void;
+}) {
+  const { t, f, num, lang } = useI18n();
+  const p = t.tools.presentations;
+  const words = useMemo(() => wordsFor(lang), [lang]);
+  const quoted = `${t.change.quoteOpen}${row.macro}${t.change.quoteClose}`;
+  return (
+    <li className="finding-row">
+      <div className="fix-head">
+        {row.change && (
+          <input
+            type="checkbox"
+            aria-label={`${f(p.slide, { n: num(row.slideIndex + 1) })} ${f(p.macroFix.label, { name: row.macro })}`}
+            checked={checked}
+            onChange={() => onToggle(row.key)}
+            disabled={running}
+          />
+        )}
+        <span>
+          <span className="tag added">{p.macroFix.tag}</span>{" "}
+          <span className="node-count">
+            {f(p.slide, { n: num(row.slideIndex + 1) })}
+            {row.groupName ? ` · ${row.groupName}` : ""}
+          </span>
+        </span>
+      </div>
+      {row.change ? (
+        <ChangeText said={words.describeChange(shownAs(row.change))} />
+      ) : (
+        <div className="why">
+          {/* Already there but switched off: adding it again would put it on the slide twice. */}
+          {row.refusal === "unchanged"
+            ? f(p.macroFix.off, { name: quoted })
+            : f(p.macroFix.none, { name: quoted, reason: p.structureRefusals[row.refusal!] })}
+        </div>
       )}
     </li>
   );

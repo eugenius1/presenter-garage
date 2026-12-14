@@ -25,8 +25,9 @@ whole document before it plus exactly the planned operations.
   as paths into a keyed form of the message (`keyed()` in
   `packages/core/src/lib/footprint.ts`). In that form `cues` and `cue_groups`
   are maps by uuid with their order kept under `#order` (one without a uuid
-  of its own keyed by its place among those), so one edit's
-  footprint does not shift when another edit adds or removes a cue. A key a
+  of its own keyed by its place among those), and so are each cue's
+  `actions`, so one edit's footprint does not shift when another edit adds
+  or removes a cue, or an action of the same cue. A key a
   footprint takes out of a map is taken out of its order too.
   - a line: its box's `rtf_data` and the ranges of its custom attributes;
   - a group renamed: the group's name, colour and the configured group it
@@ -34,6 +35,7 @@ whole document before it plus exactly the planned operations.
   - a macro swapped: the macro fields of that action, not whether it is
     enabled;
   - a macro added: the new action;
+  - a macro taken off: its action;
   - a slide moved: the `cue_identifiers` of the group it leaves and the group
     it joins;
   - a slide copied or added: the new cue, and its group's `cue_identifiers`;

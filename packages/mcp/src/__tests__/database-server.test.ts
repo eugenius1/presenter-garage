@@ -26,7 +26,7 @@ import { openRoots } from "@presenter-garage/node/workspace";
 import { applyPlan as applyAcross, planSlideEdits, PlanStore } from "@presenter-garage/node/edits";
 import { createWritableWorkspace, presentationRoot, putPresentation } from "@presenter-garage/node/__tests__/database-writable";
 import { createI18n } from "@presenter-garage/core/i18n/core";
-import { callTool, connect } from "./connect";
+import { callTool, connect, byFile } from "./connect";
 
 /**
  * The server pointed at a ProPresenter 22 workspace, end to end: the same
@@ -255,9 +255,9 @@ suite("a ProPresenter 22 workspace through the server", () => {
 
   it("refuses to plan an edit in a database whose format it cannot check", async () => {
     // This one has no registry beside it, so nothing says which format it is.
-    const refused = await call("plan_edits", {
+    const refused = await call("plan_edits", byFile({
       edits: [{ path: "Libraries/Default/Amazing Grace.pro", slideIndex: 0, boxIndex: 0, lineIndex: 0, text: "Changed" }],
-    });
+    }));
     expect(refused.isError).toBe(true);
     expect(refused.text).toMatch(/no registry-v1\.sqlite3 beside it/);
   });
@@ -310,7 +310,7 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
 
   it("plans, asks the person, writes, and reads back what was promised", async () => {
     const song = "Libraries/Default/Song.pro";
-    const planned = (await edit("plan_edits", { edits: [{ path: song, boxIndex: 6, lineIndex: 0, text: "Que ton nom" }] })).json();
+    const planned = (await edit("plan_edits", byFile({ edits: [{ path: song, boxIndex: 6, lineIndex: 0, text: "Que ton nom" }] }))).json();
     expect(planned.files[0].lines[0]).toMatchObject({ before: "Que ton nom,", after: "Que ton nom" });
 
     const result = (await edit("apply_edits", { planId: planned.planId })).json();
@@ -326,7 +326,7 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
   it("adds a line, widening the All Caps range of the line it copies", async () => {
     const song = "Libraries/Default/Song.pro";
     const planned = (
-      await edit("plan_edits", { edits: [{ path: song, boxIndex: 6, lineIndex: 2, text: "sois glorifie", insert: "after" }] })
+      await edit("plan_edits", byFile({ edits: [{ path: song, boxIndex: 6, lineIndex: 2, text: "sois glorifie", insert: "after" }] }))
     ).json();
     expect(planned.files[0].lines[0]).toMatchObject({
       lineIndex: 2,
@@ -352,9 +352,9 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
     const size = { __tag: "original_font_size", original_font_size: 55 };
     putPresentation(root, "Sized", presentationRoot((lines) => [{ start: 0, end: lines.join("\n").length, attribute: size }]));
     const before = asked.length;
-    const refused = await edit("plan_edits", {
+    const refused = await edit("plan_edits", byFile({
       edits: [{ path: "Libraries/Default/Sized.pro", boxIndex: 4, lineIndex: 0, text: "x2", insert: "after" }],
-    });
+    }));
     expect(refused.isError).toBe(true);
     expect(refused.text).toMatch(/box 4 line 0: a text box has formatting that cannot be moved .*: a line would be added where it takes formatting ProPresenter was not seen carrying over/);
     expect(asked.length).toBe(before);
@@ -362,7 +362,7 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
 
   it("shows the person what each change does to the styling on its line, and writes it", async () => {
     const styled = "Libraries/Default/Styled.pro";
-    const planned = (await edit("plan_edits", { edits: [{ path: styled, boxIndex: 6, lineIndex: 0, text: "Que ton nom" }] })).json();
+    const planned = (await edit("plan_edits", byFile({ edits: [{ path: styled, boxIndex: 6, lineIndex: 0, text: "Que ton nom" }] }))).json();
     const styling = [
       "All Caps on “ton nom,” → on “ton nom”",
       // A range on the whole line before and after is not said: nothing about it changes.
@@ -381,9 +381,9 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
 
   it("refuses, before anybody is asked, a change that would leave a range's place to a guess", async () => {
     const asks = asked.length;
-    const refused = await edit("plan_edits", {
+    const refused = await edit("plan_edits", byFile({
       edits: [{ path: "Libraries/Default/Partial.pro", boxIndex: 6, lineIndex: 0, text: "Que notre Dieu," }],
-    });
+    }));
     expect(refused.isError).toBe(true);
     expect(refused.text).toMatch(/box 6 line 0: a text box has formatting that cannot be moved .* where it starts or ends in the new text is a guess\. Nothing was planned\.$/);
     expect(asked).toHaveLength(asks);
@@ -402,7 +402,7 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
     });
     try {
       const song = "Libraries/Default/Song.pro";
-      const planned = (await cloudCall("plan_edits", { edits: [{ path: song, boxIndex: 6, lineIndex: 0, text: "Que ton nom" }] })).json();
+      const planned = (await cloudCall("plan_edits", byFile({ edits: [{ path: song, boxIndex: 6, lineIndex: 0, text: "Que ton nom" }] }))).json();
       const result = (await cloudCall("apply_edits", { planId: planned.planId })).json();
       const { message } = asks[0].params as { message: string };
       expect(message.startsWith(createI18n("en").t.tools.presentations.cloudWrite)).toBe(true);

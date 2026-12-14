@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import type {
+  ChosenChange,
   ChosenFile,
   ChosenLine,
   DesktopBridge,
@@ -157,7 +158,7 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
     read: reads.read,
 
     async applyFixes(files: ChosenFile[]): Promise<NativeApplyResult> {
-      if (!isChosenFiles(files)) throw new UserError("The lines to fix were not sent in a shape this understands.");
+      if (!isChosenFiles(files)) throw new UserError("The lines and macros to fix were not sent in a shape this understands.");
       try {
         // Of the folder the save was asked of, as the page was told of it: a
         // workspace whose Cloud status changed since is refused as stale.
@@ -166,9 +167,10 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
         // The page words each refusal itself, so the English the MCP server gives a model stays here.
         return {
           backupFolder: run.backupFolder,
-          files: run.files.map(({ path: p, lines, written, backup, reason, rangeReason }) => ({
+          files: run.files.map(({ path: p, lines, structural, written, backup, reason, rangeReason }) => ({
             path: p,
             lines,
+            ...(structural && { structural }),
             written,
             ...(backup && { backup }),
             ...(reason && { reason }),
@@ -208,6 +210,20 @@ function isChosenLine(v: unknown): v is ChosenLine {
   );
 }
 
+/** A macro to add, and the change as shown: checked in full against planning it again, so only its shape here. */
+function isChosenChange(v: unknown): v is ChosenChange {
+  return (
+    isRecord(v) &&
+    isRecord(v.request) &&
+    v.request.kind === "addMacro" &&
+    isIndex(v.request.slideIndex) &&
+    isString(v.request.macro) &&
+    isRecord(v.shown) &&
+    v.shown.kind === "addMacro" &&
+    (v.uuid === null || isString(v.uuid))
+  );
+}
+
 /** The page is ours, but what crosses into the main process is checked as though it were not. */
 export function isChosenFiles(value: unknown): value is ChosenFile[] {
   return (
@@ -220,7 +236,8 @@ export function isChosenFiles(value: unknown): value is ChosenFile[] {
         Array.isArray(file.kinds) &&
         file.kinds.every(isString) &&
         Array.isArray(file.lines) &&
-        file.lines.every(isChosenLine)
+        file.lines.every(isChosenLine) &&
+        (file.changes === undefined || (Array.isArray(file.changes) && file.changes.every(isChosenChange)))
     )
   );
 }

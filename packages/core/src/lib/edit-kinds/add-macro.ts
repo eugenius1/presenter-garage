@@ -5,7 +5,22 @@ import { isObject } from "../database";
 import { inGroup } from "../planned-change";
 import { caseLike, ownUuids, renamedBy, sameUuid, sameUuids, StaleChange, StructureError, uuidOf, type MacroAdd } from "../structure";
 import type { StructureKind } from "../edit";
-import { collectionFor, configuredMacro, copyHolds, copyMessage, cueIn, fits, MACRO_FIELDS, renameUuids, renaming, setMacro } from "./shared";
+import { collectionFor, configuredMacro, copyHolds, copyMessage, cueIn, fits, MACRO_FIELDS, renameUuids, renaming, setMacro, shapeOf } from "./shared";
+
+/**
+ * The fields the copy sets itself rather than take from its template: its name, switch and macro, and the macro's
+ * collection only where the change records one (`setMacro()`, `toLoro()`); one recording none keeps the template's.
+ */
+const setByCopy = (collection: boolean) => (collection ? MACRO_FIELDS : MACRO_FIELDS.filter((path) => !path.includes("parent_collection")));
+
+/**
+ * What of the template the copy takes: every field but those it sets itself, so a macro swapped on the template in
+ * the same run, which changes only those, leaves the copy as planned, and anything else changed since is refused.
+ */
+const shapeTaken = (action: unknown, collection: boolean) => shapeOf("rv.data.Action", action, setByCopy(collection));
+
+/** Whether the template is still what it was planned on, everywhere the copy takes from it: a copy of anything else is not the one chosen. */
+const asPlanned = (template: unknown, change: MacroAdd) => !!template && shapeTaken(template, !!change.macro.collection) === change.template.shape;
 
 /** A macro put on a slide: a new action after its last, a copy of a macro action the presentation already has. */
 export const addMacro: StructureKind<MacroAdd> = {
@@ -39,7 +54,7 @@ export const addMacro: StructureKind<MacroAdd> = {
         ...(collection && { collection }),
         actionName: target.name,
       },
-      template: { slideIndex: template.slideIndex, cueUuid: template.cueUuid, actionIndex: template.m.actionIndex },
+      template: { slideIndex: template.slideIndex, cueUuid: template.cueUuid, actionIndex: template.m.actionIndex, shape: shapeTaken(templateAction, !!collection) },
     };
   },
 
@@ -56,7 +71,7 @@ export const addMacro: StructureKind<MacroAdd> = {
     const cue = cueIn(raw, change.cueUuid);
     const template = cueIn(raw, change.template.cueUuid)?.actions?.[change.template.actionIndex];
     if ((cue.actions?.length ?? 0) !== change.actionIndex || !template?.macro?.identification) throw new StaleChange("stale");
-    if (!sameUuids(ownUuids(template), change.uuids)) throw new StaleChange("stale");
+    if (!sameUuids(ownUuids(template), change.uuids) || !asPlanned(template, change)) throw new StaleChange("stale");
     const action = copyMessage("rv.data.Action", template);
     renameUuids(action, renamedBy(change.uuids));
     action.name = change.macro.actionName;
@@ -68,16 +83,18 @@ export const addMacro: StructureKind<MacroAdd> = {
   toLoro(change, { root, message }) {
     const key = cueKey(root, change.cueUuid);
     if (key === undefined) throw new FixError("documentShape");
-    // After the slide's last action, as the plan read them.
+    // After the slide's last action, as the plan read them, and any added before it: the ops are made in order.
     const actions = root.cues[key]?.actions;
     if (!Array.isArray(actions)) throw new FixError("documentShape");
-    if (actions.length !== change.actionIndex) throw new FixError("stale");
+    if (actions.length !== change.actionIndex - (change.addedBefore ?? 0)) throw new FixError("stale");
     const templateKey = cueKey(root, change.template.cueUuid);
     const from: LoroKey[] = ["cues", templateKey ?? "", "actions", change.template.actionIndex];
     const template = valueAt(root, from);
     const toId = templateKey !== undefined && isObject(template) && locate(template, ["macro", "identification"]);
     if (!toId) throw new FixError("documentShape");
-    checkUuids(cueIn(message, change.template.cueUuid)?.actions?.[change.template.actionIndex], change.uuids, template);
+    const read = cueIn(message, change.template.cueUuid)?.actions?.[change.template.actionIndex];
+    if (!asPlanned(read, change)) throw new FixError("stale");
+    checkUuids(read, change.uuids, template);
 
     // As `toMessage()` makes one: the action enabled, named after its macro, and triggering it.
     const { macro } = change;
@@ -115,12 +132,13 @@ export const addMacro: StructureKind<MacroAdd> = {
 
   slides: (change) => [change.slideIndex],
 
-  footprint: (change, at) => [[...at.cue(change.cueUuid), "actions", change.actionIndex]],
+  // By its own uuid: a macro taken off the slide after it is added moves it.
+  footprint: (change, at) => [at.action(change.cueUuid, { uuid: change.uuids[0][1] })],
 
   // The new action is its template, renamed, everywhere the structure does not read: its delay, its label, anything else it carries.
   check(before, after, change) {
     const template = cueIn(before, change.template.cueUuid)?.actions?.[change.template.actionIndex];
-    const added = cueIn(after, change.cueUuid)?.actions?.[change.actionIndex];
-    return copyHolds("rv.data.Action", template, added, change.uuids, MACRO_FIELDS);
+    const added = cueIn(after, change.cueUuid)?.actions?.find((action: any) => uuidOf(action?.uuid) === change.uuids[0][1]);
+    return copyHolds("rv.data.Action", template, added, change.uuids, setByCopy(!!change.macro.collection));
   },
 };

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { LineFix } from "@presenter-garage/core/lib/fixes";
 import type { Review } from "@presenter-garage/node/review";
 import type { PlannedFile } from "@presenter-garage/node/edits";
-import { wordsFor } from "@presenter-garage/core/lib/change-words";
+import { saidAsText, wordsFor } from "@presenter-garage/core/lib/change-words";
 import type { ViewChange } from "@presenter-garage/core/lib/review-data";
 import { reviewData } from "../review-view";
 import { osLanguage } from "../wording";
@@ -11,7 +11,7 @@ import { detectLanguage } from "@presenter-garage/core/i18n/core";
 
 /** A change as the page says it, in English. */
 const en = wordsFor("en");
-const said = (change: ViewChange) => (change.kind === "line" ? en.lineSaid(change) : en.describeChange(change));
+const said = (change: ViewChange) => (change.kind === "line" ? en.lineSaid(change) : saidAsText(en.describeChange(change)));
 const where = (change: ViewChange) => (change.kind === "line" ? en.lineWhere(change) : en.changeWhere(change));
 
 /** A line fix as far as the page reads one. */

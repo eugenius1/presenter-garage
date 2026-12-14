@@ -1,11 +1,12 @@
 import type { ChangesShown, ShownChange, ShownSlide } from "./change-view";
-import { LINE_MARK, type ChangeWords } from "./change-words";
+import { LINE_MARK, saidAsText, type ChangeWords } from "./change-words";
 import { shownGroupName } from "./slide-context";
 
 /**
  * A plan's changes as plain text, for wherever a person reads them with no
  * page to draw on: the MCP server's confirmation form, and a command line.
- * Each change gets a title for its tick box and a description, and under
+ * Each change gets a title for its tick box and a description, its
+ * summary then its details, and under
  * the first change of each run of slides, the slides around it, one slide
  * to a line, each change marked where it falls. The marks are ones lyrics
  * do not use: French sets its quotes in « », and a line can hold a slash,
@@ -52,7 +53,8 @@ export function changesAsText(words: ChangeWords, file: TextFile, used: Set<Mark
   const out = new Map<number, { title: string; description: string }>();
   for (const change of file.changes) {
     const where = change.kind === "line" ? words.lineWhere(change) : words.changeWhere(change);
-    const said = change.kind === "line" ? words.lineSaid(change) : words.describeChange(change);
+    // Summary first, then any details, each on a line: nothing here can be opened, so nothing is folded away.
+    const said = change.kind === "line" ? words.lineSaid(change) : saidAsText(words.describeChange(change));
     out.set(change.n, { title: `${change.n}. ${file.name} (${where})`, description: [said, ...(under.get(change.n) ?? [])].join("\n\n") });
   }
   // The marks that carry no number, found where they were drawn: in a slide's lines and in the change's own words.

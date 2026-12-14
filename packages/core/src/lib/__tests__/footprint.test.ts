@@ -232,8 +232,22 @@ describe("a message outside footprints", () => {
     before.cues[0].actions = [];
     after.cues[0].actions = after.cues[0].actions.slice(0, 1);
     const cue = footprintContext(before).cue(before.cues[0].uuid.string);
-    expect(keyed(before).cues[cue[1]].actions).toEqual([]);
-    expect(sameOutside(keyed(before), keyed(after), [[...cue, "actions", 0]])).toBe(true);
+    expect(keyed(before).cues[cue[1]].actions).toEqual({ "#order": [] });
+    const added = footprintContext(before).action(before.cues[0].uuid.string, { uuid: after.cues[0].actions[0].uuid.string });
+    expect(sameOutside(keyed(before), keyed(after), [added])).toBe(true);
+  });
+
+  it("keys a cue's actions by uuid, so taking one out moves no other's key", () => {
+    const before = decodePresentation(bytes) as any;
+    const cue = before.cues.find((c: any) => c.actions.length > 1);
+    const after = decodePresentation(bytes) as any;
+    const gone = cue.actions[0].uuid.string;
+    after.cues.find((c: any) => c.uuid.string === cue.uuid.string).actions.splice(0, 1);
+    const at = footprintContext(before);
+    expect(at.action(cue.uuid.string, 0)).toEqual(["cues", cue.uuid.string.toLowerCase(), "actions", gone.toLowerCase()]);
+    expect(sameOutside(keyed(before), keyed(after), [at.action(cue.uuid.string, 0)])).toBe(true);
+    // Taken out by its place in a list instead, the next action would be compared with the one taken out.
+    expect(sameOutside(keyed(before), keyed(after), [at.action(cue.uuid.string, 1)])).toBe(false);
   });
 
   it("tells every number apart, and sorts keys", () => {

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { examine } from "@presenter-garage/core/lib/examine";
 import { decodePresentation, encodePresentation, type TextIssueKind } from "@presenter-garage/core/lib/presentation";
 import { syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
-import { reviewRuns, rowsFor, type ReviewSlide, type Row } from "../rows";
+import { checkRules, parseRules } from "@presenter-garage/core/lib/rules";
+import { syntheticMacroSong } from "@presenter-garage/core/lib/__tests__/synthetic";
+import { fileOfKey, macroRowsFor, reviewRuns, rowsFor, type ReviewSlide, type Row } from "../rows";
 
 /*
  * Slides of the synthetic song, by index: 0 Clean, 1 Leading, 2 Trailing,
@@ -20,11 +22,11 @@ function review(bytes: Uint8Array, kinds: TextIssueKind[]) {
 const song = syntheticTextPresentation("Song");
 
 /** What a run shows: each slide's number and, in order, its rows by key and its other lines by text. */
-const shape = (run: ReviewSlide[]) =>
+const shape = (run: ReviewSlide<Row>[]) =>
   run.map((slide) => [slide.slideIndex, slide.items.map((item) => ("row" in item ? `row ${item.row.lineIndex}` : item.line.text))]);
 
 /** Every row a set of runs shows, in order. */
-const shown = (runs: ReviewSlide[][]): Row[] =>
+const shown = (runs: ReviewSlide<Row>[][]): Row[] =>
   runs.flatMap((run) => run.flatMap((slide) => slide.items.flatMap((item) => ("row" in item ? [item.row] : []))));
 
 describe("reviewRuns", () => {
@@ -93,5 +95,18 @@ describe("reviewRuns", () => {
     expect(shape(reviewRuns(rows, lineless, one.report.slideCount).runs[0])).toContainEqual([1, ["row 1"]]);
     // Its slide not held at all: the row comes back apart.
     expect(reviewRuns(rows, [], one.report.slideCount)).toEqual({ runs: [], stray: rows });
+  });
+});
+
+describe("the file a row's key belongs to", () => {
+  it("is found for lines and macros alike, whatever spaces or marker text the file and the macro are named with", () => {
+    const rules = parseRules({ version: 1, rules: [{ id: "a", check: "slide-macros", tier: 3, where: "rest", required: ["Big Lights macro:[x]"] }], exceptions: [] });
+    for (const filename of ["Song.pro", "Song.pro macro:[draft].pro", "A song 1:0.pro"]) {
+      const one = examine(filename, syntheticMacroSong(), (doc) => checkRules(doc, rules, { song: "Song" }));
+      const keys = [...rowsFor(one, new Set(["leadingSpace", "trailingSpace"])), ...macroRowsFor(one)].map((row) => row.key);
+      expect(keys.length).toBeGreaterThan(macroRowsFor(one).length);
+      expect(macroRowsFor(one).length).toBeGreaterThan(0);
+      for (const key of keys) expect(fileOfKey(key)).toBe(filename);
+    }
   });
 });

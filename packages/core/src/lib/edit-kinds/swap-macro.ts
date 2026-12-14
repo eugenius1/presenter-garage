@@ -86,5 +86,5 @@ export const swapMacro: StructureKind<MacroSwap> = {
 
   // Its name and what its macro records; switched on or off is not a swap's, so `isEnabled` stays compared.
   footprint: (change, at) =>
-    MACRO_FIELDS.filter(([field]) => field !== "isEnabled").map((path) => [...at.cue(change.cueUuid), "actions", change.actionIndex, ...path]),
+    MACRO_FIELDS.filter(([field]) => field !== "isEnabled").map((path) => [...at.action(change.cueUuid, change.actionIndex), ...path]),
 };

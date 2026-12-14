@@ -4,6 +4,7 @@ import type { Edit } from "@presenter-garage/core/lib/edit";
 import { isObject } from "@presenter-garage/core/lib/database";
 import { checkDatabaseEdit, type CopySet, type LoroKey, type StructureOp, type ValueEdit, type DatabaseEdit } from "@presenter-garage/core/lib/database-edit";
 import { namesUuid, renamed } from "@presenter-garage/core/lib/database-structure";
+import { sameUuid } from "@presenter-garage/core/lib/structure";
 import { jsonText, readKinds, scoped, track, typedSpelling, unmarked, type TypedNode } from "./loro-kinds";
 
 /**
@@ -244,12 +245,40 @@ const fail = (reason: "documentShape" | "verifyFailed"): never => {
   throw new FixError(reason);
 };
 
-/** The map a copy op copies: the one at its path, or its node's own. */
-function originalOf(doc: LoroDoc, op: CopyOp): LoroMap | undefined {
-  if (op.op === "copyMap") {
-    const from = containerAt(doc, op.from);
-    return from instanceof LoroMap ? from : undefined;
+/** The places in a list of the maps whose own `uuid` is `uuid`, in any case. */
+function itemsOwning(list: LoroList | LoroMovableList, uuid: string): number[] {
+  const at: number[] = [];
+  for (let p = 0; p < list.length; p++) {
+    const item = track(list.get(p));
+    const own = item instanceof LoroMap ? item.get("uuid") : undefined;
+    if (typeof own === "string" && sameUuid(own, uuid)) at.push(p);
   }
+  return at;
+}
+
+/**
+ * The map at `path`; for one in a list, the item there whose own uuid is
+ * `uuid` wherever it now is, once an edit has taken an item out of the list
+ * before it (a macro taken off the slide a macro is copied from or into).
+ */
+function mapAt(doc: LoroDoc, path: readonly LoroKey[], uuid: string | undefined): LoroMap | undefined {
+  const list = containerAt(doc, path.slice(0, -1));
+  if (uuid !== undefined && (list instanceof LoroList || list instanceof LoroMovableList)) {
+    const at = itemsOwning(list, uuid);
+    const found = at.length === 1 ? track(list.get(at[0])) : undefined;
+    return found instanceof LoroMap ? found : undefined;
+  }
+  const map = containerAt(doc, path);
+  return map instanceof LoroMap ? map : undefined;
+}
+
+/**
+ * The map a copy op copies: the one at its path, or its node's own. In a
+ * document already edited (`edited`), a map in a list is found by its own
+ * uuid, the first a copy renames.
+ */
+function originalOf(doc: LoroDoc, op: CopyOp, edited = false): LoroMap | undefined {
+  if (op.op === "copyMap") return mapAt(doc, op.from, edited ? op.renames[0]?.[0] : undefined);
   return track(treeOf(doc).node(op.node).data);
 }
 
@@ -309,10 +338,10 @@ export function checkCopies(doc: LoroDoc, ops: readonly StructureOp[]): void {
   const copies = ops.filter(isCopy) as CopyOp[];
   if (copies.length === 0) return;
   const pairs = copies.map((op): [LoroMap, LoroMap] => {
-    const original = originalOf(doc, op) ?? fail("verifyFailed");
+    const original = originalOf(doc, op, true) ?? fail("verifyFailed");
     if (op.op === "copyMap") {
-      const copy = containerAt(doc, [...op.to, op.key]);
-      return [copy instanceof LoroMap ? copy : fail("verifyFailed"), original];
+      // Into a list, found by the uuid it was given: an item taken out of the list after it moves it.
+      return [mapAt(doc, [...op.to, op.key], op.renames[0]?.[1]) ?? fail("verifyFailed"), original];
     }
     const tree = containerAt(doc, ["cue_group_placements"]) as LoroTree;
     const uuid = renamed(original.get("uuid"), op.renames);
@@ -406,6 +435,15 @@ function structureOp(doc: LoroDoc, op: StructureOp): void {
       const map = containerAt(doc, op.path);
       if (!(map instanceof LoroMap) || track(map.get(op.key)) === undefined) throw new FixError("documentShape");
       map.delete(op.key);
+      return;
+    }
+    case "deleteItem": {
+      const map = containerAt(doc, op.path);
+      const list = map instanceof LoroMap ? track(map.get(op.key)) : undefined;
+      if (!(list instanceof LoroList || list instanceof LoroMovableList)) throw new FixError("documentShape");
+      const at = itemsOwning(list, op.uuid);
+      if (at.length !== 1) throw new FixError("documentShape");
+      list.delete(at[0], 1);
       return;
     }
     case "deleteUuids": {

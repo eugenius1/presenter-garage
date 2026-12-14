@@ -143,7 +143,13 @@ Three things the translation layer does properly rather than approximately:
 - **What stays untranslated.** File paths, effect names (`Adjust Color`), effect
   variable names (`Brightness=0.2`) and schema enum values (`BEHAVIOR_FILL`,
   `STOP`) are ProPresenter's own vocabulary. Translating them would make them
-  harder to match against what ProPresenter shows, not easier.
+  harder to match against what ProPresenter shows, not easier. A slide's
+  look is the exception, as a restyle and the `slide-style` rule say it:
+  every property it is compared on has a name a person reads, and every
+  code it can hold (`CAPITALIZATION_ALL_CAPS`, a flag of `info`) is said
+  in words, since a person chooses a restyle by it and ProPresenter shows
+  none of those names. `packages/core/src/lib/look-fields.ts` lists them
+  from the schema, and a test fails if either dictionary leaves one out.
 - **Analysis is language-independent.** The duplicate fingerprint is built from
   structural descriptors, never from display strings, so what counts as a
   duplicate never shifts with the interface language. An earlier version built
@@ -184,13 +190,16 @@ Presentation text is written in place — by the web app's fixer, the MCP
 server's edit tools and the desktop app, all through `applyFixes()`, and into
 a ProPresenter 22 workspace by the MCP server and the desktop app through
 `stageDatabaseEdits()` — and so is a presentation's structure, a group
-renamed or dropped, a macro swapped or added, a slide moved, copied, added
+renamed or dropped, a macro swapped, added or taken off, a slide moved, copied, added
 with its own words or removed (`packages/core/src/lib/structure.ts`; each kind
 of edit, a line of text included, in its own module in `edit-kinds/` behind
 the `EditKind` seam in `edit.ts`, which `structure-plan.ts`,
 `structure-apply.ts` and, in a database, `database-edit.ts` call; see
 [ADR 0002](docs/adr/0002-edit-kinds.md)), by the MCP server through the same
-two, under four
+two, and a macro a team's rule finds a slide lacks by the web and desktop
+apps too (`packages/core/src/lib/macro-fixes.ts`; in a browser, which cannot
+read ProPresenter's lists, from the macros the presentation's own slides
+trigger), under four
 guards listed in [AGENTS.md](AGENTS.md), with where each surface keeps each
 one. Read those before adding anything that writes.
 

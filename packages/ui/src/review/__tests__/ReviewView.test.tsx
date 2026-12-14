@@ -98,7 +98,10 @@ const served = (review = data()) =>
       <ReviewView data={review} connection={connection} />
     </I18nProvider>
   );
-const box = (n: number) => screen.getByRole("checkbox", { name: new RegExp(`^Change ${n}:`) }) as HTMLInputElement;
+/** Change `n`'s tick box, found whether or not its presentation is folded away. */
+const box = (n: number) => screen.getByRole("checkbox", { name: new RegExp(`^Change ${n}:`), hidden: true }) as HTMLInputElement;
+/** A button that only folds songs away or opens them. */
+const isFold = (button: HTMLElement) => button.hasAttribute("aria-expanded") || /^(Collapse|Expand) all$/.test(button.textContent ?? "");
 const wait = (ms = SAVE_DELAY_MS) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 describe("the review page", () => {
@@ -195,7 +198,9 @@ describe("the review page", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Not saved: ask Claude to reopen this review. This review's folder is gone.");
     expect(box(2)).toBeDisabled();
     expect(screen.getByRole("textbox", { name: "Note on change 2" })).toBeDisabled();
-    for (const button of screen.getAllByRole("button")) expect(button).toBeDisabled();
+    // Folding chooses nothing, so it stays on.
+    for (const button of screen.getAllByRole("button").filter((b) => !isFold(b))) expect(button).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Collapse all" })).toBeEnabled();
   });
 
   it("saves the choices before a read-only copy, and makes none of choices that did not save", async () => {
@@ -271,7 +276,10 @@ describe("the review page", () => {
     expect(box(1)).toBeDisabled();
     expect(screen.getByText(/3\. group 1 “Verse”, slide 1 · written/)).toBeInTheDocument();
     expect(screen.getByText(/plan it again to make it/)).toBeInTheDocument();
-    expect(screen.getByText("1 of 1 change chosen")).toBeInTheDocument();
+    expect(screen.getByRole("status").parentElement).toHaveTextContent("1 of 1 change chosen");
+    // Each presentation counts its every tick box as it shows, a written change's too.
+    expect(screen.getByText("2 of 2 changes chosen")).toBeInTheDocument();
+    expect(screen.getByText("1 of 1 change chosen", { selector: ".song-counts" })).toBeInTheDocument();
   });
 });
 
@@ -289,7 +297,8 @@ describe("the read-only snapshot", () => {
       </I18nProvider>
     );
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Slide edits reviewed");
-    expect(screen.queryAllByRole("button")).toEqual([]);
+    // Only folding, which chooses nothing.
+    expect(screen.queryAllByRole("button").filter((b) => !isFold(b))).toEqual([]);
     expect(screen.queryAllByRole("textbox")).toEqual([]);
     expect(box(1)).toBeDisabled();
     expect(box(1).checked).toBe(false);
@@ -297,6 +306,138 @@ describe("the read-only snapshot", () => {
     expect(screen.getByText(/Other: not written \(.*: It changed since\.\)/)).toBeInTheDocument();
     expect(screen.getByText(/0 of 1 presentation written/)).toBeInTheDocument();
     expect(screen.getByText(/^Choices as of .*To change them, ask Claude to open this review\.$/)).toBeInTheDocument();
+  });
+});
+
+/** The review with a third presentation holding one restyled slide, whose details are behind a "?". */
+const restyled = () => {
+  const review = data();
+  review.files.push({
+    name: "Styled",
+    changes: [
+      {
+        n: 4,
+        kind: "applyStyle",
+        slideIndex: 1,
+        group: "Chorus",
+        style: "Centered Lyrics",
+        theme: "Golden Ticket",
+        lines: ["The sun is bright today."],
+        look: [
+          { property: "text.shadow.angle", was: "315", now: "314" },
+          { property: "text.attributes.ligature_style", was: "1", now: "—", codes: { was: [["LIGATURE_STYLE_NONE"]], now: [["LIGATURE_STYLE_DEFAULT"]] } },
+        ],
+      },
+    ],
+    runs: [],
+    stray: [4],
+  });
+  review.choices[4] = { ticked: true };
+  return review;
+};
+
+describe("a change with details", () => {
+  it("says it in a line, its details behind a closed “?” beside it, each property by its name", () => {
+    served(restyled());
+    const line = screen.getByText(/^Slide given the style “Centered Lyrics” of theme “Golden Ticket”\.$/);
+    const details = line.querySelector("details")!;
+    expect(details.open).toBe(false);
+    // Named for what it opens, though it shows a "?".
+    const opener = within(line).getByText("?");
+    expect(opener).toHaveAccessibleName("Details");
+    fireEvent.click(opener);
+    expect(details.open).toBe(true);
+    expect(within(details).getByText("Text shadow angle: 315 → 314")).toBeInTheDocument();
+    expect(within(details).getByText("Ligatures: none → as the font has them")).toBeInTheDocument();
+    expect(within(details).getByText(/^Every element on it is replaced by the style's/)).toBeInTheDocument();
+    // A change said in full in a line has no "?".
+    expect(screen.getAllByText("?")).toHaveLength(1);
+  });
+
+  it("says it in French", () => {
+    render(
+      <I18nProvider lang="fr">
+        <ReviewView data={restyled()} connection={connection} />
+      </I18nProvider>
+    );
+    const line = screen.getByText(/^Diapositive mise au style « Centered Lyrics » du thème « Golden Ticket »\.$/);
+    expect(within(line).getByText("?")).toHaveAccessibleName("Détails");
+    expect(within(line).getByText("L’angle de l’ombre du texte : 315 → 314")).toBeInTheDocument();
+    expect(within(line).getByText("Les ligatures : aucune → celles de la police")).toBeInTheDocument();
+  });
+});
+
+describe("folding presentations away", () => {
+  const song = (name: string) => screen.getByRole("button", { name });
+  const visible = (n: number) => !box(n).closest("[hidden]");
+
+  it("starts with every presentation open, and folds and opens each on its own", () => {
+    served();
+    expect(song("Song")).toHaveAttribute("aria-expanded", "true");
+    expect([1, 2, 3].map(visible)).toEqual([true, true, true]);
+    fireEvent.click(song("Song"));
+    expect(song("Song")).toHaveAttribute("aria-expanded", "false");
+    expect([1, 2, 3].map(visible)).toEqual([false, false, true]);
+    // Folded, it still says how many changes it holds and how many are chosen.
+    expect(screen.getByText("2 of 2 changes chosen")).toBeVisible();
+    fireEvent.click(song("Song"));
+    expect([1, 2, 3].map(visible)).toEqual([true, true, true]);
+  });
+
+  it("folds and opens them all at once, beside select and deselect all", () => {
+    served();
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+    expect([1, 2, 3].map(visible)).toEqual([false, false, false]);
+    expect(song("Other")).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(song("Other"));
+    expect([1, 2, 3].map(visible)).toEqual([false, false, true]);
+    fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+    expect([1, 2, 3].map(visible)).toEqual([true, true, true]);
+  });
+
+  it("changes no tick or note, and a change folded away is still chosen and saved", async () => {
+    served();
+    fireEvent.change(screen.getByRole("textbox", { name: "Note on change 1" }), { target: { value: "keep" } });
+    fireEvent.click(box(2));
+    await wait();
+    saves = [];
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+    fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+    await wait();
+    // Folding saves nothing: it is not a choice.
+    expect(saves).toEqual([]);
+    expect([1, 2, 3].map((n) => box(n).checked)).toEqual([true, false, true]);
+    expect(screen.getByRole("textbox", { name: "Note on change 1" })).toHaveValue("keep");
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+    // Ticked while folded, by select all: still sent.
+    fireEvent.click(screen.getByRole("button", { name: "Select all" }));
+    expect(screen.getByText("3 of 3 changes chosen")).toBeInTheDocument();
+    await wait();
+    expect(saves).toEqual([{ changes: { 1: { ticked: true }, 2: { ticked: true }, 3: { ticked: true } } }]);
+  });
+
+  it("folds in a read-only copy too, which chooses nothing", () => {
+    render(
+      <I18nProvider lang="en">
+        <ReviewView data={data()} snapshotAt="2026-12-09T22:30:00Z" />
+      </I18nProvider>
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+    expect([1, 2, 3].map(visible)).toEqual([false, false, false]);
+  });
+
+  it("says so in French", () => {
+    render(
+      <I18nProvider lang="fr">
+        <ReviewView data={data()} connection={connection} />
+      </I18nProvider>
+    );
+    const shown = (n: number) => !screen.getByRole("checkbox", { name: new RegExp(`^Modification ${n}`), hidden: true }).closest("[hidden]");
+    fireEvent.click(screen.getByRole("button", { name: "Tout replier" }));
+    expect([1, 2, 3].map(shown)).toEqual([false, false, false]);
+    expect(screen.getByText("2 modifications choisies sur 2")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Tout déplier" }));
+    expect([1, 2, 3].map(shown)).toEqual([true, true, true]);
   });
 });
 

@@ -8,7 +8,7 @@ import { defaultBackupDir, openBackupDir } from "./write";
 import { describeFolder, type OpenFolder } from "./folder-reads";
 import { PlanStore, type Plan, type PlannedFile, type PlanShown } from "./plans";
 import { planChosenFixes } from "./planning";
-import { applyPlan, type AppliedFile } from "./apply";
+import { applyPlan, counted, type AppliedFile } from "./apply";
 
 /**
  * The one workspace a surface has open, and everything that hangs on which
@@ -421,7 +421,7 @@ export class WorkspaceSession {
       const plan = { ...planned.plan, files: planned.plan.files.filter((file) => !changed.includes(file)) };
       const refused = [
         ...planned.refused,
-        ...changed.map((file) => ({ path: file.path, lines: file.edits.length, written: false, reason: "stale" as const })),
+        ...changed.map((file) => ({ path: file.path, ...counted(file.edits.map(({ edit }) => edit)), written: false, reason: "stale" as const })),
       ];
       const run = plan.files.length > 0 ? await applyPlan([shown.root], plan, new Set(plan.files.flatMap((f) => f.edits.map(({ n }) => n))), backupDir) : { files: [] };
       return { backupFolder: run.backupFolder, files: [...refused, ...run.files] };

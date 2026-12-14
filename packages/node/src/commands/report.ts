@@ -18,6 +18,10 @@ import { sourceMeta, type Source } from "./source";
  * `plan-sync` and `plan_sync` turn the file into a plan to review;
  * the page itself never plans or writes anything.
  *
+ * Each song can be folded to its name and how many differences it has,
+ * and every song at once, which changes no pick; every song starts open,
+ * and nothing of it is kept across a reload.
+ *
  * The page builds its elements from the data with `textContent`, never
  * `innerHTML`: the data is lyrics, and a line holding `<b>` is a line
  * holding `<b>`.
@@ -88,6 +92,8 @@ export function reportHtml({ created, a, b, pairs, summary, prefer, offers }: Re
   <div class="actions">
     <span id="progress" class="muted"></span>
     <button id="accept-shown" type="button">Accept proposed for all shown</button>
+    <button id="collapse-all" type="button">Collapse all</button>
+    <button id="expand-all" type="button">Expand all</button>
     <label class="button">Load decisions… <input id="load" type="file" accept="application/json,.json" hidden></label>
     <button id="download" type="button" class="primary">Download decisions.json</button>
   </div>
@@ -122,7 +128,9 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 syste
 header { position: sticky; top: 0; z-index: 1; background: var(--panel); border-bottom: 1px solid var(--line); padding: 10px 16px; display: grid; gap: 8px; }
 .title { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
 h1 { font-size: 18px; margin: 0; } .vs { color: var(--muted); font-weight: 400; }
-h2 { font-size: 20px; margin: 0 0 4px; }
+h2 { font-size: 20px; margin: 0 0 4px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+button.song-toggle { font: inherit; font-weight: 600; border: none; background: none; padding: 0; display: inline-flex; gap: 6px; text-align: left; }
+.caret { display: inline-block; width: 1em; color: var(--muted); }
 .muted { color: var(--muted); font-size: 13px; }
 .filters, .actions, nav { display: flex; gap: 8px 14px; flex-wrap: wrap; align-items: center; }
 label { font-size: 13px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }

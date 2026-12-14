@@ -30,7 +30,7 @@ import { decodePresentation, encodePresentation, slidesInOrder, textBoxRanges } 
 import { syntheticPresentationFile } from "@presenter-garage/core/lib/__tests__/synthetic";
 import { findPresentations, openRoots, readFoundFile, readWorkspaceFile, resolveInRoots } from "@presenter-garage/node/workspace";
 import { parseArgs } from "../args";
-import { connect } from "./connect";
+import { connect, byFile } from "./connect";
 import { planSlideEdits, PlanStore } from "../edits";
 import { applyPlan } from "@presenter-garage/node/edits";
 import { checkMediaBin } from "@presenter-garage/node/operations/playlists";
@@ -1015,7 +1015,7 @@ describe("editing slide text", () => {
   });
 
   const plan = async (edits: Record<string, unknown>[], options: Record<string, unknown> = {}) =>
-    (await edit("plan_edits", { edits: edits.map((e) => ({ path: "Libraries/Default/Song.pro", ...e })), ...options })).json();
+    (await edit("plan_edits", byFile({ edits: edits.map((e) => ({ path: "Libraries/Default/Song.pro", ...e })), ...options }))).json();
 
   it("plans without writing, showing each line as it is and as it would read", async () => {
     const before = fs.readFileSync(file);
@@ -1083,17 +1083,17 @@ describe("editing slide text", () => {
       file,
       withAttributes(syntheticTextPresentation("Song"), { 0: [{ range: { start: 0, end: 11 }, original_font_size: 120 }] })
     );
-    const result = await edit("plan_edits", {
+    const result = await edit("plan_edits", byFile({
       edits: [{ path: "Libraries/Default/Song.pro", boxIndex: 0, lineIndex: 0, text: "new", insert: "after" }],
-    });
+    }));
     expect(result.isError).toBe(true);
     expect(result.text).toMatch(/box 0 line 0: a text box has formatting that cannot be moved .*: a line would be added where it takes formatting ProPresenter was not seen carrying over/);
   });
 
   it("refuses an added line it cannot place, saying which", async () => {
-    const result = await edit("plan_edits", {
+    const result = await edit("plan_edits", byFile({
       edits: [{ path: "Libraries/Default/Song.pro", boxIndex: 0, lineIndex: 1, text: "", insert: "after" }],
-    });
+    }));
     expect(result.isError).toBe(true);
     expect(result.text).toMatch(/box 0, a line added after line 1: an added line needs some text.*Nothing was planned/);
   });
@@ -1373,25 +1373,25 @@ describe("editing slide text", () => {
   });
 
   it("refuses to plan the lot when one edit cannot be made", async () => {
-    const result = await edit("plan_edits", {
+    const result = await edit("plan_edits", byFile({
       edits: [
         { path: "Libraries/Default/Song.pro", boxIndex: 0, lineIndex: 0, text: "Fine" },
         { path: "Libraries/Default/Song.pro", boxIndex: 0, lineIndex: 1, text: "two\nlines" },
       ],
-    });
+    }));
     expect(result.isError).toBe(true);
     expect(result.text).toMatch(/box 0 line 1: .*line break.*Nothing was planned/);
   });
 
   it("refuses to plan a path outside the workspace", async () => {
-    const result = await edit("plan_edits", { edits: [{ path: "../../secret.pro", boxIndex: 0, lineIndex: 0, text: "x" }] });
+    const result = await edit("plan_edits", byFile({ edits: [{ path: "../../secret.pro", boxIndex: 0, lineIndex: 0, text: "x" }] }));
     expect(result.isError).toBe(true);
   });
 
   it("refuses to plan a file that is not a presentation", async () => {
     const playlist = path.join(dir, "ProPresenter", "Libraries", "Default", "Notes.txt");
     fs.writeFileSync(playlist, "not a song");
-    const result = await edit("plan_edits", { edits: [{ path: playlist, boxIndex: 0, lineIndex: 0, text: "x" }] });
+    const result = await edit("plan_edits", byFile({ edits: [{ path: playlist, boxIndex: 0, lineIndex: 0, text: "x" }] }));
     expect(result.isError).toBe(true);
     expect(result.text).toMatch(/Not a presentation/);
   });
@@ -1401,7 +1401,7 @@ describe("editing slide text", () => {
     const shared = path.join(library, "Libraries", "Default", "Checked Song.pro");
     const before = fs.readFileSync(shared);
     const { planId } = (
-      await call("plan_edits", { edits: [{ path: shared, boxIndex: 0, lineIndex: 0, text: "Unconfirmed" }] })
+      await call("plan_edits", byFile({ edits: [{ path: shared, boxIndex: 0, lineIndex: 0, text: "Unconfirmed" }] }))
     ).json();
     const result = await call("apply_edits", { planId });
     expect(result.isError).toBe(true);

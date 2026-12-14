@@ -71,9 +71,8 @@ export const addSlide: StructureKind<SlideAdd> = {
 
   // Its template, renamed, but for the box given the words, whose text and ranges the lines and ranges read back.
   check(_before, after, change, at) {
-    const text = at.text(change.template.boxIndex);
-    if (!text) return false;
-    const inCue = text.slice(2);
+    const inCue = at.textInCue(change.template.boxIndex);
+    if (!inCue) return false;
     return copyReadsBack(after, change, [[...inCue, "rtf_data"], [...inCue, "attributes", "custom_attributes", "*", "range"]]);
   },
 };

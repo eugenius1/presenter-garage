@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { UserError } from "@presenter-garage/node/workspace";
 import { changeNumbers, chosenNow, defaultReviewsDir, readReview, recordRun, writeSnapshot, writtenIn, type Review } from "@presenter-garage/node/review";
 import type { PageShown } from "@presenter-garage/node/operations/catalogue";
-import { reviewNotes, sayRefusals } from "@presenter-garage/node/operations/plan-ops";
+import { reviewNotes, sayRefusals } from "@presenter-garage/node/operations/review-ops";
 import { CONFIRM_TIMEOUT_MS } from "./answer";
 import type { ApplyResult } from "./edits";
 import { refuseUnlessOpen, type WorkspaceSession } from "@presenter-garage/node/session";

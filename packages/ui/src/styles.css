@@ -766,3 +766,32 @@ select.mini { max-width: 9em; }
 .review-runs p { font-size: 13px; color: var(--text-dim); margin: 2px 0; }
 .review-note { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; font-size: 12.5px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
 .finding-row.closed { opacity: 0.6; }
+
+/* A song's heading folds it away (packages/ui/src/collapse.tsx): the button
+   reads as the heading it sits in, with what the song holds beside it. */
+.song-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 3px; }
+.song-head > h2, .song-head > h3 { margin: 0; }
+.song-toggle {
+  display: inline-flex; align-items: center; gap: 6px;
+  font: inherit; color: inherit; background: none; border: none; padding: 0;
+  cursor: pointer; text-align: left;
+}
+/* Drawn, not written, so the song's name is all its heading says. */
+.song-toggle::before { content: "▾"; display: inline-block; width: 1em; color: var(--text-dim); }
+.song-toggle[aria-expanded="false"]::before { content: "▸"; }
+.song-toggle:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 2px; border-radius: 4px; }
+.song-counts { font-size: 12.5px; font-weight: 400; color: var(--text-dim); }
+
+/* A change's details: a "?" beside its line that opens them under it. */
+.change-details { display: inline; margin-left: 6px; }
+.change-details > summary {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; border-radius: 50%; vertical-align: 1px;
+  border: 1px solid var(--border-strong); color: var(--text-dim);
+  font-size: 11px; font-weight: 600; cursor: pointer; list-style: none;
+}
+.change-details > summary::-webkit-details-marker { display: none; }
+.change-details > summary:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 2px; }
+.change-details[open] > summary { background: var(--surface-2); color: var(--text); }
+.change-details > ul { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--text-dim); }
+.change-details > ul > li + li { margin-top: 2px; }
