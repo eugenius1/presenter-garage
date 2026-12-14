@@ -196,7 +196,25 @@ describe("moving a .pro file's ranges with its text", () => {
  * capitals.
  */
 function capsOnLines(lines: readonly string[], ranges: readonly { start: number; end: number; caps?: boolean }[]): boolean[] {
-  const caps = [...ranges.filter((r) => r.caps)].sort((a, b) => a.start - b.start);
+  return coveredLines(lines, ranges.filter((r) => r.caps));
+}
+
+/**
+ * Whether each line carries a styling other than All Caps over all of it,
+ * an `original_font` or a gradient fill say, its ranges of one styling taken
+ * together as `capsOnLines` takes All Caps. A line added beside such a line
+ * is refused as `addedLine`: only All Caps is known to carry over to it.
+ */
+function otherStylingOnLines(lines: readonly string[], ranges: readonly Range[]): boolean[] {
+  const byStyle = new Map<unknown, Range[]>();
+  for (const r of ranges) if (!r.caps) byStyle.set(r.style, [...(byStyle.get(r.style) ?? []), r]);
+  const covered = [...byStyle.values()].map((same) => coveredLines(lines, same));
+  return lines.map((_, i) => covered.some((on) => on[i]));
+}
+
+/** Whether `ranges` together cover each line, by the rule `capsOnLines` gives. */
+function coveredLines(lines: readonly string[], ranges: readonly { start: number; end: number }[]): boolean[] {
+  const caps = [...ranges].sort((a, b) => a.start - b.start);
   let at = 0;
   return lines.map((line) => {
     const start = at;
@@ -212,16 +230,6 @@ function capsOnLines(lines: readonly string[], ranges: readonly { start: number;
   });
 }
 
-/**
- * Over a real workspace: beside every line of every box with ranges, a line
- * added after it and one before it, and the line itself lengthened. Each
- * that is not refused leaves every line in capitals exactly where it was,
- * and an added line in capitals exactly where its neighbour is. Then one
- * file write per presentation, with the first line added to each box that
- * took one, wherever it went, reads back with every range where it was
- * planned. A ChordPro chart, which shares the extension, is passed over as
- * the app passes it over. Only a machine with a workspace runs it.
- */
 /** A fix as `rangesAfter` reads it: which line, which side, what it says. */
 const fix = (lineIndex: number, after: string | null, insert?: "before" | "after"): LineFix =>
   ({ boxIndex: 0, lineIndex, ...(insert && { insert }), after, before: "", slideIndex: 0, cueName: "", kinds: [], edits: [] }) as unknown as LineFix;
@@ -345,6 +353,23 @@ describe("what each line shows, whichever of the others is chosen", () => {
   });
 });
 
+/**
+ * Over a real workspace: beside every line of every box with ranges, a line
+ * added after it and one before it, and the line itself lengthened. Each
+ * that is not refused leaves every line in capitals exactly where it was,
+ * and an added line in capitals exactly where its neighbour is. Then one
+ * file write per presentation, with the first line added to each box that
+ * took one, wherever it went, reads back with every range where it was
+ * planned. A ChordPro chart, which shares the extension, is passed over as
+ * the app passes it over. Only a machine with a workspace runs it.
+ *
+ * A line added beside a line with a styling other than All Caps over all of
+ * it is refused by design, so those are counted apart: how many there are
+ * depends on the workspace, not the rule. A workspace whose songs were
+ * poured into a theme by an older ProPresenter has an `original_font` and an
+ * `original_font_size` over nearly every line, and refuses most additions;
+ * one tidied since has few.
+ */
 describe.skipIf(!hasRealLibrary)("moving the ranges of a real workspace", () => {
   const files: { file: string; bytes: Uint8Array }[] = [];
 
@@ -355,9 +380,12 @@ describe.skipIf(!hasRealLibrary)("moving the ranges of a real workspace", () => 
 
   it("keeps every line's capitals, and gives an added line its neighbour's", () => {
     type Operation = "after" | "before" | "lengthened";
+    type Count = { tried: number; refused: number; kept: number };
     const counts = Object.fromEntries(
       (["after", "before", "lengthened"] as const).map((op) => [op, { tried: 0, refused: 0, kept: 0 }])
-    ) as Record<Operation, { tried: number; refused: number; kept: number }>;
+    ) as Record<Operation, Count>;
+    // Lines added beside a line with other styling over all of it, after or before.
+    const besideStyling: Count = { tried: 0, refused: 0, kept: 0 };
     const failures: string[] = [];
     let boxes = 0;
     let filesWritten = 0;
@@ -378,6 +406,7 @@ describe.skipIf(!hasRealLibrary)("moving the ranges of a real workspace", () => 
         boxes++;
         const lines = box.lines.map((l) => l.text);
         const was = capsOnLines(lines, present);
+        const styled = otherStylingOnLines(lines, present);
         let added = false;
         for (const [index, text] of lines.entries()) {
           const tries: [Operation, LineChange, string[], boolean[]][] = [];
@@ -401,13 +430,14 @@ describe.skipIf(!hasRealLibrary)("moving the ranges of a real workspace", () => 
               if (e instanceof EditError) continue;
               throw e;
             }
-            counts[op].tried++;
+            const count = change.insert && styled[index] ? besideStyling : counts[op];
+            count.tried++;
             let moved;
             try {
               moved = presentationRanges(raw, doc, fixes).moved.get(box.boxIndex)!;
             } catch (e) {
               if (!(e instanceof AttributeRangeError)) throw e;
-              counts[op].refused++;
+              count.refused++;
               continue;
             }
             const got = capsOnLines(after, moved);
@@ -415,7 +445,7 @@ describe.skipIf(!hasRealLibrary)("moving the ranges of a real workspace", () => 
               failures.push(`${file} box ${box.boxIndex} ${JSON.stringify(change)}: ${JSON.stringify(got)} for ${JSON.stringify(want)}`);
               continue;
             }
-            counts[op].kept++;
+            count.kept++;
             if (change.insert && !added) {
               written.push(change);
               added = true;
@@ -442,5 +472,6 @@ describe.skipIf(!hasRealLibrary)("moving the ranges of a real workspace", () => 
       expect(tried, op).toBeGreaterThan(1000);
       expect(refused, op).toBeLessThan(tried / 10);
     }
+    expect(besideStyling.kept + besideStyling.refused).toBe(besideStyling.tried);
   }, 300_000);
 });
