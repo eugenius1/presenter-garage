@@ -1,7 +1,6 @@
-import type { FixRefusal } from "./fixes";
 import type { RuleConfiguration, RuleSet } from "./rules";
 import type { TextIssueKind } from "./presentation";
-import type { RangeRefusal } from "./database-edit";
+import type { RunOutcome } from "./outcomes";
 import type { Group, Row } from "./song-view";
 import type { StructureDifference } from "./structure-diff";
 import type { MacroFixRequest } from "./macro-fixes";
@@ -98,52 +97,6 @@ export interface ChosenFile {
   changes?: ChosenChange[];
 }
 
-/** Why a presentation was left alone. Every one has a sentence under `refusals` in the dictionaries. */
-export type ApplyRefusal =
-  | FixRefusal
-  | "moved"
-  | "backupFailed"
-  | "writeFailed"
-  | "readBackFailed"
-  | "attributeRanges"
-  | "rolledBack";
-
-export interface NativeFileOutcome {
-  path: string;
-  /** Lines of text chosen in it. */
-  lines: number;
-  /** Structural changes chosen in it besides, when there are any: never counted as lines. */
-  structural?: number;
-  written: boolean;
-  /** Where its copy from before the change is, once it was made. */
-  backup?: string;
-  reason?: ApplyRefusal;
-  /** For `attributeRanges`, why the formatting could not be moved. */
-  rangeReason?: RangeRefusal;
-}
-
-/**
- * Why a ProPresenter 22 workspace cannot be written at all, which refuses a
- * whole run before anything is written. `packages/node` throws these as
- * `DatabaseRefused`, so a refusal added there has a sentence here or does
- * not compile.
- */
-export type DatabaseRefusalCode = "propresenterOpen" | "unverifiedWorkspace";
-
-/**
- * Why nothing at all was written. Each has a sentence under
- * `runRefusals` in the dictionaries; `failed` shows `detail`.
- */
-export type RunRefusal = DatabaseRefusalCode | "failed";
-
-export interface NativeApplyResult {
-  /** The folder this run's backups went into. */
-  backupFolder?: string;
-  files: NativeFileOutcome[];
-  /** Set when the run refused before anything was written. */
-  refused?: { code: RunRefusal; detail: string };
-}
-
 /** The team's rules as the shell found them, read and never written. */
 export interface NativeRules {
   set: RuleSet;
@@ -209,7 +162,7 @@ export interface DesktopBridge {
   /** Read one file the open folder listed. */
   read(path: string): Promise<NativeRead>;
   /** Back up, fix and read back the ticked lines. The only call that changes anything. */
-  applyFixes(files: ChosenFile[]): Promise<NativeApplyResult>;
+  applyFixes(files: ChosenFile[]): Promise<RunOutcome>;
   /** Read the team's `RULES.md` and `rules.json` where the shell looks for them. Changes nothing. */
   loadTeamRules(): Promise<NativeRules>;
   /**

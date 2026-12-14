@@ -17,6 +17,7 @@ import { macroSource, macroUuidOf, shownAs } from "@presenter-garage/core/lib/ma
 import { sqlite, storeOf } from "@presenter-garage/node/__tests__/database-db";
 import { createWritableWorkspace, presentationRoot, putConfiguration, putPresentation } from "@presenter-garage/node/__tests__/database-writable";
 import { CHANNELS } from "../channels";
+import { REFUSED_CALLS, SERVED_CALLS } from "@presenter-garage/core/lib/served";
 import { createHandlers } from "../handlers";
 
 /**
@@ -144,6 +145,11 @@ describe("the bridge", () => {
     expect(writers).toEqual([]);
     const methods: (keyof DesktopBridge)[] = [...CHANNELS];
     expect(methods).toContain("applyFixes");
+  });
+
+  it("is served or refused, call by call, by the bridge the MCP server serves the app with", () => {
+    // The served list is kept by hand, never worked out from these channels: this only holds the two together.
+    expect([...SERVED_CALLS, ...REFUSED_CALLS].sort()).toEqual([...CHANNELS].sort());
   });
 });
 

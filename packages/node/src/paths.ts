@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { DatabaseRefusalCode } from "@presenter-garage/core/lib/desktop";
+import type { DatabaseRefusalCode } from "@presenter-garage/core/lib/outcomes";
 
 /**
  * What both halves of reading a workspace need: the folder of files in

@@ -1,5 +1,5 @@
 import { groupBy } from "@presenter-garage/core/lib/collections";
-import type { NativeFileOutcome } from "@presenter-garage/core/lib/desktop";
+import type { FileOutcome } from "@presenter-garage/core/lib/outcomes";
 import { countEdits, type Edit } from "@presenter-garage/core/lib/edit";
 import { FixError, fixFiles } from "@presenter-garage/core/lib/fixes";
 import { UserError, readFoundFile } from "./workspace";
@@ -13,7 +13,7 @@ import { backUpReplacements, backupFailed, openBackupDir, replaceBackedUp, sha25
  * person left ticked: lines of text, and structural changes. See AGENTS.md for the four guards and where each is kept.
  */
 
-export interface AppliedFile extends NativeFileOutcome {
+export interface AppliedFile extends FileOutcome {
   name: string;
   /** The system's own words, in English, when there are any. */
   detail?: string;

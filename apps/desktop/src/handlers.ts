@@ -5,10 +5,10 @@ import type {
   ChosenFile,
   ChosenLine,
   DesktopBridge,
-  NativeApplyResult,
   NativeFolder,
   NativeWorkspace,
 } from "@presenter-garage/core/lib/desktop";
+import type { RunOutcome } from "@presenter-garage/core/lib/outcomes";
 import { folderReads, NOTHING_OPEN } from "@presenter-garage/node/folder-reads";
 import { UserError } from "@presenter-garage/node/workspace";
 import { Overtaken, WorkspaceSession } from "@presenter-garage/node/session";
@@ -157,7 +157,7 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
 
     read: reads.read,
 
-    async applyFixes(files: ChosenFile[]): Promise<NativeApplyResult> {
+    async applyFixes(files: ChosenFile[]): Promise<RunOutcome> {
       if (!isChosenFiles(files)) throw new UserError("The lines and macros to fix were not sent in a shape this understands.");
       try {
         // Of the folder the save was asked of, as the page was told of it: a

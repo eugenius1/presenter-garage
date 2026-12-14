@@ -23,11 +23,11 @@ import {
   BRIDGE_GLOBAL,
   type ChosenFile,
   type DesktopBridge,
-  type NativeApplyResult,
   type NativeFolder,
   type NativeConfiguration,
   type NativeRules,
 } from "@presenter-garage/core/lib/desktop";
+import type { RunOutcome } from "@presenter-garage/core/lib/outcomes";
 
 /**
  * A folder held in memory, standing in for one on disk.
@@ -734,7 +734,7 @@ describe("a browser that cannot write", () => {
 describe("the desktop app", () => {
   const ROOT = "/Users/someone/ProPresenter";
   let applied: ChosenFile[][];
-  let result: NativeApplyResult;
+  let result: RunOutcome;
   let shown: string[];
   let teamRules: () => Promise<NativeRules>;
   let configuration: NativeConfiguration;
@@ -1072,7 +1072,7 @@ describe("the desktop app", () => {
       return { bytes: store.get(path.replace(/^\/(Users\/someone\/ProPresenter|ws\/1)\//, ""))!, sha256: `sha of ${path}` };
     };
     shell.applyFixes = () =>
-      new Promise<NativeApplyResult>((resolve) => (finishSave = () => ((saved = true), resolve(result))));
+      new Promise<RunOutcome>((resolve) => (finishSave = () => ((saved = true), resolve(result))));
     result = { backupFolder: "/backups/run", files: [{ path: `${ROOT}/Chants/Checked Song.pro`, lines: 1, written: true }] };
     vi.stubGlobal(BRIDGE_GLOBAL, shell);
     const user = userEvent.setup();

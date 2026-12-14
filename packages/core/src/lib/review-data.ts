@@ -1,4 +1,4 @@
-import type { ApplyRefusal } from "./desktop";
+import type { FileRefusal } from "./outcomes";
 import type { ChangesShown, ShownChange } from "./change-view";
 
 /**
@@ -37,7 +37,7 @@ export interface Choice {
 export interface ViewRunFile {
   name: string;
   written: boolean;
-  reason?: ApplyRefusal;
+  reason?: FileRefusal;
   /** The system's own words on why, after the app's sentence for `reason`; never in the snapshot, where they could name a backup's path. */
   detail?: string;
 }

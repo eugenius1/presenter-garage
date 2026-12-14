@@ -4,7 +4,8 @@
 
 import path from "node:path";
 import { createI18n } from "@presenter-garage/core/i18n/core";
-import type { ApplyRefusal, ChosenFile } from "@presenter-garage/core/lib/desktop";
+import type { ChosenFile } from "@presenter-garage/core/lib/desktop";
+import type { FileRefusal } from "@presenter-garage/core/lib/outcomes";
 import { isPresentationFile } from "@presenter-garage/core/lib/folder";
 import {
   applyFixes,
@@ -356,7 +357,7 @@ export async function planChosenFixes(
   let n = 0;
   for (const file of chosen) {
     const asked = file.changes ?? [];
-    const refuse = (reason: ApplyRefusal, more: Partial<AppliedFile> = {}) =>
+    const refuse = (reason: FileRefusal, more: Partial<AppliedFile> = {}) =>
       refused.push({ path: file.path, lines: file.lines.length, ...(asked.length > 0 && { structural: asked.length }), written: false, reason, ...more });
 
     let real: string;
