@@ -3,6 +3,7 @@
 // would have to know where the other decides delimiters and \ucN.
 import type { RtfLine } from "./rtf";
 import type { WorkspaceKind } from "./ranges";
+import { isParagraphWord } from "./rtf-look";
 
 /**
  * Putting a line back: every change to a text box's RTF, as a splice of the
@@ -448,6 +449,11 @@ function breakSource(rtf: string, line: RtfLine | undefined): string | undefined
   return word ? `${word[0]} ` : source;
 }
 
+/** The control words in a stretch of RTF, a backslash and what follows it read as a pair. */
+function controlWords(source: string): string[] {
+  return [...source.matchAll(/\\([a-zA-Z]+)|\\[^a-zA-Z]/g)].flatMap((m) => (m[1] ? [m[1]] : []));
+}
+
 /**
  * Splice that adds a new line beside `lines[index]`, reading `text`, or null
  * when that cannot be done.
@@ -464,7 +470,10 @@ function breakSource(rtf: string, line: RtfLine | undefined): string | undefined
  *   ends the new line, so the line after it starts in exactly the state it
  *   did. An empty line, which has no character, gives the state of its
  *   break, or, as the last line, of where its content ends, inside the group
- *   it is in, as Return pressed there would.
+ *   it is in, as Return pressed there would. Null where a paragraph setting
+ *   sits between that character and the break (`one\qr \par`, as removing
+ *   a last line after a soft break leaves it): the line takes it from where
+ *   its paragraph ends, and the new break would hand it to the new line.
  * - **Before** a line, it goes where text typed at that line's start would,
  *   after its formatting, as the text followed by a break: the state the old
  *   line starts in, as ProPresenter 20.0.1 types it. Before an empty last
@@ -518,8 +527,13 @@ export function insertLineEdit(
     // line before it ended. An empty box has no line before to go after.
     const trailing = at > 0 && line.spans.length === 0 && line.breakStart === undefined;
     point = trailing ? { at: line.sourceStart, uc: lines[at - 1].breakUc! } : insertionPoint(line, 0);
-  } else if (!atBreak && line.spans.length > 0) point = insertionPoint(line, line.spans[line.spans.length - 1].textEnd);
-  else if (line.breakStart !== undefined) point = { at: line.breakStart, uc: line.breakUc! };
+  } else if (!atBreak && line.spans.length > 0) {
+    point = insertionPoint(line, line.spans[line.spans.length - 1].textEnd);
+    // RTF gives a paragraph the settings that stand where it ends: a `\qr`
+    // between the last character and the break right-aligns the line, and
+    // with the new break before it would right-align the new line instead.
+    if (controlWords(rtf.slice(point.at, line.breakStart ?? line.contentEnd)).some(isParagraphWord)) return null;
+  } else if (line.breakStart !== undefined) point = { at: line.breakStart, uc: line.breakUc! };
   // After an empty last line, where its content ends: as if Return were pressed there.
   else point = lineEnd(line);
 

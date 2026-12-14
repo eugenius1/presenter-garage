@@ -402,6 +402,20 @@ describe("adding a line", () => {
     expect(extractLines(fixed).map((l) => l.text)).toEqual(["plain one", "new", "two"]);
   });
 
+  it("refuses to go after a line whose paragraph settings stand between its last character and its break", () => {
+    // RTF applies a paragraph's settings as they stand where it ends: written
+    // before the `\\qr`, the new break would centre "Above" and right-align the new line.
+    const source = "{\\rtf1\\qc Above\\qr \\par}";
+    expect(insertLineEdit(source, extractLines(source), 0, "after", "new")).toBeNull();
+    // At the end of the last line too, where no break follows.
+    const last = "{\\rtf1\\qc one\\par two\\qr }";
+    expect(insertLineEdit(last, extractLines(last), 1, "after", "new")).toBeNull();
+    // Character settings there are what it goes before, on purpose.
+    expect(insertLineEdit(closedBeforeBreak, extractLines(closedBeforeBreak), 0, "after", "new")).not.toBeNull();
+    // A line added before the next one still goes, after the break.
+    expect(add(source, 0, "before", ["new"])).toEqual(["new", "Above"]);
+  });
+
   it("before a line of a database, goes at the break above in the break's formatting, plain under a plain one", () => {
     const source = rtf("\\pard plain one\\par \\f1\\b\\cb3 alpha two\\f0\\b0\\cb0 \\par three");
     const lines = extractLines(source);
