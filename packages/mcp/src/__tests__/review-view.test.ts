@@ -5,7 +5,7 @@ import type { PlannedFile } from "@presenter-garage/node/edits";
 import { saidAsText, wordsFor } from "@presenter-garage/core/lib/change-words";
 import type { ViewChange } from "@presenter-garage/core/lib/review-data";
 import { reviewData } from "../review-view";
-import { osLanguage } from "../wording";
+import { destinations, osLanguage } from "../wording";
 import { confirmationRequest } from "../edits";
 import { detectLanguage } from "@presenter-garage/core/i18n/core";
 
@@ -32,6 +32,7 @@ function review(file: Partial<PlannedFile>, shown?: Review["plan"]["shown"]): Re
     folder: "/out/review",
     hash: "h",
     root: "/library",
+    name: "library",
     backupDir: "/backups",
     plan: { id: "p", created: 0, files: [planned], ...(shown && { shown }) },
     choices: { plan: "h", changes: Object.fromEntries(ns.map((n) => [n, { ticked: true }])) },
@@ -169,15 +170,75 @@ describe("the language a form speaks where the plan names none", () => {
   });
 });
 
+describe("what a write goes into", () => {
+  const inDatabase = (root: string, cloud: boolean, name = "Song") =>
+    ({ path: `${root}/${name}`, name, sha256: "", edits: [], database: { root, documentId: new Uint8Array(), ...(cloud && { cloud: true }) } }) as PlannedFile;
+
+  it("names a ProPresenter 22 workspace by its name, and says whether it is a Cloud one, on the page and in the snapshot alike", () => {
+    const made = { root: "/Workspaces/5c91317e", name: "Sunday Services" };
+    for (const portable of [false, true]) {
+      expect(destinations([inDatabase(made.root, true), inDatabase(made.root, false, "Other")], made, { portable })).toEqual([
+        { name: "Sunday Services", database: true, cloud: true },
+      ]);
+    }
+    expect(en.writingTo({ name: "Sunday Services", database: true, cloud: true })).toBe("Writing to Sunday Services (Cloud workspace)");
+    expect(en.writingTo({ name: "Sunday Services", database: true, cloud: false })).toBe("Writing to Sunday Services (local workspace)");
+  });
+
+  it("names a folder of .pro files by its path, or its last segment alone where the page is sent to someone", () => {
+    const file = { path: "/Users/someone/ProPresenter/Libraries/Default/Song.pro", name: "Song", sha256: "", edits: [] } as PlannedFile;
+    const made = { root: "/Users/someone/ProPresenter", name: "ProPresenter" };
+    expect(destinations([file], made)).toEqual([{ name: "/Users/someone/ProPresenter", database: false, cloud: false }]);
+    expect(destinations([file], made, { portable: true })).toEqual([{ name: "ProPresenter", database: false, cloud: false }]);
+    expect(en.writingTo({ name: "ProPresenter", database: false, cloud: false })).toBe("Writing to ProPresenter (folder of .pro files)");
+  });
+
+  it("gives one line to each root a plan writes in, in the order the plan first names it", () => {
+    const made = { root: "/Workspaces/a", name: "Church" };
+    expect(destinations([inDatabase("/Workspaces/b", false), inDatabase(made.root, true), inDatabase("/Workspaces/b", false, "Other")], made)).toEqual([
+      { name: "b", database: true, cloud: false },
+      { name: "Church", database: true, cloud: true },
+    ]);
+  });
+
+  it("is said in the page's data with the counts the page shows", () => {
+    const data = reviewData(review({ edits: [{ n: 1, edit: fix(0, 0, 0, "a", "b") }] }));
+    expect(data.writing).toEqual({ to: [{ name: "/library", database: false, cloud: false }], cloud: false, database: false });
+    expect(reviewData(review({}), { portable: true }).writing.to).toEqual([{ name: "library", database: false, cloud: false }]);
+    expect(en.changesIn(42, 7)).toBe("42 changes in 7 presentations");
+    expect(en.changesIn(1, 1)).toBe("1 change in 1 presentation");
+    expect(en.chosenIn({ chosen: 30, changes: 42, chosenPresentations: 5, presentations: 7 })).toBe("30 of 42 changes in 5 of 7 presentations");
+    const fr = wordsFor("fr");
+    expect(fr.changesIn(42, 7)).toBe("42 modifications dans 7 présentations");
+    expect(fr.chosenIn({ chosen: 30, changes: 42, chosenPresentations: 5, presentations: 7 })).toBe("30 sur 42 modifications dans 5 sur 7 présentations");
+    expect(fr.writingTo({ name: "Culte", database: true, cloud: true })).toBe("Écriture dans Culte (espace de travail Cloud)");
+  });
+});
+
 describe("the confirmation form", () => {
   it("promises no slides under the changes when none of them has any to show", () => {
     const file = { path: "/w/Song.pro", name: "Song", sha256: "", edits: [{ n: 1, edit: fix(3, 0, 0, "a", "b") }], context: [] } as PlannedFile;
-    const { message, requestedSchema } = confirmationRequest({ id: "p", created: 0, files: [file], shown: { lang: "en" } }, "/backups");
+    const { message, requestedSchema } = confirmationRequest(
+      { id: "p", created: 0, files: [file], shown: { lang: "en" } },
+      { root: "/w", name: "w", backupDir: "/backups" }
+    );
     expect(requestedSchema.properties.line1.description).toBe("“a” → “b”");
     expect(message).not.toMatch(/Under each change/);
     expect(message).toBe(
-      "Make 1 line in 1 presentation? Untick any change to leave that as it is. Each presentation is backed up to /backups before it is changed. " +
+      "Writing to /w (folder of .pro files). Make 1 change in 1 presentation? Untick any change to leave that as it is. Each presentation is backed up to /backups before it is changed. " +
         "If ProPresenter has one of these open, close it first: ProPresenter may save its own copy over the change."
     );
+  });
+
+  it("names the ProPresenter 22 workspace it writes into, and counts changes in presentations", () => {
+    const root = "/Workspaces/5c91317e";
+    const file = (name: string, n: number) =>
+      ({ path: `${root}/${name}`, name, sha256: "", edits: [{ n, edit: fix(0, 0, 0, "a", "b") }], database: { root, documentId: new Uint8Array(), cloud: true } }) as PlannedFile;
+    const { message } = confirmationRequest(
+      { id: "p", created: 0, files: [file("Song", 1), file("Other", 2)], shown: { lang: "en" } },
+      { root, name: "Sunday Services", backupDir: "/backups" }
+    );
+    expect(message).toMatch(/^Writing to Sunday Services \(Cloud workspace\)\. This is a ProPresenter Cloud workspace\..* Make 2 changes in 2 presentations\? /);
+    expect(message).not.toContain(root);
   });
 });

@@ -759,6 +759,9 @@ select.mini { max-width: 9em; }
 .review-head { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 12px 0 8px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
 .review-head h1 { font-size: 18px; margin: 0 0 4px; }
 .review-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.review-target { margin: 2px 0 6px; }
+.review-target p { margin: 0; overflow-wrap: anywhere; }
+.review-to { font-weight: 600; }
 .review-status { font-size: 13px; color: var(--text-dim); margin: 4px 0 0; }
 .review-warning, .review-problem { font-weight: 600; margin: 6px 0; }
 .review-warning { color: var(--renamed); }

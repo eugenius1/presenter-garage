@@ -9,7 +9,8 @@ import { useFolded } from "../folded";
 import { createSaver, type SaveStatus } from "./saving";
 
 /**
- * The review page: every change a plan holds, each among the slides around
+ * The review page: what it writes into and how many changes, in how many
+ * presentations, then every change a plan holds, each among the slides around
  * it as the web app draws a finding, with a tick box and a one-line note,
  * for the person to choose which are made, every change said in the
  * page's language by core's `change-words.ts`, as the confirmation form
@@ -116,6 +117,14 @@ export function ReviewView(props: ReviewViewProps) {
   const all = data.files.flatMap((file) => file.changes.map(({ n }) => n));
   const open = Object.keys(choices).filter((n) => !closed.has(Number(n)));
   const chosen = open.filter((n) => choices[n]?.ticked).length;
+  // Presentations counted as their changes are: those holding any still open, and of them, those with any chosen.
+  const openNs = data.files.map((file) => file.changes.map(({ n }) => n).filter((n) => !closed.has(n)));
+  const chosenIn = words.chosenIn({
+    chosen,
+    changes: open.length,
+    chosenPresentations: openNs.filter((ns) => ns.some((n) => choices[n]?.ticked)).length,
+    presentations: openNs.filter((ns) => ns.length > 0).length,
+  });
   const when = (at: string) => new Date(at).toLocaleString(lang);
   const said =
     status === undefined
@@ -134,6 +143,14 @@ export function ReviewView(props: ReviewViewProps) {
     <div className="review">
       <header className="review-head">
         <h1>{readOnly ? r.titleSnapshot : r.title}</h1>
+        <div className="review-target">
+          {data.writing.to.map((to, i) => (
+            <p key={i} className="review-to">
+              {words.writingTo(to)}
+            </p>
+          ))}
+          <p>{words.changesIn(all.length, data.files.length)}</p>
+        </div>
         <p className="sub">{readOnly ? r.introSnapshot : r.intro}</p>
         <p className="review-warning">{warning}</p>
         <div className="review-actions">
@@ -156,7 +173,7 @@ export function ReviewView(props: ReviewViewProps) {
           )}
         </div>
         <p className="review-status">
-          <span>{plural(r.chosen, open.length, { chosen })}</span>
+          <span>{f(r.chosenAll, { what: chosenIn })}</span>
           {said && " · "}
           <span role="status">{said}</span>
         </p>

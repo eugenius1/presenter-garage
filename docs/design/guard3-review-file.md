@@ -103,7 +103,7 @@ since. Every file that has is refused alone (see *Applying*).
 - **Tick boxes.** Every box starts ticked, as in elicitation and the web
   app. Select all and deselect all work globally and per presentation, as
   the web app's per-file box does. The count that would be written is
-  always visible: "37 of 40 changes chosen".
+  always visible: "Chosen: 37 of 40 changes in 5 of 7 presentations".
 - **Notes.** Every change has a one-line note, ticked or not, saved as it
   is typed: "why I unticked this", or "fine, but slide 7 has the same
   typo".
@@ -123,6 +123,13 @@ since. Every file that has is refused alone (see *Applying*).
   seconds it takes the person to say "done" and the model to call the tool.
   An explicit "done" step that apply waits for would close even that, at
   the cost of a step the person must remember; that was judged not worth it.
+- **Where it writes.** At the top, one line to each root the plan writes
+  in: a ProPresenter 22 workspace by the name ProPresenter gives it, and
+  whether it is a Cloud workspace ("Writing to Sunday Services (Cloud
+  workspace)"); a folder of `.pro` files by its folder, which the
+  read-only snapshot names by its last segment alone. Beside it, the
+  plan's size: "42 changes in 7 presentations". The form, and the one
+  question asked before a review is applied, open with the same line.
 - **Warnings.** The page says what the form says before a write: that a
   Cloud workspace is Cloud, and to close ProPresenter. Where the client
   cannot ask, the page is all the person sees before anything is written.

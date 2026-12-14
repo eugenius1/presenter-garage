@@ -1,6 +1,7 @@
+import path from "node:path";
 import { detectLanguage, type Lang } from "@presenter-garage/core/i18n/core";
 import { editSlides, isLine } from "@presenter-garage/core/lib/edit";
-import { wordsFor } from "@presenter-garage/core/lib/change-words";
+import { wordsFor, type Destination } from "@presenter-garage/core/lib/change-words";
 import type { ChangeOnSlides, LineChange } from "@presenter-garage/core/lib/change-view";
 import { plannedChange, type PlannedFile } from "@presenter-garage/node/edits";
 
@@ -38,10 +39,45 @@ export const writingTo = (files: readonly PlannedFile[]) => ({
   database: files.some((file) => file.database !== undefined),
 });
 
-/** What a person is told before anything in these files is written, in `lang`: a Cloud workspace's warning, and to close ProPresenter. */
-export function beforeWriting(files: readonly PlannedFile[], lang: Lang = "en"): { cloud: string; closed: string } {
-  const { cloud, closed } = wordsFor(lang).beforeWriting(writingTo(files));
-  return { cloud: cloud ? `${cloud} ` : "", closed };
+/** The workspace a plan was made in: its root, and its name as the session opened it. */
+export interface PlannedIn {
+  root: string;
+  name: string;
+}
+
+/**
+ * What these files are written into, one to each root, in the order the
+ * plan first names it: a ProPresenter 22 workspace by its name, never its
+ * folder, which ends in a UUID; a folder of `.pro` files by its path, or
+ * where `portable`, for a page to send to someone, by its last segment
+ * alone. Whether a workspace is a Cloud one is its files', as the warning's.
+ *
+ * Only the workspace a plan was made in has a name here, and every plan
+ * today writes there alone; a database root of any other would be named by
+ * its folder's last segment.
+ */
+export function destinations(files: readonly PlannedFile[], made: PlannedIn, { portable = false } = {}): Destination[] {
+  const roots = new Map<string, Destination>();
+  for (const file of files) {
+    const root = file.database?.root ?? made.root;
+    const to = roots.get(root) ?? { name: "", database: false, cloud: false };
+    to.database ||= file.database !== undefined;
+    to.cloud ||= file.database?.cloud === true;
+    roots.set(root, to);
+  }
+  return [...roots].map(([root, to]) => ({
+    ...to,
+    name: to.database ? (root === made.root ? made.name : path.basename(root)) : portable ? path.basename(root) : root,
+  }));
+}
+
+/** What a person is told before anything in these files is written, in `lang`: what it goes into, a Cloud workspace's warning, and to close ProPresenter. */
+export function beforeWriting(files: readonly PlannedFile[], made: PlannedIn, lang: Lang = "en"): { to: string; cloud: string; closed: string } {
+  const words = wordsFor(lang);
+  const { cloud, closed } = words.beforeWriting(writingTo(files));
+  // A sentence each, in a message of sentences.
+  const to = destinations(files, made).map((d) => `${words.writingTo(d)}. `).join("");
+  return { to, cloud: cloud ? `${cloud} ` : "", closed };
 }
 
 /**

@@ -514,7 +514,7 @@ describe("the session", () => {
     const workspace = session();
     const start = (await workspace.open(first, "default")) as Awaited<ReturnType<WorkspaceSession["open"]>> & { backupDir: string };
     const plan = workspace.keep(start, []);
-    expect(workspace.take(plan.id).made).toEqual({ root: first, backupDir: backups });
+    expect(workspace.take(plan.id).made).toEqual({ root: first, name: path.basename(first), backupDir: backups });
     expect(() => workspace.take(plan.id)).toThrow(/No such plan/);
   });
 });

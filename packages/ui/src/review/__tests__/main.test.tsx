@@ -16,7 +16,7 @@ describe("the page's entry", () => {
     const snapshot: ReviewSnapshot = {
       at: "2026-12-09T22:30:00Z",
       review: {
-        writing: { cloud: false, database: false },
+        writing: { to: [{ name: "Library", database: false, cloud: false }], cloud: false, database: false },
         files: [
           {
             name: "Song",

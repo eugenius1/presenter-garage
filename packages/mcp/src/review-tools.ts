@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { UserError } from "@presenter-garage/node/workspace";
-import { changeNumbers, chosenNow, defaultReviewsDir, readReview, recordRun, writeSnapshot, writtenIn, type Review } from "@presenter-garage/node/review";
+import { changeNumbers, chosenNow, defaultReviewsDir, needNewPlan, readReview, recordRun, writeSnapshot, writtenIn, type Review } from "@presenter-garage/node/review";
 import type { PageShown } from "@presenter-garage/node/operations/catalogue";
 import { reviewNotes, sayRefusals } from "@presenter-garage/node/operations/review-ops";
 import { CONFIRM_TIMEOUT_MS } from "./answer";
@@ -42,24 +42,30 @@ export interface ReviewApplyResult extends Omit<ApplyResult, "answer"> {
 
 /**
  * The one question asked before a review is applied, where the client can
- * ask: the chosen set, presentation by presentation, in the plan's language
- * or this computer's, as the confirmation form asks.
+ * ask: what it writes into, and the chosen set, counted as the page counts
+ * it and then presentation by presentation, in the plan's language or this
+ * computer's, as the confirmation form asks.
  */
 export function summaryRequest(review: Review, chosen: ReadonlySet<number>) {
   const lang = review.plan.shown?.lang ?? osLanguage();
-  const { f, plural, t } = wordsFor(lang);
+  const words = wordsFor(lang);
+  const { f, plural, t } = words;
   const c = t.change;
   const written = writtenIn(review);
-  const open = changeNumbers(review.plan).filter((n) => !written.has(n)).length;
+  // Counted as the page counts them: of the changes still open -- none in a presentation a run wrote -- in the presentations that hold any.
+  const shut = new Set([...written, ...needNewPlan(review)]);
+  const open = changeNumbers(review.plan).filter((n) => !shut.has(n)).length;
+  const openFiles = review.plan.files.filter((file) => file.edits.some(({ n }) => !shut.has(n)));
   const touched = review.plan.files.filter((f) => f.edits.some(({ n }) => chosen.has(n)));
   const each = touched.map((file) => {
-    const all = file.edits.filter(({ n }) => !written.has(n));
+    const all = file.edits.filter(({ n }) => !shut.has(n));
     return f(c.chosenIn, { name: file.name, chosen: all.filter(({ n }) => chosen.has(n)).length, all: all.length });
   });
-  const { cloud, closed } = beforeWriting(touched, lang);
+  const { to, cloud, closed } = beforeWriting(touched, review, lang);
+  const what = words.chosenIn({ chosen: chosen.size, changes: open, chosenPresentations: touched.length, presentations: openFiles.length });
   return {
     message: [
-      cloud + plural(c.writeChosen, open, { chosen: chosen.size, open, presentations: plural(c.presentations, touched.length, { n: touched.length }), each: each.join(c.chosenSeparator) }),
+      to + cloud + f(c.writeChosen, { what, each: each.join(c.chosenSeparator) }),
       written.size > 0 ? plural(c.writtenBefore, written.size, { n: written.size }) : "",
       f(c.backedUp, { dir: review.backupDir }),
       closed,

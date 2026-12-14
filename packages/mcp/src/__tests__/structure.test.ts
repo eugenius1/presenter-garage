@@ -127,7 +127,7 @@ describe("changing a song's structure through the MCP server", () => {
     const result = (await call("apply_edits", { planId })).json();
 
     const { message, requestedSchema } = form(asked[0]);
-    expect(message).toMatch(/^Make 1 line and 3 other changes in 1 presentation\?/);
+    expect(message).toMatch(/^Writing to .* \(folder of \.pro files\)\. Make 4 changes in 1 presentation\?/);
     expect(Object.keys(requestedSchema.properties)).toEqual(["line1", "change2", "change3", "change4"]);
     const { change2, change3 } = requestedSchema.properties;
     expect(change2.title).toBe("2. Macro Song (group 2 “Chorus”, slides 3, 4, 5, 6, 7, 8)");

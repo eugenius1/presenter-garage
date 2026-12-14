@@ -73,6 +73,9 @@ export interface OpenedWorkspace {
 /** What `whileOpen()` compares: where a plan was made, and where its backups go. */
 export type MadeIn = Pick<OpenedWorkspace, "root" | "backupDir">;
 
+/** Where a plan kept here was made, with the workspace's name, which the person is told a write goes into. */
+export type KeptIn = MadeIn & Pick<OpenedWorkspace, "name"> & { backupDir: string };
+
 export interface SessionOptions {
   /** Never write into a workspace, so no backup folder is needed. */
   workspaceReadOnly?: boolean;
@@ -208,7 +211,7 @@ export class WorkspaceSession {
   private readonly listeners: ((workspace: OpenedWorkspace | undefined) => void)[] = [];
   private readonly plans = new PlanStore();
   /** The workspace each plan was made in: applied anywhere else, its paths and backups would be another workspace's. */
-  private readonly madeIn = new Map<string, MadeIn & { backupDir: string }>();
+  private readonly madeIn = new Map<string, KeptIn>();
 
   private readonly options: SessionOptions;
 
@@ -443,15 +446,15 @@ export class WorkspaceSession {
   }
 
   /** Keep a plan made in `made`, for `take()` to hand back once. */
-  keep(made: MadeIn & { backupDir: string }, files: PlannedFile[], shown?: PlanShown): Plan {
+  keep(made: KeptIn, files: PlannedFile[], shown?: PlanShown): Plan {
     const plan = this.plans.add(files, shown);
-    this.madeIn.set(plan.id, { root: made.root, backupDir: made.backupDir });
+    this.madeIn.set(plan.id, { root: made.root, name: made.name, backupDir: made.backupDir });
     while (this.madeIn.size > MAX_REMEMBERED_PLANS) this.madeIn.delete(this.madeIn.keys().next().value!);
     return plan;
   }
 
   /** A plan kept here, and the workspace it was made in: once, whatever is done with it. */
-  take(id: string): { plan: Plan; made: MadeIn & { backupDir: string } } {
+  take(id: string): { plan: Plan; made: KeptIn } {
     const plan = this.plans.take(id);
     const made = this.madeIn.get(id);
     this.madeIn.delete(id);

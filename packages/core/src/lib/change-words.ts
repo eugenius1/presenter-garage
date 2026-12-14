@@ -38,6 +38,26 @@ export interface ChangeSaid {
   details?: string[];
 }
 
+/**
+ * What a write goes into, as a person is told before it: a ProPresenter 22
+ * workspace by the name ProPresenter gives it, and whether it is a Cloud
+ * one; a folder of `.pro` files by its folder. One to each root a plan
+ * writes in.
+ */
+export interface Destination {
+  name: string;
+  database: boolean;
+  cloud: boolean;
+}
+
+/** How many of a plan's changes, in how many of its presentations, are chosen. */
+export interface ChosenCount {
+  chosen: number;
+  changes: number;
+  chosenPresentations: number;
+  presentations: number;
+}
+
 /** A change as one text, where nothing can be opened: its summary, then each part of its details on a line of its own. */
 export const saidAsText = ({ summary, details }: ChangeSaid): string => [summary, ...(details ?? []).map((part) => `• ${part}`)].join("\n");
 
@@ -238,11 +258,44 @@ export function changeWords({ t, f, plural, list }: I18n) {
   /** A slide's macros by name, one switched off said so. */
   const macroNames = (macros: readonly SlideMacro[]) => macros.map((m) => (m.enabled ? m.name : f(c.macroOff, { name: m.name })));
 
+  /** What a write goes into: "Writing to Sunday Services (Cloud workspace)". */
+  const writingTo = ({ name, database, cloud }: Destination) =>
+    f(c.writingTo, { name, kind: database ? (cloud ? c.cloudWorkspace : c.localWorkspace) : c.proFolder });
+
+  /** "42 changes in 7 presentations". */
+  const changesIn = (changes: number, presentations: number) =>
+    f(c.changesIn, { changes: plural(c.changes, changes, { n: changes }), presentations: plural(c.presentations, presentations, { n: presentations }) });
+
+  /** "30 of 42 changes in 5 of 7 presentations". */
+  const chosenIn = ({ chosen, changes, chosenPresentations, presentations }: ChosenCount) =>
+    f(c.changesIn, {
+      changes: plural(c.chosenChanges, changes, { chosen, n: changes }),
+      presentations: plural(c.chosenPresentations, presentations, { chosen: chosenPresentations, n: presentations }),
+    });
+
   /** Said before anything is written: to quit ProPresenter, or close what it has open, and a Cloud workspace's warning. */
   const beforeWriting = ({ cloud, database }: { cloud: boolean; database: boolean }) => ({
     cloud: cloud ? t.tools.presentations.cloudWrite : "",
     closed: database ? c.quitFirst : c.closeFirst,
   });
 
-  return { t, f, plural, list, q, slide, lines, changeWhere, describeChange, lineWhere, lineSaid, stylingList, macroNames, beforeWriting };
+  return {
+    t,
+    f,
+    plural,
+    list,
+    q,
+    slide,
+    lines,
+    changeWhere,
+    describeChange,
+    lineWhere,
+    lineSaid,
+    stylingList,
+    macroNames,
+    writingTo,
+    changesIn,
+    chosenIn,
+    beforeWriting,
+  };
 }
