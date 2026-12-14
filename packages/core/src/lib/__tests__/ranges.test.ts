@@ -237,8 +237,9 @@ function capsOnLines(lines: readonly string[], ranges: readonly { start: number;
  * before it. Undefined for a blank line, which has none.
  */
 function capsAtEdge(text: string, start: number, ranges: readonly { start: number; end: number; caps?: boolean }[], side: "before" | "after"): boolean | undefined {
-  if (text.trim() === "") return undefined;
-  const at = start + (side === "after" ? text.trimEnd().length - 1 : text.length - text.trimStart().length);
+  // Only spaces and tabs, as the mapper's `visibleOf()`: a no-break space shows.
+  if (/^[ \t]*$/.test(text)) return undefined;
+  const at = start + (side === "after" ? text.replace(/[ \t]+$/, "").length - 1 : text.length - text.replace(/^[ \t]+/, "").length);
   return ranges.some((r) => r.caps && r.start <= at && at < r.end);
 }
 
@@ -446,11 +447,14 @@ describe.skipIf(!hasRealLibrary)("moving the ranges of a real workspace", () => 
               counts[op].refused++;
               // An added line refused only for styling ProPresenter does not
               // carry over to a typed line, an original font above all:
-              // settled, not a guess.
+              // settled, not a guess. Tried again with that styling made one
+              // that carries over, its bounds and its style kept, so a range
+              // refused for where it lies is still counted.
               if (!change.insert) continue;
               const settled = { boxIndex: box.boxIndex, lines: box.lines };
+              const carried = present.map((r) => (carriesOver(r) ? r : { ...r, kind: "text_gradient_fill" }));
               try {
-                rangesAfter(settled, fixes, present.filter(carriesOver), "folder");
+                rangesAfter(settled, fixes, carried, "folder");
                 counts[op].styling++;
               } catch (again) {
                 if (!(again instanceof AttributeRangeError)) throw again;
