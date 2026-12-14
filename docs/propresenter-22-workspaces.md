@@ -359,10 +359,12 @@ selected; that records a choice, not a use.
 So when a presentation was last shown is not kept, on disk or, as far as
 was seen, in ProPresenter
 ([#61](https://github.com/eugenius1/presenter-garage/issues/61#issuecomment-7674944440)).
-When it was last edited is roughly known, from its history: a revision
-runs while the changes in it come from one computer and are less than ten
-minutes apart, so an edit and an opening that close on the same computer
-share one, dated by the later of the two. The MCP server refuses to filter or
+When it was last edited is roughly known, from its history: a revision is
+a run of changes, in the order they were made, each from the same computer
+as the one before it, with the same message, and less than ten minutes after
+it (`groupRevisions()`). So an edit and an opening made that close on one
+computer, with no other computer's change between them, share a revision,
+dated by the later of the two. The MCP server refuses to filter or
 sort a workspace's presentations by use (`listPresentations()`), rather than
 report every song as never shown.
 
