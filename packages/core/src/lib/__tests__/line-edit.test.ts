@@ -410,6 +410,13 @@ describe("adding a line", () => {
     // At the end of the last line too, where no break follows.
     const last = "{\\rtf1\\qc one\\par two\\qr }";
     expect(insertLineEdit(last, extractLines(last), 1, "after", "new")).toBeNull();
+    // Nor where a group closed before the break set one: the new break would end "Above" inside it, right-aligned.
+    for (const grouped of ["{\\rtf1\\qc {\\qr Above}\\par}", "{\\rtf1\\qc {\\pard\\qr {\\b Above}}\\par two}"]) {
+      expect(insertLineEdit(grouped, extractLines(grouped), 0, "after", "new"), grouped).toBeNull();
+    }
+    // A group of character settings closed there still takes the line, inside it.
+    const bold = "{\\rtf1\\qc {\\b Above}\\par two}";
+    expect(applyEdits(bold, [insertLineEdit(bold, extractLines(bold), 0, "after", "new")!])).toBe("{\\rtf1\\qc {\\b Above\\par new}\\par two}");
     // Character settings there are what it goes before, on purpose.
     expect(insertLineEdit(closedBeforeBreak, extractLines(closedBeforeBreak), 0, "after", "new")).not.toBeNull();
     // A line added before the next one still goes, after the break.

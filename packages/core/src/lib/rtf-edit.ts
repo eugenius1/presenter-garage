@@ -455,6 +455,39 @@ function controlWords(source: string): string[] {
 }
 
 /**
+ * Whether a break written at `at`, rather than at `end` where the paragraph
+ * ends now, would end it under other paragraph settings: a paragraph word
+ * between the two (`one\qr \par`), or a group closed between them that set
+ * one before `at` (`{\qr one}\par`), whose setting the new break would end
+ * the paragraph inside. Words in a group the stretch opens and closes are
+ * counted too, which can only refuse more.
+ */
+function movesParagraphSettings(rtf: string, at: number, end: number): boolean {
+  if (controlWords(rtf.slice(at, end)).some(isParagraphWord)) return true;
+  // The groups open at `at`, by where each opened.
+  const open: number[] = [];
+  for (let i = 0; i < at; i++) {
+    if (rtf[i] === "\\") i++;
+    else if (rtf[i] === "{") open.push(i);
+    else if (rtf[i] === "}") open.pop();
+  }
+  // How many of them the stretch closes.
+  let depth = 0;
+  let closed = 0;
+  for (let i = at; i < end; i++) {
+    if (rtf[i] === "\\") i++;
+    else if (rtf[i] === "{") depth++;
+    else if (rtf[i] === "}" && --depth < 0) {
+      closed++;
+      depth = 0;
+    }
+  }
+  if (closed === 0) return false;
+  const from = open[open.length - closed] ?? 0;
+  return controlWords(rtf.slice(from, at)).some(isParagraphWord);
+}
+
+/**
  * Splice that adds a new line beside `lines[index]`, reading `text`, or null
  * when that cannot be done.
  *
@@ -472,8 +505,9 @@ function controlWords(source: string): string[] {
  *   break, or, as the last line, of where its content ends, inside the group
  *   it is in, as Return pressed there would. Null where a paragraph setting
  *   sits between that character and the break (`one\qr \par`, as removing
- *   a last line after a soft break leaves it): the line takes it from where
- *   its paragraph ends, and the new break would hand it to the new line.
+ *   a last line after a soft break leaves it), or a group closed between
+ *   them set one (`{\qr one}\par`): the line takes its settings from where
+ *   its paragraph ends, and the new break would end it under others.
  * - **Before** a line, it goes where text typed at that line's start would,
  *   after its formatting, as the text followed by a break: the state the old
  *   line starts in, as ProPresenter 20.0.1 types it. Before an empty last
@@ -532,7 +566,7 @@ export function insertLineEdit(
     // RTF gives a paragraph the settings that stand where it ends: a `\qr`
     // between the last character and the break right-aligns the line, and
     // with the new break before it would right-align the new line instead.
-    if (controlWords(rtf.slice(point.at, line.breakStart ?? line.contentEnd)).some(isParagraphWord)) return null;
+    if (movesParagraphSettings(rtf, point.at, line.breakStart ?? line.contentEnd)) return null;
   } else if (line.breakStart !== undefined) point = { at: line.breakStart, uc: line.breakUc! };
   // After an empty last line, where its content ends: as if Return were pressed there.
   else point = lineEnd(line);
