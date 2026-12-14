@@ -297,9 +297,10 @@ see [#65](https://github.com/eugenius1/presenter-garage/issues/65).
 
 A plan can add a line after or before an existing one (`insert` on
 `plan_edits`). In the RTF the new line is the old line's formatting
-with new text: after a line it goes at that line's break, as a break of the
-same kind and the text, so it reads in the state the old line ended in and
-the next line starts as it did; before a line it goes after that line's own
+with new text: after a line it goes right after that line's last character,
+as a break of the kind the line ends in and the text, so it reads in the
+state that character is in -- even where the line's formatting is switched
+off before its break -- and the next line starts as it did; before a line it goes after that line's own
 formatting -- but in a ProPresenter 22 workspace, before any line but the
 first, at the break above it instead, as after the line above. Not a
 character already in the box is touched. Details and the edge cases are in

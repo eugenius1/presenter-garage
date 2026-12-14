@@ -455,23 +455,26 @@ function breakSource(rtf: string, line: RtfLine | undefined): string | undefined
  * The new line is the old one's formatting with new text, and is made
  * without touching a character of any line already there:
  *
- * - **After** a line, it goes at that line's break, as a break of the same
- *   kind followed by the text: `one\par two` becomes `one\par new\par two`.
- *   Nothing is written between the two, so the new line reads in exactly
- *   the state the old one ended in -- paragraph and character formatting
- *   alike -- and the line after it starts in exactly the state it did,
- *   which copying the old line's own instructions would not promise. After
- *   the last line, which has no break, it goes where that line's content
- *   ends, inside the group it is in, as Return pressed there would.
+ * - **After** a line, it goes right after that line's last character, as a
+ *   break of the kind the line ends in followed by the text: `one\par two`
+ *   becomes `one\par new\par two`, and `{\b one}` becomes `{\b one\par
+ *   new}`. So the new line reads in the state that character is in, as both
+ *   ProPresenters type it (#84), even where the line's formatting is
+ *   switched off before its break (`one\b0 \par`), and the old break now
+ *   ends the new line, so the line after it starts in exactly the state it
+ *   did. An empty line, which has no character, gives the state of its
+ *   break, or, as the last line, of where its content ends, inside the group
+ *   it is in, as Return pressed there would.
  * - **Before** a line, it goes where text typed at that line's start would,
  *   after its formatting, as the text followed by a break: the state the old
  *   line starts in, as ProPresenter 20.0.1 types it. Before an empty last
  *   line it goes before that line's formatting instead, which is all that
  *   keeps it a line.
  * - **Before** a line of a ProPresenter 22 database (`kind`), but the
- *   first, it goes at the break before that line, as after the line above:
- *   the state that break is in. ProPresenter 22 types a line added there in
- *   the break's formatting, not the line's (#84), and the attribute ranges
+ *   first, it goes at the break before that line, where the break starts:
+ *   the state that break is in, not the line above's last character.
+ *   ProPresenter 22 types a line added there in the break's formatting, not
+ *   the line's (#84), and the attribute ranges
  *   move by the same rule (`moveRanges()` in `ranges.ts`), so the new line
  *   never comes out with one and not the other.
  *
@@ -498,24 +501,26 @@ export function insertLineEdit(
   text: string,
   kind: WorkspaceKind = "folder"
 ): SourceEdit | null {
-  const line = lines[index];
-  if (!rtf.startsWith("{\\rtf") || !line || text === "") return null;
-  if (kind === "database" && side === "before" && index > 0) return insertLineEdit(rtf, lines, index - 1, "after", text);
+  if (!rtf.startsWith("{\\rtf") || !lines[index] || text === "") return null;
+  // ProPresenter 22 types it in the break's formatting: there, after the line above.
+  const atBreak = kind === "database" && side === "before" && index > 0;
+  const at = atBreak ? index - 1 : index;
+  const after = atBreak || side === "after";
+  const line = lines[at];
   const brk =
-    breakSource(rtf, side === "after" ? line : lines[index - 1]) ??
-    breakSource(rtf, lines.find((l) => l.breakStart !== undefined)) ??
-    "\\par ";
+    breakSource(rtf, after ? line : lines[at - 1]) ?? breakSource(rtf, lines.find((l) => l.breakStart !== undefined)) ?? "\\par ";
 
   let point: Point;
-  if (side === "before") {
+  if (!after) {
     // An empty last line is a line only because something follows the break
     // before it; text added after its formatting would take that away, and
     // it would read as no line at all. So before its formatting, where the
     // line before it ended. An empty box has no line before to go after.
-    const trailing = index > 0 && line.spans.length === 0 && line.breakStart === undefined;
-    point = trailing ? { at: line.sourceStart, uc: lines[index - 1].breakUc! } : insertionPoint(line, 0);
-  } else if (line.breakStart !== undefined) point = { at: line.breakStart, uc: line.breakUc! };
-  // After the last line, where its text ends: as if Return were pressed there.
+    const trailing = at > 0 && line.spans.length === 0 && line.breakStart === undefined;
+    point = trailing ? { at: line.sourceStart, uc: lines[at - 1].breakUc! } : insertionPoint(line, 0);
+  } else if (!atBreak && line.spans.length > 0) point = insertionPoint(line, line.spans[line.spans.length - 1].textEnd);
+  else if (line.breakStart !== undefined) point = { at: line.breakStart, uc: line.breakUc! };
+  // After an empty last line, where its content ends: as if Return were pressed there.
   else point = lineEnd(line);
 
   const encoded = encodeAt(point, text);
@@ -523,6 +528,6 @@ export function insertLineEdit(
   // Starting with a backslash, the break needs nothing before it; ending
   // with one, it is followed by whatever was there before, and `applyEdits`
   // delimits the two where they need it.
-  const insert = side === "after" ? brk + encoded : encoded + brk;
+  const insert = after ? brk + encoded : encoded + brk;
   return { start: point.at, end: point.at, insert };
 }

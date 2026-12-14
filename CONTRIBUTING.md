@@ -469,6 +469,10 @@ its ranges move by the same rule (`rangesAfter()`, given the kind by its
 writer). The two have to agree, or the new line comes out bold and not in
 capitals, which neither ProPresenter does; `spliceBoxes()` refuses as
 `stale` a line added before another that was planned for the other kind.
+A line added after another goes right after that line's last character in
+both, not at its break: ProPresenter often switches a line's formatting off
+before the break (`one\b0 \par`), and a line written at the break came out
+in capitals and nothing else.
 
 **Loro has two kinds of number, and JavaScript one.** ProPresenter 22 keeps
 a number as Loro's integer or its double as the message's field is one or

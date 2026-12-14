@@ -617,7 +617,11 @@ export function verifyRanges(after: ReadonlyMap<number, readonly AttributeRange[
  */
 export function spliceBoxes(before: PresentationDoc, fixes: readonly LineFix[], kind: WorkspaceKind): Map<number, string> {
   const byBox = new Map<number, SourceEdit[]>();
-  for (const fix of fixes) {
+  // In reading order: a line's own change before the lines added after it,
+  // whose edit goes where its last character is, the offset where words
+  // added to the end of that line go too. The sort is stable, so lines
+  // added at one place keep their order.
+  for (const fix of [...fixes].sort(byReadingOrder)) {
     // ProPresenter may have been open all along. A fix carries offsets into
     // the box as it was read, so a box that no longer holds that source is a
     // fix that no longer describes anything. The whole box, not just the line:
@@ -627,11 +631,12 @@ export function spliceBoxes(before: PresentationDoc, fixes: readonly LineFix[], 
     if (box?.rtf !== fix.source || box.lines[fix.lineIndex]?.text !== fix.before) {
       throw new FixError("stale");
     }
-    // Where a line added before another is written decides the formatting
-    // it takes, which its ranges then follow (`moveRanges()`): one planned
-    // for the other kind of workspace would take one and not the other.
-    if (fix.insert === "before") {
-      const edit = fix.after === null ? null : insertLineEdit(box.rtf, box.lines, fix.lineIndex, "before", fix.after, kind);
+    // Where an added line is written decides the formatting it takes, which
+    // its ranges then follow (`moveRanges()`): one planned for the other
+    // kind of workspace, or by a build that wrote it elsewhere, would take
+    // one and not the other.
+    if (fix.insert) {
+      const edit = fix.after === null ? null : insertLineEdit(box.rtf, box.lines, fix.lineIndex, fix.insert, fix.after, kind);
       const [planned, ...more] = fix.edits;
       if (!edit || more.length > 0 || planned?.start !== edit.start || planned.end !== edit.end || planned.insert !== edit.insert) {
         throw new FixError("stale");
