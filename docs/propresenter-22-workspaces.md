@@ -366,7 +366,9 @@ from the same computer, carry the same message (none, for a person's edit or
 opening) and so have the same author, and the later is stamped no more than
 ten minutes after the earlier; otherwise the change starts a new revision.
 So an edit and an opening on one computer, at most ten minutes apart with no
-change between them, share a revision, dated by the opening. Any change
+change between them, share a revision. A revision runs from its first
+change to its last, so where the opening came after the edit the revision
+ends at the opening, and the edit's own time is not shown. Any change
 between them keeps them apart, whether from another computer or carrying a
 message of its own, as ProPresenter's named steps and Presenter Garage's
 edits do. The MCP server refuses to filter or
