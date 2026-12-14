@@ -107,7 +107,7 @@ describe("httpBridge", () => {
     // the desktop app's suite holds the two lists to every channel the shell answers.
     expect(REFUSED_CALLS.filter((name) => (SERVED_CALLS as readonly string[]).includes(name))).toEqual([]);
 
-    const { sent, send } = recording(() => Response.json(null, { headers: { [HASH_HEADER]: "" } }));
+    const { sent, send } = recording(() => Response.json(null));
     const bridge = httpBridge("/a/t/", send);
     const calls = Object.keys(bridge).filter((key) => key !== "readOnly");
     expect(calls.sort()).toEqual([...SERVED_CALLS, ...REFUSED_CALLS].sort());

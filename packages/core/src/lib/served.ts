@@ -81,9 +81,10 @@ export function httpBridge(base: string, send: typeof fetch = (...args) => fetch
     if (!response.ok) throw new Error((await response.text()) || `${name} failed (${response.status})`);
     return response;
   };
+  // Each sends its arguments as it is given them: every caller calls one with exactly its parameters.
   const served = Object.fromEntries(
-    SERVED_CALLS.map((name) => [name, async (...args: unknown[]) => (await call(name, args)).json()]),
-  ) as unknown as Pick<DesktopBridge, ServedCall>;
+    SERVED_CALLS.filter((name) => name !== "read").map((name) => [name, async (...args: unknown[]) => (await call(name, args)).json()]),
+  ) as unknown as Omit<Pick<DesktopBridge, ServedCall>, "read">;
   return {
     readOnly: true,
     ...served,
