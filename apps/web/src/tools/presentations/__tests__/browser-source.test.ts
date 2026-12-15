@@ -219,14 +219,17 @@ describe("opening a folder in the browser", () => {
     const opened = (await browserSource(null).open())!;
     expect(opened.name).toBe("Libraries");
     expect(opened.source.writes).toBe("page");
-    expect(picker.kept.get("presentations.folder")).toBe(handle);
+    // Kept only once the page takes the folder: an open overtaken by a later one is not.
+    expect(picker.kept.size).toBe(0);
+    opened.remember!();
+    await vi.waitFor(() => expect(picker.kept.get("presentations.folder")).toBe(handle));
   });
 
   it("keeps nothing for a folder that came back as copies, which it can only hand corrected copies of", async () => {
     picker.pick = async () => picked();
     const opened = (await browserSource(null).open())!;
     expect(opened.source.writes).toBe("download");
-    expect(picker.kept.size).toBe(0);
+    expect(opened.remember).toBeUndefined();
   });
 
   it("opens nothing when the person closes the picker", async () => {

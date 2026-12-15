@@ -48,6 +48,8 @@ let beforeReopen: (() => Promise<void>) | null = null;
 const remembered = new Map<string, unknown>();
 /** Set by a test whose folder picker refuses to open. */
 let pickerFails = false;
+/** Set by a test that wants to hold the folder a picker hands over. */
+let beforePick: (() => Promise<void>) | null = null;
 /** What the person answers when a save asks to write to the folder. */
 let writePermission: PermissionState = "granted";
 
@@ -73,7 +75,9 @@ vi.mock("@presenter-garage/core/lib/folder", async (importOriginal) => ({
   folderAccess: () => access,
   pickFolder: async () => {
     if (pickerFails) throw new DOMException("Not allowed in a frame", "SecurityError");
-    return fakeFolder();
+    const folder = fakeFolder();
+    await beforePick?.();
+    return folder;
   },
   // The directory input hands over copies, with no handle to write back through.
   readFolderFromInput: () => ({ ...fakeFolder(), handle: undefined }),
@@ -88,6 +92,7 @@ vi.mock("../../lib/persistence", async (importOriginal) => ({
   requestHandlePermission: async (_handle: unknown, mode: string) => (mode === "readwrite" ? writePermission : "granted") as PermissionState,
   // What the last visit left behind; nothing, unless a test says otherwise.
   remember: async (key: string) => remembered.get(key) ?? null,
+  keep: async (key: string, value: unknown) => void remembered.set(key, value),
 }));
 
 /** Capture what a download hands the browser, instead of downloading it. */
@@ -138,6 +143,7 @@ beforeEach(() => {
   folderName = "Libraries";
   remembered.clear();
   pickerFails = false;
+  beforePick = null;
   writePermission = "granted";
   beforeReopen = null;
   store.clear();
@@ -206,6 +212,29 @@ describe("reopening the last folder", () => {
     await user.click(await screen.findByRole("button", { name: "Forget this folder" }));
     expect(screen.queryByText("Libraries was open last time.")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Choose a folder/ })).toBeInTheDocument();
+  });
+});
+
+describe("a folder opened while another was still opening", () => {
+  it("shows and remembers the later one, whichever finishes first", async () => {
+    const user = userEvent.setup();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    folderName = "First";
+    beforePick = () => {
+      beforePick = null;
+      return held;
+    };
+    renderTool();
+    await user.click(await screen.findByRole("button", { name: /Choose a folder/ }));
+
+    folderName = "Second";
+    await user.click(screen.getByRole("button", { name: /Choose a folder/ }));
+    await screen.findByRole("heading", { name: "Fix these" });
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect((remembered.get("presentations.folder") as { name: string }).name).toBe("Second");
   });
 });
 

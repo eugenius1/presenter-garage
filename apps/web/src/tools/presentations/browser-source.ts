@@ -58,8 +58,8 @@ export function browserSource(handle: unknown): FolderSource {
       if (!folder) return null;
       // Only a real handle is worth keeping; the input fallback hands over
       // copies with no path back to the folder.
-      if (folder.handle) void keep(KEYS.presentationsFolder, folder.handle);
-      return opened(folder);
+      const kept = folder.handle;
+      return kept ? { ...opened(folder), remember: () => void keep(KEYS.presentationsFolder, kept) } : opened(folder);
     },
     /**
      * A directory handle survives in IndexedDB, but permission may not: it

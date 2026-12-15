@@ -50,6 +50,12 @@ export interface Opened {
   native?: NativeFolder;
   /** A browser folder brings a source of its own, which holds its handle and its last backup. */
   source: FolderSource;
+  /**
+   * Remember the folder for the next visit. Called only once it is the one
+   * on screen: an open a later one overtook must not come back next time
+   * in place of the folder the person last saw.
+   */
+  remember?: () => void;
 }
 
 /**

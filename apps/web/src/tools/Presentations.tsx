@@ -372,6 +372,7 @@ export function Presentations() {
    */
   function load(folder: Opened, mine = ++opening.current) {
     if (mine !== opening.current) return Promise.resolve();
+    folder.remember?.();
     displayed.current = mine;
     setPending(null);
     fixRun.clearRun();
