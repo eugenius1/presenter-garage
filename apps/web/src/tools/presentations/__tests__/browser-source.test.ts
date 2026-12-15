@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { FolderFile } from "@presenter-garage/core/lib/folder";
+import { FolderReadError, type FolderFile } from "@presenter-garage/core/lib/folder";
 import { examine } from "@presenter-garage/core/lib/examine";
 import { planFixes } from "@presenter-garage/core/lib/fixes";
 import { syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
-import { browserSource } from "../browser-source";
-import { PermissionNeeded, type Chosen, type SaveRequest } from "../source";
+import { browserSource, fromInput } from "../browser-source";
+import { PermissionNeeded, PickerUnavailable, type Chosen, type Opened, type Pending, type SaveRequest } from "../source";
 
 /**
  * The browser's own write path, guard 2 above all: whatever the button
@@ -14,6 +14,21 @@ import { PermissionNeeded, type Chosen, type SaveRequest } from "../source";
 
 const downloaded: { name: string; bytes: Uint8Array }[] = [];
 let permission: PermissionState = "granted";
+
+/** The picker, the remembered handle and what the last visit kept, as each test sets them. */
+const picker = vi.hoisted(() => ({
+  pick: async (): Promise<unknown> => null,
+  readHandle: async (_handle: unknown): Promise<unknown> => null,
+  readPermission: "granted" as PermissionState,
+  kept: new Map<string, unknown>(),
+}));
+
+vi.mock("@presenter-garage/core/lib/folder", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@presenter-garage/core/lib/folder")>()),
+  pickFolder: () => picker.pick(),
+  readFolderHandle: (handle: unknown) => picker.readHandle(handle),
+  readFolderFromInput: () => ({ name: "Copies", files: [] }),
+}));
 
 vi.mock("@presenter-garage/core/lib/download", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@presenter-garage/core/lib/download")>()),
@@ -25,7 +40,11 @@ vi.mock("@presenter-garage/core/lib/download", async (importOriginal) => ({
 
 vi.mock("../../../lib/persistence", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../lib/persistence")>()),
-  requestHandlePermission: async () => permission,
+  requestHandlePermission: async (_handle: unknown, mode: string) => (mode === "read" ? picker.readPermission : permission),
+  handlePermission: async () => picker.readPermission,
+  keep: async (key: string, value: unknown) => void picker.kept.set(key, value),
+  remember: async (key: string) => picker.kept.get(key) ?? null,
+  forget: async (key: string) => void picker.kept.delete(key),
 }));
 
 /** A folder held in memory, each file writable. */
@@ -57,6 +76,10 @@ const request = (picked: Chosen[], files: ReadonlyMap<string, FolderFile>, curre
 beforeEach(() => {
   downloaded.length = 0;
   permission = "granted";
+  picker.pick = async () => null;
+  picker.readHandle = async () => null;
+  picker.readPermission = "granted";
+  picker.kept.clear();
 });
 
 describe("browserSource with a folder it can write to", () => {
@@ -151,6 +174,133 @@ describe("browserSource with a folder it can write to", () => {
     expect(await source.save(request(picked, files, () => false))).toBeNull();
     expect(store.get("A.pro")).toBe(original);
   });
+  it("counts a backup for the bytes it holds only: once a file is written, the next save of it needs a new one", async () => {
+    const { store, files } = folder("A.pro");
+    const source = browserSource({ name: "Libraries" });
+    const picked = [chosen("A.pro", store.get("A.pro")!)];
+    await source.backUp(picked, files, async () => {});
+    expect((await source.save(request(picked, files)))!.files[0].written).toBe(true);
+    const written = store.get("A.pro")!;
+
+    const again = await source.save(request(picked, files));
+    expect(again!.files[0]).toEqual(expect.objectContaining({ written: false, reason: "notBackedUp" }));
+    expect(store.get("A.pro")).toBe(written);
+  });
+
+  it("backs up only the files the folder lists", async () => {
+    const { store, files } = folder("A.pro");
+    const source = browserSource({ name: "Libraries" });
+    const a = chosen("A.pro", store.get("A.pro")!);
+    const backup = await source.backUp([a, { ...a, path: "Gone.pro" }], files, async () => {});
+    expect(backup.paths).toEqual(new Set(["A.pro"]));
+  });
+
+  it("writes nothing to a file it was handed no way to write", async () => {
+    const { store, files } = folder("A.pro");
+    const original = store.get("A.pro")!;
+    const readOnly = new Map([["A.pro", { ...files.get("A.pro")!, write: undefined }]]);
+    const source = browserSource({ name: "Libraries" });
+    const picked = [chosen("A.pro", original)];
+    await source.backUp(picked, readOnly, async () => {});
+
+    const saved = await source.save(request(picked, readOnly));
+    expect(saved!.files[0].written).toBe(false);
+    expect(saved!.files[0].reason).toBeDefined();
+    expect(store.get("A.pro")).toBe(original);
+  });
+});
+
+describe("opening a folder in the browser", () => {
+  const picked = (handle?: unknown) => ({ name: "Libraries", handle, files: [] });
+
+  it("keeps the handle the picker hands over, and writes through it", async () => {
+    const handle = { name: "Libraries" };
+    picker.pick = async () => picked(handle);
+    const opened = (await browserSource(null).open())!;
+    expect(opened.name).toBe("Libraries");
+    expect(opened.source.writes).toBe("page");
+    expect(picker.kept.get("presentations.folder")).toBe(handle);
+  });
+
+  it("keeps nothing for a folder that came back as copies, which it can only hand corrected copies of", async () => {
+    picker.pick = async () => picked();
+    const opened = (await browserSource(null).open())!;
+    expect(opened.source.writes).toBe("download");
+    expect(picker.kept.size).toBe(0);
+  });
+
+  it("opens nothing when the person closes the picker", async () => {
+    expect(await browserSource(null).open()).toBeNull();
+  });
+
+  it("says the picker is unavailable when it fails, and passes on a folder that would not read", async () => {
+    picker.pick = async () => {
+      throw new DOMException("Not allowed in a frame", "SecurityError");
+    };
+    await expect(browserSource(null).open()).rejects.toBeInstanceOf(PickerUnavailable);
+    picker.pick = async () => {
+      throw new FolderReadError(new Error("Libraries moved"));
+    };
+    await expect(browserSource(null).open()).rejects.toThrow("Libraries moved");
+  });
+
+  it("takes a folder read through the directory input as copies, and forgets the one remembered", async () => {
+    picker.kept.set("presentations.folder", { name: "Old" });
+    const opened = fromInput({} as FileList);
+    expect(opened.name).toBe("Copies");
+    expect(opened.source.writes).toBe("download");
+    await vi.waitFor(() => expect(picker.kept.size).toBe(0));
+  });
+
+  it("forgets the folder remembered", async () => {
+    picker.kept.set("presentations.folder", { name: "Libraries" });
+    await browserSource(null).forget();
+    expect(picker.kept.size).toBe(0);
+  });
+});
+
+describe("reopening the folder open last time", () => {
+  const handle = { name: "Libraries" };
+  const read = { name: "Libraries", handle, files: [] };
+
+  it("has nothing to reopen when nothing was remembered", async () => {
+    expect(await browserSource(null).reopen()).toBeNull();
+  });
+
+  it("reads the folder again while its permission holds", async () => {
+    picker.kept.set("presentations.folder", handle);
+    picker.readHandle = async (saved) => (saved === handle ? read : null);
+    const opened = (await browserSource(null).reopen()) as Opened;
+    expect(opened.name).toBe("Libraries");
+    expect(opened.source.writes).toBe("page");
+  });
+
+  it("forgets a folder that will no longer read", async () => {
+    picker.kept.set("presentations.folder", handle);
+    picker.readHandle = async () => {
+      throw new Error("gone");
+    };
+    expect(await browserSource(null).reopen()).toBeNull();
+    expect(picker.kept.size).toBe(0);
+  });
+
+  it("offers a folder whose permission lapsed by name, and reads it once the person gives it back", async () => {
+    picker.kept.set("presentations.folder", handle);
+    picker.readHandle = async () => read;
+    picker.readPermission = "prompt";
+    const pending = (await browserSource(null).reopen()) as Pending;
+    expect(pending).toEqual(expect.objectContaining({ pending: true, name: "Libraries" }));
+
+    expect(await pending.resume()).toBeNull();
+    picker.readPermission = "granted";
+    expect((await pending.resume())!.name).toBe("Libraries");
+  });
+
+  it("names a lapsed folder whose handle has no name as nothing", async () => {
+    picker.kept.set("presentations.folder", {});
+    picker.readPermission = "prompt";
+    expect(((await browserSource(null).reopen()) as Pending).name).toBe("");
+  });
 });
 
 describe("browserSource with copies it cannot write back", () => {
@@ -166,5 +316,12 @@ describe("browserSource with copies it cannot write back", () => {
     expect(saved!.files).toEqual([expect.objectContaining({ path: "A.pro", written: false })]);
     expect(saved!.files[0].reason).toBeUndefined();
     expect(store.get("A.pro")).toBe(original);
+  });
+
+  it("hands over no copy of a file the folder no longer lists", async () => {
+    const { store, files } = folder("A.pro");
+    const a = chosen("A.pro", store.get("A.pro")!);
+    const saved = await browserSource(null).save(request([{ ...a, path: "Gone.pro" }], files));
+    expect(saved!.files).toEqual([expect.objectContaining({ path: "Gone.pro", written: false, reason: expect.any(String) })]);
   });
 });

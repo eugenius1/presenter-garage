@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Presentations } from "../Presentations";
@@ -46,6 +46,10 @@ let folderName = "Libraries";
 let beforeReopen: (() => Promise<void>) | null = null;
 /** Values kept by a previous visit, standing in for IndexedDB. */
 const remembered = new Map<string, unknown>();
+/** Set by a test whose folder picker refuses to open. */
+let pickerFails = false;
+/** What the person answers when a save asks to write to the folder. */
+let writePermission: PermissionState = "granted";
 
 function fakeFolder(): PickedFolder {
   return {
@@ -67,7 +71,12 @@ function fakeFolder(): PickedFolder {
 vi.mock("@presenter-garage/core/lib/folder", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@presenter-garage/core/lib/folder")>()),
   folderAccess: () => access,
-  pickFolder: async () => fakeFolder(),
+  pickFolder: async () => {
+    if (pickerFails) throw new DOMException("Not allowed in a frame", "SecurityError");
+    return fakeFolder();
+  },
+  // The directory input hands over copies, with no handle to write back through.
+  readFolderFromInput: () => ({ ...fakeFolder(), handle: undefined }),
   readFolderHandle: async () => {
     await beforeReopen?.();
     return fakeFolder();
@@ -76,7 +85,7 @@ vi.mock("@presenter-garage/core/lib/folder", async (importOriginal) => ({
 
 vi.mock("../../lib/persistence", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../lib/persistence")>()),
-  requestHandlePermission: async () => "granted" as PermissionState,
+  requestHandlePermission: async (_handle: unknown, mode: string) => (mode === "readwrite" ? writePermission : "granted") as PermissionState,
   // What the last visit left behind; nothing, unless a test says otherwise.
   remember: async (key: string) => remembered.get(key) ?? null,
 }));
@@ -128,6 +137,8 @@ beforeEach(() => {
   beforeRead = null;
   folderName = "Libraries";
   remembered.clear();
+  pickerFails = false;
+  writePermission = "granted";
   beforeReopen = null;
   store.clear();
   store.set("Chants/Checked Song.pro", syntheticTextPresentation());
@@ -162,6 +173,58 @@ describe("reopening the last folder", () => {
     release();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(read).toEqual([]);
+  });
+
+  it("offers a folder whose permission lapsed as a button, and reads it from the person's click", async () => {
+    const user = userEvent.setup();
+    remembered.set("presentations.folder", { name: "Libraries", queryPermission: async () => "prompt" });
+    renderTool();
+    expect(await screen.findByText("Libraries was open last time.")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Fix these" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Reopen Libraries" }));
+    expect(await screen.findByRole("heading", { name: "Fix these" })).toBeInTheDocument();
+    expect(screen.queryByText("Libraries was open last time.")).not.toBeInTheDocument();
+  });
+
+  it("says why a lapsed folder would not reopen, and lets it be forgotten", async () => {
+    const user = userEvent.setup();
+    remembered.set("presentations.folder", { name: "Libraries", queryPermission: async () => "prompt" });
+    beforeReopen = async () => {
+      throw new Error("Libraries is gone");
+    };
+    renderTool();
+    await user.click(await screen.findByRole("button", { name: "Reopen Libraries" }));
+    expect(await screen.findByText("Libraries is gone")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reopen Libraries" })).not.toBeInTheDocument();
+  });
+
+  it("forgets a lapsed folder when asked", async () => {
+    const user = userEvent.setup();
+    remembered.set("presentations.folder", { name: "Libraries", queryPermission: async () => "prompt" });
+    renderTool();
+    await user.click(await screen.findByRole("button", { name: "Forget this folder" }));
+    expect(screen.queryByText("Libraries was open last time.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Choose a folder/ })).toBeInTheDocument();
+  });
+});
+
+describe("a folder picker that will not open", () => {
+  it("reads the folder through the directory input instead, and says fixes come as copies", async () => {
+    const user = userEvent.setup();
+    pickerFails = true;
+    const clicked = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
+    const { container } = renderTool();
+
+    await user.click(await screen.findByRole("button", { name: /Choose a folder/ }));
+    expect(await screen.findByText(/folder picker was unavailable/)).toBeInTheDocument();
+    expect(clicked).toHaveBeenCalled();
+
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    fireEvent.change(input, { target: { files: [new File([], "Checked Song.pro")] } });
+    expect(await screen.findByRole("heading", { name: "Fix these" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download the fixed files" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Download a backup/ })).not.toBeInTheDocument();
   });
 });
 
@@ -546,6 +609,25 @@ describe("the guard before anything is written", () => {
     downloads.restore();
   });
 
+  it("writes nothing when the person does not let the page write to the folder, and says how to", async () => {
+    const user = userEvent.setup();
+    const downloads = captureDownloads();
+    const original = store.get("Chants/Checked Song.pro")!;
+    writePermission = "denied";
+    renderTool();
+    await openFolder(user);
+
+    await user.click(screen.getByRole("button", { name: /Download a backup/ }));
+    await waitFor(() => expect(downloads.captured).toHaveLength(1));
+    const save = await screen.findByRole("button", { name: "Make 4 fixes" });
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.click(save);
+
+    expect(await screen.findByText(/Saving needs permission to write to the folder/)).toBeInTheDocument();
+    expect(store.get("Chants/Checked Song.pro")).toBe(original);
+    downloads.restore();
+  });
+
   it("writes only the lines left ticked", async () => {
     const user = userEvent.setup();
     const downloads = captureDownloads();
@@ -877,6 +959,21 @@ describe("the desktop app", () => {
 
     await user.click(await screen.findByRole("button", { name: "Show backups" }));
     expect(shown).toEqual(["/backups/run"]);
+  });
+
+  it("says why when the shell fails part-way, and changes nothing on screen", async () => {
+    const bridge = fakeBridge();
+    bridge.applyFixes = async () => {
+      throw new Error("The shell went away");
+    };
+    vi.stubGlobal(BRIDGE_GLOBAL, bridge);
+    const user = userEvent.setup();
+    renderTool();
+    await openFolder(user);
+
+    await user.click(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ }));
+    expect(await screen.findByText(/The shell went away/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show backups" })).not.toBeInTheDocument();
   });
 
   it("says so when the backup folder will not open, and keeps its path in view", async () => {
