@@ -458,8 +458,9 @@ export const fr: Dictionary = {
         },
       },
       // Dit avant qu’on choisisse des modifications dans un espace de travail ProPresenter Cloud.
+      cloudIntro: "Ceci est un espace de travail ProPresenter Cloud.",
       cloudWrite:
-        "Ceci est un espace de travail ProPresenter Cloud. Si la même zone de texte a été modifiée sur un autre ordinateur et que cette modification n’est pas encore synchronisée ici, une seule des deux modifications survit à la prochaine synchronisation : la zone de texte entière d’un côté remplace celle de l’autre, et l’autre modification est perdue sans que ProPresenter ne dise rien. La plus récente ne survit pas forcément. Si quelqu’un peut modifier ces chants ailleurs, laissez d’abord ProPresenter synchroniser cet espace de travail.",
+        "Si la même zone de texte a été modifiée sur un autre ordinateur et que cette modification n’est pas encore synchronisée ici, une seule des deux modifications survit à la prochaine synchronisation : la zone de texte entière d’un côté remplace celle de l’autre, et l’autre modification est perdue sans que ProPresenter ne dise rien. La plus récente ne survit pas forcément. Si quelqu’un peut modifier ces chants ailleurs, laissez d’abord ProPresenter synchroniser cet espace de travail.",
       runRefusals: {
         propresenterOpen:
           "ProPresenter a cet espace de travail ouvert : rien n’a été écrit, car une modification faite sous lui serait perdue à son prochain enregistrement. Quittez ProPresenter et enregistrez de nouveau.",
@@ -856,9 +857,9 @@ export const fr: Dictionary = {
     ask: "Faire {what} ?",
     untick: "Décochez une modification pour laisser cela tel quel.",
     backedUp: "Chaque présentation est sauvegardée dans {dir} avant d'être modifiée.",
-    writeChosen: "Écrire {what} ({each}) ?",
-    chosenIn: "{name} : {chosen} sur {all}",
-    chosenSeparator: " ; ",
+    writeChosen: "Écrire {what}{libraries} ({names}) ?",
+    writeChosenSome: "Écrire {what}{libraries}, dont {first} et {last} ?",
+    inLibraries: " dans {libraries}",
     writtenBefore: [
       "{n} modification de cette revue a été écrite par une exécution précédente, et n'est pas réécrite.",
       "{n} modifications de cette revue ont été écrites par une exécution précédente, et ne sont pas réécrites.",

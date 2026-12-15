@@ -452,9 +452,11 @@ export const en = {
         },
       },
       // Why a desktop run wrote nothing at all.
-      // Said before a person chooses changes to a ProPresenter Cloud workspace.
+      // Said before a person chooses changes to a ProPresenter Cloud workspace: both, where nothing before says Cloud;
+      // `cloudWrite` alone after a heading that does, as the MCP server's confirmations have.
+      cloudIntro: "This is a ProPresenter Cloud workspace.",
       cloudWrite:
-        "This is a ProPresenter Cloud workspace. If the same text box was changed on another computer and that change has not synced here yet, only one of the two changes survives the next sync: one side's whole text box replaces the other's, and the other change is lost without a word from ProPresenter. The one made later does not necessarily survive. If anyone may be editing these songs elsewhere, let ProPresenter sync this workspace first.",
+        "If the same text box was changed on another computer and that change has not synced here yet, only one of the two changes survives the next sync: one side's whole text box replaces the other's, and the other change is lost without a word from ProPresenter. The one made later does not necessarily survive. If anyone may be editing these songs elsewhere, let ProPresenter sync this workspace first.",
       runRefusals: {
         propresenterOpen:
           "ProPresenter has this workspace open, so nothing was written: a change made under it would be lost the next time it saves. Quit ProPresenter and save again.",
@@ -853,9 +855,9 @@ export const en = {
     untick: "Untick any change to leave that as it is.",
     backedUp: "Each presentation is backed up to {dir} before it is changed.",
     // Asked once more before a review is applied, where the client can ask.
-    writeChosen: "Write {what} ({each})?",
-    chosenIn: "{name}: {chosen} of {all}",
-    chosenSeparator: "; ",
+    writeChosen: "Write {what}{libraries} ({names})?",
+    writeChosenSome: "Write {what}{libraries}, including {first} and {last}?",
+    inLibraries: " in {libraries}",
     writtenBefore: [
       "{n} change of this review was written by an earlier run, and is not written again.",
       "{n} changes of this review were written by an earlier run, and are not written again.",

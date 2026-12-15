@@ -412,9 +412,10 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
       const planned = (await cloudCall("plan_edits", byFile({ edits: [{ path: song, boxIndex: 6, lineIndex: 0, text: "Que ton nom" }] }))).json();
       const result = (await cloudCall("apply_edits", { planId: planned.planId })).json();
       const { message } = asks[0].params as { message: string };
-      // What it writes into, by name and as a Cloud workspace, then the Cloud warning before anything else.
+      // What it writes into, by name and as a Cloud workspace, then the Cloud warning before anything else, saying Cloud only once.
       expect(message).toMatch(/^Writing to [^(/]+ \(Cloud workspace\)\. /);
       expect(message).toContain(`(Cloud workspace). ${createI18n("en").t.tools.presentations.cloudWrite}`);
+      expect(message).not.toContain(createI18n("en").t.tools.presentations.cloudIntro);
       expect(message).toMatch(/only one of the two changes survives the next sync/);
       expect(result.files).toEqual([expect.objectContaining({ written: true, lines: 1 })]);
       const read = (await cloudCall("read_presentation", { path: song })).json();

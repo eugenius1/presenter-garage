@@ -11,7 +11,7 @@ import { openInBrowser } from "./loopback";
 import { reviewHost } from "./review-server";
 import { nextAfter, showPage } from "./show-page";
 import { wordsFor } from "@presenter-garage/core/lib/change-words";
-import { beforeWriting, osLanguage } from "./wording";
+import { beforeWriting, libraryNamed, osLanguage } from "./wording";
 
 /**
  * Choosing slide edits on a review page rather than in a form: the page
@@ -43,7 +43,10 @@ export interface ReviewApplyResult extends Omit<ApplyResult, "answer"> {
 /**
  * The one question asked before a review is applied, where the client can
  * ask: what it writes into, and the chosen set, counted as the page counts
- * it and then presentation by presentation, in the plan's language or this
+ * it, the libraries it is in, and the presentations it writes by name --
+ * only the first and the last, in the page's order, where there are more
+ * than two, since the page itself showed every one -- each with its
+ * library where there are several, in the plan's language or this
  * computer's, as the confirmation form asks.
  */
 export function summaryRequest(review: Review, chosen: ReadonlySet<number>) {
@@ -57,15 +60,20 @@ export function summaryRequest(review: Review, chosen: ReadonlySet<number>) {
   const open = changeNumbers(review.plan).filter((n) => !shut.has(n)).length;
   const openFiles = review.plan.files.filter((file) => file.edits.some(({ n }) => !shut.has(n)));
   const touched = review.plan.files.filter((f) => f.edits.some(({ n }) => chosen.has(n)));
-  const each = touched.map((file) => {
-    const all = file.edits.filter(({ n }) => !shut.has(n));
-    return f(c.chosenIn, { name: file.name, chosen: all.filter(({ n }) => chosen.has(n)).length, all: all.length });
-  });
+  const libraryOf = (file: (typeof touched)[number]) => libraryNamed(review.root, file.path);
+  const libraries = [...new Set(touched.map(libraryOf))];
+  // A presentation's library said again only where the libraries alone do not tell which it is in.
+  const named = touched.map((file) => (libraries.length > 1 ? `${libraryOf(file)}/${file.name}` : file.name));
   const { to, cloud, closed } = beforeWriting(touched, review, lang);
   const what = words.chosenIn({ chosen: chosen.size, changes: open, chosenPresentations: touched.length, presentations: openFiles.length });
+  const where = libraries.length > 0 ? f(c.inLibraries, { libraries: words.list(libraries) }) : "";
+  const write =
+    named.length > 2
+      ? f(c.writeChosenSome, { what, libraries: where, first: named[0], last: named[named.length - 1] })
+      : f(c.writeChosen, { what, libraries: where, names: words.list(named) });
   return {
     message: [
-      to + cloud + f(c.writeChosen, { what, each: each.join(c.chosenSeparator) }),
+      to + cloud + write,
       written.size > 0 ? plural(c.writtenBefore, written.size, { n: written.size }) : "",
       f(c.backedUp, { dir: review.backupDir }),
       closed,

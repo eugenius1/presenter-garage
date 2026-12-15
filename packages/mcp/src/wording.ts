@@ -39,6 +39,20 @@ export const writingTo = (files: readonly PlannedFile[]) => ({
   database: files.some((file) => file.database !== undefined),
 });
 
+/**
+ * The library a presentation is in, as a person is told it: the folder
+ * directly under `Libraries` that holds it, which in a ProPresenter 22
+ * workspace is its library; elsewhere its folder relative to the workspace,
+ * or the workspace's own folder's name for a file straight inside it.
+ */
+export function libraryNamed(root: string, file: string): string {
+  const parts = path.relative(root, path.resolve(root, file)).split(path.sep);
+  const at = parts.lastIndexOf("Libraries");
+  if (at >= 0 && at < parts.length - 2) return parts[at + 1];
+  const folder = parts.slice(0, -1).join("/");
+  return folder || path.basename(root);
+}
+
 /** The workspace a plan was made in: its root, and its name as the session opened it. */
 export interface PlannedIn {
   root: string;
@@ -71,13 +85,20 @@ export function destinations(files: readonly PlannedFile[], made: PlannedIn, { p
   }));
 }
 
-/** What a person is told before anything in these files is written, in `lang`: what it goes into, a Cloud workspace's warning, and to close ProPresenter. */
+/**
+ * What a person is told before anything in these files is written, in
+ * `lang`: what it goes into, a Cloud workspace's warning, and to close
+ * ProPresenter. The warning without its opening sentence, which says only
+ * that the workspace is a Cloud one: the heading before it, "Writing to …
+ * (Cloud workspace)", already has.
+ */
 export function beforeWriting(files: readonly PlannedFile[], made: PlannedIn, lang: Lang = "en"): { to: string; cloud: string; closed: string } {
   const words = wordsFor(lang);
-  const { cloud, closed } = words.beforeWriting(writingTo(files));
+  const { cloud, database } = writingTo(files);
+  const { closed } = words.beforeWriting({ cloud, database });
   // A sentence each, in a message of sentences.
   const to = destinations(files, made).map((d) => `${words.writingTo(d)}. `).join("");
-  return { to, cloud: cloud ? `${cloud} ` : "", closed };
+  return { to, cloud: cloud ? `${words.t.tools.presentations.cloudWrite} ` : "", closed };
 }
 
 /**

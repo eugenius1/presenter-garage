@@ -829,8 +829,9 @@ server's confirmation, and the desktop app beside its button that writes
 to the same text box on another computer, not yet synced here, costs: only
 one of the two survives the next sync, one side's whole box replacing the
 other's with no word from ProPresenter, and not the later one by the clock
-(`tools.presentations.cloudWrite` in `packages/core/src/i18n`; seen on a
-real Cloud workspace in
+(`tools.presentations.cloudIntro` and `cloudWrite` in `packages/core/src/i18n`,
+the MCP server's saying only the second after a heading that already says
+Cloud; seen on a real Cloud workspace in
 [#55](https://github.com/eugenius1/presenter-garage/issues/55)). From the Loro rules above, one whole box replaces
 the other, so guard 4 holds only until then. A plan records whether it read
 the workspace as Cloud, and applying refuses it as `stale` if the workspace

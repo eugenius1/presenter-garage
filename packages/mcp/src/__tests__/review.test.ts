@@ -356,7 +356,7 @@ describe("reading and applying a review", () => {
     expect(asked).toHaveLength(1);
     const { message, requestedSchema } = asked[0].params as { message: string; requestedSchema: { properties: object } };
     // What it writes into first, then the chosen set counted as the page counts it.
-    expect(message.startsWith(`Writing to ${library} (folder of .pro files). Write 2 of 3 changes in 2 of 2 presentations (Song: 1 of 2; Other: 1 of 1)?`)).toBe(true);
+    expect(message.startsWith(`Writing to ${library} (folder of .pro files). Write 2 of 3 changes in 2 of 2 presentations in Default (Song and Other)?`)).toBe(true);
     expect(message).toContain(backups);
     expect(requestedSchema.properties).toEqual({});
     expect(result).toMatchObject({ answer: "accept", files: [{ written: true }, { written: true }] });
@@ -475,7 +475,7 @@ describe("reading and applying a review", () => {
     await call("apply_edits", { review });
     const { message } = asked[0].params as { message: string };
     expect(message).toContain(
-      `Écriture dans ${library} (dossier de fichiers .pro). Écrire 3 sur 3 modifications dans 2 sur 2 présentations (Song\u202f: 2 sur 2\u202f; Other\u202f: 1 sur 1)\u202f?`
+      `Écriture dans ${library} (dossier de fichiers .pro). Écrire 3 sur 3 modifications dans 2 sur 2 présentations dans Default (Song et Other)\u202f?`
     );
     expect(message).toContain("Chaque présentation est sauvegardée dans");
   });
