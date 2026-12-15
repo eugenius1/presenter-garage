@@ -38,7 +38,8 @@ import type { Song, SongFinding } from "../commands/song";
 /**
  * A finding as every surface answers it -- check_presentations, the command
  * line's JSON and check.json alike -- said in the reader's language: where
- * it is, and what it says. Its tier is its rule's, said once in `totals`;
+ * it is, and what it says. Its tier is its rule's, said once in `totals`,
+ * and given here only where it differs (a rule's tier-3 note);
  * its `check` only where the rule is named otherwise; its `detail` only
  * where it says more than `message` (a slide's macros missing or extra,
  * by name); `excepted` with the reason a person gave, or `true` for none.
@@ -53,6 +54,8 @@ export interface CheckFinding {
   /** The line as it stands, for a finding on one line with words on it. */
   text?: string;
   message: string;
+  /** Only where it is not its rule's tier in `totals`. */
+  tier?: 1 | 2 | 3;
   detail?: { missing?: string[]; extra?: string[] };
   /** What an exception would match: the group name, the marker, the macro. */
   value?: string;
@@ -82,8 +85,8 @@ export interface CheckResult {
   }[];
 }
 
-/** A song's finding as `CheckFinding` says it. */
-export function checkFinding(finding: SongFinding, i18n: I18n): CheckFinding {
+/** A song's finding as `CheckFinding` says it, its tier only where it is not `ruleTier`. */
+export function checkFinding(finding: SongFinding, i18n: I18n, ruleTier: 1 | 2 | 3 = finding.tier): CheckFinding {
   const { rule, check, slideIndex, groupName, boxIndex, lineIndex, text, detail, value, excepted } = finding;
   const said =
     detail.kind === "slideMacros" && (detail.missing.length > 0 || detail.extra.length > 0)
@@ -98,14 +101,16 @@ export function checkFinding(finding: SongFinding, i18n: I18n): CheckFinding {
     ...(lineIndex !== undefined && { lineIndex }),
     ...(text && { text }),
     message: describeFinding(i18n, finding),
+    ...(finding.tier !== ruleTier && { tier: finding.tier }),
     ...(said && { detail: said }),
     ...(value && { value }),
     ...(excepted !== undefined && { excepted: excepted || true }),
   };
 }
 
-/** A finding as a person reads it at a terminal, from what every surface answers: where, what, its rule and tier. */
-export function checkFindingHeading(finding: CheckFinding, tier: 1 | 2 | 3, i18n: I18n): string {
+/** A finding as a person reads it at a terminal, from what every surface answers: where, what, its rule and tier (`ruleTier` unless it has its own). */
+export function checkFindingHeading(finding: CheckFinding, ruleTier: 1 | 2 | 3, i18n: I18n): string {
+  const tier = finding.tier ?? ruleTier;
   const where = `${i18n.f(i18n.t.tools.presentations.slide, { n: finding.slideIndex + 1 })}${finding.groupName ? ` [${shownGroupName(finding.groupName)}]` : ""}`;
   const excepted = finding.excepted === undefined ? undefined : finding.excepted === true ? "" : finding.excepted;
   return `${where}: ${finding.message} (${finding.rule}, ${findingTags(i18n, { tier, excepted } as SongFinding)})`;
@@ -216,10 +221,12 @@ export async function checkPresentations(
 export function checkResult(source: Source, loaded: LoadedRules, i18n: I18n, searched?: readonly string[]): CheckResult {
   // No inherited keys: a rule may be called `constructor`.
   const totals = Object.create(null) as CheckResult["totals"];
+  // A rule's tier as configured: a finding of another (a slide-style rule's tier-3 note) says its own.
+  const tiers = new Map(loaded.set.rules.flatMap((rule) => (rule.tier === "off" ? [] : [[rule.id, rule.tier] as const])));
   let excepted = 0;
   for (const song of source.songs) {
     for (const finding of song.findings) {
-      const total = (totals[finding.rule] ??= { tier: finding.tier, breaks: 0 });
+      const total = (totals[finding.rule] ??= { tier: tiers.get(finding.rule) ?? finding.tier, breaks: 0 });
       if (finding.excepted !== undefined) excepted++;
       else total.breaks++;
     }
@@ -238,7 +245,7 @@ export function checkResult(source: Source, loaded: LoadedRules, i18n: I18n, sea
       ...source.failures.map((failure) => ({ path: at(failure), error: failure.reason })),
       ...source.songs
         .filter((song) => song.findings.length > 0)
-        .map((song) => ({ path: at(song), findings: song.findings.map((finding) => checkFinding(finding, i18n)) })),
+        .map((song) => ({ path: at(song), findings: song.findings.map((finding) => checkFinding(finding, i18n, totals[finding.rule].tier)) })),
     ]),
   };
 }

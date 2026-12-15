@@ -49,6 +49,8 @@ afterAll(async () => {
 });
 
 const lines = (file: string) => textLines(new Uint8Array(fs.readFileSync(file)));
+/** A file's path in the library as the server says it: with forward slashes on every platform. */
+const rel = (file: string) => path.relative(library, file).split(path.sep).join("/");
 
 /** A server on `folder` with a client of `capabilities`, answering any question with `reply`. */
 async function server(
@@ -456,8 +458,8 @@ describe("reading and applying a review", () => {
     expect(result).toMatchObject({
       answer: "notAsked",
       files: [
-        { path: path.relative(library, song), written: true, lines: 2 },
-        { path: path.relative(library, other), written: false, reason: "unchanged" },
+        { path: rel(song), written: true, lines: 2 },
+        { path: rel(other), written: false, reason: "unchanged" },
       ],
     });
     expect(lines(song)[0][0]).toBe("A tidier line");
@@ -486,8 +488,8 @@ describe("reading and applying a review", () => {
     fs.writeFileSync(other, syntheticTextPresentation("Other, edited"));
     const result = (await call("apply_edits", { review })).json();
     expect(result.files).toEqual([
-      expect.objectContaining({ path: path.relative(library, song), written: true }),
-      expect.objectContaining({ path: path.relative(library, other), written: false, reason: "stale" }),
+      expect.objectContaining({ path: rel(song), written: true }),
+      expect.objectContaining({ path: rel(other), written: false, reason: "stale" }),
     ]);
     expect(lines(song)[0][0]).toBe("A tidier line");
   });

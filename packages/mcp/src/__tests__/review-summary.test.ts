@@ -94,6 +94,8 @@ describe("a presentation's library", () => {
   it("is the folder under Libraries, else its folder in the workspace, else the workspace's own", () => {
     expect(libraryNamed(root, path.join(root, "Libraries", "Chants", "Advent", "Song.pro"))).toBe("Chants");
     expect(libraryNamed(root, "Libraries/Chants/Song.pro")).toBe("Chants");
+    // A folder named Libraries inside a library is still that library's.
+    expect(libraryNamed(root, path.join(root, "Libraries", "Chants", "Libraries", "Advent", "Song.pro"))).toBe("Chants");
     expect(libraryNamed(root, path.join(root, "Songs", "Advent", "Song.pro"))).toBe("Songs/Advent");
     expect(libraryNamed(root, path.join(root, "Song.pro"))).toBe("ProPresenter");
   });

@@ -261,9 +261,12 @@ describe("read_presentation", () => {
     expect(result.text).not.toContain("\u00a0");
     const { slides, groups } = result.json();
     expect(groups[0]).toMatchObject({ name: "Couplet\u00a01", slides: expect.arrayContaining([0]) });
-    // A macro by the name an edit names it by: its uuid only where another on the slide shares its name.
-    expect(slides[0]).toMatchObject({ macros: [{ name: "Bienvenue" }] });
-    expect(slides[3].macros).toEqual([{ name: "Louange" }, { name: "Lumières", disabled: true }]);
+    // A macro by the name an edit names it by, and its uuid, which matches it to the configured list.
+    expect(slides[0]).toMatchObject({ macros: [{ name: "Bienvenue", uuid: expect.any(String) }] });
+    expect(slides[3].macros).toEqual([
+      { name: "Louange", uuid: "09ca4bc0-0000-4000-8000-000000000002" },
+      { name: "Lumières", uuid: "f94ec992-0000-4000-8000-000000000003", disabled: true },
+    ]);
     expect(slides[5].macros).toBeUndefined();
   });
 

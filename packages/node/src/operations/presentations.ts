@@ -263,8 +263,9 @@ export interface PresentationContent extends Omit<PresentationDetails, "arrangem
 
 /**
  * A slide's macro by its name, as an edit names it, with `disabled` only for
- * one switched off on the slide, and its `uuid` only where another macro on
- * the slide has the same name, so the two can be told apart.
+ * one switched off on the slide, and its `uuid`, which is what matches it to
+ * a configured macro: the name is the one it had when the slide was given
+ * it, and another configured macro may have that name now.
  */
 export interface SlideMacroEntry {
   name: string;
@@ -274,11 +275,9 @@ export interface SlideMacroEntry {
 
 /** A slide's macros as read_presentation says them. */
 function macroEntries(macros: readonly SlideMacro[]): SlideMacroEntry[] {
-  const named = new Map<string, number>();
-  for (const { name } of macros) named.set(name, (named.get(name) ?? 0) + 1);
   return macros.map(({ name, uuid, enabled }) => ({
     name,
-    ...(uuid && named.get(name)! > 1 && { uuid }),
+    ...(uuid && { uuid }),
     ...(enabled ? {} : { disabled: true as const }),
   }));
 }

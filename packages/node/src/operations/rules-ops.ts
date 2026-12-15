@@ -19,7 +19,7 @@ export const checkPresentationsOp = defineOperation({
     "workspace; with no rules.json, the default text checks (spaces leading, trailing or repeated, blank lines in or " +
     "around a slide's text, lines ending in a comma, semicolon or full stop). Lists only files with findings or that " +
     "could not be read, each finding with its rule, slide, group, line and message; `totals` gives each rule's tier " +
-    "and breaks. `rules` says which ran: where RULES.md and rules.json are, how many rules and exceptions, whether " +
+    "and breaks (`tier` on a finding that differs). `rules` says which ran: where RULES.md and rules.json are, how many rules and exceptions, whether " +
     "rules.json is `stale` (older than RULES.md), or, with none found, where they were looked for (`searched`). " +
     "`notes` says what to know before trusting the findings. With `out`, every break goes to check.json, and with the " +
     "two slides either side to check.txt, in a new folder inside it; the answer is counts and paths. Prefer it for a " +

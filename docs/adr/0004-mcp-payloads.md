@@ -36,8 +36,10 @@ tool that pages. The command line's `--json` printed the same shapes, and
   left out by the code that builds it, since `lean()` keeps an empty string
   (an empty line of a slide is a line). So is anything
   another field already says: a slide's group (`groups` lists its slides), a
-  finding's tier (`totals` gives each rule's once), a macro's uuid unless
-  another on its slide shares its name. Why: positional rows need a legend
+  finding's tier where it is its rule's (`totals` gives each rule's once).
+  A slide's macro keeps its uuid: the name a slide records is the one the
+  macro had when the slide was given it, so only the uuid matches it to the
+  configured list. Why: positional rows need a legend
   the model can lose; an absent field costs nothing, and the descriptions
   say what absence means.
 - **An answer does not repeat the call.** What the model sent is not said

@@ -47,7 +47,8 @@ export const writingTo = (files: readonly PlannedFile[]) => ({
  */
 export function libraryNamed(root: string, file: string): string {
   const parts = path.relative(root, path.resolve(root, file)).split(path.sep);
-  const at = parts.lastIndexOf("Libraries");
+  // The workspace's own `Libraries`, the first: a library may hold a folder of that name.
+  const at = parts.indexOf("Libraries");
   if (at >= 0 && at < parts.length - 2) return parts[at + 1];
   const folder = parts.slice(0, -1).join("/");
   return folder || path.basename(root);

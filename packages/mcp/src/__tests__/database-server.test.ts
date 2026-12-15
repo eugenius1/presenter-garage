@@ -160,8 +160,8 @@ suite("a ProPresenter 22 workspace through the server", () => {
     expect(result.text).toContain('"name":"Couplet\\u00a01"');
     const { slides, groups } = result.json();
     expect(groups[0]).toMatchObject({ name: "Couplet\u00a01", slides: [0, 1] });
-    // By name alone, where no other macro on the slide shares it.
-    expect(slides[0].macros).toEqual([{ name: "Bienvenue" }]);
+    // By name, as an edit names it, and its uuid, which matches it to the configured list.
+    expect(slides[0].macros).toEqual([{ name: "Bienvenue", uuid: "9534cc41-0000-4000-8000-000000000001" }]);
     expect(slides[3].macros.map((m: any) => [m.name, m.disabled])).toEqual([["Louange", undefined], ["Lumières", true]]);
   });
 

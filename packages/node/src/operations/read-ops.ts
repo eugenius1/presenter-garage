@@ -70,7 +70,7 @@ export const readPresentationOp = defineOperation({
   title: "Read a presentation",
   description:
     "Read a presentation: each slide's label, macros (by `name`, as an edit names them; `disabled` if switched off; " +
-    "`uuid` only where two share a name) and the text of every text box, line by line; every group in stored order, " +
+    "its `uuid`) and the text of every text box, line by line; every group in stored order, " +
     "with the `groupIndex` a rename names it by and its slides. Names and text are exact, an invisible character as " +
     "its escape (`\\u00a0`). Also `fidelity` (whether the file would survive being written back; always 'lossy' in a " +
     "ProPresenter 22 workspace, whose text plan_edits still edits) and what the file records: `lastModified`, " +
