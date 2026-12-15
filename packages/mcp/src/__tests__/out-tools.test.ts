@@ -116,9 +116,10 @@ describe("check_presentations with out", () => {
       breaks: { total: 1, byTier: [0, 1, 0], songs: 1, excepted: 0 },
     });
     const written = JSON.parse(text(path.join(out, "check.json")));
-    expect(written.songs).toEqual([
+    // The same finding shape the answer without `out` gives.
+    expect(written.files).toEqual([
       expect.objectContaining({
-        file: "Songs/Holy.pro",
+        path: "Libraries/Songs/Holy.pro",
         findings: [expect.objectContaining({ rule: "repeats", slideIndex: 1, text: LYRIC, message: 'Repeat marker "x3": sung 3 times' })],
       }),
     ]);
@@ -207,9 +208,9 @@ describe("find_duplicates", () => {
       files: { json: path.join(out, "duplicates.json"), text: path.join(out, "duplicates.txt") },
       source: { label: "dupes", songs: 3 },
       summary: { songs: 3, sets: 1, exact: 1, variants: 0, copies: 2 },
-      playlists: { file: path.join(dupes, "Playlists", "Library"), count: 1 },
-      notes: [],
+      playlists: { file: "Playlists/Library", count: 1 },
     });
+    expect(result.json()).not.toHaveProperty("notes");
     const written = JSON.parse(text(path.join(out, "duplicates.json")));
     expect(written.sets[0].copies.map((c: { file: string; likeness: string }) => [c.file, c.likeness])).toEqual([
       ["Songs/Holy (1).pro", "reference"],
@@ -227,11 +228,12 @@ describe("find_duplicates", () => {
 describe("find_workspaces and the rules in use", () => {
   it("say the workspaces found, and the rules the checks run", async () => {
     const found = (await session.call("find_workspaces")).json();
-    expect(found).toMatchObject({ workspaces: [], folders: [], recorded: [], documents: church });
+    expect(found).toEqual({ documents: church, registry: expect.any(String) });
     expect(found).not.toHaveProperty("active");
 
     const checked = (await session.call("check_presentations")).json();
-    expect(checked.rules).toMatchObject({ json: path.join(team, "rules.json"), rules: 1, defaulted: false });
+    expect(checked.rules).toMatchObject({ json: path.join(team, "rules.json"), rules: 1 });
+    expect(checked.rules).not.toHaveProperty("defaulted");
   });
 });
 
@@ -263,8 +265,8 @@ describe("the out folder", () => {
     const whole = (await session.call("list_presentations", { out })).json();
     const listed = made(out, whole, "list_presentations");
     expect(whole).toMatchObject({ total: 2, counts: { presentations: 2 }, file: path.join(listed, "list_presentations.json") });
-    expect(whole).not.toHaveProperty("presentations");
-    expect(JSON.parse(text(whole.file)).presentations).toHaveLength(2);
+    expect(whole).not.toHaveProperty("folders");
+    expect(JSON.parse(text(whole.file)).folders.flatMap((f: { presentations: string[] }) => f.presentations)).toHaveLength(2);
     expect(new Set([first, second, listed]).size).toBe(3);
     expect(listing(listed)).toEqual(["list_presentations.json"]);
     expect(text(path.join(out, "notes.txt"))).toBe("mine");

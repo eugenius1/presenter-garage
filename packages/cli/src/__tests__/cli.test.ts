@@ -241,14 +241,14 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
       const json = capture();
       expect(await run(["ls", `main=${main}`, "--json"], json)).toBe(0);
       const listed = JSON.parse(json.stdout);
-      expect(listed.presentations).toHaveLength(5);
+      expect(listed.folders.flatMap((f: { presentations: string[] }) => f.presentations)).toHaveLength(5);
       expect(listed).not.toHaveProperty("page");
 
       const whole = capture();
       expect(await run(["ls", `annex=${annex}`, "--out", path.join(tmp, "ls")], whole)).toBe(0);
       const file = path.join(runFolder(path.join(tmp, "ls")), "list_presentations.json");
       expect(whole.stdout).toBe(`5 presentations written to ${file}\n`);
-      expect(JSON.parse(fs.readFileSync(file, "utf8")).presentations).toHaveLength(5);
+      expect(JSON.parse(fs.readFileSync(file, "utf8")).folders.flatMap((f: { presentations: string[] }) => f.presentations)).toHaveLength(5);
     });
 
     it("reads a presentation's slides, and a ProPresenter 22 one's revisions", async () => {
@@ -258,7 +258,7 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
 
       const revisions = capture();
       expect(await run(["show", `main=${main}`, "Chants/Edited.pro", "--revisions"], revisions)).toBe(0);
-      expect(revisions.stdout).toMatch(/^=== Libraries\/Chants\/Edited\.pro\n/);
+      expect(revisions.stdout).toMatch(/^=== Chants\/Edited\.pro\n/);
       expect(revisions.stdout).toMatch(/by otherComputer, \d+ changes?/);
       expect(revisions.stdout).not.toContain("Nouvelle");
 
@@ -367,7 +367,8 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
         { name: "Gone", path: path.join(tmp, "gone"), active: false },
       ];
       const found = await discover({ workspaces: registry, folders, documents: path.join(tmp, "nowhere"), recorded });
-      expect(found).toMatchObject({ active: main, folders: [legacy], documents: undefined });
+      expect(found).toMatchObject({ active: main, folders: [legacy] });
+      expect(found).not.toHaveProperty("documents");
       expect(found.workspaces).toEqual([
         expect.objectContaining({ root: main, active: true, cloud: true, present: true, copiedFrom: legacy }),
       ]);

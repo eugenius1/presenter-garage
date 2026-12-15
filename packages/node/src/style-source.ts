@@ -154,7 +154,7 @@ export async function readStyle(roots: readonly string[], { theme, fromPresentat
 /** A slide planning leaves alone, and why. */
 export interface LeftAlone {
   slideIndex: number;
-  label: string;
+  label?: string;
   reason: SkipReason | "notChosen";
 }
 
@@ -195,7 +195,7 @@ export async function restylesOf(roots: readonly string[], request: ApplyStyles)
       chosen && !chosen.has(slide.slideIndex)
         ? "notChosen"
         : (slide.skip ?? (lookChanges(slideOf(ordered[slide.slideIndex].cue), read).length === 0 ? "hasLook" : undefined));
-    if (reason) leftAlone.push({ slideIndex: slide.slideIndex, label: slide.cueName, reason });
+    if (reason) leftAlone.push({ slideIndex: slide.slideIndex, ...(slide.cueName && { label: slide.cueName }), reason });
     else restyled.push(slide.slideIndex);
   }
   for (const index of chosen ?? []) if (!plan[index]) throw new UserError(`${real} has no slide ${index}.`);
@@ -208,6 +208,7 @@ export async function restylesOf(roots: readonly string[], request: ApplyStyles)
   return {
     // Each tied to the presentation as read here, which planning reads again: one changed in between is refused, not restyled unseen.
     requests: restyled.map((slideIndex) => ({ kind: "applyStyle" as const, path: file, slideIndex, style: carried, seen: presentationSeen(raw) })),
-    report: { path: real, style: look.name, ...(look.theme !== undefined && { theme: look.theme }), restyled, leftAlone },
+    // The theme and style asked for are not said back; a style found without its name being given is.
+    report: { path: real, ...(typeof style !== "string" && { style: look.name }), restyled, ...(leftAlone.length > 0 && { leftAlone }) },
   };
 }

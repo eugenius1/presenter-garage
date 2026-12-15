@@ -193,7 +193,7 @@ describe("every place that asks which workspace is open, with ProPresenter 20 or
     expect(await defaultWorkspaceDir(dirs)).toBe(youth);
     const found = await discover(dirs);
     expect(found.active).toBe(youth);
-    expect(found.recorded.map((w) => [w.name, w.present])).toEqual([
+    expect(found.recorded!.map((w) => [w.name, w.present])).toEqual([
       ["Youth", true],
       ["Gone", false],
     ]);
@@ -208,7 +208,9 @@ describe("every place that asks which workspace is open, with ProPresenter 20 or
     // Documents is the person's own, there or not.
     expect(await defaultWorkspaceDir({ ...dirs, documents: undefined })).toBe(path.join(os.homedir(), "Documents", "ProPresenter"));
     // With nothing given, this computer's own record is read, whatever it holds.
-    expect(Array.isArray((await discover({ workspaces: nowhere(), folders: nowhere(), documents: nowhere() })).recorded)).toBe(true);
+    // Left out when it records none.
+    const { recorded } = await discover({ workspaces: nowhere(), folders: nowhere(), documents: nowhere() });
+    expect(recorded === undefined || recorded.length > 0).toBe(true);
   });
 
   it.skipIf(!sqlite)("leaves the record alone beside a registry, even one with nothing open", async () => {

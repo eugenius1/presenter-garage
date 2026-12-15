@@ -7,7 +7,7 @@ import { CHECK_GUIDE, parseRules, RulesError, unknownMacros, type RuleSet } from
 import { contextWindows, shownGroupName, slideHeading } from "@presenter-garage/core/lib/slide-context";
 import { isFile, isInside, UserError, resolveInRoots } from "../workspace";
 import { realPath } from "../commands/out-folder";
-import { sha256 } from "../write";
+import { sha256 } from "../hash";
 import {
   findRules,
   loadRules,
@@ -19,7 +19,8 @@ import {
   unusableStyles,
   type LoadedRules,
 } from "../rules";
-import { songPath, sourceMeta, type Source } from "../commands/source";
+import { songPath, type Source } from "../commands/source";
+import { inRoot } from "./lean";
 import { readWhole, type Reading } from "./operation";
 import type { Song, SongFinding } from "../commands/song";
 
@@ -34,29 +35,80 @@ import type { Song, SongFinding } from "../commands/song";
  * `saveRulesInto()` in `../rules.ts`.
  */
 
-/** A song's finding, said in the reader's language. */
-export type SaidFinding = SongFinding & { message: string };
+/**
+ * A finding as every surface answers it -- check_presentations, the command
+ * line's JSON and check.json alike -- said in the reader's language: where
+ * it is, and what it says. Its tier is its rule's, said once in `totals`;
+ * its `check` only where the rule is named otherwise; its `detail` only
+ * where it says more than `message` (a slide's macros missing or extra,
+ * by name); `excepted` with the reason a person gave, or `true` for none.
+ */
+export interface CheckFinding {
+  rule: string;
+  check?: string;
+  slideIndex: number;
+  groupName?: string;
+  boxIndex?: number;
+  lineIndex?: number;
+  /** The line as it stands, for a finding on one line with words on it. */
+  text?: string;
+  message: string;
+  detail?: { missing?: string[]; extra?: string[] };
+  /** What an exception would match: the group name, the marker, the macro. */
+  value?: string;
+  excepted?: string | true;
+}
 
 export interface CheckResult {
+  /** The workspace every file's `path` is inside, said once. */
+  root: string;
   filesChecked: number;
   /** Which rules ran, and whether they can be trusted. */
   rules: RulesInUse;
   /** What a reader must know before trusting the findings: a list that could not be read, rules out of date. */
-  notes: string[];
-  /** How many breaks of each rule, across every file checked, leaving out what a person excepted. */
-  totals: Record<string, number>;
+  notes?: string[];
+  /** Each rule that found anything: its tier, and how many breaks of it, leaving out what a person excepted. */
+  totals: Record<string, { tier: 1 | 2 | 3; breaks: number }>;
   /** How many findings a person has excepted. */
-  excepted: number;
+  excepted?: number;
   /** The walk stopped at its limit: not every file was checked. */
-  truncated: boolean;
-  /** The files with something to say: a break, or why the file could not be read. */
-  files: {
+  truncated?: true;
+  /** The files with something to say: a break, or why the file could not be read; absent when none has. */
+  files?: {
     path: string;
-    name: string;
-    /** Set when the file could not be read; `findings` is then empty. */
+    /** Set when the file could not be read; it then has no findings. */
     error?: string;
-    findings: SaidFinding[];
+    findings?: CheckFinding[];
   }[];
+}
+
+/** A song's finding as `CheckFinding` says it. */
+export function checkFinding(finding: SongFinding, i18n: I18n): CheckFinding {
+  const { rule, check, slideIndex, groupName, boxIndex, lineIndex, text, detail, value, excepted } = finding;
+  const said =
+    detail.kind === "slideMacros" && (detail.missing.length > 0 || detail.extra.length > 0)
+      ? { ...(detail.missing.length > 0 && { missing: detail.missing }), ...(detail.extra.length > 0 && { extra: detail.extra }) }
+      : undefined;
+  return {
+    rule,
+    ...(check !== rule && { check }),
+    slideIndex,
+    ...(groupName && { groupName }),
+    ...(boxIndex !== undefined && { boxIndex }),
+    ...(lineIndex !== undefined && { lineIndex }),
+    ...(text && { text }),
+    message: describeFinding(i18n, finding),
+    ...(said && { detail: said }),
+    ...(value && { value }),
+    ...(excepted !== undefined && { excepted: excepted || true }),
+  };
+}
+
+/** A finding as a person reads it at a terminal, from what every surface answers: where, what, its rule and tier. */
+export function checkFindingHeading(finding: CheckFinding, tier: 1 | 2 | 3, i18n: I18n): string {
+  const where = `${i18n.f(i18n.t.tools.presentations.slide, { n: finding.slideIndex + 1 })}${finding.groupName ? ` [${shownGroupName(finding.groupName)}]` : ""}`;
+  const excepted = finding.excepted === undefined ? undefined : finding.excepted === true ? "" : finding.excepted;
+  return `${where}: ${finding.message} (${finding.rule}, ${findingTags(i18n, { tier, excepted } as SongFinding)})`;
 }
 
 export interface RulesInUse {
@@ -64,9 +116,10 @@ export interface RulesInUse {
   json?: string;
   /** Given with the call rather than read from a file. */
   inline?: true;
-  stale: boolean;
+  /** `rules.json` is older than the `RULES.md` it was compiled from. */
+  stale?: true;
   /** No `rules.json` was found, so the default text checks ran. */
-  defaulted: boolean;
+  defaulted?: true;
   rules: number;
   exceptions: number;
   /** Where the rules were looked for, when none were found. */
@@ -90,11 +143,11 @@ export function rulesMeta(rules: LoadedRules & { inline?: true }, searched?: rea
     ...(rules.markdown ? { markdown: rules.markdown } : {}),
     ...(rules.json ? { json: rules.json } : {}),
     ...(rules.inline ? { inline: true as const } : {}),
-    stale: rules.stale,
-    defaulted: rules.defaulted,
+    ...(rules.stale && { stale: true as const }),
+    ...(rules.defaulted && { defaulted: true as const }),
     rules: rules.set.rules.length,
     exceptions: rules.set.exceptions.length,
-    ...(searched && !rules.markdown && !rules.json && !rules.inline ? { searched } : {}),
+    ...(searched?.length && !rules.markdown && !rules.json && !rules.inline ? { searched } : {}),
   };
 }
 
@@ -156,39 +209,43 @@ export async function checkPresentations(
   reading?: Reading
 ): Promise<CheckResult> {
   const { source, loaded } = await readForCheck(root, options, rulesDirs, reading);
-  const i18n = createI18n(options.lang ?? "en");
+  return checkResult(source, loaded, createI18n(options.lang ?? "en"), rulesDirs);
+}
+
+/** What the rules found in `source`, as every surface answers it and check.json holds it. */
+export function checkResult(source: Source, loaded: LoadedRules, i18n: I18n, searched?: readonly string[]): CheckResult {
   // No inherited keys: a rule may be called `constructor`.
-  const totals = Object.create(null) as Record<string, number>;
+  const totals = Object.create(null) as CheckResult["totals"];
   let excepted = 0;
   for (const song of source.songs) {
     for (const finding of song.findings) {
+      const total = (totals[finding.rule] ??= { tier: finding.tier, breaks: 0 });
       if (finding.excepted !== undefined) excepted++;
-      else totals[finding.rule] = (totals[finding.rule] ?? 0) + 1;
+      else total.breaks++;
     }
   }
+  const notes = [...rulesNotes(loaded, searched), ...(usesLists(loaded.set) ? source.ruleNotes : [])];
+  const at = (file: Pick<Song, "file">) => inRoot(source.root, songPath(source, file));
   return {
+    root: source.root,
     filesChecked: source.songs.length + source.failures.length,
-    rules: rulesMeta(loaded, rulesDirs),
-    notes: [...rulesNotes(loaded, rulesDirs), ...(usesLists(loaded.set) ? source.ruleNotes : [])],
+    rules: rulesMeta(loaded, searched),
+    ...(notes.length > 0 && { notes }),
     totals,
-    excepted,
-    truncated: source.truncated,
-    files: [
-      ...source.failures.map((failure) => ({
-        path: songPath(source, failure),
-        name: path.basename(failure.file).replace(/\.pro$/i, ""),
-        error: failure.reason,
-        findings: [],
-      })),
+    ...(excepted > 0 && { excepted }),
+    ...(source.truncated && { truncated: true as const }),
+    ...withFiles([
+      ...source.failures.map((failure) => ({ path: at(failure), error: failure.reason })),
       ...source.songs
         .filter((song) => song.findings.length > 0)
-        .map((song) => ({
-          path: songPath(source, song),
-          name: song.name,
-          findings: song.findings.map((finding) => ({ ...finding, message: describeFinding(i18n, finding) })),
-        })),
-    ].sort((a, b) => a.path.localeCompare(b.path)),
+        .map((song) => ({ path: at(song), findings: song.findings.map((finding) => checkFinding(finding, i18n)) })),
+    ]),
   };
+}
+
+/** The files with something to say, by path, where there are any. */
+function withFiles(files: NonNullable<CheckResult["files"]>) {
+  return files.length > 0 ? { files: files.sort((a, b) => a.path.localeCompare(b.path)) } : {};
 }
 
 export interface RulesAnswer {
@@ -354,22 +411,4 @@ function context(slides: readonly FlatSlide[], finding: SongFinding): string[] {
     }
   }
   return lines;
-}
-
-export function checkJson(source: Source, rules: LoadedRules, i18n: I18n, lyrics: boolean) {
-  return {
-    source: sourceMeta(source),
-    rules: rulesMeta(rules),
-    songs: source.songs
-      .filter((song) => song.findings.length)
-      .map((song) => ({
-        file: song.file,
-        breaks: song.breaks,
-        findings: song.findings.map(({ text, ...finding }) => ({
-          ...finding,
-          message: describeFinding(i18n, finding),
-          ...(lyrics && text !== undefined ? { text } : {}),
-        })),
-      })),
-  };
 }

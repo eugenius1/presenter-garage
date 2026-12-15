@@ -9,7 +9,7 @@ import { ClientRoots } from "./client-roots";
 import { applyEdits } from "./edits";
 import { reviewSurface, type ReviewOptions } from "./review-tools";
 import { openApp } from "./app-tool";
-import { registerOperations } from "./tools";
+import { PAGING, registerOperations } from "./tools";
 import { approve, switchWorkspace } from "./workspace-tools";
 export { toJson } from "./answer";
 
@@ -91,6 +91,8 @@ export function createServer(session: WorkspaceSession, options: ServerOptions =
         "For a whole workspace, prefer the tools that write to a folder (export_workspace, compare_workspaces, find_duplicates, " +
         "and any list with `out`): they answer with counts and paths, and leave the lyrics on disk " +
         "until the person asks for one to be read. Nothing is ever written inside a workspace that way. " +
+        PAGING +
+        " A path inside the workspace is said relative to it, beside its `root`, and anything that holds nothing is left out. " +
         (workspaceReadOnly
           ? "No workspace is ever written: nothing that edits slides is offered."
           : canEdit

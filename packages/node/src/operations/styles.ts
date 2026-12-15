@@ -2,6 +2,8 @@ import { z } from "zod";
 import { styleSlots } from "@presenter-garage/core/lib/style";
 import { findThemes, readFoundFile } from "../workspace";
 import { readThemeStyles } from "../themes";
+import { whole } from "./operation";
+import { inRoot } from "./lean";
 
 /** Themes and slide styles: `list_themes`, and `plan_edits`' `applyStyles`. */
 
@@ -19,14 +21,14 @@ export async function listThemes(root: string) {
       const styles = readThemeStyles((await readFoundFile(file)).bytes, name);
       themes.push({
         name,
-        path: file,
+        path: inRoot(root, file),
         styles: styles.map((style, styleIndex) => ({ styleIndex, name: style.name, textBoxes: styleSlots(style) })),
       });
     } catch (e) {
-      unreadable.push({ path: file, reason: (e as Error).message });
+      unreadable.push({ path: inRoot(root, file), reason: (e as Error).message });
     }
   }
-  return { themes, unreadable };
+  return { root, ...(themes.length > 0 && { themes }), ...(unreadable.length > 0 && { unreadable }) };
 }
 
 /** What `plan_edits` says of `applyStyles`, in its description. */
@@ -41,7 +43,7 @@ export const APPLY_STYLES_SAID =
   "slide), `otherElements`, `moreTextThanStyle` (more text boxes than the style), `notASlide`, `hasLook` (has the " +
   "look already), `notChosen` (outside `slides`). A presentation restyled has no other change in the same plan. ";
 
-const slideIndex = z.number().int().min(0);
+const slideIndex = whole();
 
 /** `plan_edits`' `applyStyles`: one presentation to restyle, and how, listed under it in `files`. */
 export const APPLY_STYLE = z.object({

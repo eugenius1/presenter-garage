@@ -3,7 +3,8 @@ import type { I18n } from "@presenter-garage/core/i18n/core";
 import { UserError } from "../workspace";
 import { playlistUses, readPresentationPlaylists } from "../playlists";
 import type { LoadedRules } from "../rules";
-import { checkJson, checkText, notes, rulesMeta } from "../operations/check";
+import { checkResult, checkText, notes, rulesMeta } from "../operations/check";
+import { inRoot } from "../operations/lean";
 import { baseOf, compareSongs, offersText, summarise, type OtherCopy, type Pair, type Summary } from "./compare";
 import { duplicatesText, findDuplicates, markersOf, MIN_SIMILARITY, type DuplicatesSummary } from "./duplicates";
 import { dice, shinglesOf, songWords } from "./words";
@@ -42,6 +43,9 @@ function claimer(): (wanted: string) => string {
 
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
+/** Notes, where there are any: an answer leaves out a list that holds nothing. */
+const said = (notes: string[]) => (notes.length > 0 ? { notes } : {});
+
 /** Every workspace a source was read from: the `.pro` folder a database was made from, read for its older edit dates, is one too. */
 const readFrom = (...sources: Source[]) => sources.flatMap((s) => [s.root, ...(s.legacy ? [s.legacy] : [])]);
 
@@ -78,8 +82,8 @@ export interface CompareWritten {
   rules: ReturnType<typeof rulesMeta>;
   a: SourceCounts;
   b: SourceCounts;
-  /** What a reader must know before trusting the result. */
-  notes: string[];
+  /** What a reader must know before trusting the result; absent when there is nothing. */
+  notes?: string[];
 }
 
 /**
@@ -173,11 +177,11 @@ export async function writeCompare(
       rules: rulesMeta(options.rules),
       a: sourceCounts(a),
       b: sourceCounts(b),
-      notes: [
+      ...said([
         ...notes(a, options.rules),
         ...b.ruleNotes.map((note) => `${b.label}: ${note}`),
         ...[...leftOut].map((id) => `${id}: one workspace could not run it, so neither is ranked by it.`),
-      ],
+      ]),
     };
   });
 }
@@ -219,7 +223,7 @@ export interface CheckWritten {
   rules: ReturnType<typeof rulesMeta>;
   /** Rule breaks, leaving out what a person excepted, and how many were excepted. */
   breaks: { total: number; byTier: [number, number, number]; songs: number; excepted: number };
-  notes: string[];
+  notes?: string[];
 }
 
 /**
@@ -237,7 +241,7 @@ export async function writeCheck(
 ): Promise<CheckWritten> {
   const { dir, ...files } = await writeOut(out, "check", [...readFrom(source), ...workspaces], async (folder) => ({
     dir: folder.dir,
-    json: await folder.put("check.json", json(checkJson(source, rules, i18n, true))),
+    json: await folder.put("check.json", json(checkResult(source, rules, i18n, searched))),
     text: await folder.put("check.txt", `${checkText(source, rules, i18n)}${failuresText(source)}\n`),
   }));
   const byTier: [number, number, number] = [0, 0, 0];
@@ -257,7 +261,7 @@ export async function writeCheck(
       songs: source.songs.filter((song) => song.findings.some((f) => f.excepted === undefined)).length,
       excepted,
     },
-    notes: notes(source, rules, searched),
+    ...said(notes(source, rules, searched)),
   };
 }
 
@@ -268,7 +272,7 @@ export interface DuplicatesWritten {
   summary: DuplicatesSummary;
   /** The presentation playlists read for which copies they play, and how many playlists they hold. */
   playlists: { file?: string; count: number };
-  notes: string[];
+  notes?: string[];
 }
 
 /**
@@ -319,8 +323,8 @@ export async function writeDuplicates(
       },
       source: sourceCounts(source),
       summary,
-      playlists: { ...(read ? { file: read.path } : {}), count: playlists.length },
-      notes,
+      playlists: { ...(read ? { file: inRoot(source.root, read.path) } : {}), count: playlists.length },
+      ...said(notes),
     };
   });
 }

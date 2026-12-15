@@ -6,6 +6,7 @@ import type { RequestedChange } from "../edits";
 import { open } from "../presentations";
 import { rulesConfiguration } from "../rules";
 import { findPresentations, readFoundFile, resolveInRoots, UserError } from "../workspace";
+import { whole } from "./operation";
 
 /**
  * What `plan_edits` takes in a shorter form than one change a request,
@@ -14,7 +15,7 @@ import { findPresentations, readFoundFile, resolveInRoots, UserError } from "../
  * their own, one tick box each, planned and guarded as any other.
  */
 
-const index = z.number().int().min(0);
+const index = whole();
 
 /** Slides, by `slideIndex` or ranges of them. */
 export const SLIDES = z

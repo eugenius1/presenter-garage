@@ -10,6 +10,7 @@ describe("fieldsOf", () => {
   it("says each field as a terminal takes it, in the catalogue's order", () => {
     expect(fieldsOf(operation("list_presentations")).map(({ name, kind, optional }) => [name, kind, optional])).toEqual([
       ["query", "string", true],
+      ["details", "boolean", true],
       ["text", "string", true],
       ["folder", "string", true],
       ["notUsedSince", "string", true],

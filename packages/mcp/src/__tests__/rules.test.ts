@@ -63,10 +63,13 @@ describe("the team's rules", () => {
     expect((await call("read_rules")).json()).toMatchObject({ stale: false, json: { path: path.join(team, "rules.json") } });
 
     const check = (await call("check_presentations", { lang: "fr" })).json();
-    expect(check.rules).toMatchObject({ json: path.join(team, "rules.json"), stale: false, defaulted: false });
-    expect(check.notes).toEqual([]);
+    expect(check.rules).toMatchObject({ json: path.join(team, "rules.json") });
+    expect(check.rules).not.toHaveProperty("stale");
+    expect(check.rules).not.toHaveProperty("defaulted");
+    expect(check.notes).toBeUndefined();
     // "Empty" and "Punctuation" carry no macro; the excepted group is counted apart.
-    expect(check.totals).toEqual({ "louange-ailleurs": 2 });
+    // A rule whose only finding is excepted is still named, for that finding's tier.
+    expect(check.totals).toEqual({ "louange-ailleurs": { tier: 3, breaks: 2 }, groupes: { tier: 2, breaks: 0 } });
     expect(check.excepted).toBe(1);
     const [song] = check.files;
     expect(song.findings.find((f: { rule: string }) => f.rule === "louange-ailleurs").message).toBe("Aucune macro ; Il manque « Louange »");
@@ -77,7 +80,7 @@ describe("the team's rules", () => {
     const { client, call } = await connect(church, { rulesDirs: [team] });
     const check = (await call("check_presentations", { rules: { version: 1, rules: [{ id: "ends", check: "last-group", tier: 2, group: "Pause" }], exceptions: [] } })).json();
     expect(check.rules).toMatchObject({ inline: true });
-    expect(check.totals).toEqual({ ends: 1 });
+    expect(check.totals).toEqual({ ends: { tier: 2, breaks: 1 } });
     const bad = await call("check_presentations", { rules: { version: 1, rules: [{ id: "ends", check: "last-group", tier: 2 }] } });
     expect(bad.isError).toBe(true);
     expect(bad.text).toContain("last-group needs group");
@@ -159,7 +162,7 @@ describe("the team's rules", () => {
     const saved = (await call("save_rules", { rules: RULES })).json();
     expect(saved).toEqual({ path: path.join(folder, "rules.json"), rules: 3, exceptions: 1 });
     expect((await call("read_workspace")).json().rules).toEqual({ json: path.join(folder, "rules.json") });
-    expect((await call("check_presentations")).json().rules).toMatchObject({ json: path.join(folder, "rules.json"), rules: 3, defaulted: false });
+    expect((await call("check_presentations")).json().rules).toMatchObject({ json: path.join(folder, "rules.json"), rules: 3 });
     await client.close();
   });
 

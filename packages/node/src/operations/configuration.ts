@@ -7,15 +7,20 @@ import {
   type ConfiguredMacro,
 } from "@presenter-garage/core/lib/configuration";
 import { findGroups, findMacros, UserError, readWorkspaceFile } from "../workspace";
+import { inRoot, lean } from "./lean";
 
 /** ProPresenter's configured groups and macros: `read_configuration`. */
 
 export interface Configuration {
+  /** The workspace both paths are inside, said once. */
+  root: string;
   /** The groups a slide can be put in, in ProPresenter's order. */
-  groups: ConfiguredGroup[];
+  groups?: ConfiguredGroup[];
+  /** Relative to the workspace. */
   groupsPath?: string;
   /** The macros a slide can trigger, in ProPresenter's order. */
-  macros: ConfiguredMacro[];
+  macros?: ConfiguredMacro[];
+  /** Relative to the workspace. */
   macrosPath?: string;
   /** Why a list is empty because it could not be found or read; absent when both were read. */
   unreadable?: { groups?: string; macros?: string };
@@ -64,12 +69,13 @@ export async function readConfiguration(root: string): Promise<Configuration> {
     );
   }
   const unreadable = groups.problem || macros.problem ? { groups: groups.problem, macros: macros.problem } : undefined;
-  return {
+  return lean({
+    root,
     // What a writer copies from the lists, kept out of what the model is told.
     groups: groups.items.map(({ rgba: _rgba, ...group }) => group),
-    groupsPath: groups.path,
+    groupsPath: groups.path && inRoot(root, groups.path),
     macros: macros.items.map(({ collectionRefs: _refs, ...macro }) => macro),
-    macrosPath: macros.path,
+    macrosPath: macros.path && inRoot(root, macros.path),
     ...(unreadable ? { unreadable } : {}),
-  };
+  });
 }

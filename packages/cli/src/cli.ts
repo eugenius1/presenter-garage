@@ -373,7 +373,7 @@ async function perform(command: Command, ran: Prepared, values: Values): Promise
   const out = outFolder(localPath(values.out, "--out"));
   if (operation.writeOut) return { answer: await operation.writeOut(ran.input, ran.context, out), whole: true };
   const answer = (await operation.run(ran.input, ran.context)) as Record<string, unknown>;
-  return { answer: await writeWhole(operation.name, operation.grows.keys, answer, out, readIn(ran.context.session)), whole: true };
+  return { answer: await writeWhole(operation.name, operation.grows.keys, answer, out, readIn(ran.context.session), [], operation.grows.items), whole: true };
 }
 
 /** A growing answer written whole: how many of each list, and where. */

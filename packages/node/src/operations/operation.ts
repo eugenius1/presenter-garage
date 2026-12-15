@@ -138,9 +138,12 @@ export interface Operation<S extends Shape = Shape, R = unknown> {
   /**
    * The lists in its answer that grow with the workspace, under these keys:
    * a surface pages them (`page` at a time, 100 by default), or writes the
-   * whole answer to `out` and answers with counts.
+   * whole answer to `out` and answers with counts. A list whose entries each
+   * hold a list of their own, under the key `items` names for it -- a
+   * folder's presentations, a file's matches -- is paged by those, a group
+   * cut where a page ends.
    */
-  grows?: { keys: readonly string[]; page?: number };
+  grows?: { keys: readonly string[]; page?: number; items?: Readonly<Record<string, string>> };
   /** Absent for an operation only a surface can run: it asks its person, or shows them a page. */
   run?(args: Input<S>, ctx: OperationContext): Promise<R>;
   /** With `out`, what is written there in place of the answer as one JSON file, and answered with. */
@@ -156,6 +159,23 @@ export type AnyOperation = Operation<any, any>;
 
 /** How many of a growing list a surface answers with at once, when the operation does not say. */
 export const PAGE = 100;
+
+/**
+ * A whole number from 0, as an index or a count is: said to a model without
+ * the `maximum` JSON Schema would give it otherwise, 2^53 - 1, which tells
+ * it nothing and costs every tool that takes one. Call it last: a `max` set
+ * before it would be dropped from the schema too.
+ */
+export const whole = () => z.number().int().min(0).meta({ maximum: undefined });
+
+/**
+ * How many entries a growing list holds: of each entry's own list, when
+ * `grows.items` names one for it.
+ */
+export function countOf(list: readonly unknown[], items: string | undefined): number {
+  if (items === undefined) return list.length;
+  return list.reduce<number>((sum, entry) => sum + ((entry as Record<string, unknown[]>)[items]?.length ?? 0), 0);
+}
 
 /** `out`, as every operation that writes its results takes it. */
 export const OUT = z
@@ -218,14 +238,17 @@ export async function writeWhole(
   result: Record<string, unknown>,
   out: string,
   read: ReadIn,
-  also: readonly string[] = []
+  also: readonly string[] = [],
+  items: Readonly<Record<string, string>> = {}
 ) {
   return read.hold(() =>
     writing(() =>
       writeOut(outFolder(out), name, [...new Set([...read.roots, ...also])], async (folder) => {
         const file = await folder.put(`${name}.json`, `${JSON.stringify(result, null, 1)}\n`);
         const rest = Object.fromEntries(Object.entries(result).filter(([key]) => !keys.includes(key)));
-        const counts = Object.fromEntries(keys.filter((key) => Array.isArray(result[key])).map((key) => [key, (result[key] as unknown[]).length]));
+        const counts = Object.fromEntries(
+          keys.filter((key) => Array.isArray(result[key])).map((key) => [items[key] ?? key, countOf(result[key] as unknown[], items[key])])
+        );
         return { ...rest, out: folder.dir, file, counts };
       })
     )

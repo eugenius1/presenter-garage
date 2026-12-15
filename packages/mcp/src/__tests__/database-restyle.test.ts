@@ -68,7 +68,7 @@ let dir: string;
 let root: string;
 let client: Client;
 let asked: ElicitRequest[];
-const call = (name: string, args: Record<string, unknown> = {}) => callTool(client, name, args);
+const call = (name: string, args: Record<string, unknown> = {}) => callTool(client, name, args, () => [root]);
 
 const snapshot = () => {
   const db = new sqlite!.DatabaseSync(storeOf(root), { readOnly: true });
@@ -115,7 +115,8 @@ describe.skipIf(!sqlite)("giving slides a theme style in a ProPresenter 22 works
   it("copies the theme's slide into each slide, its words in the style's box, and reads back the style's look", async () => {
     const before = (await call("read_presentation", { path: SONG })).json();
     const planned = (await call("plan_edits", byFile({ applyStyles: [{ path: SONG, theme: "Louanges" }] }))).json();
-    expect(planned.files[0].changes.map((c: { slideIndex: number }) => c.slideIndex)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(planned.restyles[0].restyled).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(planned.files[0].changes.map((c: { n: number; kind: string }) => [c.n, c.kind])).toEqual([1, 2, 3, 4, 5, 6, 7].map((n) => [n, "applyStyle"]));
     const result = (await call("apply_edits", { planId: planned.planId })).json();
     expect((asked[0].params as { message: string }).message).toContain("Quit ProPresenter first");
     expect(result.files).toEqual([expect.objectContaining({ written: true, structural: 7 })]);
@@ -123,7 +124,7 @@ describe.skipIf(!sqlite)("giving slides a theme style in a ProPresenter 22 works
 
     // Every slide still says what it said.
     const after = (await call("read_presentation", { path: SONG })).json();
-    const words = (read: { slides: { textBoxes: { lines: string[] }[] }[] }) => read.slides.map((s) => s.textBoxes.flatMap((b) => b.lines).filter(Boolean));
+    const words = (read: { slides: { textBoxes?: { lines: string[] }[] }[] }) => read.slides.map((s) => (s.textBoxes ?? []).flatMap((b) => b.lines).filter(Boolean));
     expect(words(after)).toEqual(words(before));
 
     // Read through the conversion, each restyled slide has the style's look, its guides as the theme's.

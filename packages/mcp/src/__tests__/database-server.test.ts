@@ -5,7 +5,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { ElicitRequestSchema, type ElicitRequest } from "@modelcontextprotocol/sdk/types.js";
 import {
-  MACROS,
   SYNTHETIC,
   syntheticGroupsFile,
   syntheticMacroSong,
@@ -38,7 +37,7 @@ let tmp: string;
 let workspace: string;
 let client: Client;
 
-const call = (name: string, args: Record<string, unknown> = {}) => callTool(client, name, args);
+const call = (name: string, args: Record<string, unknown> = {}) => callTool(client, name, args, () => [workspace]);
 
 /** One service, whose one song is recorded the way ProPresenter records it: relative to the workspace. */
 const PLAYLISTS = {
@@ -128,19 +127,22 @@ afterAll(async () => {
 
 suite("a ProPresenter 22 workspace through the server", () => {
   it("lists presentations with the library each is in", async () => {
-    const { presentations, total } = (await call("list_presentations")).json();
+    const { folders, total } = (await call("list_presentations")).json();
     expect(total).toBe(2);
-    expect(presentations.map((p: any) => [p.library, p.name])).toEqual([
-      ["Chants", "Sainte Cène"],
-      ["Default", "Amazing Grace"],
+    // Grouped by the library each is in.
+    expect(folders).toEqual([
+      { folder: "Libraries/Chants", presentations: ["Sainte Cène.pro"] },
+      { folder: "Libraries/Default", presentations: ["Amazing Grace.pro"] },
     ]);
-    expect(presentations[0].sizeBytes).toBeGreaterThan(0);
+    const detailed = (await call("list_presentations", { details: true })).json();
+    expect(detailed.folders[0].presentations[0].sizeBytes).toBeGreaterThan(0);
   });
 
   it("reads a presentation's slides, and says it cannot be written back", async () => {
     const read = (await call("read_presentation", { path: "Libraries/Default/Amazing Grace.pro" })).json();
     expect(read.name).toBe("Amazing Grace");
-    expect(read.slides[0]).toMatchObject({ slideIndex: 0, group: "Verse", textBoxes: [{ lines: ["A tidy line", "And another"] }] });
+    expect(read.slides[0]).toMatchObject({ slideIndex: 0, textBoxes: [{ lines: ["A tidy line", "And another"] }] });
+    expect(read.groups[0]).toMatchObject({ name: "Verse", slides: expect.arrayContaining([0]) });
     expect(read.fidelity).toBe("lossy");
   });
 
@@ -155,10 +157,11 @@ suite("a ProPresenter 22 workspace through the server", () => {
       db.prepare("DELETE FROM workspace_streams WHERE core_path = ?").run("Chants/Macro Song");
       db.close();
     }
-    expect(result.text).toContain('"group":"Couplet\\u00a01"');
-    const { slides } = result.json();
-    // The database keeps uuids in its own case; compare without regard to it.
-    expect(slides[0].macros.map((m: any) => [m.name, m.uuid.toLowerCase()])).toEqual([["Bienvenue", MACROS.bienvenue.uuid]]);
+    expect(result.text).toContain('"name":"Couplet\\u00a01"');
+    const { slides, groups } = result.json();
+    expect(groups[0]).toMatchObject({ name: "Couplet\u00a01", slides: [0, 1] });
+    // By name alone, where no other macro on the slide shares it.
+    expect(slides[0].macros).toEqual([{ name: "Bienvenue" }]);
     expect(slides[3].macros.map((m: any) => [m.name, m.disabled])).toEqual([["Louange", undefined], ["Lumières", true]]);
   });
 
@@ -179,12 +182,13 @@ suite("a ProPresenter 22 workspace through the server", () => {
     const result = await call("read_configuration");
     expect(result.text).toContain('"name":"Couplet\\u00a01"');
     const answer = result.json();
-    expect(answer.groupsPath).toBe(path.join(workspace, "Configuration", "Groups"));
-    expect(answer.macrosPath).toBe(path.join(workspace, "Configuration", "Macros"));
+    expect(answer.root).toBe(workspace);
+    expect(answer.groupsPath).toBe("Configuration/Groups");
+    expect(answer.macrosPath).toBe("Configuration/Macros");
     expect(answer.macros.map((m: any) => [m.name, m.collections])).toEqual([
       ["Bienvenue", ["Default Collection"]],
       ["Louange", ["Default Collection", "Louange"]],
-      ["Lumières", []],
+      ["Lumières", undefined],
     ]);
     expect(answer.unreadable).toBeUndefined();
   });
@@ -193,10 +197,11 @@ suite("a ProPresenter 22 workspace through the server", () => {
     const search = (await call("list_presentations", { text: "tidy" })).json();
     expect(search.filesSearched).toBe(2);
     expect(search.matches).toHaveLength(2);
+    expect(search.matches.map((m: any) => m.path).sort()).toEqual(["Libraries/Chants/Sainte Cène.pro", "Libraries/Default/Amazing Grace.pro"]);
 
     const check = (await call("check_presentations")).json();
     expect(check.filesChecked).toBe(2);
-    expect(check.totals["trailing-comma"]).toBeGreaterThan(0);
+    expect(check.totals["trailing-comma"].breaks).toBeGreaterThan(0);
   });
 
   it("reads the media bin", async () => {
@@ -210,7 +215,7 @@ suite("a ProPresenter 22 workspace through the server", () => {
     expect(entry).toMatchObject({ kind: "presentation", name: "Amazing Grace" });
     // Through the workspace, not the absolute path recorded beside it, which
     // names wherever the library was before the upgrade.
-    expect(entry.file).toBe(path.join(workspace, "Libraries", "Default", "Amazing Grace.pro"));
+    expect(entry.file).toBe("Libraries/Default/Amazing Grace.pro");
     expect((await call("read_presentation", { path: entry.file })).json().name).toBe("Amazing Grace");
     // As a person names it, its library's folder left out, or the library too.
     for (const given of ["Default/Amazing Grace.pro", "Amazing Grace.pro"]) {
@@ -243,7 +248,7 @@ suite("a ProPresenter 22 workspace through the server", () => {
       // Not a blank cue: a video, under its action's name, with no path to give.
       { kind: "media", name: "Countdown Loop" },
       { kind: "presentation", missing: true, lastKnownName: "Espérance" },
-      { kind: "presentation", missing: true, lastKnownName: "Gone Song", file: path.join(workspace, "Libraries", "Default", "Gone Song.pro") },
+      { kind: "presentation", missing: true, lastKnownName: "Gone Song", file: "Libraries/Default/Gone Song.pro" },
     ]);
   });
 
@@ -313,7 +318,7 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
   it("plans, asks the person, writes, and reads back what was promised", async () => {
     const song = "Libraries/Default/Song.pro";
     const planned = (await edit("plan_edits", byFile({ edits: [{ path: song, boxIndex: 6, lineIndex: 0, text: "Que ton nom" }] }))).json();
-    expect(planned.files[0].lines[0]).toMatchObject({ before: "Que ton nom,", after: "Que ton nom" });
+    expect(planned.files[0].lines[0]).toEqual({ n: 1, slideIndex: 6, before: "Que ton nom," });
 
     const result = (await edit("apply_edits", { planId: planned.planId })).json();
     expect((asked[0].params as { message: string }).message).toContain("Quit ProPresenter first");
@@ -330,11 +335,10 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
     const planned = (
       await edit("plan_edits", byFile({ edits: [{ path: song, boxIndex: 6, lineIndex: 2, text: "sois glorifie", insert: "after" }] }))
     ).json();
-    expect(planned.files[0].lines[0]).toMatchObject({
-      lineIndex: 2,
+    expect(planned.files[0].lines[0]).toEqual({
+      n: 1,
+      slideIndex: 6,
       insert: "after",
-      before: null,
-      after: "sois glorifie",
       styling: ["All Caps on the whole line, taken from the line beside it"],
     });
 

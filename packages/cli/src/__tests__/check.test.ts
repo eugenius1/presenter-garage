@@ -91,17 +91,23 @@ describe("check", () => {
     const io = capture();
     await run(["check", `lib=${library}`, "--rules-dir", team, "--json", "--lang", "en"], io);
     const result = JSON.parse(io.stdout);
-    expect(result.rules).toMatchObject({ json: path.join(team, "rules.json"), rules: 3, exceptions: 1, stale: true, defaulted: false });
+    expect(result.rules).toMatchObject({ json: path.join(team, "rules.json"), rules: 3, exceptions: 1, stale: true });
+    expect(result.rules).not.toHaveProperty("defaulted");
     // Its repeat marker, its macros, and its last group.
-    expect(result).toMatchObject({ filesChecked: 4, totals: { repeats: 1, "praise-alone": 1, "ends-on-pause": 1 }, excepted: 1 });
-    const holy = result.files.find((f: { path: string }) => f.path === path.join(library, "Songs", "Holy.pro"));
+    expect(result).toMatchObject({
+      root: library,
+      filesChecked: 4,
+      totals: { repeats: { breaks: 1 }, "praise-alone": { breaks: 1 }, "ends-on-pause": { breaks: 1 } },
+      excepted: 1,
+    });
+    const holy = result.files.find((f: { path: string }) => f.path === "Songs/Holy.pro");
     expect(holy.findings.find((f: { rule: string }) => f.rule === "repeats")).toMatchObject({ slideIndex: 2, message: 'Repeat marker "x3": sung 3 times', text: "Holy holy x3" });
     expect(result).not.toHaveProperty("page");
 
     // One file, as a path inside the workspace.
     const one = capture();
     await run(["check", `lib=${library}`, "Songs/Reading.pro", "--rules-dir", team, "--json"], one);
-    expect(JSON.parse(one.stdout)).toMatchObject({ filesChecked: 1, totals: {}, excepted: 1 });
+    expect(JSON.parse(one.stdout)).toMatchObject({ filesChecked: 1, excepted: 1 });
   });
 
   it("tries rules given as a file before they are saved", async () => {
@@ -109,7 +115,7 @@ describe("check", () => {
     fs.writeFileSync(trial, JSON.stringify({ version: 1, rules: [RULES.rules[0]], exceptions: [] }));
     const io = capture();
     expect(await run(["check", `lib=${library}`, "--rules-dir", team, "--rules", trial, "--json"], io)).toBe(0);
-    expect(JSON.parse(io.stdout)).toMatchObject({ rules: { inline: true, rules: 1 }, totals: { repeats: 1 } });
+    expect(JSON.parse(io.stdout)).toMatchObject({ rules: { inline: true, rules: 1 }, totals: { repeats: { tier: 2, breaks: 1 } } });
     const broken = capture();
     expect(await run(["check", `lib=${library}`, "--rules", path.join(tmp, "absent.json")], broken)).toBe(2);
     expect(broken.stderr).toContain("--rules takes a JSON file");
@@ -132,8 +138,9 @@ describe("check", () => {
     expect(text).toContain(">   Holy holy x3");
     expect(text).toContain("  5 [Verse]");
     expect(text).not.toContain("  6 [Verse]");
-    const holy = JSON.parse(fs.readFileSync(path.join(out, "check.json"), "utf8")).songs.find((s: { file: string }) => s.file === "Songs/Holy.pro");
-    expect(holy.breaks).toEqual([0, 3, 0]);
+    // The same shape as the answer without --out.
+    const holy = JSON.parse(fs.readFileSync(path.join(out, "check.json"), "utf8")).files.find((f: { path: string }) => f.path === "Songs/Holy.pro");
+    expect(holy.findings.filter((f: { excepted?: unknown }) => f.excepted === undefined)).toHaveLength(3);
 
     const json = capture();
     expect(await run(["check", `lib=${library}`, "--rules-dir", team, "--out", parent, "--json"], json)).toBe(0);

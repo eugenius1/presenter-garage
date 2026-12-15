@@ -12,3 +12,7 @@
 **Door:**
 
 **Blast Radius:**
+
+## ProPresenter
+
+- [ ] What ProPresenter must still confirm is added to an open issue labelled `propresenter-check`, or a new one.

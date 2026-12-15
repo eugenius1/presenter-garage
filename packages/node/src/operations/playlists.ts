@@ -6,6 +6,7 @@ import { applicationInfo, itemLabel, itemPath, type MediaItem } from "@presenter
 import { findMediaBin, UserError, readWorkspaceFile } from "../workspace";
 import { readPresentationPlaylists } from "../playlists";
 import { fidelityOf } from "./fidelity";
+import { inRoot, lean } from "./lean";
 
 /**
  * ProPresenter's playlists, which `read_playlists` reads: the presentation
@@ -51,8 +52,10 @@ function savedBy({ appVersion, platform }: { appVersion: string; platform: strin
 export async function readMediaBin(root: string, file?: string) {
   const { path: real, converted, loaded } = await loadMediaBin(root, file);
   const { mediaBin } = loaded;
-  return {
-    path: real,
+  return lean({
+    // The file asked for is not said back; the one found is, relative to the workspace's `root`.
+    root,
+    ...(file === undefined && { path: inRoot(root, real) }),
     ...savedBy(mediaBin),
     fidelity: fidelityOf(converted, loaded.fidelity),
     itemCount: mediaBin.items.length,
@@ -60,7 +63,7 @@ export async function readMediaBin(root: string, file?: string) {
       path: playlist.path,
       items: playlist.items.map(compactItem),
     })),
-  };
+  });
 }
 
 /**
@@ -74,8 +77,9 @@ export async function checkMediaBin(root: string, file?: string) {
   const audit = findMediaBinProblems(loaded.mediaBin);
   const located = (item: MediaItem) => ({ ...compactItem(item), playlist: item.playlistPath });
 
-  return {
-    path: real,
+  return lean({
+    root,
+    ...(file === undefined && { path: inRoot(root, real) }),
     totals: audit.totals,
     withinPlaylistDuplicates: audit.withinPlaylistDuplicates.map((g) => ({
       file: g.filename,
@@ -95,7 +99,7 @@ export async function checkMediaBin(root: string, file?: string) {
     absolutePathRoots: audit.absolutePathRoots,
     hiddenItems: audit.hiddenItems.map(located),
     nameMismatches: audit.nameMismatches.map((m) => ({ ...located(m.item), filename: m.filename })),
-  };
+  });
 }
 
 /**
@@ -109,10 +113,15 @@ export async function readPlaylists(root: string, file?: string) {
   if (!read) {
     throw new UserError("No presentation playlists found. Pass the path of the `Library` file inside ProPresenter's `Playlists` folder.");
   }
-  return {
-    path: read.path,
+  return lean({
+    root,
+    ...(file === undefined && { path: inRoot(root, read.path) }),
     ...savedBy(applicationInfo(read.decoded.application_info)),
     fidelity: fidelityOf(read.converted, checkFidelity(read.bytes).fidelity),
-    playlists: read.playlists,
-  };
+    // A presentation's file inside the workspace said relative to it, as read_presentation takes it back.
+    playlists: read.playlists.map((playlist) => ({
+      ...playlist,
+      items: playlist.items.map((entry) => (entry.file && path.isAbsolute(entry.file) ? { ...entry, file: inRoot(root, entry.file) } : entry)),
+    })),
+  });
 }

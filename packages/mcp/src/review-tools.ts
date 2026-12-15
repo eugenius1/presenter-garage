@@ -34,8 +34,8 @@ export interface ReviewOptions {
 export interface ReviewApplyResult extends Omit<ApplyResult, "answer"> {
   /** `notAsked` where the client cannot ask: the saved choices were taken as the person's. */
   answer: ApplyResult["answer"] | "notAsked" | "nothingChosen";
-  review: string;
-  notes: ReturnType<typeof reviewNotes>;
+  /** The changes the person left a note on; the review folder asked about is not said back. */
+  notes?: ReturnType<typeof reviewNotes>;
   /** Why the outcome is missing from `runs.json`, when it is. */
   unrecorded?: string;
 }
@@ -128,7 +128,7 @@ export function reviewSurface(server: McpServer, session: WorkspaceSession, opti
       }
       const chosen = chosenNow(review);
       const notes = reviewNotes(review);
-      if (chosen.size === 0) return { answer: "nothingChosen", review: review.folder, files: [], notes };
+      if (chosen.size === 0) return { answer: "nothingChosen", notes };
 
       let asked = false;
       if (server.server.getClientCapabilities()?.elicitation?.form) {
@@ -139,7 +139,7 @@ export function reviewSurface(server: McpServer, session: WorkspaceSession, opti
           throw new UserError(`No answer came back from the confirmation (${(e as Error).message}), so nothing was written.`);
         }
         if (reply.action !== "accept") {
-          return { answer: reply.action, review: review.folder, files: [], notes, next: "Nothing was written. The person's choices are as they left them: open_review shows them the page again." };
+          return { answer: reply.action, notes, next: "Nothing was written. The person's choices are as they left them: open_review shows them the page again." };
         }
         asked = true;
         // The page can still save while the question waits: the person confirmed the set they were shown, so
@@ -169,7 +169,7 @@ export function reviewSurface(server: McpServer, session: WorkspaceSession, opti
         unrecorded = `The outcome could not be saved in the review (${(e as Error).message}): its page will not show it.`;
       }
       await snapshot(review.folder);
-      return { answer: asked ? "accept" : "notAsked", review: review.folder, ...sayRefusals(run), notes, ...(unrecorded && { unrecorded }) };
+      return { answer: asked ? "accept" : "notAsked", ...sayRefusals(run, review.root), notes, ...(unrecorded && { unrecorded }) };
     },
   };
 }

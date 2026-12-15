@@ -46,7 +46,7 @@ async function serve() {
   own.list_presentations = async () => {
     state.reads++;
     if (state.switching) await session.open(second, "approved");
-    return { presentations: ["A", "B", "C"].map((name) => ({ name })) };
+    return { folders: [{ folder: "Libraries/Default", presentations: ["A.pro", "B.pro", "C.pro"] }] };
   };
   const server = new McpServer({ name: "test", version: "0" });
   registerOperations(server, session, () => ({ session }) as unknown as OperationContext, own);

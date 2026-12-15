@@ -3,8 +3,8 @@ import path from "node:path";
 import { createI18n, detectLanguage, type Lang } from "@presenter-garage/core/i18n/core";
 import { shownGroupName } from "@presenter-garage/core/lib/slide-context";
 import { CATALOGUE, type AnyOperation } from "@presenter-garage/node/operations/catalogue";
-import { findingHeading, type CheckResult, type RulesAnswer } from "@presenter-garage/node/operations/check";
-import type { PresentationListing, SearchResult } from "@presenter-garage/node/operations/presentations";
+import { checkFindingHeading, type CheckResult, type RulesAnswer } from "@presenter-garage/node/operations/check";
+import type { ListedDetails, PresentationListing, SearchResult } from "@presenter-garage/node/operations/presentations";
 import type { readPresentationOp } from "@presenter-garage/node/operations/read-ops";
 import { InputError } from "@presenter-garage/node/operations/fields";
 import { summaryText } from "@presenter-garage/node/commands/compare";
@@ -84,7 +84,7 @@ const operation = (name: string): AnyOperation => {
 const command = <R, W = never>(c: Omit<Command, "text" | "written"> & { text(result: R, ran: Ran): string | Promise<string>; written?(result: W, ran: Ran): string }) => c as Command;
 
 /** A path inside the workspace, as `show` takes it back. */
-const inside = (ran: Ran, file: string) => (ran.root ? path.relative(ran.root, file).split(path.sep).join("/") : file);
+const inside = (ran: Ran, file: string) => (ran.root && path.isAbsolute(file) ? path.relative(ran.root, file).split(path.sep).join("/") : file);
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -95,29 +95,35 @@ const unread = (source: SourceCounts, where: string) =>
 
 const folderLines = (out: string, files: Record<string, string>) => [`Folder: ${out}`, ...Object.entries(files).map(([what, file]) => `${what}: ${file}`)];
 
-function listingText(result: PresentationListing | SearchResult, ran: Ran): string {
+function listingText(result: PresentationListing | SearchResult): string {
   const notes = [
-    ...(result.unreadable?.length ? [`Not read: ${result.unreadable.map((file) => inside(ran, file)).join(", ")}`] : []),
+    ...(result.unreadable?.length ? [`Not read: ${result.unreadable.join(", ")}`] : []),
     ...(result.truncated ? ["Stopped at the walk's limit: not every file was looked at."] : []),
   ];
   if ("matches" in result) {
-    return [
-      ...result.matches.map((m) => `${inside(ran, m.path)}: slide ${m.slideIndex + 1}${m.group !== undefined ? ` [${shownGroupName(m.group)}]` : ""}: ${m.text}`),
-      `${plural(result.matches.length, "match", "matches")} in ${plural(result.filesSearched, "presentation")} searched`,
-      ...notes,
-    ].join("\n");
+    const found = result.matches.flatMap(({ path: file, lines }) =>
+      lines.map((m) => `${file}: slide ${m.slideIndex + 1}${m.group !== undefined ? ` [${shownGroupName(m.group)}]` : ""}: ${m.text}`)
+    );
+    return [...found, `${plural(found.length, "match", "matches")} in ${plural(result.filesSearched, "presentation")} searched`, ...notes].join("\n");
   }
-  const shown = (p: PresentationListing["presentations"][number]) =>
-    p.lastUsed === undefined ? "" : p.lastUsed === null ? "  (never shown)" : `  (last shown ${p.lastUsed.slice(0, 10)})`;
-  return [...result.presentations.map((p) => `${inside(ran, p.path)}${shown(p)}`), plural(result.presentations.length, "presentation"), ...notes].join("\n");
+  const shown = (p: string | ListedDetails) =>
+    typeof p === "string" || (p.lastUsed === undefined && p.lastModified === undefined)
+      ? ""
+      : p.lastUsed === undefined
+        ? "  (never shown)"
+        : `  (last shown ${p.lastUsed.slice(0, 10)})`;
+  const listed = result.folders.flatMap(({ folder, presentations }) =>
+    presentations.map((p) => `${folder}/${typeof p === "string" ? p : p.file}${shown(p)}`)
+  );
+  return [...listed, plural(listed.length, "presentation"), ...notes].join("\n");
 }
 
 /** What read_presentation answers: the slides, or with `revisions`, the presentation's revisions. */
 type Shown = Awaited<ReturnType<NonNullable<(typeof readPresentationOp)["run"]>>>;
 
 function presentationText(result: Shown, ran: Ran): string {
-  const lines = [`=== ${inside(ran, result.path)}`];
-  if (!("slides" in result)) {
+  const lines = [`=== ${inside(ran, String(ran.input.path))}`];
+  if ("revisions" in result) {
     for (const r of result.revisions) {
       const when = r.from ? `${r.from} to ${r.to}` : "undated";
       lines.push(`${r.id}  ${when}  by ${r.by}, ${plural(r.changes, "change")}${r.openedOnly ? ", opened only" : ""}${r.message ? `: ${r.message}` : ""}`);
@@ -127,10 +133,13 @@ function presentationText(result: Shown, ran: Ran): string {
   }
   const dates = [result.lastModified && `last edited ${result.lastModified}`, `last shown ${result.lastUsed ?? "never"}`].filter(Boolean);
   lines.push(dates.join(" · "));
-  for (const slide of result.slides) {
-    const macros = slide.macros.map((m) => (m.disabled ? `${m.name} (off)` : m.name));
-    lines.push(`${slide.slideIndex + 1}${slide.group !== undefined ? ` [${shownGroupName(slide.group)}]` : ""}${macros.length ? ` (${macros.join(", ")})` : ""}`);
-    slide.textBoxes.forEach((box, i) => {
+  // Each slide's group, from the groups that say which slides they hold.
+  const groupOf = new Map((result.groups ?? []).flatMap((g) => (g.slides ?? []).map((slide) => [slide, g.name] as const)));
+  for (const slide of result.slides ?? []) {
+    const macros = (slide.macros ?? []).map((m) => (m.disabled ? `${m.name} (off)` : m.name));
+    const group = groupOf.get(slide.slideIndex);
+    lines.push(`${slide.slideIndex + 1}${group !== undefined ? ` [${shownGroupName(group)}]` : ""}${macros.length ? ` (${macros.join(", ")})` : ""}`);
+    (slide.textBoxes ?? []).forEach((box, i) => {
       if (i > 0) lines.push("");
       for (const line of box.lines) lines.push(`    ${line}`);
     });
@@ -143,14 +152,14 @@ function checkText(result: CheckResult, ran: Ran): string {
   const i18n = createI18n((ran.input.lang as Lang | undefined) ?? "en");
   const lines: string[] = [];
   let breaks = 0;
-  for (const file of result.files) {
-    lines.push(`=== ${inside(ran, file.path)}`);
+  for (const file of result.files ?? []) {
+    lines.push(`=== ${file.path}`);
     if (file.error) lines.push(`  Not read: ${file.error}`);
-    for (const finding of file.findings) lines.push(`  ${findingHeading(finding, i18n)}`);
+    for (const finding of file.findings ?? []) lines.push(`  ${checkFindingHeading(finding, result.totals[finding.rule].tier, i18n)}`);
     lines.push("");
-    breaks += file.findings.filter((f) => f.excepted === undefined).length;
+    breaks += (file.findings ?? []).filter((f) => f.excepted === undefined).length;
   }
-  const songs = result.files.filter((f) => f.findings.some((finding) => finding.excepted === undefined)).length;
+  const songs = (result.files ?? []).filter((f) => (f.findings ?? []).some((finding) => finding.excepted === undefined)).length;
   const label = (ran.root && ran.labels.get(ran.root)) ?? "";
   lines.push(
     `${label}${label ? ": " : ""}${plural(breaks, "rule break")} in ${songs} of ${plural(result.filesChecked, "file")}` +
@@ -158,7 +167,7 @@ function checkText(result: CheckResult, ran: Ran): string {
   );
   if (result.truncated) lines.push("Stopped at the walk's limit: not every file was checked.");
   if (breaks) lines.push("With --out, check.txt shows each break with the two slides either side of it.");
-  return [...lines, ...result.notes].join("\n");
+  return [...lines, ...(result.notes ?? [])].join("\n");
 }
 
 function checkWritten(result: CheckWritten): string {
@@ -167,7 +176,7 @@ function checkWritten(result: CheckWritten): string {
     `${source.label}: ${plural(breaks.total, "rule break")} in ${breaks.songs} of ${plural(source.songs, "song")}` +
       (breaks.excepted ? `, ${breaks.excepted} more excepted` : "") +
       unread(source, result.files.text),
-    ...result.notes,
+    ...(result.notes ?? []),
     ...folderLines(result.out, { Text: result.files.text, Data: result.files.json }),
   ].join("\n");
 }
@@ -252,7 +261,7 @@ export const COMMANDS: readonly Command[] = [
       return [
         summaryText(r.summary) + unread(r.a, r.files.json) + unread(r.b, r.files.json),
         ...(ran.input.offers ? ["", (await fs.readFile(r.files.offers, "utf8")).trimEnd(), ""] : []),
-        ...r.notes,
+        ...(r.notes ?? []),
         ...folderLines(r.out, { Report: r.files.report, Data: r.files.json, Offers: r.files.offers }),
         `Text: git diff --no-index --word-diff ${shellQuote(r.files.text.a)} ${shellQuote(r.files.text.b)}`,
       ].join("\n");
@@ -266,7 +275,7 @@ export const COMMANDS: readonly Command[] = [
     text: (r) =>
       [
         `${r.source.label}: ${summaryLine(r.summary)}${unread(r.source, r.files.text)}`,
-        ...r.notes,
+        ...(r.notes ?? []),
         ...folderLines(r.out, { Text: r.files.text, Data: r.files.json }),
       ].join("\n"),
   }),

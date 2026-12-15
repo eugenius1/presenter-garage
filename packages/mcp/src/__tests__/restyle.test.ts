@@ -111,45 +111,12 @@ describe("giving a song's slides a theme style through the MCP server", () => {
     const before = fs.readFileSync(file);
     const planned = (await call("plan_edits", byFile(RESTYLE))).json();
     const changes = planned.files[0].changes;
-    expect(changes.map((c: any) => c.slideIndex)).toEqual([1, 2, 3, 4, 5, 6, 7]);
-    expect(changes[0]).toMatchObject({ kind: "applyStyle", slideIndex: 1, style: "Pour importation", theme: "Louanges", lines: ["Fine here", " leading space"] });
-    // The song's boxes are not marked as text boxes, as a slide no theme filled often is not: counted, not
-    // paired, and the style's box said field by field against nothing, with how it sets the words it takes.
-    expect(changes[0].look).toEqual([
-      { property: "textBoxes", was: "0", now: "1" },
-      { property: "otherElements", was: "1", now: "0" },
-      { property: "info", was: "—", now: "3", codes: { was: [null], now: [["INFO_IS_TEMPLATE_ELEMENT", "INFO_IS_TEXT_ELEMENT"]] } },
-      { property: "bounds", was: "—", now: "origin (x 43, y 43), size (width 1835, height 986)" },
-      { property: "opacity", was: "—", now: "1" },
-      { property: "text.scale_behavior", was: "—", now: "2", codes: { was: [null], now: [["SCALE_BEHAVIOR_SCALE_FONT_DOWN"]] } },
-      { property: "rtf.fonts", was: "—", now: "CMGSans-ExtraBold ×2" },
-      { property: "rtf.sizes", was: "—", now: "100 ×2" },
-      { property: "rtf.colours", was: "—", now: "cf rgb(255,255,255) ×2" },
-      { property: "rtf.alignment", was: "—", now: "qc ×2" },
-      { property: "text.attributes.font", was: "—", now: "CMG Sans ExtraBold 100" },
-    ]);
-    // Said too, in a line and then the rest, each property by its name and a code in words.
-    expect(changes[0].summary).toBe("Slide given the style “Pour importation” of theme “Louanges”.");
-    expect(changes[0].details).toEqual([
-      expect.stringMatching(/^Every element on it is replaced by the style's, with uuids of its own, and its words, “Fine here ⏎  leading space”, go into/),
-      "The style's guides come with it, as the theme's; the slide's own stay.",
-      "How many text boxes: 0 → 1",
-      "How many other elements: 1 → 0",
-      "What kind of element it is: — → a theme's element, text",
-      "Position and size: — → origin (x 43, y 43), size (width 1835, height 986)",
-      "Opacity: — → 1",
-      "Shrink to fit: — → the text shrinks to fit",
-      "The text's font: — → CMGSans-ExtraBold ×2",
-      "The text's size: — → 100 ×2",
-      "The text's colour: — → cf rgb(255,255,255) ×2",
-      "Alignment: — → qc ×2",
-      "The text box's own font: — → CMG Sans ExtraBold 100",
-    ]);
+    // Each change by its kind and a line; how its look changes is the person's form, not the answer.
+    expect(changes).toHaveLength(7);
+    expect(changes[0]).toEqual({ n: 1, kind: "applyStyle", summary: "Slide given the style “Pour importation” of theme “Louanges”." });
     expect(planned.restyles).toEqual([
       {
-        path: file,
-        style: "Pour importation",
-        theme: "Louanges",
+        path: "Libraries/Chants/Macro Song.pro",
         restyled: [1, 2, 3, 4, 5, 6, 7],
         leftAlone: [{ slideIndex: 0, label: "Clean", reason: "distinctMacro" }],
       },
@@ -172,8 +139,23 @@ describe("giving a song's slides a theme style through the MCP server", () => {
     // The tick box left unticked is the slide left as it was.
     expect(requestedSchema.properties.change2.title).toMatch(/^2\. Macro Song \(slide 3\b/);
     // Its summary first, then every detail on a line of its own: nothing in a form can be opened.
-    expect(first.description).toMatch(/^Slide given the style “Pour importation” of theme “Louanges”\.\n• Every element on it is replaced by the style's/);
-    expect(first.description).toMatch(/\n• How many text boxes: 0 → 1\n• How many other elements: 1 → 0\n• What kind of element it is: — → a theme's element, text\n• Position and size: — → origin/);
+    const said = first.description.split("\n\n")[0].split("\n");
+    expect(said[0]).toBe("Slide given the style “Pour importation” of theme “Louanges”.");
+    expect(said.slice(1).map((line: string) => line.replace(/^• /, ""))).toEqual([
+      expect.stringMatching(/^Every element on it is replaced by the style's, with uuids of its own, and its words, “Fine here ⏎  leading space”, go into/),
+      "The style's guides come with it, as the theme's; the slide's own stay.",
+      "How many text boxes: 0 → 1",
+      "How many other elements: 1 → 0",
+      "What kind of element it is: — → a theme's element, text",
+      "Position and size: — → origin (x 43, y 43), size (width 1835, height 986)",
+      "Opacity: — → 1",
+      "Shrink to fit: — → the text shrinks to fit",
+      "The text's font: — → CMGSans-ExtraBold ×2",
+      "The text's size: — → 100 ×2",
+      "The text's colour: — → cf rgb(255,255,255) ×2",
+      "Alignment: — → qc ×2",
+      "The text box's own font: — → CMG Sans ExtraBold 100",
+    ]);
     expect(Object.values(requestedSchema.properties).map((p) => p.description).join("\n")).toContain("⟦1: given “Pour importation”⟧");
 
     expect(result).toMatchObject({ answer: "accept", files: [{ written: true, lines: 0, structural: 6 }] });
@@ -190,18 +172,18 @@ describe("giving a song's slides a theme style through the MCP server", () => {
 
   it("restyles only the slides asked for, and none that has the look already", async () => {
     const only = (await call("plan_edits", byFile({ applyStyles: [{ ...RESTYLE.applyStyles[0], slides: [2, 3] }] }))).json();
-    expect(only.files[0].changes.map((c: any) => c.slideIndex)).toEqual([2, 3]);
+    expect(only.restyles[0].restyled).toEqual([2, 3]);
     expect(only.restyles[0].leftAlone).toContainEqual({ slideIndex: 4, label: "Doubled", reason: "notChosen" });
     await call("apply_edits", { planId: only.planId });
     const again = (await call("plan_edits", byFile(RESTYLE))).json();
     expect(again.restyles[0].leftAlone).toContainEqual({ slideIndex: 2, label: "Trailing", reason: "hasLook" });
-    expect(again.files[0].changes.map((c: any) => c.slideIndex)).toEqual([1, 4, 5, 6, 7]);
+    expect(again.restyles[0].restyled).toEqual([1, 4, 5, 6, 7]);
   });
 
   it("takes a look from another presentation's slide, numbered as read_presentation numbers it", async () => {
     const planned = (await call("plan_edits", byFile({ applyStyles: [{ path: SONG, fromPresentation: STYLED, style: 1 }] }))).json();
     expect(planned.restyles[0]).toMatchObject({ style: "Styled 2" });
-    expect(planned.files[0].changes[0]).toMatchObject({ kind: "applyStyle", style: "Styled 2", from: path.join(church, STYLED) });
+    expect(planned.files[0].changes[0]).toMatchObject({ kind: "applyStyle", summary: expect.stringContaining("Styled 2") });
   });
 
   it("refuses a restyle beside another change to the same presentation", async () => {

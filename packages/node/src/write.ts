@@ -1,10 +1,14 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { isInside, isUnmoved, UserError, readFoundFile } from "./workspace";
 import { isInDatabase, DATABASE_READ_ONLY } from "./database";
+import { PRIVATE_DIR, syncDir } from "./backup-dir";
+
+// Kept here for the write path's callers; an operation imports them from their own modules, never this one.
+export { sha256 } from "./hash";
+export { appDataDir, defaultBackupDir, openBackupDir } from "./backup-dir";
 
 /**
  * Writing presentations back over the files ProPresenter owns.
@@ -28,77 +32,6 @@ import { isInDatabase, DATABASE_READ_ONLY } from "./database";
  *   never half of either.
  * - **Read back from disk** once replaced, and compared with what was meant.
  */
-
-export function sha256(bytes: Uint8Array): string {
-  return createHash("sha256").update(bytes).digest("hex");
-}
-
-/**
- * Where backups go when nobody says: the platform's own place for an
- * application's data, which is never inside a ProPresenter folder and which
- * no sync or cleanup tool treats as disposable.
- */
-export function defaultBackupDir(): string {
-  return appDataDir("Backups");
-}
-
-/** A folder of the app's own in the platform's place for an application's data: `Backups`, or `Reviews`. */
-export function appDataDir(name: "Backups" | "Reviews"): string {
-  const home = os.homedir();
-  const app = "Presenter Garage";
-  if (process.platform === "darwin") return path.join(home, "Library", "Application Support", app, name);
-  if (process.platform === "win32") {
-    return path.join(process.env.APPDATA ?? path.join(home, "AppData", "Roaming"), app, name);
-  }
-  return path.join(process.env.XDG_DATA_HOME ?? path.join(home, ".local", "share"), "presenter-garage", name.toLowerCase());
-}
-
-/**
- * The backup folder, created if need be, refusing one inside a workspace.
- *
- * Inside a root, every backed-up song would turn up again in listings and
- * searches as a second copy of itself -- and a backup that ProPresenter can
- * see is one it can edit.
- */
-export async function openBackupDir(dir: string, roots: readonly string[]): Promise<string> {
-  const refuseInside = (real: string) => {
-    if (roots.some((root) => root === real || isInside(root, real))) {
-      throw new UserError(`The backup folder ${real} is inside a workspace. Choose one outside it with --backup-dir.`);
-    }
-  };
-  // Checked before anything is created, so a refused folder is not left
-  // behind in the workspace: the nearest folder that exists, resolved, with
-  // the rest of the path on top.
-  let existing = path.resolve(dir);
-  while (!(await fs.stat(existing).catch(() => undefined)) && path.dirname(existing) !== existing) {
-    existing = path.dirname(existing);
-  }
-  refuseInside(path.join(await fs.realpath(existing), path.relative(existing, path.resolve(dir))));
-
-  try {
-    await fs.mkdir(dir, { recursive: true, mode: PRIVATE_DIR });
-    // Every folder's entry in its parent flushed, all the way up, so the
-    // backup folder survives a power cut: a backup in a folder that vanishes
-    // with it is no backup. The whole chain every time, not only what this
-    // call made -- a start that made the folders and then failed to flush
-    // them leaves them existing for the next, which must flush them still.
-    // Strict for every folder this user owns, which is every folder this
-    // server could have made, on this start or an earlier one. Best effort
-    // for the rest -- `/Users`, `/` -- which are another account's, have long
-    // been on disk, and on macOS may sit on a read-only system volume.
-    const me = process.getuid?.();
-    for (let child = path.resolve(dir); path.dirname(child) !== child; child = path.dirname(child)) {
-      const mine = me === undefined || (await fs.stat(child)).uid === me;
-      if (mine) await syncDir(path.dirname(child));
-      else await syncDir(path.dirname(child)).catch(() => undefined);
-    }
-  } catch (e) {
-    throw new UserError(`Could not create the backup folder ${dir}: ${(e as NodeJS.ErrnoException).code ?? e}`);
-  }
-  const real = await fs.realpath(dir);
-  refuseInside(real);
-  return real;
-}
 
 /** One file to replace: the bytes it was planned against, and the bytes to write. */
 export interface Replacement {
@@ -201,24 +134,9 @@ async function writeNew(file: string, bytes: Uint8Array, mode: number): Promise<
 
 export const same = (a: Uint8Array, b: Uint8Array) => Buffer.compare(a, b) === 0;
 
-/**
- * Flush a folder's entries, so a file just created or renamed in it survives
- * a power cut and not only its contents. Windows cannot open a folder for
- * this and journals its entries anyway, so there it is skipped.
- */
-async function syncDir(dir: string): Promise<void> {
-  if (process.platform === "win32") return;
-  const handle = await fs.open(dir, "r");
-  try {
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
-}
 
 /** Backups hold somebody's songs: readable by them alone, whatever the folder above allows. */
 const PRIVATE_FILE = 0o600;
-const PRIVATE_DIR = 0o700;
 
 export const errorDetail = (e: unknown) => (e as NodeJS.ErrnoException).code ?? (e as Error).message;
 

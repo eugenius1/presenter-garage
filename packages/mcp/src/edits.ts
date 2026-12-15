@@ -6,6 +6,7 @@ import { changesAsText, marksExplained, type Mark } from "@presenter-garage/core
 import { wordsFor } from "@presenter-garage/core/lib/change-words";
 import { UserError } from "@presenter-garage/node/workspace";
 import { sayRefusals } from "@presenter-garage/node/operations/review-ops";
+import { lean } from "@presenter-garage/node/operations/lean";
 import { CONFIRM_TIMEOUT_MS } from "./answer";
 import { refuseUnlessOpen, type KeptIn, type WorkspaceSession } from "@presenter-garage/node/session";
 import type { ReviewApplyResult, ReviewSurface } from "./review-tools";
@@ -72,7 +73,8 @@ export interface ApplyResult {
   /** What the person answered. Nothing is written unless they accepted. */
   answer: "accept" | "decline" | "cancel";
   backupFolder?: string;
-  files: Omit<AppliedFile, "rangeReason">[];
+  /** Each file's outcome, its path relative to the workspace written; absent when nothing was. */
+  files?: Omit<AppliedFile, "rangeReason">[];
   /** What to do next, when nothing was written. */
   next?: string;
 }
@@ -91,7 +93,7 @@ const NOT_TAKEN =
 export function applyEdits(server: McpServer, session: WorkspaceSession, reviews: ReviewSurface) {
   return async ({ planId, review }: { planId?: string; review?: string }, signal: AbortSignal): Promise<ApplyResult | ReviewApplyResult> => {
     if ((planId === undefined) === (review === undefined)) throw new UserError("Give either planId or review.");
-    if (review !== undefined) return reviews.apply(review, signal);
+    if (review !== undefined) return lean(await reviews.apply(review, signal));
     const { plan, made } = session.take(planId!);
     // Refused before the person is asked anything when another workspace is open already.
     refuseUnlessOpen(made, await session.get().catch(() => undefined));
@@ -118,7 +120,7 @@ export function applyEdits(server: McpServer, session: WorkspaceSession, reviews
         `No answer came back from the confirmation (${(e as Error).message}), so nothing was written. Plan the edits again.`
       );
     }
-    if (reply.action !== "accept") return { answer: reply.action, files: [], next: NOT_TAKEN };
+    if (reply.action !== "accept") return { answer: reply.action, next: NOT_TAKEN };
     if (signal.aborted) throw new UserError("The call was cancelled before the answer came back, so nothing was written.");
 
     // Only a line the person left ticked counts; one their client did not send back does not.
@@ -129,6 +131,6 @@ export function applyEdits(server: McpServer, session: WorkspaceSession, reviews
     );
     // Asked again once this apply's turn comes -- another workspace can have been opened while the person
     // read the lines, or while this waited behind another apply -- and no switch lands while it writes.
-    return { answer: "accept", ...sayRefusals(await session.apply(made, plan, ticked, signal)) };
+    return lean({ answer: "accept" as const, ...sayRefusals(await session.apply(made, plan, ticked, signal), made.root) });
   };
 }

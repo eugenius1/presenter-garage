@@ -27,17 +27,21 @@ export const listPresentationsOp = defineOperation({
   title: "List or search presentations",
   description:
     "List ProPresenter presentation (.pro) files in the workspace, optionally filtered by a case- and accent-insensitive " +
-    "substring of the file name (`query`). Each entry has the file's size and `fileModified` (the file system's time). " +
+    "substring of the file name (`query`): the workspace's `root` once, then `folders`, each a folder relative to it and " +
+    "the file names of its presentations; folder and name joined with `/` are the path read_presentation takes. With " +
+    "`details`, each is instead its `file` with its size and `fileModified` (the file system's time). " +
     "Filtering or sorting by when a presentation was last shown (`notUsedSince`, `usedSince`, `sort: \"lastUsed\"`) also " +
-    "returns ProPresenter's own `lastUsed` and `lastModified`, but is much slower: that date is stored inside each file, so " +
-    "every presentation the name filter leaves is read and decoded -- about a second per 500 files on a local disk, far " +
-    "longer on a network or cloud-synced folder. A plain listing only reads file names and is near-instant. " +
-    "A ProPresenter 22 workspace keeps no date of use at all, so these are refused there. " +
+    "gives each ProPresenter's own `lastUsed` (absent if never shown) and `lastModified`, but is much slower: that date " +
+    "is stored inside each file, so every presentation the name filter leaves is read and decoded -- about a second per " +
+    "500 files on a local disk, far longer on a network or cloud-synced folder. A plain listing only reads file names " +
+    "and is near-instant. A ProPresenter 22 workspace keeps no date of use at all, so these are refused there. " +
     "With `text` instead, finds a phrase in the slide text of every presentation (or of `folder`), ignoring case and " +
-    "accents, and answers `matches`: the file, slide, group, box and line of each, the addresses plan_edits takes. " +
+    "accents, and answers `matches`: each presentation's `path` and its lines that match, with the slide, group, box and " +
+    "line of each, the addresses plan_edits takes. " +
     CREATION_DATE_NOTE,
   input: {
     query: z.string().optional().describe("Part of the presentation's name, e.g. 'amazing grace'."),
+    details: z.boolean().optional().describe("Give each presentation's size and file system date beside its name."),
     text: z.string().optional().describe("Instead of listing: a phrase to find in the slides' text, e.g. a lyric."),
     folder: z.string().optional().describe("With `text`: search only this folder, e.g. one library inside `Libraries`."),
     notUsedSince: z
@@ -51,7 +55,7 @@ export const listPresentationsOp = defineOperation({
       .describe("'lastUsed' lists the most recently shown first. Reads every file: see the description."),
   },
   touches: "reads",
-  grows: { keys: ["presentations", "matches"] },
+  grows: { keys: ["folders", "matches"], items: { folders: "presentations", matches: "lines" } },
   async run({ text, folder, ...listing }, ctx) {
     const root = await rootOf(ctx);
     if (text === undefined) {
@@ -59,7 +63,7 @@ export const listPresentationsOp = defineOperation({
       return listPresentations(root, listing);
     }
     if (Object.values(listing).some((value) => value !== undefined)) {
-      throw new UserError("`text` searches the slides' words: give it without `query`, `notUsedSince`, `usedSince` or `sort`.");
+      throw new UserError("`text` searches the slides' words: give it without `query`, `details`, `notUsedSince`, `usedSince` or `sort`.");
     }
     return searchText(root, { query: text, folder });
   },
@@ -69,9 +73,10 @@ export const readPresentationOp = defineOperation({
   name: "read_presentation",
   title: "Read a presentation",
   description:
-    "Read a presentation's slides: label, arrangement group, the macros each triggers (`name` as the " +
-    "slide records it, `uuid`, and `disabled` for one switched off) and the text of every text box, line " +
-    "by line, and every group in stored order with the `groupIndex` a rename names it by. Names and text are exact; an invisible character such as a non-breaking space is written " +
+    "Read a presentation's slides: each slide's label, the macros it triggers (by `name`, as the slide records it and " +
+    "as an edit names it; `disabled` for one switched off; `uuid` only where two on the slide share a name) and the text " +
+    "of every text box, line by line, and every group in stored order with the `groupIndex` a rename names it by and " +
+    "the slides it holds. Names and text are exact; an invisible character such as a non-breaking space is written " +
     "as its escape, e.g. `\\u00a0`. Also reports `fidelity` (whether the file would survive being " +
     "written back; always 'lossy' in a ProPresenter 22 workspace, which has no files, though its slide " +
     "text can still be edited with plan_edits) and what the file records about itself: ProPresenter's `lastModified` and `lastUsed` (when it was last " +
@@ -79,13 +84,7 @@ export const readPresentationOp = defineOperation({
     "ProPresenter version that saved it. Prefer `lastModified` for when it was last edited: it is " +
     "ProPresenter's own record, kept inside the file, so copies, syncs and backups keep it. " +
     "`fileModified` is the file system's time, which a copy or download resets. A path may leave out `Libraries/`. " +
-    "With `revisions`, answers instead a ProPresenter 22 presentation's revisions, oldest first, read from the history " +
-    "its workspace keeps: each with its `id`, when it was made (`from`, `to`, by the clock of the computer that made it), " +
-    "who made it (`by`: thisComputer, otherComputer, propresenter for its own migrations, presenterGarage for a write " +
-    "of ours, upgrade for the import from the .pro file), ProPresenter's `message` if any, how many changes it holds, " +
-    "and `openedOnly`, true for one where the song was only opened. A revision is a sitting: one computer's changes a " +
-    "few minutes apart at most. To put a presentation back as it read at the end of one, give its `id` to plan_revert. " +
-    "No lyrics then. Only a ProPresenter 22 workspace keeps a history. " +
+    "With `revisions`, answers instead a ProPresenter 22 presentation's revisions, as plan_revert describes. " +
     CREATION_DATE_NOTE,
   input: {
     path: z.string().describe("Path of the presentation, as list_presentations gives it."),
@@ -98,14 +97,13 @@ export const readPresentationOp = defineOperation({
     const real = await resolveInRoots([root], file);
     const history = await revisionHistory(real, await thisComputerPeer());
     return {
-      path: real,
       revisions: history.revisions.map(({ id, from, to, by, message, changes, openedOnly }) => ({
         id,
         ...(from && { from: from.toISOString(), to: to!.toISOString() }),
         by,
         ...(message && { message }),
         changes,
-        openedOnly,
+        ...(openedOnly && { openedOnly }),
       })),
     };
   },
@@ -143,8 +141,8 @@ export const readPlaylistsOp = defineOperation({
   description:
     "Read ProPresenter's playlists. By default (`kind: \"services\"`) the presentation playlists -- the services built " +
     "from songs, headers and media -- every playlist, with its `uuid` to tell apart two of the same name, and its " +
-    "entries in order. A presentation or media entry's `file` is an absolute path wherever one can be worked " +
-    "out, and a presentation's can be passed to read_presentation; `arrangement` is the arrangement it plays, " +
+    "entries in order. A presentation or media entry's `file` is a path wherever one can be worked out, relative " +
+    "to the workspace's `root` when inside it, and a presentation's can be passed to read_presentation; `arrangement` is the arrangement it plays, " +
     "when it names one. A presentation entry marked `missing` plays nothing: its presentation is gone, and " +
     "`lastKnownName` is only the name the entry still carries. With `kind: \"media\"`, the media bin instead: every " +
     "playlist and the media items in it, with any mirroring, rotation, crop or effects applied to each.",

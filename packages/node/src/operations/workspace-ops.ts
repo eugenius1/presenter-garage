@@ -3,10 +3,12 @@ import { findRules, type FoundRules } from "../rules";
 import { discover } from "../commands/discover";
 import type { OpenedWorkspace, WorkspaceSource } from "../session";
 import { defineOperation } from "./operation";
+import { lean } from "./lean";
 
 /** What `read_workspace` and `switch_workspace` say about a workspace. */
 export interface WorkspaceAnswer {
-  path: string;
+  /** The workspace's folder, which every path inside it is said relative to. */
+  root: string;
   /** ProPresenter's name for a ProPresenter 22 workspace, the folder's name for anything else. */
   name: string;
   source: WorkspaceSource;
@@ -16,14 +18,14 @@ export interface WorkspaceAnswer {
   /** Whether slide text can be edited here. */
   editing: boolean;
   backupDir?: string;
-  notes: string[];
+  notes?: string[];
   /** The team's rules as found now, or where they were looked for, and why not, when a place could not be read. */
   rules: FoundRules | { searched: readonly string[]; problem?: string };
 }
 
 export function describeWorkspace(workspace: OpenedWorkspace, notes: string[], rules: WorkspaceAnswer["rules"]): WorkspaceAnswer {
-  return {
-    path: workspace.root,
+  return lean({
+    root: workspace.root,
     name: workspace.name,
     source: workspace.source,
     kind: workspace.kind,
@@ -32,14 +34,14 @@ export function describeWorkspace(workspace: OpenedWorkspace, notes: string[], r
     ...(workspace.backupDir ? { backupDir: workspace.backupDir } : {}),
     notes,
     rules,
-  };
+  });
 }
 
 export const readWorkspace = defineOperation({
   name: "read_workspace",
   title: "Which workspace is open",
   description:
-    "Say which ProPresenter workspace the server reads now: its path and `name`, its `kind` (`folder` for ProPresenter 7, " +
+    "Say which ProPresenter workspace the server reads now: its `root` folder and `name`, its `kind` (`folder` for ProPresenter 7, " +
     "`database` for a ProPresenter 22 workspace), whether it is a `cloud` workspace, where it came from (`default`, " +
     "`client` roots, or `approved` through switch_workspace), whether its slide text can be edited and where backups go, " +
     "the team's `rules` as found (or, with none found, where they were looked for), and `notes`: what to know before " +

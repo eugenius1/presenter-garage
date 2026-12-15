@@ -22,13 +22,14 @@ import { planRevert } from "../database-revert";
 import { createReview, type Review } from "../review";
 import type { OpenedWorkspace } from "../session";
 import { UserError, openRoots } from "../workspace";
-import { openBackupDir } from "../write";
-import { defineOperation, readWhole, type OperationContext } from "./operation";
+import { openBackupDir } from "../backup-dir";
+import { defineOperation, readWhole, whole, type OperationContext } from "./operation";
 import { reviewSummary } from "./review-ops";
 import { absolutePath, doubtAbout } from "./out-ops";
 import { restylesOf } from "../style-source";
 import { APPLY_STYLE, APPLY_STYLES_SAID } from "./styles";
 import { bySlide, groupsNamed, inFiles, RENAME_GROUPS_NAMED, SLIDES } from "./plan-requests";
+import { inRoot } from "./lean";
 
 /**
  * Planning slide edits, and the review folders a person chooses them in.
@@ -105,7 +106,7 @@ const ON_A_PAGE =
   "the folder, not the lines. When they say they are done, call apply_edits with `review`. Never choose for them.";
 
 const file = z.string().describe("The .pro file.");
-const index = z.number().int().min(0);
+const index = whole();
 
 /** Each kind of change `plan_edits` takes, as one entry, listed under the file it is in. */
 const ENTRY = {
@@ -209,10 +210,13 @@ export const planEdits = defineOperation({
     "boxes holding words reading `lines`, and goes where a copy of `like` would. " +
     "A group is dropped only when the plan's other changes leave it empty, and from every arrangement too. " +
     APPLY_STYLES_SAID +
-    "No change may need a slide another moves or removes. Returns a `planId`, every line as it is and as " +
-    "it would read (an added line with `before` null), and every structural change as it is and as it would " +
-    "be; a line's `styling` says what the change does to formatting ranges on it (All Caps, say), which the " +
-    "person sees too. If any edit cannot be made, nothing is planned and the error says which. " +
+    "No change may need a slide another moves or removes. Returns a `planId` and, under the workspace's `root`, each " +
+    "file's `path` with its `lines` and structural `changes`, each numbered `n` as the person's confirmation names it: " +
+    "a line by its `slideIndex` and how it reads now (`before`; an added line has `insert` instead), what it would " +
+    "read being the `text` asked for; a structural change by its `kind` and a one-line `summary`. A line's `styling` " +
+    "says what the change does to formatting ranges on it (All Caps, say), which the person sees too. The person is " +
+    "shown every change as it is and as it would be. If any edit cannot be made, nothing is planned and the error " +
+    "says which. " +
     `${NEXT_FORM} At most ${MAX_PLAN_LINES} changes. ${ON_A_PAGE}`,
   input: {
     files: FILES,
@@ -262,14 +266,20 @@ export const planEdits = defineOperation({
     for (const request of inFiles(files, "applyStyles")) {
       const { requests, report } = await restylesOf([open.root], request);
       structural.push(...requests);
-      restyles.push(report);
+      restyles.push({ ...report, path: inRoot(open.root, report.path) });
     }
-    const said = { ...(restyles.length > 0 && { restyles }), ...(named.reports.length > 0 && { renamedByName: named.reports }) };
+    // Each rename by name in the order asked, its names not said back.
+    const renamedByName = named.reports.map(({ groups, presentations, unreadable }) => ({
+      groups,
+      presentations,
+      ...(unreadable.length > 0 && { unreadable: unreadable.map((file) => inRoot(open.root, file)) }),
+    }));
+    const said = { ...(restyles.length > 0 && { restyles }), ...(renamedByName.length > 0 && { renamedByName }) };
     if (review !== undefined) {
       return { ...(await reviewed(ctx, open, await planFiles([open.root], edits, structural, MAX_REVIEW_LINES, radius), review, shown)), ...said };
     }
     const made = ctx.session.keep(open, await planFiles([open.root], edits, structural, MAX_PLAN_LINES, radius), shown);
-    return { planId: made.id, files: planView(made), ...said };
+    return { planId: made.id, root: open.root, files: planView(made, open.root, "asked"), ...said };
   },
 });
 
@@ -278,13 +288,20 @@ export const planRevertOp = defineOperation({
   title: "Plan putting a presentation back as a revision left it",
   description:
     "In a ProPresenter 22 workspace: the changes that put a presentation back as it read at the end of one of its " +
-    "revisions (read_presentation with `revisions`), worked out by the server as the same edits plan_edits makes -- lines " +
+    "revisions, worked out by the server as the same edits plan_edits makes -- lines " +
     "replaced, removed or added, groups renamed or dropped, macros swapped or added, slides moved or removed -- and " +
     "planned as it plans them, one tick box each, then checked: made all together, they must make it read as the " +
     "revision, every line and the whole structure. Written, once applied, as a new change on top, so the history is " +
     "kept. A revert that needs anything these edits cannot make (a slide or group deleted since, a macro taken off) is " +
     "refused with every such difference said, and nothing is planned. Formatting and anything else beyond the words and " +
-    `the structure is neither compared nor put back. ${NEXT_FORM} ${ON_A_PAGE}`,
+    "the structure is neither compared nor put back. " +
+    "read_presentation with `revisions` lists a presentation's revisions, oldest first, from the history its workspace " +
+    "keeps: each with its `id`, when it was made (`from`, `to`, by the clock of the computer that made it), who made it " +
+    "(`by`: thisComputer, otherComputer, propresenter for its own migrations, presenterGarage for a write of ours, " +
+    "upgrade for the import from the .pro file), ProPresenter's `message` if any, how many `changes` it holds, and " +
+    "`openedOnly` for one where the song was only opened. A revision is a sitting: one computer's changes a few minutes " +
+    "apart at most. Only a ProPresenter 22 workspace keeps a history. " +
+    `${NEXT_FORM} ${ON_A_PAGE}`,
   input: {
     path: z.string().describe("The presentation, in a ProPresenter 22 workspace."),
     revision: z.string().describe("The revision's `id`, from read_presentation with `revisions`."),
@@ -299,10 +316,11 @@ export const planRevertOp = defineOperation({
     const { shown, radius } = showing({ contextSlides, lang });
     const max = review !== undefined ? MAX_REVIEW_LINES : MAX_PLAN_LINES;
     const { file: planned, revision } = await planRevert([open.root], given, id, max, await thisComputerPeer(), radius);
-    const reverting = { id: revision.id, by: revision.by, ...(revision.to && { at: revision.to.toISOString() }) };
+    // Its `id` is the one asked for, so not said back.
+    const reverting = { by: revision.by, ...(revision.to && { at: revision.to.toISOString() }) };
     if (review !== undefined) return { revert: reverting, ...(await reviewed(ctx, open, [planned], review, shown)) };
     const made = ctx.session.keep(open, [planned], shown);
-    return { planId: made.id, revert: reverting, files: planView(made) };
+    return { planId: made.id, revert: reverting, root: open.root, files: planView(made, open.root, "workedOut") };
   },
 });
 
