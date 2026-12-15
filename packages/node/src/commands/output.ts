@@ -4,8 +4,10 @@ import { UserError } from "../workspace";
 import { playlistUses, readPresentationPlaylists } from "../playlists";
 import type { LoadedRules } from "../rules";
 import { checkResult, checkText, notes, rulesMeta } from "../operations/check";
-import { inRoot } from "../operations/lean";
-import { baseOf, compareSongs, offersText, summarise, type OtherCopy, type Pair, type Summary } from "./compare";
+import { inRoot, lean } from "../operations/lean";
+import { baseOf, compareSongs, offersText, type OtherCopy, type Pair } from "./compare";
+import { summarise, type Summary } from "./compare-summary";
+import { wordChangesOf, wordCounts, type GroupWords } from "./word-changes";
 import { duplicatesText, findDuplicates, markersOf, MIN_SIMILARITY, type DuplicatesSummary } from "./duplicates";
 import { dice, shinglesOf, songWords } from "./words";
 import { writeOut } from "./out-folder";
@@ -77,7 +79,7 @@ export async function writeDump(out: string, source: Source, workspaces: readonl
 
 export interface CompareWritten {
   out: string;
-  files: { json: string; report: string; offers: string; text: { a: string; b: string } };
+  files: { json: string; report: string; words: string; offers: string; text: { a: string; b: string } };
   summary: Summary;
   rules: ReturnType<typeof rulesMeta>;
   a: SourceCounts;
@@ -87,8 +89,10 @@ export interface CompareWritten {
 }
 
 /**
- * Match two sources song by song, and write `compare.json`, `report.html`
- * and a text view of every song.
+ * Match two sources song by song, and write `compare.json`, `report.html`,
+ * `words.json` (where two versions' words differ, `word-changes.ts`: the
+ * one file of the comparison's data holding lyrics, so that `compare.json`
+ * holds none) and a text view of every song.
  *
  * A pair's two text views share one name, the first side's, under each
  * side's label, so `git diff --no-index --word-diff text/annex text/main`
@@ -99,7 +103,7 @@ export async function writeCompare(
   out: string,
   a: Source,
   b: Source,
-  options: { prefer: string; rules: LoadedRules; offers?: boolean },
+  options: { prefer: string; rules: LoadedRules; offers?: boolean; view?: "words" | "all" },
   workspaces: readonly string[] = []
 ): Promise<CompareWritten> {
   if (labelKey(a.label) === labelKey(b.label)) {
@@ -119,7 +123,15 @@ export async function writeCompare(
     const copies = { a: pair.a && within.a.byFile.get(pair.a.file), b: pair.b && within.b.byFile.get(pair.b.file) };
     if (copies.a || copies.b) pair.copies = { ...(copies.a && { a: copies.a }), ...(copies.b && { b: copies.b }) };
   }
-  const summary = { ...summarise(pairs, count(a), count(b), base), duplicates: { a: within.a.counts, b: within.b.counts } };
+  // Each pair's words compared on their own, ignoring layout: only where both sides have the song and it reads otherwise.
+  const words = new Map<Pair, GroupWords[]>();
+  // A pair whose words already compare the same, spacing or group names apart, has none to show, however its groups line up by name.
+  for (const pair of pairs) if (pair.a && pair.b && pair.content === "different") words.set(pair, wordChangesOf(pair.a, pair.b, base, markers));
+  const summary = {
+    ...summarise(pairs, count(a), count(b), base),
+    duplicates: { a: within.a.counts, b: within.b.counts },
+    words: wordCounts([...words.values()]),
+  };
   return writeOut(out, "compare", [...readFrom(a, b), ...workspaces], async (folder) => {
     const claim = claimer();
     const textOf = new Map<Pair, { a?: string; b?: string }>();
@@ -167,12 +179,30 @@ export async function writeCompare(
       })),
     };
     const written = await folder.put("compare.json", json(document));
-    const report = await folder.put("report.html", reportHtml({ created, a, b, pairs, summary, prefer: options.prefer, offers: options.offers }));
+    const wordsFile = await folder.put(
+      "words.json",
+      json({
+        format: "presenter-garage/words",
+        version: 1,
+        created,
+        labels,
+        base,
+        // Nothing that holds nothing (ADR 0004): a change that only adds has no `removed`, one at a group's start no `before`.
+        pairs: pairs.flatMap((pair) => {
+          const groups = words.get(pair);
+          return groups?.length ? [lean({ id: pair.id, a: { name: pair.a!.name, file: pair.a!.file }, b: { name: pair.b!.name, file: pair.b!.file }, groups })] : [];
+        }),
+      })
+    );
+    const report = await folder.put(
+      "report.html",
+      reportHtml({ created, a, b, pairs, summary, prefer: options.prefer, offers: options.offers, view: options.view, words })
+    );
     const nothing = `${labels[base === "a" ? "b" : "a"]} has nothing the ranking prefers.`;
     const offers = await folder.put("offers.txt", `${offersText(pairs, labels, base) || nothing}\n`);
     return {
       out: folder.dir,
-      files: { json: written, report, offers, text },
+      files: { json: written, report, words: wordsFile, offers, text },
       summary,
       rules: rulesMeta(options.rules),
       a: sourceCounts(a),

@@ -312,6 +312,9 @@ export const en = {
       macroOff: "{name} (off)",
       noTextOnSlide: "no text on this slide",
       becomes: "becomes",
+      now: "now",
+      /** Said before a marked part of a changed line, to a screen reader. */
+      marked: { removed: "removed:", added: "added:" },
       lineRemoved: "the line is removed",
       noFixFor: "No automatic fix — this line has to be edited in ProPresenter.",
       macroFix: {
@@ -872,6 +875,7 @@ export const en = {
     markMacroAdded: "⟦n: + …⟧ a macro change n adds",
     markNote: "⟦n: …⟧ after a slide's heading, what change n does to that slide or puts beside it",
     markHolds: "> a slide holding a change",
+    markDiff: "[-…-] what a change takes out of a line, {+…+} what it puts in, · a space that matters",
     span: "Slide {n}",
     spans: "Slides {from}–{to}",
     shownUnder: "{span}: shown under change {n}.",

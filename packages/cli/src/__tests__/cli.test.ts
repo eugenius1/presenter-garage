@@ -214,6 +214,24 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
       expect(html).toContain('"offersOnly":true');
     });
 
+    it("counts where the words differ, writes those words to words.json alone, and opens the report on them unless asked otherwise", async () => {
+      expect(io.stdout).toMatch(/Words differ in \d+ songs?, line breaks, spacing and end punctuation aside: \d+ small changes?, \d+ large/);
+      expect(io.stdout).toContain(`Words: ${path.join(out, "words.json")}`);
+      const words = JSON.parse(fs.readFileSync(path.join(out, "words.json"), "utf8"));
+      expect(words).toMatchObject({ format: "presenter-garage/words", version: 1, labels: { a: "annex", b: "main" }, base: "b" });
+      const compared = JSON.parse(fs.readFileSync(path.join(out, "compare.json"), "utf8"));
+      // Every song in words.json is a pair compare.json has, by the same id; compare.json still holds no lyrics.
+      for (const pair of words.pairs) expect(compared.pairs.map((p: any) => p.id)).toContain(pair.id);
+      // Nothing that holds nothing, as every answer (ADR 0004): a change that only adds says no `removed`.
+      expect(words.pairs.length).toBeGreaterThan(0);
+      expect(JSON.stringify(words.pairs)).not.toMatch(/\[\]|null|""/);
+      expect(JSON.stringify(compared)).not.toMatch(/Digne|Seulement|ligne/);
+      expect(fs.readFileSync(path.join(out, "report.html"), "utf8")).toContain('"view":"words"');
+      const all = capture();
+      expect(await run(["compare", `annex=${annex}`, `main=${main}`, "--out", path.join(tmp, "out-all"), "--prefer", "main", "--view", "all"], all)).toBe(0);
+      expect(fs.readFileSync(path.join(runFolder(path.join(tmp, "out-all")), "report.html"), "utf8")).toContain('"view":"all"');
+    });
+
     it("answers in JSON for an agent", async () => {
       const json = capture();
       expect(await run(["compare", `annex=${annex}`, `main=${main}`, "--out", path.join(tmp, "out-json"), "--prefer", "main", "--json"], json)).toBe(0);

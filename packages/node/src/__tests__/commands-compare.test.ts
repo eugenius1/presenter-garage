@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { openPresentation } from "@presenter-garage/core/lib/presentation";
-import { compareSongs, contentOf, decidedByText, laterOf, looseLine, offered, offersText, summarise, summaryText, type Pair } from "../commands/compare";
+import { compareSongs, contentOf, decidedByText, laterOf, looseLine, offered, offersText, type Pair } from "../commands/compare";
+import { summarise, summaryText } from "../commands/compare-summary";
 import { alignGroups, BREAK, sideBySide, type Run } from "../commands/diff";
 import { styleKey, type RuleSet } from "@presenter-garage/core/lib/rules";
 import { messageType } from "@presenter-garage/core/lib/decode";

@@ -4,9 +4,10 @@ import { useI18n } from "../../i18n";
 import type { ContextSlide } from "@presenter-garage/core/lib/slide-context";
 import { canFix, isMacroRow, reviewRuns, type MacroRow, type ReviewSlide, type Row, type ShownRow } from "./rows";
 import { visibleWhitespace } from "@presenter-garage/core/lib/whitespace";
+import { lineMarks } from "@presenter-garage/core/lib/word-diff";
 import { wordsFor } from "@presenter-garage/core/lib/change-words";
 import { shownAs } from "@presenter-garage/core/lib/macro-fixes";
-import { Becomes, ContextLine, LineText, SlideBlock } from "@presenter-garage/ui/slides";
+import { ContextLine, LineChange, LineText, SlideBlock } from "@presenter-garage/ui/slides";
 import { ChangeText, FoldableSong, FoldAllButtons } from "@presenter-garage/ui/collapse";
 import { useFolded } from "@presenter-garage/ui/folded";
 
@@ -269,13 +270,19 @@ function FindingRow({
       </div>
 
       {/* Rendered with the whitespace made visible, since the
-          whole point is characters you cannot otherwise see. */}
-      <LineText text={visibleWhitespace(row.text)} />
-
+          whole point is characters you cannot otherwise see, and
+          what the fix changes marked within the line. */}
       {row.fix ? (
-        <Becomes text={row.fix.after === null ? null : visibleWhitespace(row.fix.after)} />
+        <LineChange
+          before={visibleWhitespace(row.text)}
+          after={row.fix.after === null ? null : visibleWhitespace(row.fix.after)}
+          marks={row.fix.after === null ? undefined : lineMarks(row.text, row.fix.after)}
+        />
       ) : (
-        <div className="why">{p.noFixFor}</div>
+        <>
+          <LineText text={visibleWhitespace(row.text)} />
+          <div className="why">{p.noFixFor}</div>
+        </>
       )}
     </li>
   );

@@ -7,7 +7,7 @@ import { checkFindingHeading, type CheckResult, type RulesAnswer } from "@presen
 import type { ListedDetails, PresentationListing, SearchResult } from "@presenter-garage/node/operations/presentations";
 import type { readPresentationOp } from "@presenter-garage/node/operations/read-ops";
 import { InputError } from "@presenter-garage/node/operations/fields";
-import { summaryText } from "@presenter-garage/node/commands/compare";
+import { summaryText } from "@presenter-garage/node/commands/compare-summary";
 import { foundText, type Found } from "@presenter-garage/node/commands/discover";
 import { summaryLine } from "@presenter-garage/node/commands/duplicates";
 import { labelKey, type CheckWritten, type CompareWritten, type DumpWritten, type DuplicatesWritten } from "@presenter-garage/node/commands/output";
@@ -264,7 +264,7 @@ export const COMMANDS: readonly Command[] = [
         summaryText(r.summary) + unread(r.a, r.files.json) + unread(r.b, r.files.json),
         ...(ran.input.offers ? ["", (await fs.readFile(r.files.offers, "utf8")).trimEnd(), ""] : []),
         ...(r.notes ?? []),
-        ...folderLines(r.out, { Report: r.files.report, Data: r.files.json, Offers: r.files.offers }),
+        ...folderLines(r.out, { Report: r.files.report, Data: r.files.json, Words: r.files.words, Offers: r.files.offers }),
         `Text: git diff --no-index --word-diff ${shellQuote(r.files.text.a)} ${shellQuote(r.files.text.b)}`,
       ].join("\n");
     },

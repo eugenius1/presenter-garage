@@ -55,6 +55,22 @@ song as shortcuts. Download your picks as `decisions.json`. It also writes
 and `offers.txt`, the songs the workspace you are bringing in has something
 to offer in, each difference with what decided it; `--offers` prints that
 list too, and `report.html` starts with its Offers filter on.
+
+`report.html` opens on **Words only**: just the songs and groups whose words
+differ, once where lines and slides break, spacing, `.,;:` at the end of a
+word and your rules' line markers (`(2x)`, `bis`) are set aside. A verse
+split across slides another way is no change there. Each change shows the
+words removed and added, as written, with three words either side, and is
+**small** (up to three words out and three in: a spelling, a word swapped)
+or **large** (more, or a group only one side has); songs with small changes
+come first, and a filter keeps either size. Case counts, unless you tick
+**Ignore case**. Each change leads to its group in **All differences**,
+where the picks are made; `--view all` opens there instead. The same
+changes are in `words.json`, by song and group, each marked `caseOnly`
+where case is all that differs, for an agent to read without rebuilding
+them, a list that would hold nothing left out (a change that only adds has
+no `removed`); it is the one file of the comparison's data with lyrics in it.
+
 ## Planning a sync
 
 `plan-sync <compare> <decisions> --review <dir>` turns those picks into a plan
