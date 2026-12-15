@@ -3,7 +3,7 @@ import type { DesktopBridge, NativeFolder } from "@presenter-garage/core/lib/des
 import { readWithHash } from "./planning";
 import { findPresentations, UserError, openRoots, resolveInRoots } from "./workspace";
 import { findRules, loadRules, rulesConfiguration, rulesSearchDirs } from "./rules";
-import { hasCloudImprint, registeredWorkspaces, databaseAt } from "./database";
+import { hasCloudImprint, realRoots, registeredAt, registeredWorkspaces, databaseAt } from "./database";
 import { thisComputerPeer } from "./database-peer";
 import { compareRevisions, revisionHistory, revisionSlides } from "./database-revisions";
 
@@ -45,8 +45,8 @@ export async function describeFolder(dir: string, walk = true): Promise<{ folder
   const opened = await openRoots([dir]);
   const root = opened[0];
   const database = await databaseAt(root);
-  // The registry is the one ProPresenter keeps in the folder above a database.
-  const registered = database ? (await registeredWorkspaces(path.dirname(root))).find((w) => w.root === root) : undefined;
+  // The registry is the one ProPresenter keeps in the folder above a database, its paths matched as real ones, as the session's are.
+  const registered = database ? registeredAt(root, await realRoots(await registeredWorkspaces(path.dirname(root)))) : undefined;
   // Either says Cloud, as the write path's own check (`checkWritableDatabase`) takes either.
   const cloud = registered?.cloud === true || (await hasCloudImprint(root));
   const { files, truncated } = walk ? await findPresentations(opened) : { files: [], truncated: false };

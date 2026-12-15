@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { ChosenFile, NativeFolder } from "@presenter-garage/core/lib/desktop";
 import { UserError, openRoots } from "./workspace";
-import { databaseAt, defaultWorkspace, folderWorkspaces, registeredWorkspaces, staleNotes, workspaceLabel, type RegisteredWorkspace } from "./database";
+import { databaseAt, defaultWorkspace, folderWorkspaces, realRoots, registeredAt, registeredWorkspaces, staleNotes, workspaceLabel, type RegisteredWorkspace } from "./database";
 import { defaultBackupDir, openBackupDir } from "./write";
 import { olderActive, type RecordedWorkspace } from "./recorded-workspaces";
 import { describeFolder, type OpenFolder } from "./folder-reads";
@@ -72,6 +72,9 @@ export interface OpenedWorkspace {
 
 /** What `whileOpen()` compares: where a plan was made, and where its backups go. */
 export type MadeIn = Pick<OpenedWorkspace, "root" | "backupDir">;
+
+/** Where a plan kept here was made, with the workspace's name, which the person is told a write goes into. */
+export type KeptIn = MadeIn & Pick<OpenedWorkspace, "name"> & { backupDir: string };
 
 export interface SessionOptions {
   /** Never write into a workspace, so no backup folder is needed. */
@@ -208,7 +211,7 @@ export class WorkspaceSession {
   private readonly listeners: ((workspace: OpenedWorkspace | undefined) => void)[] = [];
   private readonly plans = new PlanStore();
   /** The workspace each plan was made in: applied anywhere else, its paths and backups would be another workspace's. */
-  private readonly madeIn = new Map<string, MadeIn & { backupDir: string }>();
+  private readonly madeIn = new Map<string, KeptIn>();
 
   private readonly options: SessionOptions;
 
@@ -299,8 +302,11 @@ export class WorkspaceSession {
    */
   async prepare(dir: string, source: WorkspaceSource, ticket = this.begin()): Promise<PendingOpen> {
     const [root] = await openRoots([dir]);
-    const notes = staleNotes(root, await (this.options.registered ?? presentWorkspaces)());
+    const registered = await (this.options.registered ?? presentWorkspaces)();
+    const notes = staleNotes(root, registered);
     const { folder, open: listing } = await (this.options.describe ?? describeFolder)(root, this.options.listOnOpen === true);
+    // Named as the approval prompts name it (`label()`), which the review page and the confirmations say a write goes into.
+    const named = folder.database ? registeredAt(root, await realRoots(registered)) : undefined;
     let backupDir: string | undefined;
     if (!this.options.workspaceReadOnly) {
       try {
@@ -311,7 +317,7 @@ export class WorkspaceSession {
     }
     const workspace = {
       root,
-      name: folder.name,
+      name: named?.name ?? folder.name,
       source,
       kind: folder.database ? ("database" as const) : ("folder" as const),
       cloud: listing.cloud,
@@ -443,15 +449,15 @@ export class WorkspaceSession {
   }
 
   /** Keep a plan made in `made`, for `take()` to hand back once. */
-  keep(made: MadeIn & { backupDir: string }, files: PlannedFile[], shown?: PlanShown): Plan {
+  keep(made: KeptIn, files: PlannedFile[], shown?: PlanShown): Plan {
     const plan = this.plans.add(files, shown);
-    this.madeIn.set(plan.id, { root: made.root, backupDir: made.backupDir });
+    this.madeIn.set(plan.id, { root: made.root, name: made.name, backupDir: made.backupDir });
     while (this.madeIn.size > MAX_REMEMBERED_PLANS) this.madeIn.delete(this.madeIn.keys().next().value!);
     return plan;
   }
 
   /** A plan kept here, and the workspace it was made in: once, whatever is done with it. */
-  take(id: string): { plan: Plan; made: MadeIn & { backupDir: string } } {
+  take(id: string): { plan: Plan; made: KeptIn } {
     const plan = this.plans.take(id);
     const made = this.madeIn.get(id);
     this.madeIn.delete(id);
@@ -464,10 +470,7 @@ export class WorkspaceSession {
    * by its name as well as its path, which ends in a UUID. See `workspaceLabel`.
    */
   async label(root: string): Promise<string> {
-    const registered = await (this.options.registered ?? presentWorkspaces)();
-    // Real paths, as `openRoots` gives every root: the registry keeps the path ProPresenter was given.
-    const real = await Promise.all(registered.map(async (w) => ({ ...w, root: await fs.realpath(w.root).catch(() => w.root) })));
-    return workspaceLabel(root, real);
+    return workspaceLabel(root, await realRoots(await (this.options.registered ?? presentWorkspaces)()));
   }
 
   /** Run `work` once every write and commit before it is done. A run that fails leaves the next to go on. */

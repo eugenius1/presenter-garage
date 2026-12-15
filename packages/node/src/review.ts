@@ -32,14 +32,16 @@ import { appDataDir, sha256 } from "./write";
 
 /** What `plan.json` holds: the plan, and the workspace it was made in, which `refuseUnlessOpen()` compares. */
 /**
+ * Version 4: the workspace's name (`PlanFile.name`), which the page and the confirmation say a write goes into.
  * Version 3: a line's styling as notes rather than English sentences, and how the plan is shown (`Plan.shown`).
  * Version 2 put each file's edits in one list (`PlannedFile.edits`), a line among them by `kind`.
  */
-const PLAN_VERSION = 3;
+const PLAN_VERSION = 4;
 
 interface PlanFile {
   version: typeof PLAN_VERSION;
   root: string;
+  name: string;
   backupDir: string;
   plan: Plan;
 }
@@ -68,6 +70,8 @@ export interface Review {
   /** Of `plan.json`'s bytes, as recorded when it was written. */
   hash: string;
   root: string;
+  /** The workspace's name, as the page says what a write goes into: ProPresenter's for a ProPresenter 22 workspace, the folder's otherwise. */
+  name: string;
   backupDir: string;
   plan: Plan;
   choices: Choices;
@@ -116,12 +120,12 @@ export async function createReview(
   out: string,
   roots: readonly string[],
   plan: Plan,
-  made: { root: string; backupDir: string },
+  made: { root: string; name: string; backupDir: string },
   reviewsDir: string,
   extra: Readonly<Record<string, string>> = {}
 ): Promise<Review> {
   const recorded = await openReviewsDir(reviewsDir, roots);
-  const body: PlanFile = { version: PLAN_VERSION, root: made.root, backupDir: made.backupDir, plan };
+  const body: PlanFile = { version: PLAN_VERSION, root: made.root, name: made.name, backupDir: made.backupDir, plan };
   const bytes = JSON.stringify(body, replacer, 1);
   const hash = sha256(new TextEncoder().encode(bytes));
   const choices: Choices = { plan: hash, changes: Object.fromEntries(changeNumbers(plan).map((n) => [n, { ticked: true }])) };
@@ -136,7 +140,7 @@ export async function createReview(
     const real = await fs.realpath(folder.dir);
     // Last, so a hash is never recorded for a folder that was not finished.
     await fs.writeFile(path.join(recorded, hash), JSON.stringify({ folder: real }), { flag: "wx", mode: 0o600 });
-    return { folder: real, hash, root: made.root, backupDir: made.backupDir, plan, choices, runs: [] };
+    return { folder: real, hash, root: made.root, name: made.name, backupDir: made.backupDir, plan, choices, runs: [] };
   });
 }
 
@@ -217,7 +221,7 @@ async function readNow(folder: string, reviewsDir: string): Promise<Review> {
   }
   const runs = (await readJson(path.join(folder, RUNS), RUNS)).value;
   if (!Array.isArray(runs)) throw new UserError(`${path.join(folder, RUNS)} is not a list of runs, so the review cannot be read.`);
-  return { folder, hash, root: body.root, backupDir: body.backupDir, plan: body.plan, choices, runs: runs as ReviewRun[] };
+  return { folder, hash, root: body.root, name: body.name, backupDir: body.backupDir, plan: body.plan, choices, runs: runs as ReviewRun[] };
 }
 
 /** Every change a run of this review has written. */

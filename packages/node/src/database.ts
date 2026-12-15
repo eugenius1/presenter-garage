@@ -623,6 +623,14 @@ export function staleNotes(root: string, registered: readonly RegisteredWorkspac
     );
 }
 
+/** The registry's rows with each root as its real path, as `openRoots` gives every root: the registry keeps the path ProPresenter was given. */
+export const realRoots = (registered: readonly RegisteredWorkspace[]): Promise<RegisteredWorkspace[]> =>
+  Promise.all(registered.map(async (w) => ({ ...w, root: await fs.realpath(w.root).catch(() => w.root) })));
+
+/** The registry's row for the workspace at `root`, if it has one: compare real paths (`realRoots`) with a root `openRoots` gave. */
+export const registeredAt = (root: string, registered: readonly RegisteredWorkspace[]): RegisteredWorkspace | undefined =>
+  registered.find((w) => registryRoot(w.root) === registryRoot(root));
+
 /**
  * A workspace as a person asked about it is shown it: a ProPresenter 22
  * workspace by the name ProPresenter gives it, since its folder ends in a
@@ -633,7 +641,7 @@ export function staleNotes(root: string, registered: readonly RegisteredWorkspac
  * first.
  */
 export function workspaceLabel(root: string, registered: readonly RegisteredWorkspace[]): string {
-  const workspace = registered.find((w) => registryRoot(w.root) === registryRoot(root));
+  const workspace = registeredAt(root, registered);
   if (!workspace) return root;
   return `the ProPresenter 22 workspace "${workspace.name}"${workspace.cloud ? " (Cloud)" : ""} at ${root}`;
 }

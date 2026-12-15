@@ -59,6 +59,7 @@ import {
   type RegisteredWorkspace,
 } from "../database";
 import { openBackupDir, replaceWithBackup } from "../write";
+import { describeFolder } from "../folder-reads";
 import { createWorkspace, MODIFIED, putDocument, sqlite, storeOf } from "./database-db";
 
 /**
@@ -388,6 +389,18 @@ describe("the registry of workspaces", () => {
         copiedFrom: "/Users/someone/Documents/ProPresenter",
       },
     ]);
+  });
+
+  it("names a workspace the registry reaches through a link, as the session's prompts name it", async () => {
+    const dir = path.join(tmp, "Workspaces");
+    fs.symlinkSync(dir, path.join(tmp, "linked"), "junction");
+    const db = new sqlite!.DatabaseSync(path.join(dir, "registry-v1.sqlite3"));
+    db.exec(REGISTRY);
+    db.prepare("INSERT INTO workspaces VALUES (?, ?, ?, ?, ?, ?)").run("ccc", path.join(tmp, "linked", path.basename(workspace)), "Sunday Services", "cloud-1", "22.9.0", "local");
+    db.close();
+    const { folder, open } = await describeFolder(workspace, false);
+    expect(folder.name).toBe("Sunday Services");
+    expect(open.cloud).toBe(true);
   });
 
   it("is empty where ProPresenter 22 has never run, or its registry cannot be read", async () => {

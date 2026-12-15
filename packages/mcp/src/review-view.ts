@@ -3,7 +3,7 @@ import { visibleWhitespace } from "@presenter-garage/core/lib/whitespace";
 import { PAGE_CONTEXT_SLIDES, type PlannedFile } from "@presenter-garage/node/edits";
 import { needNewPlan, writtenIn, type Review } from "@presenter-garage/node/review";
 import type { ReviewData, ViewChange, ViewFile } from "@presenter-garage/core/lib/review-data";
-import { shownChanges, writingTo } from "./wording";
+import { destinations, shownChanges, writingTo } from "./wording";
 
 /**
  * A review as its page draws it: every change, each among the slides around
@@ -32,14 +32,15 @@ function viewFile(file: PlannedFile, radius: number): ViewFile {
  * What the page is sent, or the snapshot holds. `portable` for the
  * snapshot, which is for sending to someone: an outcome is said in the
  * app's own sentence alone, without the system's words after it, which can
- * name a backup's path, and with it the workspace's and the person's.
+ * name a backup's path, and with it the workspace's and the person's; and a
+ * folder of `.pro` files written to is named by its last segment alone.
  */
 export function reviewData(review: Review, { portable = false } = {}): ReviewData {
   const radius = review.plan.shown?.contextSlides ?? PAGE_CONTEXT_SLIDES;
   return {
     files: review.plan.files.map((file) => viewFile(file, radius)),
     // Said on the page as in the form: where the client cannot ask, the page is all the person sees before a write.
-    writing: writingTo(review.plan.files),
+    writing: { to: destinations(review.plan.files, review, { portable }), ...writingTo(review.plan.files) },
     choices: review.choices.changes,
     written: [...writtenIn(review)],
     needNewPlan: needNewPlan(review),

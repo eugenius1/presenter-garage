@@ -12,7 +12,7 @@ import { SAVE_DELAY_MS } from "../saving";
 /** Two presentations, three changes, as `reviewData()` would build them. */
 function data(overrides: Partial<ReviewData> = {}): ReviewData {
   return {
-    writing: { cloud: false, database: false },
+    writing: { to: [{ name: "Library", database: false, cloud: false }], cloud: false, database: false },
     files: [
       {
         name: "Song",
@@ -119,7 +119,10 @@ describe("the review page", () => {
     expect(screen.getByText("<b>Sing</b>")).toBeInTheDocument();
     expect(container.querySelector("img, b")).toBeNull();
     expect([1, 2, 3].map((n) => box(n).checked)).toEqual([true, true, true]);
-    expect(screen.getByText("3 of 3 changes chosen")).toBeInTheDocument();
+    // What it writes into, and how much, at the top; what is chosen counted the same way.
+    expect(screen.getByText("Writing to Library (folder of .pro files)")).toBeInTheDocument();
+    expect(screen.getByText("3 changes in 2 presentations")).toBeInTheDocument();
+    expect(screen.getByText("Chosen: 3 of 3 changes in 2 of 2 presentations")).toBeInTheDocument();
     expect(document.title).toBe("Review: 2 presentations");
   });
 
@@ -127,7 +130,7 @@ describe("the review page", () => {
     served();
     fireEvent.click(box(1));
     fireEvent.click(box(2));
-    expect(screen.getByText("1 of 3 changes chosen")).toBeInTheDocument();
+    expect(screen.getByText("Chosen: 1 of 3 changes in 1 of 2 presentations")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Saving…");
     await wait(SAVE_DELAY_MS - 1);
     expect(saves).toEqual([]);
@@ -276,7 +279,9 @@ describe("the review page", () => {
     expect(box(1)).toBeDisabled();
     expect(screen.getByText(/3\. group 1 “Verse”, slide 1 · written/)).toBeInTheDocument();
     expect(screen.getByText(/plan it again to make it/)).toBeInTheDocument();
-    expect(screen.getByRole("status").parentElement).toHaveTextContent("1 of 1 change chosen");
+    expect(screen.getByRole("status").parentElement).toHaveTextContent("Chosen: 1 of 1 change in 1 of 1 presentation");
+    // The plan's whole size stays said at the top.
+    expect(screen.getByText("3 changes in 2 presentations")).toBeInTheDocument();
     // Each presentation counts its every tick box as it shows, a written change's too.
     expect(screen.getByText("2 of 2 changes chosen")).toBeInTheDocument();
     expect(screen.getByText("1 of 1 change chosen", { selector: ".song-counts" })).toBeInTheDocument();
@@ -297,6 +302,8 @@ describe("the read-only snapshot", () => {
       </I18nProvider>
     );
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Slide edits reviewed");
+    expect(screen.getByText("Writing to Library (folder of .pro files)")).toBeInTheDocument();
+    expect(screen.getByText("Chosen: 2 of 3 changes in 2 of 2 presentations")).toBeInTheDocument();
     // Only folding, which chooses nothing.
     expect(screen.queryAllByRole("button").filter((b) => !isFold(b))).toEqual([]);
     expect(screen.queryAllByRole("textbox")).toEqual([]);
@@ -411,7 +418,7 @@ describe("folding presentations away", () => {
     fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
     // Ticked while folded, by select all: still sent.
     fireEvent.click(screen.getByRole("button", { name: "Select all" }));
-    expect(screen.getByText("3 of 3 changes chosen")).toBeInTheDocument();
+    expect(screen.getByText("Chosen: 3 of 3 changes in 2 of 2 presentations")).toBeInTheDocument();
     await wait();
     expect(saves).toEqual([{ changes: { 1: { ticked: true }, 2: { ticked: true }, 3: { ticked: true } } }]);
   });
@@ -445,7 +452,7 @@ describe("in French", () => {
   it("says every change, its place and what is said before a write in the page's language", () => {
     render(
       <I18nProvider lang="fr">
-        <ReviewView data={data({ writing: { cloud: false, database: true } })} connection={connection} />
+        <ReviewView data={data({ writing: { to: [{ name: "Culte du dimanche", database: true, cloud: false }], cloud: false, database: true } })} connection={connection} />
       </I18nProvider>
     );
     // The narrow spaces French sets before a colon and inside « » are whitespace to the matcher, which makes them plain spaces.
@@ -453,6 +460,8 @@ describe("in French", () => {
     expect(screen.getByText("1. diapositive 1, Verse, zone de texte 1, ligne 1")).toBeInTheDocument();
     expect(screen.getByText("diapositive 1 · Verse · Lights (désactivée)")).toBeInTheDocument();
     expect(screen.getByText(/^Quittez d'abord ProPresenter/)).toBeInTheDocument();
+    expect(screen.getByText("Écriture dans Culte du dimanche (espace de travail local)")).toBeInTheDocument();
+    expect(screen.getByText("3 modifications dans 2 présentations")).toBeInTheDocument();
     expect(document.title).toBe("Revue\u202f: 2 présentations");
   });
 });

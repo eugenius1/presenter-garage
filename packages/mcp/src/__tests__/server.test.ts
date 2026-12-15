@@ -1171,7 +1171,7 @@ describe("editing slide text", () => {
       reply = () => ({ action: "decline" });
       const en = await formFor(edits, { lang: "en" });
       const fr = await formFor(edits, { lang: "fr" });
-      expect(fr.message).toMatch(/^Faire 1 ligne dans 1 présentation\u202f\?/);
+      expect(fr.message).toMatch(/^Écriture dans .+ \(dossier de fichiers \.pro\)\. Faire 1 modification dans 1 présentation\u202f\?/);
       expect((fr.requestedSchema.properties.line1 as { title?: string }).title).toBe("1. Song (diapositive 4, Chorus, zone de texte 4, ligne 1)");
       expect(change(fr.requestedSchema.properties.line1)).toBe("«\u202fAbove\u202f» → «\u202fAbove it\u202f»");
       expect(Object.keys(fr.requestedSchema.properties)).toEqual(Object.keys(en.requestedSchema.properties));

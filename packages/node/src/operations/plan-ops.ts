@@ -58,7 +58,7 @@ async function presented(ctx: OperationContext, review: Review) {
 
 /** Files planned, kept in a new review folder inside `folder`, and shown to the person. */
 async function reviewed(ctx: OperationContext, open: EditableWorkspace, files: PlannedFile[], folder: string, shown?: PlanShown) {
-  const made = { root: open.root, backupDir: open.backupDir };
+  const made = { root: open.root, name: open.name, backupDir: open.backupDir };
   const review = await createReview(absoluteFolder(folder, "the review"), [open.root], newPlan(files, shown), made, ctx.reviewsDir);
   return presented(ctx, review);
 }
@@ -365,7 +365,7 @@ export const planSyncOp = defineOperation({
     const b = await readWhole(ctx, roots.b, { undated: true }, input.compare.b.label);
     const result = await planSync(input, a, b);
     const workspaces = [a.root, b.root, ...[a.legacy, b.legacy].filter((l) => l !== undefined)];
-    const written = await writeSync(dir, result, workspaces, { root: open.root, backupDir: open.backupDir }, ctx.reviewsDir);
+    const written = await writeSync(dir, result, workspaces, { root: open.root, name: open.name, backupDir: open.backupDir }, ctx.reviewsDir);
     const shown = written.review ? await presented(ctx, written.review) : { out: written.out };
     return { answer, ...shown, sync: written.summary, report: written.files };
   },

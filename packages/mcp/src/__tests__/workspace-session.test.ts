@@ -510,11 +510,30 @@ describe("the session", () => {
     expect((await workspace.get()).root).toBe(third);
   });
 
+  it("names a ProPresenter 22 workspace as the approval prompts do, its registry row matched through a link", async () => {
+    const linked = path.join(tmp, "linked-first");
+    fs.symlinkSync(first, linked, "junction");
+    try {
+      const workspace = session({
+        registered: async () => [{ root: linked, name: "Sunday Services", active: true, cloud: false, schemaVersion: "22.9.0" }],
+        // Read as a ProPresenter 22 workspace, whose registry this test gives.
+        describe: async (root, list) => {
+          const found = await describeFolder(root, list);
+          return { ...found, folder: { ...found.folder, database: { cloud: false } } };
+        },
+      });
+      expect((await workspace.open(first, "chosen")).name).toBe("Sunday Services");
+      expect(await workspace.label(first)).toContain('"Sunday Services"');
+    } finally {
+      fs.rmSync(linked);
+    }
+  });
+
   it("hands a plan back once, with the workspace it was made in", async () => {
     const workspace = session();
     const start = (await workspace.open(first, "default")) as Awaited<ReturnType<WorkspaceSession["open"]>> & { backupDir: string };
     const plan = workspace.keep(start, []);
-    expect(workspace.take(plan.id).made).toEqual({ root: first, backupDir: backups });
+    expect(workspace.take(plan.id).made).toEqual({ root: first, name: path.basename(first), backupDir: backups });
     expect(() => workspace.take(plan.id)).toThrow(/No such plan/);
   });
 });

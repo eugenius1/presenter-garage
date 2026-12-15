@@ -1,5 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { changesOf, FORM_CONTEXT_SLIDES, linesOf, type AppliedFile, type Plan } from "@presenter-garage/node/edits";
+import { FORM_CONTEXT_SLIDES, type AppliedFile, type Plan } from "@presenter-garage/node/edits";
 import { isLine } from "@presenter-garage/core/lib/edit";
 import { showChanges } from "@presenter-garage/core/lib/change-view";
 import { changesAsText, marksExplained, type Mark } from "@presenter-garage/core/lib/change-text";
@@ -7,7 +7,7 @@ import { wordsFor } from "@presenter-garage/core/lib/change-words";
 import { UserError } from "@presenter-garage/node/workspace";
 import { sayRefusals } from "@presenter-garage/node/operations/review-ops";
 import { CONFIRM_TIMEOUT_MS } from "./answer";
-import { refuseUnlessOpen, type WorkspaceSession } from "@presenter-garage/node/session";
+import { refuseUnlessOpen, type KeptIn, type WorkspaceSession } from "@presenter-garage/node/session";
 import type { ReviewApplyResult, ReviewSurface } from "./review-tools";
 import { beforeWriting, osLanguage, shownChanges } from "./wording";
 
@@ -24,12 +24,13 @@ export { MAX_PLAN_LINES, planSlideEdits, PlanStore, type Plan } from "@presenter
  */
 
 /**
- * A confirmation form: one tick box per change, all ticked, each saying
- * what it changes and showing the slides around it, in the person's
- * language. How many slides, and the language, change only how each change
- * reads: every change of the plan is offered, as it is and as it would be.
+ * A confirmation form: what it writes into, then one tick box per change,
+ * all ticked, each saying what it changes and showing the slides around
+ * it, in the person's language. How many slides, and the language, change
+ * only how each change reads: every change of the plan is offered, as it
+ * is and as it would be.
  */
-export function confirmationRequest(plan: Plan, backupDir: string) {
+export function confirmationRequest(plan: Plan, made: KeptIn) {
   const lang = plan.shown?.lang ?? osLanguage();
   const words = wordsFor(lang);
   const c = words.t.change;
@@ -48,16 +49,14 @@ export function confirmationRequest(plan: Plan, backupDir: string) {
       properties[`${isLine(edit) ? "line" : "change"}${n}`] = { type: "boolean", title, description, default: true };
     }
   }
-  const lines = plan.files.reduce((sum, f) => sum + linesOf(f).length, 0);
-  const changes = plan.files.reduce((sum, f) => sum + changesOf(f).length, 0);
-  const what = words.list([lines && words.plural(c.lines, lines, { n: lines }), changes && words.plural(c.otherChanges, changes, { n: changes })].filter((part): part is string => Boolean(part)));
-  const { cloud, closed } = beforeWriting(plan.files, lang);
+  const changes = plan.files.reduce((sum, f) => sum + f.edits.length, 0);
+  const { to, cloud, closed } = beforeWriting(plan.files, made, lang);
   const around = radius === 0 ? c.aroundNone : words.plural(c.around, radius, { n: radius });
   return {
     message: [
-      cloud + words.f(c.ask, { what, presentations: words.plural(c.presentations, plan.files.length, { n: plan.files.length }) }),
+      to + cloud + words.f(c.ask, { what: words.changesIn(changes, plan.files.length) }),
       c.untick,
-      words.f(c.backedUp, { dir: backupDir }),
+      words.f(c.backedUp, { dir: made.backupDir }),
       closed,
       // Only where some change has slides under it to read it by.
       shownAny && around,
@@ -110,7 +109,7 @@ export function applyEdits(server: McpServer, session: WorkspaceSession, reviews
       // The SDK's default is a minute, which is not long enough to read a song's worth of lines.
       // The call's own signal too: a client that gives up on the tool call
       // must not have the file changed behind it by a late answer.
-      reply = await server.server.elicitInput(confirmationRequest(plan, made.backupDir), {
+      reply = await server.server.elicitInput(confirmationRequest(plan, made), {
         timeout: CONFIRM_TIMEOUT_MS,
         signal,
       });

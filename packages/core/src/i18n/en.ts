@@ -667,6 +667,8 @@ export const en = {
     deselectFile: "Deselect all in this presentation",
     saveCopy: "Save a read-only copy",
     chosen: ["{chosen} of {n} change chosen", "{chosen} of {n} changes chosen"],
+    // The whole review's choices, beside its count at the top.
+    chosenAll: "Chosen: {what}",
     loading: "Loading the review…",
     saving: "Saving…",
     saved: "All choices saved",
@@ -830,18 +832,23 @@ export const en = {
     // Said before anything is written.
     quitFirst: "Quit ProPresenter first: while it has the workspace open, nothing is written.",
     closeFirst: "If ProPresenter has one of these open, close it first: ProPresenter may save its own copy over the change.",
-    // The confirmation form.
-    lines: ["{n} line", "{n} lines"],
-    otherChanges: ["{n} other change", "{n} other changes"],
+    // What a write goes into, said before it: a ProPresenter 22 workspace by its name, a folder of .pro files by its folder.
+    writingTo: "Writing to {name} ({kind})",
+    cloudWorkspace: "Cloud workspace",
+    localWorkspace: "local workspace",
+    proFolder: "folder of .pro files",
+    // How many, on the review page and in the confirmations.
+    changes: ["{n} change", "{n} changes"],
     presentations: ["{n} presentation", "{n} presentations"],
-    ask: "Make {what} in {presentations}?",
+    changesIn: "{changes} in {presentations}",
+    chosenChanges: ["{chosen} of {n} change", "{chosen} of {n} changes"],
+    chosenPresentations: ["{chosen} of {n} presentation", "{chosen} of {n} presentations"],
+    // The confirmation form.
+    ask: "Make {what}?",
     untick: "Untick any change to leave that as it is.",
     backedUp: "Each presentation is backed up to {dir} before it is changed.",
     // Asked once more before a review is applied, where the client can ask.
-    writeChosen: [
-      "Write {chosen} of the {open} change you chose from, in {presentations} ({each})?",
-      "Write {chosen} of the {open} changes you chose from, in {presentations} ({each})?",
-    ],
+    writeChosen: "Write {what} ({each})?",
     chosenIn: "{name}: {chosen} of {all}",
     chosenSeparator: "; ",
     writtenBefore: [

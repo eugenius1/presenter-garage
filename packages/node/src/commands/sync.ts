@@ -431,7 +431,7 @@ export async function writeSync(
   out: string,
   result: SyncResult,
   workspaces: readonly string[],
-  made: { root: string; backupDir: string },
+  made: { root: string; name: string; backupDir: string },
   reviewsDir: string
 ): Promise<SyncWritten> {
   const report = syncReport(result);

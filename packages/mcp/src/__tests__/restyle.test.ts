@@ -166,7 +166,7 @@ describe("giving a song's slides a theme style through the MCP server", () => {
     });
     const result = (await call("apply_edits", { planId })).json();
     const { message, requestedSchema } = form(asked[0]);
-    expect(message).toMatch(/^Make 7 other changes in 1 presentation\?/);
+    expect(message).toMatch(/^Writing to .* \(folder of \.pro files\)\. Make 7 changes in 1 presentation\?/);
     const first = requestedSchema.properties.change1;
     expect(first.title).toBe("1. Macro Song (slide 2, Couplet 1)");
     // The tick box left unticked is the slide left as it was.

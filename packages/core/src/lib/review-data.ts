@@ -1,5 +1,6 @@
 import type { ApplyRefusal } from "./desktop";
 import type { ChangesShown, ShownChange } from "./change-view";
+import type { Destination } from "./change-words";
 
 /**
  * What a review page is sent, or its read-only snapshot holds: every
@@ -44,8 +45,12 @@ export interface ViewRunFile {
 
 export interface ReviewData {
   files: ViewFile[];
-  /** What the person is told before a write: whether a Cloud workspace is written, and a database, which ProPresenter must be quit for. */
-  writing: { cloud: boolean; database: boolean };
+  /**
+   * What the person is told before a write: what it goes into, one to each
+   * root; whether a Cloud workspace is written, and a database, which
+   * ProPresenter must be quit for.
+   */
+  writing: { to: Destination[]; cloud: boolean; database: boolean };
   choices: Record<string, Choice>;
   /** Changes an apply wrote. */
   written: number[];

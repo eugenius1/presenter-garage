@@ -180,7 +180,7 @@ describe("the page", () => {
     const data = JSON.parse((await request(`${url}review.json`)).body);
     expect(data.files.map((f: { name: string }) => f.name)).toEqual(["Song", "Other"]);
     // What the person is told before a write, said by the page in its own language.
-    expect(data.writing).toEqual({ cloud: false, database: false });
+    expect(data.writing).toEqual({ to: [{ name: library, database: false, cloud: false }], cloud: false, database: false });
     expect(data.files[0].changes[0]).toMatchObject({ n: 1, kind: "line", before: "A tidy line", after: "A tidier line" });
     // Each change in its line's place among the slides around it, as they read.
     const first = data.files[0].runs[0];
@@ -240,6 +240,17 @@ describe("the page", () => {
 });
 
 describe("the read-only snapshot", () => {
+  it("names a folder of .pro files by its path on the page, and by its last segment alone in the snapshot", async () => {
+    const { call } = await server();
+    const { review, url } = await planReview(call);
+    const served = JSON.parse((await request(`${url}review.json`)).body);
+    expect(served.writing.to).toEqual([{ name: library, database: false, cloud: false }]);
+    const html = fs.readFileSync(path.join(review, "review.html"), "utf8");
+    const embedded = JSON.parse(html.match(/<script type="application\/json" id="data">(.*?)<\/script>/s)![1]).review;
+    expect(embedded.writing.to).toEqual([{ name: "ProPresenter", database: false, cloud: false }]);
+    expect(html).not.toContain(dir);
+  });
+
   it("is written at plan time, after every apply, and when asked for, holding the choices and notes as they stand", async () => {
     const { call } = await server();
     const { review, url } = await planReview(call);
@@ -344,7 +355,8 @@ describe("reading and applying a review", () => {
     const result = (await call("apply_edits", { review })).json();
     expect(asked).toHaveLength(1);
     const { message, requestedSchema } = asked[0].params as { message: string; requestedSchema: { properties: object } };
-    expect(message).toContain("Write 2 of the 3 changes you chose from, in 2 presentations (Song: 1 of 2; Other: 1 of 1)?");
+    // What it writes into first, then the chosen set counted as the page counts it.
+    expect(message.startsWith(`Writing to ${library} (folder of .pro files). Write 2 of 3 changes in 2 of 2 presentations (Song: 1 of 2; Other: 1 of 1)?`)).toBe(true);
     expect(message).toContain(backups);
     expect(requestedSchema.properties).toEqual({});
     expect(result).toMatchObject({ answer: "accept", files: [{ written: true }, { written: true }] });
@@ -460,7 +472,9 @@ describe("reading and applying a review", () => {
     const { review } = await planReview(call, { lang: "fr" });
     await call("apply_edits", { review });
     const { message } = asked[0].params as { message: string };
-    expect(message).toContain("Écrire 3 sur 3 modifications proposées, dans 2 présentations (Song\u202f: 2 sur 2\u202f; Other\u202f: 1 sur 1)\u202f?");
+    expect(message).toContain(
+      `Écriture dans ${library} (dossier de fichiers .pro). Écrire 3 sur 3 modifications dans 2 sur 2 présentations (Song\u202f: 2 sur 2\u202f; Other\u202f: 1 sur 1)\u202f?`
+    );
     expect(message).toContain("Chaque présentation est sauvegardée dans");
   });
 
@@ -533,7 +547,8 @@ describe.skipIf(!sqlite)("a review of a ProPresenter 22 Cloud workspace", () => 
     const edits = [{ path: "Libraries/Default/Song.pro", boxIndex: 6, lineIndex: 0, text: "Que ton nom" }];
     const { review, url } = await planReview(call, { edits });
     const data = JSON.parse((await request(`${url}review.json`)).body);
-    expect(data.writing).toEqual({ cloud: true, database: true });
+    // Named as ProPresenter names it, never by its folder.
+    expect(data.writing).toEqual({ to: [{ name: "Church", database: true, cloud: true }], cloud: true, database: true });
     const result = (await call("apply_edits", { review })).json();
     expect(result).toMatchObject({ answer: "notAsked", files: [{ written: true, lines: 1 }] });
     const read = (await call("read_presentation", { path: "Libraries/Default/Song.pro" })).json();
