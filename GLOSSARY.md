@@ -122,6 +122,13 @@ The slides around a change a person is asked to approve, two either side
 they read now. Changes close together share theirs. Context is only read:
 nothing in it can be ticked or written.
 
+**Word diff** (of a changed line)
+A line as it is and as it would read, each with the part that changes
+marked: what goes struck through, what comes underlined, or `[-…-]` and
+`{+…+}` in plain text. Words first, then the letters inside one word
+swapped for one word that keeps at least half of them. It marks within
+the two whole lines, never replaces them, and never folds a space away.
+
 ## Writing
 
 **Structure** (of a song)
@@ -195,6 +202,14 @@ is better: the main workspace, which `compare --prefer` names.
 One place two versions of a song differ: a pair of groups lined up side by
 side. A version is proposed for each difference on its own, except that a
 group only one version has is kept from it and left to a person to decide.
+
+**Word change**
+One place two versions' words differ once layout is set aside: where lines
+and slides break, spacing, `.,;:` at the end of a word and the team's line
+markers. **Small**: up to three words out and three in, a spelling or a word
+swapped, read one by one. **Large**: more, or a group only one version has,
+a choice for the song. **Case only**: the same words but for case. What the
+words-only view of a comparison lists; a difference can hold none.
 
 ## Duplicates
 

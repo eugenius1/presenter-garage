@@ -375,7 +375,7 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
     const result = (await edit("apply_edits", { planId: planned.planId })).json();
     const { properties } = (asked.at(-1)!.params as { requestedSchema: { properties: Record<string, { description: string }> } })
       .requestedSchema;
-    expect(properties.line1.description.split("\n\n")[0]).toBe(`“Que ton nom,” → “Que ton nom”. Styling: ${styling.join("; ")}.`);
+    expect(properties.line1.description.split("\n\n")[0]).toBe(`“Que ton nom,” → “Que ton nom”. Styling: ${styling.join("; ")}.\nQue ton nom[-,-]`);
     // A database's song is shown among its slides like any other.
     expect(properties.line1.description).toMatch(/\n\nSlides \d+–\d+:\n/);
     expect(result.files).toEqual([expect.objectContaining({ written: true, lines: 1 })]);

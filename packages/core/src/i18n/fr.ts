@@ -320,6 +320,8 @@ export const fr: Dictionary = {
       macroOff: "{name} (désactivée)",
       noTextOnSlide: "aucun texte sur cette diapositive",
       becomes: "devient",
+      now: "avant",
+      marked: { removed: "retiré :", added: "ajouté :" },
       lineRemoved: "la ligne est supprimée",
       noFixFor: "Pas de correction automatique — cette ligne doit être modifiée dans ProPresenter.",
       macroFix: {
@@ -876,6 +878,7 @@ export const fr: Dictionary = {
     markMacroAdded: "⟦n: + …⟧ une macro qu'ajoute la modification n",
     markNote: "⟦n: …⟧ après l'en-tête d'une diapositive, ce que la modification n fait à cette diapositive ou met à côté",
     markHolds: "> une diapositive qui porte une modification",
+    markDiff: "[-…-] ce qu'une modification retire d'une ligne, {+…+} ce qu'elle y met, · une espace qui compte",
     span: "Diapositive {n}",
     spans: "Diapositives {from} à {to}",
     shownUnder: "{span} : voir la modification {n}.",

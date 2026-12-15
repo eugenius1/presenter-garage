@@ -1,10 +1,12 @@
 import { lcs } from "@presenter-garage/core/lib/lcs";
+import { diffTokens } from "@presenter-garage/core/lib/word-diff";
 import type { Group, GroupView, Row, Run, SlideView } from "@presenter-garage/core/lib/song-view";
 
 /**
  * Two versions of a song laid side by side for the report: groups aligned by
  * name, and within each pair of groups every word marked that the other side
- * does not have. Worked out here rather than in the page, so the page only
+ * does not have (`diffTokens()` in core's `word-diff.ts`, which every word
+ * diff a person reads shares). Worked out here rather than in the page, so the page only
  * draws and the alignment is tested with everything else. What it draws is
  * typed in `song-view.ts`, which the desktop app's page draws as well.
  */
@@ -115,62 +117,6 @@ function view(group: Group, other: Group, marks: boolean[], keptMacros: readonly
     slides.push({ macros: slide.macros.map((m, i) => (kept.has(i) ? m : [m])), lines, ...(split ? { split } : {}) });
   });
   return { name: group.name === other.name ? group.name : [group.name], slides };
-}
-
-/** Spaces between words; never a line or slide end, which are tokens of their own. */
-const isSpace = (token: string) => token !== LINE_END && token !== SLIDE_END && /^\s+$/.test(token);
-
-/**
- * Which tokens of each side differ from the other's.
- *
- * Words (and line and slide ends) are matched as the longest sequence the
- * two share. Spaces are not matched on their own: a space is as common as
- * any token, and matching them freely sets a space in a rewritten line
- * against one in the other version's, which splits a changed line into
- * marked words with unmarked gaps between. Instead the spaces between two
- * words that both sides share, next to each other, are compared as they
- * are, so a non-breaking or doubled space is marked; any other run of
- * spaces is marked only where the words on both sides of it are.
- *
- * Past a size no song reaches, every token is marked rather than spend
- * seconds and hundreds of megabytes on one pair.
- */
-export function diffTokens(a: readonly string[], b: readonly string[]): [boolean[], boolean[]] {
-  const ma = a.map(() => true);
-  const mb = b.map(() => true);
-  if (a.length * b.length > 25_000_000) return [ma, mb];
-  const wordsA = a.flatMap((t, i) => (isSpace(t) ? [] : [i]));
-  const wordsB = b.flatMap((t, j) => (isSpace(t) ? [] : [j]));
-  const partnerA = new Map<number, number>();
-  const partnerB = new Map<number, number>();
-  for (const [x, y] of lcs(wordsA.map((i) => a[i]), wordsB.map((j) => b[j]))) {
-    partnerA.set(wordsA[x], wordsB[y]);
-    partnerB.set(wordsB[y], wordsA[x]);
-    ma[wordsA[x]] = false;
-    mb[wordsB[y]] = false;
-  }
-  markSpaces(a, b, ma, partnerA);
-  markSpaces(b, a, mb, partnerB);
-  return [ma, mb];
-}
-
-/** Decide each run of spaces on one side, as `diffTokens` describes. */
-function markSpaces(mine: readonly string[], theirs: readonly string[], marks: boolean[], partner: Map<number, number>): void {
-  // The edges of the group stand for matched words, so a group that opens with a space compares it.
-  const partnerOf = (k: number) => (k < 0 ? -1 : k >= mine.length ? theirs.length : partner.get(k));
-  const between = (tokens: readonly string[], from: number, to: number) => tokens.slice(from + 1, to).join("");
-  for (let k = 0; k < mine.length; k++) {
-    if (!isSpace(mine[k])) continue;
-    let prev = k - 1;
-    while (prev >= 0 && isSpace(mine[prev])) prev--;
-    let next = k + 1;
-    while (next < mine.length && isSpace(mine[next])) next++;
-    const [p, n] = [partnerOf(prev), partnerOf(next)];
-    const adjacent = p !== undefined && n !== undefined && theirs.slice(p + 1, n).every(isSpace);
-    marks[k] = adjacent
-      ? between(mine, prev, next) !== between(theirs, p, n)
-      : (prev < 0 || marks[prev]) && (next >= mine.length || marks[next]);
-  }
 }
 
 /** A song with nothing to set it against, drawn as it is. */

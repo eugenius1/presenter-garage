@@ -105,6 +105,31 @@ const isFold = (button: HTMLElement) => button.hasAttribute("aria-expanded") || 
 const wait = (ms = SAVE_DELAY_MS) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 describe("the review page", () => {
+  it("marks what changes within a line, the whole of both lines still there, and draws no marks that do not spell the line", () => {
+    const marked = data();
+    const [line] = marked.files[0].changes;
+    // As `reviewData()` sends it: each side in pieces, marked where it differs.
+    Object.assign(line, {
+      marks: {
+        before: [{ text: "A tid", changed: false }, { text: "y", changed: true }, { text: " line", changed: false }],
+        after: [{ text: "A tid", changed: false }, { text: "ier", changed: true }, { text: " line", changed: false }],
+      },
+    });
+    const { container, unmount } = served(marked);
+    const row = container.querySelector(".line-change")!;
+    expect([...row.querySelectorAll("del")].map((el) => el.textContent)).toEqual(["removed: y"]);
+    expect([...row.querySelectorAll("ins")].map((el) => el.textContent)).toEqual(["added: ier"]);
+    expect([...row.querySelectorAll(".path")].map((el) => el.textContent)).toEqual(["A tidremoved: y line", "A tidadded: ier line"]);
+    expect(within(row as HTMLElement).getByText("now")).toBeInTheDocument();
+    unmount();
+
+    // Marks that would spell another line are not trusted: the line is drawn as it is, unmarked.
+    Object.assign(line, { marks: { before: [{ text: "Another line", changed: true }], after: [{ text: "A tidier line", changed: false }] } });
+    const plain = served(marked).container.querySelector(".line-change")!;
+    expect(plain.querySelector("del, ins")).toBeNull();
+    expect([...plain.querySelectorAll(".path")].map((el) => el.textContent)).toEqual(["A tidy line", "A tidier line"]);
+  });
+
   it("shows every change among the slides around it, as text, with the warnings, every box ticked to start", () => {
     const { container } = served();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Choose the slide edits to make");

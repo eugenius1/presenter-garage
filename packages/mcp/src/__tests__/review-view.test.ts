@@ -119,6 +119,21 @@ describe("where the page draws each change", () => {
     expect(data.files[0].changes[0]).toMatchObject({ before: "·lead", after: "lead" });
   });
 
+  it("marks what changes within a changed line, the whitespace shown, and nothing in a line added or removed", () => {
+    const data = reviewData(
+      review({ edits: [{ n: 1, edit: fix(0, 0, 0, " rien a craindre", "rien à craindre") }, { n: 2, edit: fix(0, 0, 1, "x", "y", "after") }, { n: 3, edit: fix(0, 0, 2, "z", null) }] })
+    );
+    const [changed, added, removed] = data.files[0].changes;
+    expect(changed).toMatchObject({
+      marks: {
+        before: [{ text: "·", changed: true }, { text: "rien ", changed: false }, { text: "a", changed: true }, { text: " craindre", changed: false }],
+        after: [{ text: "rien ", changed: false }, { text: "à", changed: true }, { text: " craindre", changed: false }],
+      },
+    });
+    expect(added).not.toHaveProperty("marks");
+    expect(removed).not.toHaveProperty("marks");
+  });
+
   it("shows one slide either side by default, and as many as the plan asks for", () => {
     const context = [0, 1, 2, 3, 4, 5, 6].map((i) => slide(i, [`l${i}`]));
     const shownAround = (shown?: Review["plan"]["shown"]) =>

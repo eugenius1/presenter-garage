@@ -1,5 +1,6 @@
 import { showChanges } from "@presenter-garage/core/lib/change-view";
 import { visibleWhitespace } from "@presenter-garage/core/lib/whitespace";
+import { lineMarks } from "@presenter-garage/core/lib/word-diff";
 import { PAGE_CONTEXT_SLIDES, type PlannedFile } from "@presenter-garage/node/edits";
 import { needNewPlan, writtenIn, type Review } from "@presenter-garage/node/review";
 import type { ReviewData, ViewChange, ViewFile } from "@presenter-garage/core/lib/review-data";
@@ -22,7 +23,13 @@ function viewFile(file: PlannedFile, radius: number): ViewFile {
   const shown = shownChanges(file);
   const changes = shown.map(({ change }): ViewChange =>
     change.kind === "line"
-      ? { ...change, before: visibleWhitespace(change.before), after: change.after === null ? null : visibleWhitespace(change.after) }
+      ? {
+          ...change,
+          before: visibleWhitespace(change.before),
+          after: change.after === null ? null : visibleWhitespace(change.after),
+          // What changes within the line, marked: never for a line added beside another or removed, which is all change.
+          ...(change.after !== null && !change.insert && { marks: lineMarks(change.before, change.after) }),
+        }
       : change
   );
   return { name: file.name, changes, ...showChanges(shown, file.context ?? [], radius) };

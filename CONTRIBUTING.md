@@ -798,7 +798,10 @@ seven:
   `isEdit()` in `database-history.ts` leaves out), then the base workspace (a
   group only one side has is kept and left to a person, never dropped), lays
   them side by side with every differing word
-  marked (`diff.ts`), says what decided each difference (`decidedBy`) and
+  marked (`diff.ts`, through `diffTokens()` in core's `word-diff.ts`, where
+  every word diff a person reads lives, the changed line of #162 included),
+  compares each pair's words alone, layout aside (`word-changes.ts`, written
+  to `words.json` and the report's words-only view, which it opens on), says what decided each difference (`decidedBy`) and
   which songs the workspace that is not the base has something to offer in
   (`offered()`, written to `offers.txt`), breaks each difference into items a person chooses
   one by one -- a group's name, a slide, a run of lines, a slide's macros

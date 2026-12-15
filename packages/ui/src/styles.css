@@ -1,115 +1,9 @@
 /* Kept whole: one stylesheet whose later rules override earlier ones. Split,
-   the cascade would rest on the order of imports instead of on this file. */
+   the cascade would rest on the order of imports instead of on this file.
+   Only the palette is apart (palette.css), imported first: it defines tokens
+   and overrides nothing. */
 
-/*
- * Colour comes from Radix Colors: twelve-step scales with light and dark
- * counterparts, built so that step 11 text clears 4.5:1 on steps 1-3 and step 9
- * works as a solid background. Every value here used to be hand-picked, and
- * none of that contrast was ever measured.
- *
- * The dark scales are scoped to `.dark`, which is the class this app already
- * sets on the root element, so the whole dark palette is inherited rather than
- * written out a second time.
- */
-@import "@radix-ui/colors/slate.css";
-@import "@radix-ui/colors/slate-dark.css";
-@import "@radix-ui/colors/indigo.css";
-@import "@radix-ui/colors/indigo-dark.css";
-@import "@radix-ui/colors/green.css";
-@import "@radix-ui/colors/green-dark.css";
-@import "@radix-ui/colors/red.css";
-@import "@radix-ui/colors/red-dark.css";
-@import "@radix-ui/colors/violet.css";
-@import "@radix-ui/colors/violet-dark.css";
-@import "@radix-ui/colors/amber.css";
-@import "@radix-ui/colors/amber-dark.css";
-@import "@radix-ui/colors/cyan.css";
-@import "@radix-ui/colors/cyan-dark.css";
-@import "@radix-ui/colors/pink.css";
-@import "@radix-ui/colors/pink-dark.css";
-@import "@radix-ui/colors/iris.css";
-@import "@radix-ui/colors/iris-dark.css";
-
-:root {
-  color-scheme: light;
-
-  /* Surfaces, borders and text, by the scale's own conventions:
-     1-3 backgrounds, 6-8 borders, 11 low-contrast text, 12 high-contrast. */
-  --bg: var(--slate-2);
-  --surface: var(--slate-1);
-  --surface-2: var(--slate-3);
-  --border: var(--slate-6);
-  --border-strong: var(--slate-8);
-  --text: var(--slate-12);
-  --text-dim: var(--slate-11);
-  --text-faint: var(--slate-10);
-
-  /* The height every pill in the masthead agrees on -- the chip and the
-     language and appearance pickers. */
-  --pill-height: 24px;
-
-  /*
-   * Indigo rather than blue: step 9 is #3e63dd, within a hair of the #3b6ef5
-   * this app used before the scales arrived. Radix's blue is a much brighter
-   * azure and changed the app's character noticeably.
-   *
-   * It also solved an accessibility problem rather than creating one. White on
-   * blue step 9 measures 3.26:1 -- under AA for a button label -- which needed
-   * a different step per mode to fix. Indigo step 9 is the same #3e63dd in
-   * both light and dark and carries white text at 5.21:1, so the button is
-   * simply the brand colour with white on it.
-   *
-   * Two tokens rather than one, because they answer to different rules:
-   * `--accent` is used as text (links, the active tab, expanders) and needs
-   * 4.5:1, so it takes step 11. `--accent-ui` is never text -- focus rings, the
-   * app mark, a checkbox tint -- where 3:1 applies and the vivid step 9 is
-   * right.
-   */
-  --accent: var(--indigo-11);
-  --accent-ui: var(--indigo-9);
-  --accent-solid: var(--indigo-9);
-  --accent-text: #fff;
-  --accent-soft: var(--indigo-3);
-
-  /* One hue per kind of change, each paired as step 11 on step 3 -- the
-     combination the scales are designed to make readable. */
-  --added: var(--green-11);
-  --added-soft: var(--green-3);
-  --added-strong: var(--green-12);
-  --removed: var(--red-11);
-  --removed-soft: var(--red-3);
-  --removed-strong: var(--red-12);
-  --moved: var(--violet-11);
-  --moved-soft: var(--violet-3);
-  --moved-strong: var(--violet-12);
-  --renamed: var(--amber-11);
-  --renamed-soft: var(--amber-3);
-  --renamed-strong: var(--amber-12);
-  --retimed: var(--cyan-11);
-  --retimed-soft: var(--cyan-3);
-  --retimed-strong: var(--cyan-12);
-  --relinked: var(--pink-11);
-  --relinked-soft: var(--pink-3);
-  --relinked-strong: var(--pink-12);
-  --restyled: var(--iris-11);
-  --restyled-soft: var(--iris-3);
-  --restyled-strong: var(--iris-12);
-
-  --radius: 10px;
-  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-}
-
-/*
- * Dark mode needs almost nothing.
- *
- * Radix redefines every scale step under `.dark`, and the tokens above point at
- * those steps rather than at fixed values, so the palette swaps itself. What
- * used to be a second hand-maintained block of thirty colours is now one line
- * telling the browser which form controls to draw.
- */
-:root.dark {
-  color-scheme: dark;
-}
+@import "./palette.css";
 
 * { box-sizing: border-box; }
 
@@ -652,6 +546,43 @@ select.mini { max-width: 9em; }
    lines would otherwise inherit -- specificity beats intent. */
 .rows .becomes { color: var(--added-strong); }
 .rows .becomes em { color: var(--text-dim); font-style: italic; }
+/* A changed line over what it becomes, the two texts starting at the same
+   place, whichever label is the longer. */
+.line-change {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: 8px;
+  align-items: baseline;
+}
+/* A long unbroken word wraps rather than push the page sideways on a phone. */
+.line-change .path { min-width: 0; overflow-wrap: anywhere; }
+/* What a change takes out and puts in, marked by line and colour both, so
+   neither colour nor its absence is needed to tell them apart. */
+.line-change del {
+  background: var(--removed-soft);
+  color: var(--removed-strong);
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+.line-change ins {
+  background: var(--added-soft);
+  color: var(--added-strong);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+/* Read by a screen reader, never drawn. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 .becomes-label {
   /* Out of the monospace the line itself is set in, so it reads as a label
      rather than as part of the text. */

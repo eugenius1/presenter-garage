@@ -1109,7 +1109,7 @@ describe("editing slide text", () => {
     expect(asked).toHaveLength(1);
     const { message, requestedSchema } = form(asked[0]);
     expect(message).toContain(backups);
-    expect(change(requestedSchema.properties.line1)).toBe("“A tidy line” → “A tidier line”");
+    expect(change(requestedSchema.properties.line1)).toBe("“A tidy line” → “A tidier line”\nA tid[-y-]{+ier+} line");
     expect((requestedSchema.properties.line1 as { title?: string }).title).toMatch(/text box 1, line 1/);
 
     expect(result).toMatchObject({ answer: "accept", files: [{ written: true, lines: 2 }] });
@@ -1129,7 +1129,7 @@ describe("editing slide text", () => {
 
     it("two slides either side of a change in the middle, each with its group, the change marked", async () => {
       const { message, requestedSchema } = await formFor([{ boxIndex: 3, lineIndex: 0, text: "Above it" }]);
-      expect(change(requestedSchema.properties.line1)).toBe("“Above” → “Above it”");
+      expect(change(requestedSchema.properties.line1)).toBe("“Above” → “Above it”\nAbove{+ it+}");
       expect(around(requestedSchema.properties.line1)).toBe(
         [
           "Slides 2–6:",
@@ -1153,7 +1153,8 @@ describe("editing slide text", () => {
       ]);
       expect(message).toContain("1 either side");
       expect(message).toContain(
-        "Marks: ⏎ between lines; ∅ a blank line or a slide with no text; ⟦n: …⟧ the line change n changes; > a slide holding a change."
+        "Marks: ⏎ between lines; ∅ a blank line or a slide with no text; ⟦n: …⟧ the line change n changes; > a slide holding a change; " +
+          "[-…-] what a change takes out of a line, {+…+} what it puts in, · a space that matters."
       );
       for (const unused of ["‖", "⟦n: added⟧", "⟦n: + …⟧", "a slide's heading"]) expect(message).not.toContain(unused);
     });
@@ -1173,7 +1174,7 @@ describe("editing slide text", () => {
       const fr = await formFor(edits, { lang: "fr" });
       expect(fr.message).toMatch(/^Écriture dans .+ \(dossier de fichiers \.pro\)\. Faire 1 modification dans 1 présentation\u202f\?/);
       expect((fr.requestedSchema.properties.line1 as { title?: string }).title).toBe("1. Song (diapositive 4, Chorus, zone de texte 4, ligne 1)");
-      expect(change(fr.requestedSchema.properties.line1)).toBe("«\u202fAbove\u202f» → «\u202fAbove it\u202f»");
+      expect(change(fr.requestedSchema.properties.line1)).toBe("«\u202fAbove\u202f» → «\u202fAbove it\u202f»\nAbove{+ it+}");
       expect(Object.keys(fr.requestedSchema.properties)).toEqual(Object.keys(en.requestedSchema.properties));
     });
 
