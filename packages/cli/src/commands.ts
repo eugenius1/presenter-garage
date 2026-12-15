@@ -100,8 +100,8 @@ function listingText(result: PresentationListing | SearchResult, ran: Ran): stri
     ...(result.unreadable?.length ? [`Not read: ${result.unreadable.join(", ")}`] : []),
     ...(result.truncated ? ["Stopped at the walk's limit: not every file was looked at."] : []),
   ];
-  if ("matches" in result) {
-    const found = result.matches.flatMap(({ path: file, lines }) =>
+  if ("filesSearched" in result) {
+    const found = (result.matches ?? []).flatMap(({ path: file, lines }) =>
       lines.map((m) => `${file}: slide ${m.slideIndex + 1}${m.group !== undefined ? ` [${shownGroupName(m.group)}]` : ""}: ${m.text}`)
     );
     return [...found, `${plural(found.length, "match", "matches")} in ${plural(result.filesSearched, "presentation")} searched`, ...notes].join("\n");
@@ -114,7 +114,7 @@ function listingText(result: PresentationListing | SearchResult, ran: Ran): stri
     const lastUsed = typeof p === "string" ? undefined : p.lastUsed;
     return lastUsed === undefined ? "  (never shown)" : `  (last shown ${lastUsed.slice(0, 10)})`;
   };
-  const listed = result.folders.flatMap(({ folder, presentations }) =>
+  const listed = (result.folders ?? []).flatMap(({ folder, presentations }) =>
     presentations.map((p) => `${folder}/${typeof p === "string" ? p : p.file}${shown(p)}`)
   );
   return [...listed, plural(listed.length, "presentation"), ...notes].join("\n");

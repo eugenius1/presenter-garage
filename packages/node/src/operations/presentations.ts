@@ -67,8 +67,8 @@ export interface PresentationListing {
   truncated?: true;
   /** Files that could not be decoded when dates were needed, so they are not silently dropped. */
   unreadable?: string[];
-  /** Each run of presentations in one folder, in the order listed: a folder can come again when sorted by use. */
-  folders: ListedFolder[];
+  /** Each run of presentations in one folder, in the order listed: a folder can come again when sorted by use. Absent when none is listed. */
+  folders?: ListedFolder[];
 }
 
 export interface ListOptions {
@@ -157,6 +157,11 @@ function byFolder(root: string, entries: readonly Listed[]): ListedFolder[] {
   return folders;
 }
 
+/** The listing's `folders`, left out when there are none: an answer says nothing of what holds nothing. */
+function listedIn(root: string, entries: readonly Listed[]): Pick<PresentationListing, "folders"> {
+  return entries.length > 0 ? { folders: byFolder(root, entries) } : {};
+}
+
 /**
  * List presentations, by name alone or by when they were last shown.
  *
@@ -184,7 +189,7 @@ export async function listPresentations(
     });
     // A file gone since the walk, as one caught mid-save, is no presentation to count.
     const presentations = stated.filter((entry) => entry !== undefined);
-    return { root, total: presentations.length, ...(truncated && { truncated: true as const }), folders: byFolder(root, presentations) };
+    return { root, total: presentations.length, ...(truncated && { truncated: true as const }), ...listedIn(root, presentations) };
   }
 
   // ProPresenter 22 keeps no date of use, in the presentation or anywhere
@@ -214,7 +219,7 @@ export async function listPresentations(
     total: matching.length,
     ...(truncated && { truncated: true as const }),
     ...(unreadable.length > 0 && { unreadable: unreadable.map((file) => inRoot(root, file)) }),
-    folders: byFolder(
+    ...listedIn(
       root,
       matching.map(({ usedAt: _sortKey, ...entry }) => entry)
     ),
@@ -342,8 +347,8 @@ export interface SearchResult {
   unreadable?: string[];
   /** The walk stopped at its limit: not every presentation was searched. */
   truncated?: true;
-  /** Each presentation with a match, and every line in it that matched. */
-  matches: { path: string; lines: TextMatch[] }[];
+  /** Each presentation with a match, and every line in it that matched. Absent when nothing matched. */
+  matches?: { path: string; lines: TextMatch[] }[];
 }
 
 /**
@@ -361,7 +366,7 @@ export async function searchText(
 
   const dirs = folder ? [await resolveFolder([root], folder)] : [root];
   const { files, truncated } = await findPresentations(dirs);
-  const matches: SearchResult["matches"] = [];
+  const matches: NonNullable<SearchResult["matches"]> = [];
   const unreadable: string[] = [];
 
   let searched = 0;
@@ -395,6 +400,6 @@ export async function searchText(
     filesSearched: searched,
     ...(unreadable.length > 0 && { unreadable }),
     ...(truncated && { truncated: true as const }),
-    matches,
+    ...(matches.length > 0 && { matches }),
   };
 }

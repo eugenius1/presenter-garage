@@ -43,20 +43,24 @@ const INSTRUCTIONS = [
   "Their choices and notes are theirs: never tick, untick or note anything for them, and never edit a review folder's files.",
 ];
 
+let parent: string;
 let dir: string;
 let client: Client;
+let call: Awaited<ReturnType<typeof connect>>["call"];
 let tools: Tool[];
 
 beforeAll(async () => {
-  dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pg-shapes-")));
+  // The editing tools are listed only with a usable backup folder: one of its own, beside the workspace, not this computer's.
+  parent = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pg-shapes-")));
+  dir = path.join(parent, "Workspace");
   fs.mkdirSync(path.join(dir, "Libraries", "Default"), { recursive: true });
-  ({ client } = await connect(dir));
+  ({ client, call } = await connect(dir, { backupDir: path.join(parent, "Backups") }));
   ({ tools } = await client.listTools());
 });
 
 afterAll(async () => {
   await client?.close();
-  if (dir) fs.rmSync(dir, { recursive: true, force: true });
+  if (parent) fs.rmSync(parent, { recursive: true, force: true });
 });
 
 const tool = (name: string) => tools.find((t) => t.name === name)!;
@@ -106,6 +110,14 @@ describe("plan_edits' schema", () => {
       expect(slides.items!.anyOf!.map((s) => s.type), key).toEqual(["integer", "object"]);
       expect(Object.keys(slides.items!.anyOf![1].properties!), key).toEqual(["from", "to"]);
     }
+  });
+});
+
+describe("an answer about a workspace with nothing in it", () => {
+  // `call` holds each answer to `heldToShape()`, so an empty list said would fail it.
+  it("lists no folders, and finds no matches, rather than empty lists", async () => {
+    expect((await call("list_presentations")).json()).toEqual({ root: dir, total: 0 });
+    expect((await call("list_presentations", { text: "grace" })).json()).toEqual({ root: dir, filesSearched: 0 });
   });
 });
 

@@ -31,8 +31,10 @@ tool that pages. The command line's `--json` printed the same shapes, and
   the same absolute prefix on every entry is noise, and a relative path is
   what a person names a song by.
 - **Named fields, not rows; nothing that holds nothing.** Each value has its
-  name, and a property that would be `null`, `""` or `[]` is left out
-  (`lean()` in `packages/node/src/operations/lean.ts`), as is anything
+  name, and a property that would be `null` or `[]` is left out (`lean()`
+  in `packages/node/src/operations/lean.ts`); one that would be `""` is
+  left out by the code that builds it, since `lean()` keeps an empty string
+  (an empty line of a slide is a line). So is anything
   another field already says: a slide's group (`groups` lists its slides), a
   finding's tier (`totals` gives each rule's once), a macro's uuid unless
   another on its slide shares its name. Why: positional rows need a legend
@@ -78,7 +80,11 @@ listed under their file. A change that needs a bigger budget raises it in
 the same change, saying why.
 
 A model that needs a field now left out asks for it: `details: true` on
-list_presentations gives each file's size and dates, `out` gives everything.
+list_presentations gives each file's size and file system date, and
+filtering or sorting by use (`notUsedSince`, `usedSince`, `sort:
+"lastUsed"`) gives ProPresenter's own `lastUsed` and `lastModified`. `out`
+writes the same answer whole, unpaged, with nothing added: the same
+options decide what it holds.
 Structural changes in plan_edits' answer are their kind, the slide they are
 on where there is one, and a sentence; a model that needs more reads the
 presentation again, as the person's form shows them every change in full.

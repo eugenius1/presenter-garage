@@ -276,7 +276,8 @@ export function planView(plan: Plan, root: string, made: "asked" | "workedOut" |
         const { summary } = wordsFor("en").describeChange(change);
         changes.push(
           made === "again"
-            ? lean({ ...change, summary })
+            ? // A restyle's source presentation is said, as every path, relative to the workspace's root.
+              lean({ ...change, ...(change.kind === "applyStyle" && change.from !== undefined && { from: inRoot(root, change.from) }), summary })
             : { n, kind: change.kind, ...("slideIndex" in change && { slideIndex: change.slideIndex }), summary }
         );
         continue;
