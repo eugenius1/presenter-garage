@@ -5,7 +5,7 @@ import type { Lang } from "@presenter-garage/core/i18n/core";
 import type { Review } from "@presenter-garage/node/review";
 import type { PlannedFile } from "@presenter-garage/node/edits";
 import { summaryRequest } from "../review-tools";
-import { libraryNamed } from "../wording";
+import { librariesNamed, libraryNamed } from "../wording";
 
 /**
  * The one question asked before a review is written, said short enough to
@@ -99,5 +99,20 @@ describe("a presentation's library", () => {
     expect(libraryNamed(root, path.join(root, "Songs", "Advent", "Song.pro"))).toBe("Songs/Advent");
     expect(libraryNamed(root, path.join(root, "Songs", "Libraries", "Chants", "Song.pro"))).toBe("Songs/Libraries/Chants");
     expect(libraryNamed(root, path.join(root, "Song.pro"))).toBe("ProPresenter");
+  });
+
+  it("never says two libraries, or two presentations, by one name", () => {
+    expect(librariesNamed(root, [path.join(root, "Libraries", "Chants", "Song.pro"), path.join(root, "Chants", "Song.pro"), path.join(root, "Libraries", "Concert", "Song.pro")])).toEqual([
+      "Libraries/Chants",
+      "Chants",
+      "Concert",
+    ]);
+    const files = [
+      { ...song("Chants", "Song", 1), path: path.join(root, "Libraries", "Chants", "Advent", "Song.pro") },
+      { ...song("Chants", "Song", 2), path: path.join(root, "Libraries", "Chants", "Noël", "Song.pro") },
+    ];
+    expect(summaryRequest(review(files), new Set([1, 2])).message).toContain(
+      "in Chants (Libraries/Chants/Advent/Song and Libraries/Chants/Noël/Song)?"
+    );
   });
 });

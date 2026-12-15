@@ -11,7 +11,8 @@ import { openInBrowser } from "./loopback";
 import { reviewHost } from "./review-server";
 import { nextAfter, showPage } from "./show-page";
 import { wordsFor } from "@presenter-garage/core/lib/change-words";
-import { beforeWriting, libraryNamed, osLanguage } from "./wording";
+import { beforeWriting, librariesNamed, osLanguage } from "./wording";
+import { inRoot } from "@presenter-garage/node/operations/lean";
 
 /**
  * Choosing slide edits on a review page rather than in a form: the page
@@ -60,10 +61,15 @@ export function summaryRequest(review: Review, chosen: ReadonlySet<number>) {
   const open = changeNumbers(review.plan).filter((n) => !shut.has(n)).length;
   const openFiles = review.plan.files.filter((file) => file.edits.some(({ n }) => !shut.has(n)));
   const touched = review.plan.files.filter((f) => f.edits.some(({ n }) => chosen.has(n)));
-  const libraryOf = (file: (typeof touched)[number]) => libraryNamed(review.root, file.path);
-  const libraries = [...new Set(touched.map(libraryOf))];
+  const libraryOf = librariesNamed(
+    review.root,
+    touched.map((file) => file.path)
+  );
+  const libraries = [...new Set(libraryOf)];
   // A presentation's library said again only where the libraries alone do not tell which it is in.
-  const named = touched.map((file) => (libraries.length > 1 ? `${libraryOf(file)}/${file.name}` : file.name));
+  const said = touched.map((file, i) => (libraries.length > 1 ? `${libraryOf[i]}/${file.name}` : file.name));
+  // Two that would still read alike (one name in two folders of a library) are each said by their path in the workspace.
+  const named = said.map((name, i) => (said.indexOf(name) === said.lastIndexOf(name) ? name : inRoot(review.root, touched[i].path).replace(/\.pro$/i, "")));
   const { to, cloud, closed } = beforeWriting(touched, review, lang);
   const what = words.chosenIn({ chosen: chosen.size, changes: open, chosenPresentations: touched.length, presentations: openFiles.length });
   const where = libraries.length > 0 ? f(c.inLibraries, { libraries: words.list(libraries) }) : "";

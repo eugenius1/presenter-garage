@@ -46,11 +46,29 @@ export const writingTo = (files: readonly PlannedFile[]) => ({
  * or the workspace's own folder's name for a file straight inside it.
  */
 export function libraryNamed(root: string, file: string): string {
+  return libraryOf(root, file).name;
+}
+
+/** The library a file is in: the folder that is it, relative to the workspace, and its name as a person is told it. */
+function libraryOf(root: string, file: string): { folder: string; name: string } {
   const parts = path.relative(root, path.resolve(root, file)).split(path.sep);
   // Only the workspace's own `Libraries`: a folder of that name elsewhere, or inside a library, is just a folder.
-  if (parts[0] === "Libraries" && parts.length > 2) return parts[1];
+  if (parts[0] === "Libraries" && parts.length > 2) return { folder: `Libraries/${parts[1]}`, name: parts[1] };
   const folder = parts.slice(0, -1).join("/");
-  return folder || path.basename(root);
+  return { folder, name: folder || path.basename(root) };
+}
+
+/**
+ * The library each file is in, as `libraryNamed()` says it, but never one
+ * name for two: where two libraries would read the same (`Libraries/Chants`
+ * and a folder `Chants`), each is said by its folder relative to the
+ * workspace instead.
+ */
+export function librariesNamed(root: string, files: readonly string[]): string[] {
+  const of = files.map((file) => libraryOf(root, file));
+  const folders = new Map<string, Set<string>>();
+  for (const { folder, name } of of) folders.set(name, (folders.get(name) ?? new Set()).add(folder));
+  return of.map(({ folder, name }) => (folders.get(name)!.size > 1 ? folder || "." : name));
 }
 
 /** The workspace a plan was made in: its root, and its name as the session opened it. */
