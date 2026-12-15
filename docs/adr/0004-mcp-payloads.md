@@ -92,4 +92,4 @@ presentation again, as the person's form shows them every change in full.
 Every tool description is held to the same rule: it says what the tool does
 and what its answer holds, once, and leaves to the schema what a field
 takes. Trimming them took the tool list and the instructions from 46,901
-characters to about 40,600 (#153).
+characters to about 40,500 (#153).
