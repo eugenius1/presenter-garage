@@ -473,6 +473,8 @@ export const en = {
         attributeRanges:
           "a text box has formatting that cannot be moved with its text without guessing, so nothing was written",
         rolledBack: "another presentation in the same workspace could not be written, so none in it were",
+        notBackedUp:
+          "this file is not in the last backup, or has changed since it was taken, so it was not written: download a backup again",
         newContainer:
           "the change would copy something in this ProPresenter 22 document that cannot be copied exactly as it is, such as a value holding whole numbers of two kinds, so it was left alone",
         documentShape:

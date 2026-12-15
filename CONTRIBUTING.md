@@ -867,7 +867,12 @@ under `apps/web/src/tools/` owns everything specific to it, including its
 own file state, and its strings live under its own key in the dictionaries.
 A tool too big for one file keeps its pieces in a folder of its own name:
 `tools/presentations/` holds the Presentations tool's rows, its team's
-rules, its cards, and `useFixRun.ts`, the web app's one write path.
+rules, its cards, and where its folder comes from (`FolderSource` in
+`source.ts`): `bridgeSource()` for the desktop shell and the page the MCP
+server serves, and `browserSource()`, the web app's one write path, which
+`useFixRun.ts` runs. The tool asks a source what it can do (how it writes,
+whether it has a shell, whether it reads a ProPresenter 22 history) rather
+than which surface it is on.
 Shared analysis lives in `packages/core/src/lib/`, interface pieces the
 web app's tools share in `apps/web/src/components/`, and those another
 surface draws too in `packages/ui/`.

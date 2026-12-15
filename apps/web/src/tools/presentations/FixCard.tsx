@@ -1,15 +1,16 @@
-import type { DesktopBridge } from "@presenter-garage/core/lib/desktop";
 import { useI18n } from "../../i18n";
+import type { Shell, Writes } from "./source";
 import type { FixRun, Progress } from "./useFixRun";
 
 /**
  * The controls that write: select all or none, back up, save, or download
  * corrected copies where nothing can be written, and what the last run did.
+ * Which of them there are is what the folder's source writes (`Writes`).
  */
 export function FixCard({
   run,
-  bridge,
-  canWrite,
+  writes,
+  shell,
   cloud,
   isDatabase,
   chosenFiles,
@@ -18,9 +19,9 @@ export function FixCard({
   onSelectAll,
 }: {
   run: FixRun;
-  bridge: DesktopBridge | undefined;
-  /** Whether anything could be written back at all, before the reader chooses. */
-  canWrite: boolean;
+  writes: Writes;
+  /** The shell, which can show the folder its backups went into. */
+  shell: Pick<Shell, "showBackups"> | null;
   /** A ProPresenter Cloud workspace, whose every write comes with the warning that another computer's change can replace it. */
   cloud: boolean;
   /** Whether the folder is a ProPresenter 22 workspace. */
@@ -33,17 +34,21 @@ export function FixCard({
   const { t, f, plural } = useI18n();
   const p = t.tools.presentations;
   const nativeText = p.native;
-  const { backup, backedUp, outcomes, savedZip, fixError, running, progress, nativeRun, backupsUnshown } = run;
+  const { backup, backedUp, outcomes, savedZip, fixError, running, progress, lastRun, backupsUnshown } = run;
 
-  /** What the fix card says of saving, which depends on what this app can do with the folder. */
+  /** What the fix card says of saving, which depends on how the folder is written. */
   function fixWhy(): string {
-    if (bridge?.readOnly) return p.served.fixWhy;
-    if (bridge) {
-      return isDatabase ? `${nativeText.backupWhy} ${nativeText.closeProPresenter}` : nativeText.backupWhy;
+    switch (writes) {
+      case "none":
+        return p.served.fixWhy;
+      case "shell":
+        return isDatabase ? `${nativeText.backupWhy} ${nativeText.closeProPresenter}` : nativeText.backupWhy;
+      case "download":
+        return p.downloadFixedWhy;
+      case "page":
+        if (!backup) return `${plural(p.backupCount, chosenFiles)}. ${p.backupWhy}`;
+        return backedUp ? f(p.backupDone, { name: backup.name }) : p.backupStale;
     }
-    if (!canWrite) return p.downloadFixedWhy;
-    if (!backup) return `${plural(p.backupCount, chosenFiles)}. ${p.backupWhy}`;
-    return backedUp ? f(p.backupDone, { name: backup.name }) : p.backupStale;
   }
 
   const saved = outcomes?.filter((outcome) => !outcome.reason) ?? [];
@@ -53,14 +58,14 @@ export function FixCard({
     <div className="card">
       <h2>{p.fix}</h2>
       {/* Served, nothing is written here, so there is no backup to speak of: `fixWhy` says how changes are made. */}
-      {!bridge?.readOnly && <p className="sub">{p.fixHint}</p>}
+      {writes !== "none" && <p className="sub">{p.fixHint}</p>}
 
       <div className="editor-bar">
         <span className="editor-count">
           {plural(p.fixable, chosenLines)} {plural(p.inFilesFix, chosenFiles)}
         </span>
         <span className="spacer" />
-        {!bridge?.readOnly && (
+        {writes !== "none" && (
           <button
             className="btn"
             onClick={() => onSelectAll(anyExcluded)}
@@ -70,17 +75,18 @@ export function FixCard({
           </button>
         )}
 
-        {bridge?.readOnly ? null : bridge ? (
+        {writes === "shell" && (
           // No backup to take first: the shell makes one of every file
           // before it changes, and writes nothing if it cannot.
           <button
             className="btn primary"
-            onClick={() => void run.saveFixes()}
-            disabled={!canWrite || chosenLines === 0 || running}
+            onClick={() => void run.save()}
+            disabled={chosenLines === 0 || running}
           >
             {plural(p.applyFixes, chosenLines)}
           </button>
-        ) : canWrite ? (
+        )}
+        {writes === "page" && (
           <>
             <button
               className={backedUp ? "btn" : "btn primary"}
@@ -89,18 +95,20 @@ export function FixCard({
             >
               {p.downloadBackup}
             </button>
+            {/* Disabled until the backup covers the selection; the source refuses any file it does not cover even so. */}
             <button
               className="btn primary"
-              onClick={() => void run.saveFixes()}
+              onClick={() => void run.save()}
               disabled={!backedUp || chosenLines === 0 || running}
             >
               {plural(p.applyFixes, chosenLines)}
             </button>
           </>
-        ) : (
+        )}
+        {writes === "download" && (
           <button
             className="btn primary"
-            onClick={() => void run.downloadFixed()}
+            onClick={() => void run.save()}
             disabled={chosenLines === 0 || running}
           >
             {p.downloadFixed}
@@ -112,34 +120,34 @@ export function FixCard({
 
       {/* Guard 3 for a Cloud workspace: said beside the button that writes,
           every time, as the MCP server's confirmation says it. */}
-      {bridge && cloud && <p className="why warn-inline">{p.cloudWrite}</p>}
+      {cloud && <p className="why warn-inline">{p.cloudWrite}</p>}
 
       <p className="why">{fixWhy()}</p>
 
-      {nativeRun?.refused && (
+      {lastRun?.refused && (
         <p className="why warn-inline">
-          {nativeRun.refused.code === "failed"
-            ? f(p.runRefusals.failed, { detail: nativeRun.refused.detail })
-            : p.runRefusals[nativeRun.refused.code]}
+          {lastRun.refused.code === "failed"
+            ? f(p.runRefusals.failed, { detail: lastRun.refused.detail })
+            : p.runRefusals[lastRun.refused.code]}
         </p>
       )}
-      {nativeRun?.backupFolder && (
+      {lastRun?.backupFolder && (
         <div className="editor-bar" style={{ paddingTop: 0 }}>
-          <span className="editor-count">{f(nativeText.backedUpTo, { folder: nativeRun.backupFolder })}</span>
+          <span className="editor-count">{f(nativeText.backedUpTo, { folder: lastRun.backupFolder })}</span>
           <span className="spacer" />
           <button
             className="btn"
             onClick={() => {
               run.setBackupsUnshown(false);
               // Moved or removed since: the path above still says where they were.
-              bridge?.showBackups(nativeRun.backupFolder!).catch(() => run.setBackupsUnshown(true));
+              shell?.showBackups(lastRun.backupFolder!).catch(() => run.setBackupsUnshown(true));
             }}
           >
             {nativeText.showBackups}
           </button>
         </div>
       )}
-      {nativeRun?.backupFolder && backupsUnshown && <p className="why warn-inline">{nativeText.backupsUnshown}</p>}
+      {lastRun?.backupFolder && backupsUnshown && <p className="why warn-inline">{nativeText.backupsUnshown}</p>}
 
       {savedZip && <p className="why">{f(p.downloadedFixed, { name: savedZip })}</p>}
       {fixError && (

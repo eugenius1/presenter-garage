@@ -19,7 +19,7 @@ export interface LoadedRules {
  * `onAdopt` is told of every change, after the rules in use have changed:
  * the folder on screen is read again with them.
  */
-export function useTeamRules(bridge: DesktopBridge | undefined, onAdopt: (next: LoadedRules | null) => void) {
+export function useTeamRules(shell: Pick<DesktopBridge, "loadTeamRules"> | null, onAdopt: (next: LoadedRules | null) => void) {
   const { f, t } = useI18n();
   const p = t.tools.presentations;
 
@@ -69,7 +69,7 @@ export function useTeamRules(bridge: DesktopBridge | undefined, onAdopt: (next: 
     setProblems([]);
     setNote(null);
     try {
-      const found = await bridge!.loadTeamRules();
+      const found = await shell!.loadTeamRules();
       // Nothing written down is not a reason to start checking by the
       // defaults: the page stays as it was and says so.
       if (!found.markdown && !found.json) {
