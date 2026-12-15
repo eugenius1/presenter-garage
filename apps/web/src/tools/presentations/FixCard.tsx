@@ -119,8 +119,9 @@ export function FixCard({
       {progress && <ProgressBar progress={progress} />}
 
       {/* Guard 3 for a Cloud workspace: said beside the button that writes,
-          every time, as the MCP server's confirmation says it. */}
-      {cloud && <p className="why warn-inline">{p.cloudWrite}</p>}
+          every time, whole -- with no heading here saying Cloud, unlike the
+          MCP server's confirmation, which says the rest after one. */}
+      {cloud && <p className="why warn-inline">{`${p.cloudIntro} ${p.cloudWrite}`}</p>}
 
       <p className="why">{fixWhy()}</p>
 

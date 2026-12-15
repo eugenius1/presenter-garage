@@ -1,7 +1,7 @@
 import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { z } from "zod";
 import {
   CATALOGUE,
+  countOf,
   OUT,
   outFolder,
   PAGE,
@@ -9,7 +9,7 @@ import {
   SWITCHED,
   writesWorkspace,
   writeWhole,
-  type AnyOperation,
+  whole,
   type OperationContext,
 } from "@presenter-garage/node/operations/catalogue";
 import type { WorkspaceSession } from "@presenter-garage/node/session";
@@ -37,7 +37,7 @@ const READS = { readOnlyHint: true, idempotentHint: true, openWorldHint: false }
 const WRITES = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
 const APPLIES = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false } as const;
 
-const OFFSET = z.number().int().min(0).optional().describe("Where in the list to start: 0, or a page's `page.next`.");
+const OFFSET = whole().optional().describe("Where in the list to start: 0, or a page's `page.next`.");
 
 /**
  * How long the pages after the first are answered from the reading the first
@@ -46,30 +46,54 @@ const OFFSET = z.number().int().min(0).optional().describe("Where in the list to
  */
 const PAGES_KEPT_MS = 10 * 60 * 1000;
 
-/** What a growing answer's description adds: how it is paged, and with `out`, written whole. */
-function growing(operation: AnyOperation): string {
-  const { keys, page = PAGE } = operation.grows!;
-  const lists = keys.map((key) => `\`${key}\``).join(" or ");
-  return (
-    ` Answers ${page} of ${lists} at a time, from \`offset\`; \`page\` says how many there are, and its \`next\`, ` +
-    "when there are more, is the offset to read on from. The first page is read afresh; the ones after it, asked with the " +
-    "same arguments, come from that same reading for a few minutes. With `out` instead, nothing is paged: the whole " +
-    "answer is written to a new folder inside it, and the answer says where, with counts. Prefer it for a whole " +
-    "workspace: the lyrics stay on disk."
-  );
-}
+/**
+ * How a growing answer is paged, and with `out` written whole: said once,
+ * in the server's instructions, rather than on every tool that grows. Each
+ * such tool's `offset` and `out` say where to look.
+ */
+export const PAGING =
+  "A tool that takes `offset` answers its list a page at a time, from `offset`, a list grouped by folder or file " +
+  "paged by the entries in each; `page` says how many there are, and its `next`, when there are more, is the offset " +
+  "to read on from. Pages after the first, asked with the same arguments, come from the first's reading for a few " +
+  "minutes. With `out` instead, the whole answer is written to a new folder inside it, and the answer says where, " +
+  "with counts.";
 
-/** One page of the first list `keys` names in `result`, and where the list goes on. */
-function paged(result: unknown, keys: readonly string[], offset: number, size: number): unknown {
+/**
+ * One page of the first list `keys` names in `result`, and where the list
+ * goes on. A list whose entries hold their own lists, under the key `items`
+ * names for it, is paged by those: an entry cut by a page is answered with
+ * the part of its list on that page.
+ */
+function paged(result: unknown, keys: readonly string[], offset: number, size: number, items: Readonly<Record<string, string>> = {}): unknown {
   if (typeof result !== "object" || result === null) return result;
   const record = result as Record<string, unknown>;
   const key = keys.find((k) => Array.isArray(record[k]));
-  if (!key) return result;
+  // A list that holds nothing is left out of an answer: past its end all the same.
+  if (!key) {
+    if (offset > 0) throw new UserError(`There are only 0: offset ${offset} is past the end.`);
+    return result;
+  }
   const all = record[key] as unknown[];
-  if (offset > 0 && offset >= all.length) throw new UserError(`There are only ${all.length}: offset ${offset} is past the end.`);
-  const page = all.slice(offset, offset + size);
-  const next = offset + page.length < all.length ? offset + page.length : undefined;
-  return { ...record, [key]: page, page: { offset, shown: page.length, total: all.length, ...(next !== undefined && { next }) } };
+  const inner = items[key];
+  const total = countOf(all, inner);
+  if (offset > 0 && offset >= total) throw new UserError(`There are only ${total}: offset ${offset} is past the end.`);
+  let page: unknown[];
+  if (inner === undefined) page = all.slice(offset, offset + size);
+  else {
+    page = [];
+    let at = 0;
+    for (const entry of all as Record<string, unknown[]>[]) {
+      const own = entry[inner] ?? [];
+      const from = Math.max(offset - at, 0);
+      const to = Math.min(offset + size - at, own.length);
+      if (from < to) page.push({ ...entry, [inner]: own.slice(from, to) });
+      at += own.length;
+      if (at >= offset + size) break;
+    }
+  }
+  const shown = Math.min(size, total - offset);
+  const next = offset + shown < total ? offset + shown : undefined;
+  return { ...record, [key]: page, page: { offset, shown, total, ...(next !== undefined && { next }) } };
 }
 
 /**
@@ -100,7 +124,7 @@ export function registerOperations(
       operation.name,
       {
         title: operation.title,
-        description: operation.description + (operation.grows ? growing(operation) : ""),
+        description: operation.description,
         inputSchema: {
           ...operation.input,
           ...(operation.grows && { offset: OFFSET, out: OUT.optional() }),
@@ -118,12 +142,12 @@ export function registerOperations(
             const at = await session.get();
             const key = `${operation.name}:${at.serial}:${JSON.stringify(rest)}`;
             const last = offset > 0 ? kept.get(key) : undefined;
-            if (last) return paged(last.result, operation.grows.keys, offset, operation.grows.page ?? PAGE);
+            if (last) return paged(last.result, operation.grows.keys, offset, operation.grows.page ?? PAGE, operation.grows.items);
             const result = await run(rest, signal);
             // Switched while it was read, it could be either workspace's: kept under neither, nor given.
             if (!readIn(session, at).stillOpen()) throw new UserError(SWITCHED);
             kept.set(key, { at: now, result });
-            return paged(result, operation.grows.keys, offset, operation.grows.page ?? PAGE);
+            return paged(result, operation.grows.keys, offset, operation.grows.page ?? PAGE, operation.grows.items);
           }
           if (operation.writeOut) return operation.writeOut(rest, context(signal), given);
           // Refused before the whole workspace is read for it, and kept out of the workspace that was read: one
@@ -131,7 +155,7 @@ export function registerOperations(
           outFolder(given);
           const read = readIn(session, await session.get());
           const result = (await run(rest, signal)) as Record<string, unknown>;
-          return writeWhole(operation.name, operation.grows.keys, result, given, read);
+          return writeWhole(operation.name, operation.grows.keys, result, given, read, [], operation.grows.items);
         })
     );
     if (operation.editing) editing.push(tool);

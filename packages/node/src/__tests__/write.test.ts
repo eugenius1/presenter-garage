@@ -175,4 +175,10 @@ describe("openBackupDir", () => {
     // Refused before it was made, so nothing is left behind in the workspace.
     expect(fs.existsSync(path.join(library, "Backups"))).toBe(false);
   });
+
+  it("says why it cannot make the folder, as where a file stands in its way", async () => {
+    const blocked = path.join(path.dirname(backups), "a file");
+    fs.writeFileSync(blocked, "");
+    await expect(openBackupDir(path.join(blocked, "Backups"), roots)).rejects.toThrow(/^Could not create the backup folder .*: (ENOTDIR|EEXIST)/);
+  });
 });

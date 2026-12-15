@@ -30,7 +30,7 @@ import { decodePresentation, encodePresentation, slidesInOrder, textBoxRanges } 
 import { syntheticPresentationFile } from "@presenter-garage/core/lib/__tests__/synthetic";
 import { findPresentations, openRoots, readFoundFile, readWorkspaceFile, resolveInRoots } from "@presenter-garage/node/workspace";
 import { parseArgs } from "../args";
-import { connect, byFile } from "./connect";
+import { connect, byFile, listedIn } from "./connect";
 import { planSlideEdits, PlanStore } from "../edits";
 import { applyPlan } from "@presenter-garage/node/edits";
 import { checkMediaBin } from "@presenter-garage/node/operations/playlists";
@@ -200,30 +200,32 @@ describe("the tools offered", () => {
 
 describe("list_presentations", () => {
   it("lists .pro files, skipping hidden files and symlinks", async () => {
-    const { presentations } = (await call("list_presentations")).json();
-    const names = presentations.map((p: { name: string }) => p.name);
-    expect(names).toContain("Checked Song");
-    expect(names).toContain("Sainte Cène");
-    expect(names).not.toContain("._Checked Song");
-    expect(names).not.toContain("escape");
-    expect(presentations[0].library).toBe("Default");
+    const listing = (await call("list_presentations")).json();
+    expect(listing.root).toBe(library);
+    const names = listedIn(listing).map((p) => p.file);
+    expect(names).toContain("Checked Song.pro");
+    expect(names).toContain("Sainte Cène.pro");
+    expect(names).not.toContain("._Checked Song.pro");
+    expect(names).not.toContain("escape.pro");
+    // Each folder said once, relative to the workspace, and its presentations by file name alone.
+    expect(listing.folders[0]).toEqual({ folder: "Libraries/Default", presentations: expect.arrayContaining(["Checked Song.pro"]) });
   });
 
   it("filters ignoring case and accents", async () => {
-    const { presentations } = (await call("list_presentations", { query: "cene" })).json();
-    expect(presentations.map((p: { name: string }) => p.name)).toEqual(["Sainte Cène"]);
+    const listing = (await call("list_presentations", { query: "cene" })).json();
+    expect(listing.folders).toEqual([{ folder: "Libraries/Default", presentations: ["Sainte Cène.pro"] }]);
   });
 
   it("answers the pages after the first from the first's reading, and reads afresh for a first page", async () => {
     const first = (await call("list_presentations", { query: "song" })).json();
-    expect(first.presentations.map((p: { name: string }) => p.name)).toEqual(["Checked Song"]);
+    expect(listedIn(first).map((p) => p.file)).toEqual(["Checked Song.pro"]);
     const added = path.join(library, "Libraries", "Default", "Another Song.pro");
     fs.writeFileSync(added, syntheticTextPresentation("Another Song"));
     try {
       // The same reading: the song added since is not slipped in between pages.
       expect((await call("list_presentations", { query: "song", offset: 1 })).text).toMatch(/There are only 1: offset 1 is past the end/);
       const again = (await call("list_presentations", { query: "song" })).json();
-      expect(again.presentations.map((p: { name: string }) => p.name)).toEqual(["Another Song", "Checked Song"]);
+      expect(listedIn(again).map((p) => p.file)).toEqual(["Another Song.pro", "Checked Song.pro"]);
       expect(again.page).toEqual({ offset: 0, shown: 2, total: 2 });
       expect(again.total).toBe(2);
     } finally {
@@ -240,11 +242,14 @@ describe("read_presentation", () => {
     expect(doc.emptyTextBoxes).toBe(1);
 
     const first = doc.slides[0];
-    expect(first).toMatchObject({ slideIndex: 0, label: "Clean", group: "Verse" });
+    expect(first).toMatchObject({ slideIndex: 0, label: "Clean" });
+    // Its group is said once, by the group's own list of slides.
+    expect(first.group).toBeUndefined();
+    expect(doc.groups.find((g: { name: string }) => g.name === "Verse").slides).toContain(0);
     expect(first.textBoxes[0]).toEqual({ boxIndex: 0, lines: ["A tidy line", "And another"] });
     // A slide whose only box is an empty placeholder is still listed, with no boxes.
     expect(doc.slides).toHaveLength(doc.slideCount);
-    expect(doc.slides.find((s: { label: string }) => s.label === "Empty").textBoxes).toEqual([]);
+    expect(doc.slides.find((s: { label: string }) => s.label === "Empty").textBoxes).toBeUndefined();
   });
 
   it("gives each slide's group and macros, a non-breaking space escaped where a reader sees it", async () => {
@@ -252,15 +257,17 @@ describe("read_presentation", () => {
     const result = await callOwn("read_presentation", { path: "Libraries/Chants/Macro Song.pro" });
     await own.close();
     // Visible in the text a model reads, and the very character once parsed.
-    expect(result.text).toContain('"group":"Couplet\\u00a01"');
+    expect(result.text).toContain('"name":"Couplet\\u00a01"');
     expect(result.text).not.toContain("\u00a0");
-    const { slides } = result.json();
-    expect(slides[0]).toMatchObject({ group: "Couplet\u00a01", macros: [{ name: "Bienvenue", uuid: MACROS.bienvenue.uuid }] });
+    const { slides, groups } = result.json();
+    expect(groups[0]).toMatchObject({ name: "Couplet\u00a01", slides: expect.arrayContaining([0]) });
+    // A macro by the name an edit names it by, and its uuid, which matches it to the configured list.
+    expect(slides[0]).toMatchObject({ macros: [{ name: "Bienvenue", uuid: expect.any(String) }] });
     expect(slides[3].macros).toEqual([
-      { name: "Louange", uuid: MACROS.louange.uuid },
-      { name: "Lumières", uuid: MACROS.lumieres.uuid, disabled: true },
+      { name: "Louange", uuid: "09ca4bc0-0000-4000-8000-000000000002" },
+      { name: "Lumières", uuid: "f94ec992-0000-4000-8000-000000000003", disabled: true },
     ]);
-    expect(slides[5].macros).toEqual([]);
+    expect(slides[5].macros).toBeUndefined();
   });
 
   it("names a chord chart for what it is", async () => {
@@ -317,13 +324,13 @@ describe("read_configuration", () => {
     await own.close();
     expect(result.text).toContain('"name":"Couplet\\u00a01"');
     const answer = result.json();
-    expect(answer.groupsPath).toBe(path.join(church, "Configuration", "Groups"));
+    expect(answer.groupsPath).toBe("Configuration/Groups");
     expect(answer.groups.map((g: { name: string }) => g.name)).toEqual(CONFIGURED_GROUPS.map((g) => g.name));
     expect(answer.groups[0]).toEqual({ name: "Couplet\u00a01", uuid: CONFIGURED_GROUPS[0].uuid.string, color: "rgb(0,102,204)" });
     expect(answer.macros).toEqual([
       { ...MACROS.bienvenue, collections: ["Default Collection"] },
       { ...MACROS.louange, collections: ["Default Collection", "Louange"] },
-      { ...MACROS.lumieres, collections: [] },
+      MACROS.lumieres,
     ]);
     expect(answer.unreadable).toBeUndefined();
   });
@@ -334,7 +341,7 @@ describe("read_configuration", () => {
     fs.writeFileSync(path.join(other, "Configuration", "Groups"), "not a protobuf \xff\xff");
     const { client: one, call: callOne } = await connect(other);
     const answer = (await callOne("read_configuration")).json();
-    expect(answer.groups).toEqual([]);
+    expect(answer.groups).toBeUndefined();
     expect(answer.unreadable.groups).toBeTruthy();
     expect(answer.unreadable.macros).toMatch(/Configuration\/Macros/);
     await one.close();
@@ -352,8 +359,13 @@ describe("read_configuration", () => {
 describe("list_presentations with text", () => {
   it("finds a line ignoring case and accents, and reports what it could not read", async () => {
     const result = (await call("list_presentations", { text: "TIDY" })).json();
+    expect(result.root).toBe(library);
     expect(result.matches).toHaveLength(2);
-    expect(result.matches[0]).toMatchObject({ slideIndex: 0, boxIndex: 0, lineIndex: 0, text: "A tidy line" });
+    // Grouped by file, the file said once, relative to the workspace.
+    expect(result.matches[0]).toEqual({
+      path: "Libraries/Default/Checked Song.pro",
+      lines: [expect.objectContaining({ slideIndex: 0, boxIndex: 0, lineIndex: 0, text: "A tidy line" })],
+    });
     expect(result.unreadable.map((p: string) => path.basename(p))).toEqual(
       can.lock ? ["Chords.pro", "Locked.pro"] : ["Chords.pro"]
     );
@@ -363,7 +375,7 @@ describe("list_presentations with text", () => {
     const first = (await call("list_presentations", { text: "tidy" })).json();
     expect(first.page).toEqual({ offset: 0, shown: 2, total: 2 });
     // Every file was searched: the page cuts the answer, never the search.
-    expect(first.truncated).toBe(false);
+    expect(first.truncated).toBeUndefined();
     expect(first.filesSearched).toBe(can.lock ? 5 : 4);
     const second = (await call("list_presentations", { text: "tidy", offset: 1 })).json();
     expect(second.matches).toEqual([first.matches[1]]);
@@ -408,7 +420,11 @@ describe("check_presentations", () => {
   it("gives the same findings as the browser tool", async () => {
     const result = (await call("check_presentations", { path: "Libraries/Default/Checked Song.pro" })).json();
     expect(result.filesChecked).toBe(1);
-    expect(result.totals).toMatchObject({ "leading-trailing-space": 2, "blank-line": 1, "repeated-space": 1 });
+    expect(result.totals).toMatchObject({
+      "leading-trailing-space": { breaks: 2 },
+      "blank-line": { breaks: 1 },
+      "repeated-space": { breaks: 1 },
+    });
     // With no rules.json anywhere it looked, the default text checks ran, and it says so.
     expect(result.rules).toMatchObject({ defaulted: true });
     expect(result.notes).toEqual([expect.stringContaining("only the default text checks ran")]);
@@ -493,7 +509,7 @@ describe("resolveInRoots", () => {
     const song = path.join(library, "Libraries", "Default", "Checked Song.pro");
     await expect(resolveInRoots([library], "Default/Checked Song.pro")).resolves.toBe(song);
     await expect(resolveInRoots([library], "Checked Song.pro")).resolves.toBe(song);
-    expect((await call("read_presentation", { path: "Default/Checked Song.pro" })).json().path).toBe(song);
+    expect((await call("read_presentation", { path: "Default/Checked Song.pro" })).json().name).toBe("Checked Song");
   });
 
   it("names every library holding a path that leaves its library out, for the caller to choose", async () => {
@@ -677,7 +693,8 @@ describe("what a presentation records about itself", () => {
       notes: "Capo 2 pour la chorale",
       ccli: { songTitle: "Recent", author: "Someone", songNumber: 1234567, copyrightYear: 2019 },
       musicKey: { original: "G", user: "A" },
-      arrangements: [{ name: "Dimanche", groups: ["Couplet", "Refrain", null] }],
+      // A group the arrangement names but the file no longer has is counted, not listed as nothing.
+      arrangements: [{ name: "Dimanche", groups: ["Couplet", "Refrain"], missing: 1 }],
       savedBy: { appVersion: "21.4.2", platform: "WINDOWS" },
     });
     expect(doc.fileModified).toEqual(expect.any(String));
@@ -689,32 +706,39 @@ describe("what a presentation records about itself", () => {
     for (const key of ["lastUsed", "lastModified", "category", "notes", "ccli", "musicKey", "savedBy"]) {
       expect(doc[key]).toBeUndefined();
     }
-    expect(doc.arrangements).toEqual([]);
+    expect(doc.arrangements).toBeUndefined();
   });
 
   it("lists without opening any file unless asked about use", async () => {
-    const { presentations, unreadable } = await list();
+    const plain = await list();
+    expect(plain.unreadable).toBeUndefined();
+    // Names only, unless asked for more.
+    expect(plain.folders[0].presentations).toEqual(expect.arrayContaining(["Never.pro", "Old.pro", "Recent.pro"]));
+    const { unreadable, ...detailed } = await list({ details: true });
     expect(unreadable).toBeUndefined();
-    for (const p of presentations) {
+    for (const p of listedIn(detailed)) {
       expect(p.fileModified).toEqual(expect.any(String));
       expect(p).not.toHaveProperty("lastUsed");
     }
   });
 
   it("finds what has not been shown since a date, never-shown included", async () => {
-    const { presentations, unreadable } = await list({ notUsedSince: "2025-01-01" });
-    expect(presentations.map((p: { name: string }) => p.name).sort()).toEqual(["Never", "Old"]);
-    expect(presentations.find((p: { name: string }) => p.name === "Never").lastUsed).toBeNull();
+    const answer = await list({ notUsedSince: "2025-01-01" });
+    const presentations = listedIn(answer);
+    expect(presentations.map((p) => p.file).sort()).toEqual(["Never.pro", "Old.pro"]);
+    // Never shown: no `lastUsed` at all.
+    expect(presentations.find((p) => p.file === "Never.pro")).not.toHaveProperty("lastUsed");
+    const { unreadable } = answer;
     // A file it could not decode is said so, not quietly counted as unused.
     expect(unreadable.map((f: string) => path.basename(f))).toEqual(["Chords.pro"]);
   });
 
   it("finds what has been shown since a date, most recent first", async () => {
     const recent = await list({ usedSince: "2025-01-01" });
-    expect(recent.presentations.map((p: { name: string }) => p.name)).toEqual(["Recent"]);
+    expect(listedIn(recent).map((p) => p.file)).toEqual(["Recent.pro"]);
 
     const sorted = await list({ sort: "lastUsed" });
-    expect(sorted.presentations.map((p: { name: string }) => p.name)).toEqual(["Recent", "Old", "Never"]);
+    expect(listedIn(sorted).map((p) => p.file)).toEqual(["Recent.pro", "Old.pro", "Never.pro"]);
   });
 
   it("refuses a date it cannot read", async () => {
@@ -816,16 +840,17 @@ describe("playlists and themes", () => {
 
   it("reads a service from Playlists/Library, entries in order", async () => {
     const result = await json("read_playlists");
-    expect(result.path).toBe(path.join(show, "Playlists", "Library"));
+    expect(result.root).toBe(show);
+    expect(result.path).toBe("Playlists/Library");
     expect(result.playlists).toEqual([
       {
         path: "Sunday",
         uuid: expect.any(String),
         items: [
           { kind: "header", name: "Chants" },
-          { kind: "presentation", name: "Checked Song", file: song() },
+          { kind: "presentation", name: "Checked Song", file: "Libraries/Default/Checked Song.pro" },
           // A media entry is the media bin's cue, under the bin's own name.
-          { kind: "media", name: "Rose Gradient", file: path.join(show, "Media", "Assets", "rose-gradient.jpg") },
+          { kind: "media", name: "Rose Gradient", file: "Media/Assets/rose-gradient.jpg" },
         ],
       },
     ]);
@@ -841,7 +866,7 @@ describe("playlists and themes", () => {
     fs.renameSync(song(), aside);
     try {
       const entry = (await json("read_playlists")).playlists[0].items[1];
-      expect(entry).toEqual({ kind: "presentation", missing: true, lastKnownName: "Checked Song", file: song() });
+      expect(entry).toEqual({ kind: "presentation", missing: true, lastKnownName: "Checked Song", file: "Libraries/Default/Checked Song.pro" });
     } finally {
       fs.renameSync(aside, song());
     }
@@ -852,7 +877,7 @@ describe("playlists and themes", () => {
     fs.chmodSync(folder, 0o600);
     try {
       const entry = (await json("read_playlists")).playlists[0].items[1];
-      expect(entry).toMatchObject({ kind: "presentation", name: "Checked Song", file: song() });
+      expect(entry).toMatchObject({ kind: "presentation", name: "Checked Song", file: "Libraries/Default/Checked Song.pro" });
       expect(entry).not.toHaveProperty("missing");
     } finally {
       fs.chmodSync(folder, 0o755);
@@ -866,7 +891,7 @@ describe("playlists and themes", () => {
     try {
       const entry = (await json("read_playlists", { path: copy })).playlists[0].items[1];
       // From the entry's absolute_string, not two folders up from the copy.
-      expect(entry.file).toBe(song());
+      expect(entry.file).toBe("Libraries/Default/Checked Song.pro");
     } finally {
       fs.rmSync(path.join(show, "Backups"), { recursive: true, force: true });
     }
@@ -891,7 +916,7 @@ describe("playlists and themes", () => {
     fs.writeFileSync(file, encodeDocument(service));
     try {
       const items = (await json("read_playlists", { path: file })).playlists[0].items;
-      expect(items.find((i: any) => i.kind === "presentation").file).toBe(song());
+      expect(items.find((i: any) => i.kind === "presentation").file).toBe("Libraries/Default/Checked Song.pro");
     } finally {
       fs.rmSync(file);
     }
@@ -903,7 +928,7 @@ describe("playlists and themes", () => {
     const outer = await connect(above);
     try {
       const entry = (await outer.call("read_playlists", {})).json().playlists[0].items[1];
-      expect(entry.file).toBe(path.join(above, "ProPresenter", "Libraries", "Default", "Checked Song.pro"));
+      expect(entry.file).toBe(path.posix.join("ProPresenter", "Libraries", "Default", "Checked Song.pro"));
       expect((await outer.call("read_presentation", { path: entry.file })).json().name).toBe("Checked Song");
     } finally {
       await outer.client.close();
@@ -923,14 +948,14 @@ describe("playlists and themes", () => {
     expect(themes).toEqual([
       {
         name: "White",
-        path: path.join(show, "Themes", "White", "Theme"),
+        path: "Themes/White/Theme",
         styles: [
           { styleIndex: 0, name: "Lyrics", textBoxes: 1 },
           { styleIndex: 1, name: "Blank", textBoxes: 0 },
         ],
       },
     ]);
-    expect(unreadable).toEqual([expect.objectContaining({ path: path.join(show, "Themes", "Broken", "Theme") })]);
+    expect(unreadable).toEqual([expect.objectContaining({ path: "Themes/Broken/Theme" })]);
   });
 
   it.skipIf(!can.symlink)("does not list themes a symlinked Themes folder leads out to", async () => {
@@ -938,7 +963,7 @@ describe("playlists and themes", () => {
     fs.symlinkSync(path.join(show, "Themes"), path.join(root, "Themes"));
     const linked = await connect(root);
     try {
-      expect((await linked.call("list_themes", {})).json()).toEqual({ themes: [], unreadable: [] });
+      expect((await linked.call("list_themes", {})).json()).toEqual({ root });
     } finally {
       await linked.client.close();
       fs.rmSync(root, { recursive: true, force: true });
@@ -950,7 +975,8 @@ describe("playlists and themes", () => {
     const result = await json("check_presentations", { path: song(), rules: { version: 1, rules: [rule] } });
     const findings = result.files[0].findings;
     expect(findings).toHaveLength(1);
-    expect(findings[0]).toMatchObject({ rule: "white", detail: { kind: "slideStyle", theme: "White", style: "Lyrics" } });
+    expect(findings[0]).toMatchObject({ rule: "white" });
+    expect(findings[0]).not.toHaveProperty("detail");
     expect(findings[0].message).toMatch(/^Not the look of the style "Lyrics": /);
   });
 
@@ -1021,7 +1047,8 @@ describe("editing slide text", () => {
     const before = fs.readFileSync(file);
     const planned = await plan([{ boxIndex: 0, lineIndex: 0, text: "A tidier line" }]);
     expect(planned.files[0].lines).toEqual([
-      expect.objectContaining({ n: 1, slideIndex: 0, group: "Verse", before: "A tidy line", after: "A tidier line" }),
+      // What it would read is the text asked for, so it is not said again.
+      { n: 1, slideIndex: 0, before: "A tidy line" },
     ]);
     expect(fs.readFileSync(file)).toEqual(before);
   });
@@ -1032,11 +1059,12 @@ describe("editing slide text", () => {
       { boxIndex: 6, lineIndex: 2, text: "(bis)", insert: "after" },
       { boxIndex: 6, lineIndex: 0, text: "Refrain", insert: "before" },
     ]);
-    // In reading order, each saying which side of which line it goes, with no line before it.
-    expect(planned.files[0].lines.map((l: Record<string, unknown>) => [l.n, l.lineIndex, l.insert, l.before, l.after])).toEqual([
-      [1, 0, "before", null, "Refrain"],
-      [2, 0, "after", null, "Que ton nom,"],
-      [3, 2, "after", null, "(bis)"],
+    // In reading order, each saying which side of which line it goes and what it adds, with no line before it:
+    // the words tell apart two added beside one line.
+    expect(planned.files[0].lines.map((l: Record<string, unknown>) => [l.n, l.insert, l.after, l.before])).toEqual([
+      [1, "before", "Refrain", undefined],
+      [2, "after", "Que ton nom,", undefined],
+      [3, "after", "(bis)", undefined],
     ]);
 
     reply = () => ({ action: "accept", content: { line1: true, line2: true, line3: false } });
@@ -1306,7 +1334,7 @@ describe("editing slide text", () => {
     const before = fs.readFileSync(file);
     reply = () => ({ action: "decline" });
     const { planId } = await plan([{ boxIndex: 0, lineIndex: 0, text: "Nope" }]);
-    expect((await edit("apply_edits", { planId })).json()).toEqual({ answer: "decline", files: [], next: expect.stringContaining("plan again with `review`") });
+    expect((await edit("apply_edits", { planId })).json()).toEqual({ answer: "decline", next: expect.stringContaining("plan again with `review`") });
     expect(fs.readFileSync(file)).toEqual(before);
     expect(fs.existsSync(backups)).toBe(false);
 

@@ -714,6 +714,7 @@ as in step 2 above.
   updates the names there and here in the same change.
 - **Commit messages are prose.** Explain the reasoning and what went wrong, not
   a changelog line.
+- **MCP answers and the command line's JSON are lean**: grouped by file, paths relative to one `root`, nothing that holds nothing, nothing the call sent said back ([ADR 0004](docs/adr/0004-mcp-payloads.md)).
 
 Coding agents have a few rules of their own — attribution, and what must never
 be committed or overwritten. Those live in [AGENTS.md](AGENTS.md), which Claude
@@ -888,8 +889,10 @@ every surface, with its name, what it takes (zod), what it may touch
 last two may write into a workspace, `writesWorkspace()`),
 whether it is part of editing, and the lists in its answer that grow with the
 workspace. `tools.ts` makes a tool of each, with its hints, and pages a
-growing list (100 at a time from `offset`, or with `out` the whole answer
-written to a file and answered with counts); `--workspace-read-only` offers
+growing list (100 at a time from `offset`, a list grouped by file paged by
+the entries inside it, `grows.items`; or with `out` the whole answer
+written to a file and answered with counts), how paging works said once in
+the server's instructions (`PAGING`); `--workspace-read-only` offers
 nothing that may write into a workspace, and everything that writes only
 outside every workspace, `out` and `save_rules` included. What only the server can
 do is its own: `switch_workspace` (`workspace-tools.ts`), `apply_edits`

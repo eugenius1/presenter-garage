@@ -1,3 +1,4 @@
+import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { ClientCapabilities } from "@modelcontextprotocol/sdk/types.js";
@@ -8,10 +9,70 @@ import { createServer, type ServerOptions } from "../server";
 /** What a test starts a server with: the server's options, and the session's. */
 export type TestOptions = ServerOptions & SessionOptions;
 
-/** Call a tool and unwrap its one text answer. */
-export async function callTool(client: Client, name: string, args: Record<string, unknown> = {}) {
+/**
+ * Where an answer may say back a string the call sent: the workspace's
+ * root, said once, and a `path` naming the file an entry is about.
+ * `insert` is one of two words, which a line added says it was; and that
+ * line's `after`, its words, so two added beside one line can be told apart.
+ */
+const SAID_AGAIN = new Set(["root", "path", "insert"]);
+
+/** Where an answer names a folder of its own outside the workspace, though a test may put one inside another workspace. */
+const ITS_OWN = new Set(["backupDir", "backupFolder", "backup"]);
+
+/**
+ * What every answer in the suite is held to (docs/adr/0004-mcp-payloads.md):
+ * nothing that holds nothing (an empty string, an empty list or null; an
+ * empty line in a list of lines is a line), no absolute path inside the
+ * workspace (said relative to its `root`), and no string the call sent in
+ * said back, but where `SAID_AGAIN` allows it or as an added line's `after`. The rules the call tried are
+ * its own data, so what a finding names of them is not counted.
+ */
+export function heldToShape(name: string, args: Record<string, unknown>, answer: unknown, roots: readonly string[]): string[] {
+  // A team's rules.json is handed over whole, for the model to compile anew, and its files are where the team keeps them.
+  if (name === "read_rules" || name === "save_rules") return [];
+  const wrong: string[] = [];
+  const sent = new Set<string>();
+  const collect = (value: unknown, key?: string) => {
+    if (key === "rules") return;
+    if (typeof value === "string") sent.add(value);
+    else if (value && typeof value === "object") for (const [k, v] of Object.entries(value)) collect(v, Array.isArray(value) ? key : k);
+  };
+  collect(args);
+  const inside = (text: string) => roots.some((root) => text.startsWith(`${root}${path.sep}`));
+  const walk = (value: unknown, at: string, key: string | undefined, inList: boolean, again = false) => {
+    if (value === null) wrong.push(`${at} is null`);
+    else if (value === "" && !inList) wrong.push(`${at} is an empty string`);
+    else if (Array.isArray(value)) {
+      if (value.length === 0) wrong.push(`${at} is an empty list`);
+      value.forEach((item, i) => walk(item, `${at}[${i}]`, key, true));
+    } else if (typeof value === "object") {
+      const added = "insert" in value;
+      for (const [k, v] of Object.entries(value)) walk(v, `${at}.${k}`, k, false, added && k === "after");
+    }
+    else if (typeof value === "string") {
+      if (inside(value) && !ITS_OWN.has(key ?? "")) wrong.push(`${at} is an absolute path inside the workspace: ${value}`);
+      if (sent.has(value) && !again && !SAID_AGAIN.has(key ?? "") && !roots.includes(value)) wrong.push(`${at} says back what the call sent: ${value}`);
+    }
+  };
+  walk(answer, name, undefined, false);
+  return wrong;
+}
+
+/**
+ * Call a tool and unwrap its one text answer, held to `heldToShape()` on
+ * the way: the roots of the workspaces open as the call began and ended,
+ * when `roots` gives them.
+ */
+export async function callTool(client: Client, name: string, args: Record<string, unknown> = {}, roots?: () => (string | undefined)[]) {
+  const before = roots?.() ?? [];
   const result = await client.callTool({ name, arguments: args });
   const text = (result.content as { type: string; text: string }[])[0].text;
+  if (!result.isError && roots) {
+    const open = [...before, ...roots()].filter((root): root is string => root !== undefined);
+    const wrong = heldToShape(name, args, JSON.parse(text), open);
+    if (wrong.length > 0) throw new Error(`${name}'s answer is not lean:\n${wrong.join("\n")}`);
+  }
   return { isError: !!result.isError, text, json: () => JSON.parse(text) };
 }
 
@@ -44,7 +105,8 @@ export async function connect(
   const client = new Client({ name: "test", version: "0" }, { capabilities });
   setUp?.(client);
   await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
-  return { client, session, call: (name: string, args: Record<string, unknown> = {}) => callTool(client, name, args) };
+  const roots = () => [session.peek()?.root];
+  return { client, session, call: (name: string, args: Record<string, unknown> = {}) => callTool(client, name, args, roots) };
 }
 
 /** The lists of changes `plan_edits` takes under each file in `files`. */
@@ -83,4 +145,13 @@ export function byFile(args: Record<string, unknown>): Record<string, unknown> {
     }
   }
   return { ...rest, ...(files.size > 0 && { files: [...files].map(([path, lists]) => ({ path, ...lists })) }) };
+}
+
+/** Every presentation a `list_presentations` answer lists, its folder beside each: as a test reads them most plainly. */
+type Listed = { file: string } & Record<string, unknown>;
+
+export function listedIn(answer: { folders?: { folder: string; presentations: (string | Listed)[] }[] }): ({ folder: string } & Listed)[] {
+  return (answer.folders ?? []).flatMap(({ folder, presentations }) =>
+    presentations.map((p) => (typeof p === "string" ? { folder, file: p } : { folder, ...p }))
+  );
 }

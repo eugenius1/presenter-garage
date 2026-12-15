@@ -6,6 +6,7 @@ import type { RequestedChange } from "../edits";
 import { open } from "../presentations";
 import { rulesConfiguration } from "../rules";
 import { findPresentations, readFoundFile, resolveInRoots, UserError } from "../workspace";
+import { whole } from "./operation";
 
 /**
  * What `plan_edits` takes in a shorter form than one change a request,
@@ -14,7 +15,7 @@ import { findPresentations, readFoundFile, resolveInRoots, UserError } from "../
  * their own, one tick box each, planned and guarded as any other.
  */
 
-const index = z.number().int().min(0);
+const index = whole();
 
 /** Slides, by `slideIndex` or ranges of them. */
 export const SLIDES = z
@@ -22,8 +23,7 @@ export const SLIDES = z
   .min(1)
   .optional()
   .describe(
-    "Instead of `slideIndex`: several slides, each a `slideIndex` or a range `{ from, to }`, both ends included, " +
-      "counted from 0 as `slideIndex` is, e.g. [3, { from: 5, to: 9 }]. Each slide is its own change, kept together."
+    "Instead of `slideIndex`: several, each a slideIndex or a range { from, to }, ends included, e.g. [3, { from: 5, to: 9 }]."
   );
 
 export type SlideRanges = z.infer<typeof SLIDES>;

@@ -73,12 +73,13 @@ describe("arranging a song's slides through the MCP server", () => {
   it("plans each change as it is and as it would be, writing nothing", async () => {
     const before = fs.readFileSync(file);
     const planned = (await call("plan_edits", PLAN)).json();
+    // Each by its kind, the slide it is on, if one, and a line: the person's form says the rest.
     expect(planned.files[0].changes).toEqual([
-      { n: 1, kind: "addMacro", slideIndex: 7, group: "Bridge", macro: "Louange", like: 1, summary: expect.stringMatching(/^Macro added: “Louange”/) },
-      { n: 2, kind: "moveSlide", slideIndex: 7, from: { groupIndex: 2, group: "Bridge" }, to: { groupIndex: 1, group: "Chorus", lastSlide: 6 }, summary: expect.stringMatching(/^Slide moved: /) },
-      { n: 3, kind: "duplicateSlide", slideIndex: 0, group: "Couplet 1", to: { groupIndex: 0, group: "Couplet 1", afterSlide: 0 }, summary: expect.stringMatching(/^Slide copied: /) },
-      { n: 4, kind: "removeSlide", slideIndex: 5, group: "Chorus", lines: [""], macros: [], summary: "Slide removed from group “Chorus”: “”." },
-      { n: 5, kind: "dropGroup", groupIndex: 2, name: "Bridge", slides: [7], arrangements: [{ name: "Default", positions: [2, 4] }], summary: expect.stringMatching(/^Group dropped: “Bridge”/) },
+      { n: 1, kind: "addMacro", slideIndex: 7, summary: expect.stringMatching(/^Macro added: “Louange”/) },
+      { n: 2, kind: "moveSlide", slideIndex: 7, summary: expect.stringMatching(/^Slide moved: group “Bridge”, its last slide → group “Chorus”/) },
+      { n: 3, kind: "duplicateSlide", slideIndex: 0, summary: expect.stringMatching(/^Slide copied: a new slide in group “Couplet.1”, right after slide 1/) },
+      { n: 4, kind: "removeSlide", slideIndex: 5, summary: "Slide removed from group “Chorus”: “”." },
+      { n: 5, kind: "dropGroup", summary: expect.stringMatching(/^Group dropped: “Bridge”, .* arrangement “Default” too, where it is 2 times \(place 3, 5\)/) },
     ]);
     expect(fs.readFileSync(file)).toEqual(before);
   });
@@ -146,12 +147,7 @@ describe("adding a slide with its own words through the MCP server", () => {
       {
         n: 1,
         kind: "addSlide",
-        like: 3,
-        group: "Chorus",
-        lines: ["Brand new", "Second line"],
-        was: expect.any(Array),
-        to: { groupIndex: 1, group: "Chorus", beforeSlide: 5 },
-        summary: expect.stringMatching(/^Slide added: a new slide in group “Chorus”, before slide 6/),
+        summary: expect.stringMatching(/^Slide added: a new slide in group “Chorus”, before slide 6, reading “Brand new ⏎ Second line”\. It is made from slide 4/),
       },
     ]);
     const { planId } = planned;
@@ -184,20 +180,17 @@ describe("macros over ranges of slides, and groups renamed by name, through the 
         song({ removeMacros: [{ slides: [{ from: 1, to: 3 }], macro: "Louange" }], addMacros: [{ slides: [5, 7], macro: "Bienvenue" }] })
       )
     ).json();
-    expect(planned.files[0].changes.map((c: { n: number; kind: string; slideIndex: number }) => [c.n, c.kind, c.slideIndex])).toEqual([
-      [1, "addMacro", 5],
-      [2, "addMacro", 7],
-      [3, "removeMacro", 1],
-      [4, "removeMacro", 2],
-      [5, "removeMacro", 3],
+    expect(planned.files[0].changes.map((c: { n: number; kind: string }) => [c.n, c.kind])).toEqual([
+      [1, "addMacro"],
+      [2, "addMacro"],
+      [3, "removeMacro"],
+      [4, "removeMacro"],
+      [5, "removeMacro"],
     ]);
     expect(planned.files[0].changes[2]).toEqual({
       n: 3,
       kind: "removeMacro",
       slideIndex: 1,
-      macroIndex: 0,
-      group: "Couplet\u00a01",
-      macro: "Louange",
       summary: "Macro taken off: “Louange”, its action removed from the slide; the slide's other actions stay as they are.",
     });
     reply = (request) => ({
@@ -230,10 +223,11 @@ describe("macros over ranges of slides, and groups renamed by name, through the 
 
   it("renames every group of one name across the workspace, each taking the configured group's look", async () => {
     const planned = (await call("plan_edits", { renameGroupsNamed: [{ from: "Chorus", to: "Refrain" }] })).json();
-    expect(planned.renamedByName).toEqual([{ from: "Chorus", to: "Refrain", groups: 2, presentations: 2, unreadable: [] }]);
-    expect(planned.files.map((f: { changes: { kind: string; groupIndex: number }[] }) => f.changes.map((c) => [c.kind, c.groupIndex]))).toEqual([
-      [["renameGroup", 1]],
-      [["renameGroup", 1]],
+    // What it found, not the names it was given again.
+    expect(planned.renamedByName).toEqual([{ groups: 2, presentations: 2 }]);
+    expect(planned.files.map((f: { changes: { kind: string; summary: string }[] }) => f.changes.map((c) => [c.kind, c.summary]))).toEqual([
+      [["renameGroup", expect.stringContaining("Refrain")]],
+      [["renameGroup", expect.stringContaining("Refrain")]],
     ]);
     const result = (await call("apply_edits", { planId: planned.planId })).json();
     expect(result.files.map((f: { written: boolean }) => f.written)).toEqual([true, true]);
@@ -260,6 +254,11 @@ describe("macros over ranges of slides, and groups renamed by name, through the 
     try {
       const unread = (await call("plan_edits", { renameGroupsNamed: [{ from: "Pont", to: "Refrain", presentations: [broken] }] })).text;
       expect(unread).toMatch(/No group is named exactly “Pont” in those presentations that could be read; these could not: .*Broken\.pro\. Nothing was planned/);
+      // Where a group was found, what could not be read is said beside it, relative to the root like every path.
+      const found = (await call("plan_edits", { renameGroupsNamed: [{ from: "Bridge", to: "Refrain" }] })).json();
+      expect(found.renamedByName).toEqual([
+        { groups: 2, presentations: 2, unreadable: [path.relative(found.root, broken).split(path.sep).join("/")] },
+      ]);
     } finally {
       fs.rmSync(broken, { force: true });
     }

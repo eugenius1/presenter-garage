@@ -23,7 +23,7 @@ import { checkPresentationFidelity } from "@presenter-garage/core/lib/presentati
 import { examine } from "@presenter-garage/core/lib/examine";
 import { AttributeRangeError } from "@presenter-garage/core/lib/ranges";
 import { CONTEXT_SLIDES, contextSlides } from "@presenter-garage/core/lib/slide-context";
-import { wordsFor, type ChangeSaid } from "@presenter-garage/core/lib/change-words";
+import { wordsFor } from "@presenter-garage/core/lib/change-words";
 import { StructureError, type StructureChange, type StructureConfiguration, type StructureRequest } from "@presenter-garage/core/lib/structure";
 import { editSlides, isLine, kindOf, type Edit } from "@presenter-garage/core/lib/edit";
 import type { PlannedChange } from "@presenter-garage/core/lib/planned-change";
@@ -41,7 +41,8 @@ import { rulesConfiguration } from "./rules";
 import { planStyling } from "./styling";
 import { documentAt, isInDatabase } from "./database";
 import { readForPlanning, rehearseDatabaseEdit } from "./database-write";
-import { sha256 } from "./write";
+import { sha256 } from "./hash";
+import { inRoot, lean } from "./operations/lean";
 
 /**
  * Making a plan, which writes nothing: from a model's edits for the MCP
@@ -49,30 +50,56 @@ import { sha256 } from "./write";
  * read now and every change worked out again from what it holds.
  */
 
-/** One line of a plan, as the model and the person both see it. */
+/**
+ * One line of a plan, as the model is told it. The box and line it is at,
+ * and for a line the model's own edit changes what it would read, are the
+ * model's own request, so they are not said back; an added line says what
+ * it adds, so two added beside one line can be told apart. The person's form
+ * and page are drawn from the stored plan, which keeps everything.
+ */
 export interface PlannedLine {
   /** Position in the plan, which is how the confirmation names it. */
   n: number;
   slideIndex: number;
-  label: string;
-  group?: string;
-  boxIndex: number;
-  /** The line changed, or for an added line, the line it is added beside. */
-  lineIndex: number;
-  /** Set for an added line: which side of line `lineIndex` it goes. */
+  /** Set for an added line: which side of the line named it goes. */
   insert?: "before" | "after";
-  /** Null for an added line, which was not there before. */
-  before: string | null;
-  /** Null when the line is removed. */
-  after: string | null;
+  /** The line as it reads now; absent for an added line, which was not there before. */
+  before?: string;
+  /** What it would read: an added line's words, or any line of a plan the server worked out. */
+  after?: string;
+  /** The line goes, where the model did not ask for that itself. */
+  removed?: true;
   /** What the change does to the formatting ranges on the line, when it touches any; for an added line, the formatting it takes. */
   styling?: string[];
 }
 
+/** A structural change as the model is told it: what it does, in one line of English, and the slide it is on, if one. */
+export interface PlannedChangeSaid {
+  n: number;
+  kind: PlannedChange["kind"];
+  slideIndex?: number;
+  summary: string;
+}
+
+/** A line as a review gives it back: with the box and line a new plan names it by. */
+export interface PlannedLineAgain extends PlannedLine {
+  boxIndex: number;
+  lineIndex: number;
+}
+
+/** A plan's changes in one presentation, as the model is told them. */
+export interface PlanViewFile {
+  /** Relative to the workspace's `root`. */
+  path: string;
+  lines?: (PlannedLine | PlannedLineAgain)[];
+  changes?: (PlannedChangeSaid | (PlannedChange & PlannedChangeSaid))[];
+}
+
 export interface PlanResult {
   planId: string;
-  /** Each structural change with what it does in a line, and the rest where there is more, said in English as every answer is. */
-  files: { path: string; name: string; lines: PlannedLine[]; changes: (PlannedChange & ChangeSaid)[] }[];
+  /** The workspace every file's `path` is inside, said once. */
+  root: string;
+  files: PlanViewFile[];
 }
 
 export interface RequestedEdit extends LineChange {
@@ -128,7 +155,7 @@ export async function planSlideEdits(
   radius?: number
 ): Promise<PlanResult> {
   const plan = store.add(await planFiles(roots, edits, requested, MAX_PLAN_LINES, radius), shown);
-  return { planId: plan.id, files: planView(plan) };
+  return { planId: plan.id, root: roots[0], files: planView(plan, roots[0], "asked") };
 }
 
 /**
@@ -228,36 +255,45 @@ export async function planFiles(
   return files;
 }
 
-/** A plan's every change as the model and the person both see it: each line as it is and as it would read. */
-export function planView(plan: Plan): PlanResult["files"] {
-  return plan.files.map((file) => ({
-    path: file.path,
-    name: file.name,
-    changes: file.edits.flatMap(({ n, edit }) => {
-      if (isLine(edit)) return [];
-      const change = plannedChange(n, edit);
-      return [{ ...change, ...wordsFor("en").describeChange(change) }];
-    }),
-    lines: file.edits.flatMap(({ edit: fix, n, styling }) =>
-      isLine(fix)
-        ? [
-            {
-              n,
-              slideIndex: fix.slideIndex,
-              label: fix.cueName,
-              group: fix.groupName,
-              boxIndex: fix.boxIndex,
-              lineIndex: fix.lineIndex,
-              ...(fix.insert && { insert: fix.insert }),
-              before: fix.insert ? null : fix.before,
-              after: fix.after,
-              // Said to the model in English, as every answer is.
-              ...(styling && { styling: styling.map((note) => wordsFor("en").stylingList([note])) }),
-            },
-          ]
-        : []
-    ),
-  }));
+/**
+ * A plan's every change as the model is told it, each file's path relative
+ * to `root`: each line as it is, and each structural change in a line.
+ * `asked` is for a plan made from the model's own edits, whose lines read
+ * exactly as it asked (`planLineEdits()` takes its text as it is), so what
+ * a changed line would read is not said back, though an added line's is;
+ * `workedOut`, for one the server made (a revert), says it of every line;
+ * `again`, for changes read back from a review to be planned anew (its notes, or those an earlier run left needing a new plan),
+ * also says what a new plan names each by: a line's box and line, and a
+ * structural change's every field.
+ */
+export function planView(plan: Plan, root: string, made: "asked" | "workedOut" | "again"): PlanViewFile[] {
+  return plan.files.map((file) => {
+    const lines: NonNullable<PlanViewFile["lines"]> = [];
+    const changes: NonNullable<PlanViewFile["changes"]> = [];
+    for (const { n, edit, styling } of file.edits) {
+      if (!isLine(edit)) {
+        const change = plannedChange(n, edit);
+        const { summary } = wordsFor("en").describeChange(change);
+        changes.push(
+          made === "again"
+            ? // A restyle's source presentation is said, as every path, relative to the workspace's root.
+              lean({ ...change, ...(change.kind === "applyStyle" && change.from !== undefined && { from: inRoot(root, change.from) }), summary })
+            : { n, kind: change.kind, ...("slideIndex" in change && { slideIndex: change.slideIndex }), summary }
+        );
+        continue;
+      }
+      lines.push({
+        n,
+        slideIndex: edit.slideIndex,
+        ...(made === "again" && { boxIndex: edit.boxIndex, lineIndex: edit.lineIndex }),
+        ...(edit.insert ? { insert: edit.insert } : { before: edit.before }),
+        ...((made !== "asked" || edit.insert) && (edit.after === null ? { removed: true as const } : { after: edit.after })),
+        // Said to the model in English, as every answer is.
+        ...(styling && { styling: styling.map((note) => wordsFor("en").stylingList([note])) }),
+      });
+    }
+    return { path: inRoot(root, file.path), ...(lines.length > 0 && { lines }), ...(changes.length > 0 && { changes }) };
+  });
 }
 
 interface ReadForPlan {

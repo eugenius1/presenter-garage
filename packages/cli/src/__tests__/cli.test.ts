@@ -222,6 +222,9 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
       const compared = JSON.parse(fs.readFileSync(path.join(out, "compare.json"), "utf8"));
       // Every song in words.json is a pair compare.json has, by the same id; compare.json still holds no lyrics.
       for (const pair of words.pairs) expect(compared.pairs.map((p: any) => p.id)).toContain(pair.id);
+      // Nothing that holds nothing, as every answer (ADR 0004): a change that only adds says no `removed`.
+      expect(words.pairs.length).toBeGreaterThan(0);
+      expect(JSON.stringify(words.pairs)).not.toMatch(/\[\]|null|""/);
       expect(JSON.stringify(compared)).not.toMatch(/Digne|Seulement|ligne/);
       expect(fs.readFileSync(path.join(out, "report.html"), "utf8")).toContain('"view":"words"');
       const all = capture();
@@ -256,14 +259,14 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
       const json = capture();
       expect(await run(["ls", `main=${main}`, "--json"], json)).toBe(0);
       const listed = JSON.parse(json.stdout);
-      expect(listed.presentations).toHaveLength(5);
+      expect(listed.folders.flatMap((f: { presentations: string[] }) => f.presentations)).toHaveLength(5);
       expect(listed).not.toHaveProperty("page");
 
       const whole = capture();
       expect(await run(["ls", `annex=${annex}`, "--out", path.join(tmp, "ls")], whole)).toBe(0);
       const file = path.join(runFolder(path.join(tmp, "ls")), "list_presentations.json");
       expect(whole.stdout).toBe(`5 presentations written to ${file}\n`);
-      expect(JSON.parse(fs.readFileSync(file, "utf8")).presentations).toHaveLength(5);
+      expect(JSON.parse(fs.readFileSync(file, "utf8")).folders.flatMap((f: { presentations: string[] }) => f.presentations)).toHaveLength(5);
     });
 
     it("reads a presentation's slides, and a ProPresenter 22 one's revisions", async () => {
@@ -273,13 +276,56 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
 
       const revisions = capture();
       expect(await run(["show", `main=${main}`, "Chants/Edited.pro", "--revisions"], revisions)).toBe(0);
-      expect(revisions.stdout).toMatch(/^=== Libraries\/Chants\/Edited\.pro\n/);
+      expect(revisions.stdout).toMatch(/^=== Chants\/Edited\.pro\n/);
       expect(revisions.stdout).toMatch(/by otherComputer, \d+ changes?/);
       expect(revisions.stdout).not.toContain("Nouvelle");
 
       const missing = capture();
       expect(await run(["show", `annex=${annex}`], missing)).toBe(2);
       expect(missing.stderr).toContain("show takes <source> <presentation>.");
+    });
+  });
+
+  describe("what holds little or nothing", () => {
+    it("lists by use, each never shown said so, and a slide's macros beside it", async () => {
+      const used = capture();
+      expect(await run(["ls", `annex=${annex}`, "--sort", "lastUsed"], used)).toBe(0);
+      expect(used.stdout).toContain("Chants/Edited.pro  (never shown)\n");
+      expect(used.stdout).toContain("Not read: Chants/Chords.pro");
+
+      const lib = path.join(tmp, "macros");
+      writeLibrary(lib, {
+        "Chants/Macro.pro": {
+          name: "Macro",
+          groups: [
+            { name: "Refrain", slides: [{ lines: ["Un"], macros: ["Louange"] }, { lines: [] }] },
+            { name: "Vide", slides: [] },
+          ],
+        },
+        "Chants/Empty.pro": { name: "Empty", groups: [] },
+      });
+      const shown = capture();
+      // Named by its absolute path, it is headed as inside its source.
+      expect(await run(["show", `lib=${lib}`, path.join(lib, "Chants", "Macro.pro")], shown)).toBe(0);
+      expect(shown.stdout).toMatch(/^=== Chants\/Macro\.pro\n/);
+      expect(shown.stdout).toContain("1 [Refrain] (Louange)\n    Un\n2 [Refrain]\n");
+      const empty = capture();
+      expect(await run(["show", `lib=${lib}`, "Chants/Empty.pro"], empty)).toBe(0);
+      expect(empty.stdout).toMatch(/^=== Chants\/Empty\.pro\n.*\n0 slides\n$/);
+    });
+
+    it("lists, searches and checks an empty folder, each saying it found none", async () => {
+      const empty = path.join(tmp, "empty");
+      fs.mkdirSync(empty, { recursive: true });
+      const listed = capture();
+      expect(await run(["ls", `empty=${empty}`], listed)).toBe(0);
+      expect(listed.stdout).toBe("0 presentations\n");
+      const searched = capture();
+      expect(await run(["ls", `empty=${empty}`, "--text", "agneau"], searched)).toBe(0);
+      expect(searched.stdout).toBe("0 matches in 0 presentations searched\n");
+      const checked = capture();
+      expect(await run(["check", `empty=${empty}`], checked)).toBe(0);
+      expect(checked.stdout).not.toContain("===");
     });
   });
 
@@ -382,7 +428,8 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
         { name: "Gone", path: path.join(tmp, "gone"), active: false },
       ];
       const found = await discover({ workspaces: registry, folders, documents: path.join(tmp, "nowhere"), recorded });
-      expect(found).toMatchObject({ active: main, folders: [legacy], documents: undefined });
+      expect(found).toMatchObject({ active: main, folders: [legacy] });
+      expect(found).not.toHaveProperty("documents");
       expect(found.workspaces).toEqual([
         expect.objectContaining({ root: main, active: true, cloud: true, present: true, copiedFrom: legacy }),
       ]);

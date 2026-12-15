@@ -49,6 +49,8 @@ afterAll(async () => {
 });
 
 const lines = (file: string) => textLines(new Uint8Array(fs.readFileSync(file)));
+/** A file's path in the library as the server says it: with forward slashes on every platform. */
+const rel = (file: string) => path.relative(library, file).split(path.sep).join("/");
 
 /** A server on `folder` with a client of `capabilities`, answering any question with `reply`. */
 async function server(
@@ -341,8 +343,8 @@ describe("reading and applying a review", () => {
     expect(read).toMatchObject({ changes: { lines: 3, structural: 0 }, chosen: 2, written: 0, needNewPlan: 0, page: { offset: 0, shown: 2, total: 2 } });
     expect(read.notes).toEqual([
       // With the box and line it is at, which a new plan names it by.
-      expect.objectContaining({ n: 1, presentation: "Song", boxIndex: 0, lineIndex: 0, before: "A tidy line", after: "A tidier line", ticked: false, note: "Keep the old spelling" }),
-      expect.objectContaining({ n: 3, presentation: "Other", ticked: true, note: "And slide 7 too" }),
+      { n: 1, path: "Libraries/Default/Song.pro", slideIndex: 0, boxIndex: 0, lineIndex: 0, before: "A tidy line", after: "A tidier line", ticked: false, note: "Keep the old spelling" },
+      expect.objectContaining({ n: 3, path: "Libraries/Default/Other.pro", ticked: true, note: "And slide 7 too" }),
     ]);
   });
 
@@ -356,7 +358,7 @@ describe("reading and applying a review", () => {
     expect(asked).toHaveLength(1);
     const { message, requestedSchema } = asked[0].params as { message: string; requestedSchema: { properties: object } };
     // What it writes into first, then the chosen set counted as the page counts it.
-    expect(message.startsWith(`Writing to ${library} (folder of .pro files). Write 2 of 3 changes in 2 of 2 presentations (Song: 1 of 2; Other: 1 of 1)?`)).toBe(true);
+    expect(message.startsWith(`Writing to ${library} (folder of .pro files). Write 2 of 3 changes in 2 of 2 presentations in Default (Song and Other)?`)).toBe(true);
     expect(message).toContain(backups);
     expect(requestedSchema.properties).toEqual({});
     expect(result).toMatchObject({ answer: "accept", files: [{ written: true }, { written: true }] });
@@ -364,7 +366,8 @@ describe("reading and applying a review", () => {
     expect(lines(song)[0][0]).toBe("A tidier line");
     expect(lines(song)[6][0]).not.toBe("Que ton nom");
     expect(lines(other)[0][0]).toBe("Another tidier line");
-    const backup = result.files.find((f: { path: string }) => f.path === song).backup;
+    expect(result.root).toBe(library);
+    const backup = result.files.find((f: { path: string }) => path.join(library, f.path) === song).backup;
     expect(fs.readFileSync(backup)).toEqual(original);
     expect(JSON.parse(fs.readFileSync(path.join(review, "runs.json"), "utf8"))[0].written).toEqual([1, 3]);
 
@@ -372,14 +375,15 @@ describe("reading and applying a review", () => {
     // Nor can the change left unticked in a presentation since written: its file has moved on, and needs a new plan.
     await put(url, { 2: { ticked: true } });
     const again = (await call("apply_edits", { review })).json();
-    expect(again).toMatchObject({ answer: "nothingChosen", files: [] });
+    expect(again).toMatchObject({ answer: "nothingChosen" });
+    expect(again).not.toHaveProperty("files");
     expect(asked).toHaveLength(1);
     const read = (await call("read_review", { folder: review })).json();
     expect(read).toMatchObject({ needNewPlan: 1, lastApply: { written: 2 } });
     // Which ones, with `out`: everything the review holds, in a file beside nothing of the workspace's.
     const whole = (await call("read_review", { folder: review, out })).json();
     const file = JSON.parse(fs.readFileSync(whole.file, "utf8"));
-    expect(file.needNewPlan).toEqual([expect.objectContaining({ n: 2, presentation: "Song", boxIndex: expect.any(Number), lineIndex: expect.any(Number), after: "Que ton nom" })]);
+    expect(file.needNewPlan).toEqual([expect.objectContaining({ n: 2, path: "Libraries/Default/Song.pro", boxIndex: expect.any(Number), lineIndex: expect.any(Number), after: "Que ton nom" })]);
     expect(file.runs).toHaveLength(1);
     expect(whole).toMatchObject({ counts: { needNewPlan: 1, runs: 1, notes: 1 } });
     expect(whole).not.toHaveProperty("notes");
@@ -441,7 +445,7 @@ describe("reading and applying a review", () => {
     const before = fs.readFileSync(song);
     const { call } = await server({ elicitation: { form: {} } }, () => ({ action: "decline" }));
     const { review } = await planReview(call);
-    expect((await call("apply_edits", { review })).json()).toMatchObject({ answer: "decline", files: [] });
+    expect((await call("apply_edits", { review })).json()).toEqual({ answer: "decline", next: expect.any(String) });
     expect(fs.readFileSync(song)).toEqual(before);
     expect(JSON.parse(fs.readFileSync(path.join(review, "runs.json"), "utf8"))).toEqual([]);
   });
@@ -454,14 +458,14 @@ describe("reading and applying a review", () => {
     expect(result).toMatchObject({
       answer: "notAsked",
       files: [
-        { path: song, written: true, lines: 2 },
-        { path: other, written: false, reason: "unchanged" },
+        { path: rel(song), written: true, lines: 2 },
+        { path: rel(other), written: false, reason: "unchanged" },
       ],
     });
     expect(lines(song)[0][0]).toBe("A tidier line");
     expect(lines(other)[0][0]).toBe("A tidy line");
     // Read back later, each refusal is said to the model as the apply said it, though the page says its own.
-    const refused = result.files.find((f: { path: string }) => f.path === other);
+    const refused = result.files.find((f: { path: string }) => path.join(library, f.path) === other);
     const read = (await call("read_review", { folder: review })).json();
     expect(read.lastApply.files).toContainEqual(expect.objectContaining({ name: "Other", reason: "unchanged", detail: refused.detail }));
     expect(refused.detail).toMatch(/^nothing was selected in this file/);
@@ -473,7 +477,7 @@ describe("reading and applying a review", () => {
     await call("apply_edits", { review });
     const { message } = asked[0].params as { message: string };
     expect(message).toContain(
-      `Écriture dans ${library} (dossier de fichiers .pro). Écrire 3 sur 3 modifications dans 2 sur 2 présentations (Song\u202f: 2 sur 2\u202f; Other\u202f: 1 sur 1)\u202f?`
+      `Écriture dans ${library} (dossier de fichiers .pro). Écrire 3 sur 3 modifications dans 2 sur 2 présentations dans Default (Song et Other)\u202f?`
     );
     expect(message).toContain("Chaque présentation est sauvegardée dans");
   });
@@ -484,8 +488,8 @@ describe("reading and applying a review", () => {
     fs.writeFileSync(other, syntheticTextPresentation("Other, edited"));
     const result = (await call("apply_edits", { review })).json();
     expect(result.files).toEqual([
-      expect.objectContaining({ path: song, written: true }),
-      expect.objectContaining({ path: other, written: false, reason: "stale" }),
+      expect.objectContaining({ path: rel(song), written: true }),
+      expect.objectContaining({ path: rel(other), written: false, reason: "stale" }),
     ]);
     expect(lines(song)[0][0]).toBe("A tidier line");
   });

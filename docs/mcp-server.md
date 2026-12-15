@@ -129,6 +129,15 @@ folder you give, never inside, nor holding, a workspace the call reads, and
 nothing already there is touched. They write only outside every workspace,
 so they stay when the workspace is never to be changed.
 
+Answers are kept short for the assistant that reads them: what is about a
+song is said under its file, a path inside the workspace is said relative to
+the workspace's `root`, given once, and anything empty is left out. A list of
+presentations gives their names, by folder, and their sizes and dates only
+when asked for. A planned change is said in a sentence; the confirmation
+form and the review page still show you every change in full. Why, and the
+rules each answer is held to, are in
+[ADR 0004](adr/0004-mcp-payloads.md).
+
 ## Claude Desktop
 
 The server is packaged as a desktop extension, so Claude Desktop installs it in

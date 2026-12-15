@@ -15,15 +15,15 @@ export const checkPresentationsOp = defineOperation({
   name: "check_presentations",
   title: "Check presentation text",
   description:
-    "Run the team's rules (their rules.json, compiled from RULES.md) on one .pro file or a folder; with neither, " +
-    "on the whole workspace. With no rules.json, runs the default text checks: leading/trailing/repeated spaces, blank " +
-    "lines inside a slide or around its text, and lines ending in a comma, semicolon or full stop. Each finding gives its " +
-    "rule, tier, slide, group and line, and a message. Lists only files with findings, or that could not be read. " +
-    "`rules` says which rules ran: where RULES.md and rules.json are, how many rules and exceptions, and whether " +
+    "Run the team's rules (rules.json, compiled from RULES.md) on one .pro file, a folder, or by default the whole " +
+    "workspace; with no rules.json, the default text checks (spaces leading, trailing or repeated, blank lines in or " +
+    "around a slide's text, lines ending in a comma, semicolon or full stop). Lists only files with findings or that " +
+    "could not be read, each finding with its rule, slide, group, line and message; `totals` gives each rule's tier " +
+    "and breaks (`tier` on a finding that differs). `rules` says which ran: where RULES.md and rules.json are, how many rules and exceptions, whether " +
     "rules.json is `stale` (older than RULES.md), or, with none found, where they were looked for (`searched`). " +
-    "`notes` says what to know before trusting the findings. With `out`, every break is written with the two slides " +
-    "either side to check.json and check.txt in a new folder inside it, and the answer is counts and paths: prefer it " +
-    "for a whole workspace.",
+    "`notes` says what to know before trusting the findings. With `out`, every break goes to check.json, and with the " +
+    "two slides either side to check.txt, in a new folder inside it; the answer is counts and paths. Prefer it for a " +
+    "whole workspace.",
   input: {
     path: z.string().optional().describe("A .pro file or a folder."),
     rules: z

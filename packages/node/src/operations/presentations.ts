@@ -22,6 +22,7 @@ import {
 import { open, presentationName } from "../presentations";
 import { isInDatabase } from "../database";
 import { fidelityOf } from "./fidelity";
+import { inRoot, lean } from "./lean";
 
 /**
  * Listing, searching and reading presentations: `list_presentations`, by
@@ -30,33 +31,50 @@ import { fidelityOf } from "./fidelity";
  */
 
 /**
- * A listing entry. No creation date, on purpose: see `PresentationDetails`.
+ * A presentation listed with what the call asked to know of it: its file's
+ * name, and its size and file system date with `details`, or when it was
+ * last shown and edited with a date filter or sort. No creation date, on
+ * purpose: see `PresentationDetails`.
  *
  * `fileModified` is the file system's, and is free to read. `lastUsed` and
  * `lastModified` are ProPresenter's own and live inside the file, so they are
- * only present when the call asked for them by filtering or sorting on use.
+ * only present when the call asked for them by filtering or sorting on use;
+ * `lastUsed` is absent for a presentation never shown.
  */
-export interface ListedPresentation {
-  path: string;
-  name: string;
-  library: string;
-  sizeBytes: number;
-  fileModified: string;
-  lastUsed?: string | null;
+export interface ListedDetails {
+  file: string;
+  sizeBytes?: number;
+  fileModified?: string;
+  lastUsed?: string;
   lastModified?: string;
 }
 
+/**
+ * The presentations of one folder, by file name: its `folder` and a name
+ * joined with `/` are the path read_presentation takes. With nothing asked
+ * beyond the names, each is only its file's name.
+ */
+export interface ListedFolder {
+  folder: string;
+  presentations: (string | ListedDetails)[];
+}
+
 export interface PresentationListing {
+  /** The workspace the folders are inside, said once. */
+  root: string;
   total: number;
   /** The walk stopped at its limit: not every presentation was listed. */
-  truncated: boolean;
+  truncated?: true;
   /** Files that could not be decoded when dates were needed, so they are not silently dropped. */
   unreadable?: string[];
-  presentations: ListedPresentation[];
+  /** Each run of presentations in one folder, in the order listed: a folder can come again when sorted by use. Absent when none is listed. */
+  folders?: ListedFolder[];
 }
 
 export interface ListOptions {
   query?: string;
+  /** Each presentation's size and file system date beside its name. */
+  details?: boolean;
   /** ISO date: only presentations not shown since then, including never shown. */
   notUsedSince?: string;
   /** ISO date: only presentations shown on or after it. */
@@ -88,30 +106,28 @@ async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (item: T) 
   return results;
 }
 
-type Dated = ListedPresentation & { lastUsed: string | null; usedAt: number };
+interface Listed extends ListedDetails {
+  /** The file's absolute path, for its folder. */
+  path: string;
+}
+
+type Dated = Listed & { usedAt: number };
 
 /** A listing entry, from the bytes' own handle when they were read anyway. */
-function listed(file: string, size: number, modified: Date): ListedPresentation {
-  return {
-    path: file,
-    name: presentationName(file),
-    // ProPresenter keeps one folder per library, so the parent is its name.
-    library: path.basename(path.dirname(file)),
-    sizeBytes: size,
-    fileModified: modified.toISOString(),
-  };
+function listed(file: string, size: number, modified: Date, details: boolean): Listed {
+  return { path: file, file: path.basename(file), ...(details && { sizeBytes: size, fileModified: modified.toISOString() }) };
 }
 
 /** Read when each file was last shown and edited; a file that will not decode is named, not guessed at. */
-async function readDates(files: readonly string[]): Promise<{ dated: Dated[]; unreadable: string[] }> {
+async function readDates(files: readonly string[], details: boolean): Promise<{ dated: Dated[]; unreadable: string[] }> {
   const read = await mapLimit(files, READ_CONCURRENCY, async (file): Promise<Dated | string> => {
     try {
       const { bytes, size, modified } = await readFoundFile(file);
       const { lastUsed, lastModified } = readDetails(decodePresentation(bytes));
       return {
-        ...listed(file, size, modified),
-        lastUsed: lastUsed ?? null,
-        lastModified,
+        ...listed(file, size, modified, details),
+        ...(lastUsed && { lastUsed }),
+        ...(lastModified && { lastModified }),
         // Parsed once here, for both the filter and the sort.
         usedAt: lastUsed ? Date.parse(lastUsed) : -Infinity,
       };
@@ -126,6 +142,27 @@ async function readDates(files: readonly string[]): Promise<{ dated: Dated[]; un
 }
 
 /**
+ * The entries as the listing answers them: each run of one folder's
+ * presentations under that folder, relative to `root`, and each a file's
+ * name alone when nothing more was asked of it.
+ */
+function byFolder(root: string, entries: readonly Listed[]): ListedFolder[] {
+  const folders: ListedFolder[] = [];
+  for (const { path: file, ...entry } of entries) {
+    const folder = inRoot(root, path.dirname(file));
+    let last = folders.at(-1);
+    if (!last || last.folder !== folder) folders.push((last = { folder, presentations: [] }));
+    last.presentations.push(Object.keys(entry).length === 1 ? entry.file : entry);
+  }
+  return folders;
+}
+
+/** The listing's `folders`, left out when there are none: an answer says nothing of what holds nothing. */
+function listedIn(root: string, entries: readonly Listed[]): Pick<PresentationListing, "folders"> {
+  return entries.length > 0 ? { folders: byFolder(root, entries) } : {};
+}
+
+/**
  * List presentations, by name alone or by when they were last shown.
  *
  * The two cost very differently. A name is the file's name, so a plain listing
@@ -136,7 +173,7 @@ async function readDates(files: readonly string[]): Promise<{ dated: Dated[]; un
  */
 export async function listPresentations(
   root: string,
-  { query, notUsedSince, usedSince, sort = "name" }: ListOptions = {}
+  { query, details = false, notUsedSince, usedSince, sort = "name" }: ListOptions = {}
 ): Promise<PresentationListing> {
   const before = parseDate(notUsedSince, "notUsedSince");
   const since = parseDate(usedSince, "usedSince");
@@ -148,11 +185,11 @@ export async function listPresentations(
   if (before === undefined && since === undefined && sort !== "lastUsed") {
     const stated = await mapLimit(named, READ_CONCURRENCY, async (file) => {
       const stat = await statFoundFile(file);
-      return stat && listed(file, stat.size, stat.modified);
+      return stat && listed(file, stat.size, stat.modified, details);
     });
     // A file gone since the walk, as one caught mid-save, is no presentation to count.
     const presentations = stated.filter((entry) => entry !== undefined);
-    return { total: presentations.length, truncated, presentations };
+    return { root, total: presentations.length, ...(truncated && { truncated: true as const }), ...listedIn(root, presentations) };
   }
 
   // ProPresenter 22 keeps no date of use, in the presentation or anywhere
@@ -170,7 +207,7 @@ export async function listPresentations(
     }
   }
 
-  const { dated, unreadable } = await readDates(named);
+  const { dated, unreadable } = await readDates(named, details);
   const matching = dated.filter(
     ({ usedAt }) => (before === undefined || usedAt < before) && (since === undefined || usedAt >= since)
   );
@@ -178,15 +215,23 @@ export async function listPresentations(
   if (sort === "lastUsed") matching.sort((a, b) => b.usedAt - a.usedAt);
 
   return {
+    root,
     total: matching.length,
-    truncated,
-    unreadable,
-    presentations: matching.map(({ usedAt: _sortKey, ...entry }) => entry),
+    ...(truncated && { truncated: true as const }),
+    ...(unreadable.length > 0 && { unreadable: unreadable.map((file) => inRoot(root, file)) }),
+    ...listedIn(
+      root,
+      matching.map(({ usedAt: _sortKey, ...entry }) => entry)
+    ),
   };
 }
 
-export interface PresentationContent extends PresentationDetails {
-  path: string;
+/**
+ * A presentation as read_presentation answers it. Its path is the one the
+ * call named, so it is not said again; nothing that holds nothing is said
+ * either -- a slide with no label, macros or words is its `slideIndex` alone.
+ */
+export interface PresentationContent extends Omit<PresentationDetails, "arrangements"> {
   name: string;
   /** The file system's modification time. `lastModified` is ProPresenter's own. */
   fileModified: string;
@@ -196,33 +241,46 @@ export interface PresentationContent extends PresentationDetails {
   /** Theme placeholders with no text in them, left out of their slides' `textBoxes`. */
   emptyTextBoxes: number;
   /**
-   * Every group, in the stored group order: the `groupIndex` a rename names
-   * it by, its exact name, and the slides it holds.
+   * Each named order of the song's groups, by group name, and how many of
+   * its entries name no group in the file, which are left out.
    */
-  groups: { groupIndex: number; name: string; slides: number[] }[];
-  /** Every slide, in ProPresenter's order; one with no text has empty `textBoxes`. */
-  slides: {
+  arrangements?: { name: string; groups?: string[]; missing?: number }[];
+  /**
+   * Every group, in the stored group order: the `groupIndex` a rename names
+   * it by, its exact name, and the slides it holds, which say each slide's
+   * group, so a slide does not.
+   */
+  groups?: { groupIndex: number; name: string; slides?: number[] }[];
+  /** Every slide, in ProPresenter's order. */
+  slides?: {
     slideIndex: number;
-    label: string;
-    group?: string;
-    /** Every macro the slide triggers; empty for none. */
-    macros: SlideMacroEntry[];
-    textBoxes: { boxIndex: number; lines: string[] }[];
+    label?: string;
+    /** Every macro the slide triggers. */
+    macros?: SlideMacroEntry[];
+    textBoxes?: { boxIndex: number; lines: string[] }[];
   }[];
 }
 
-/** A slide's macro, with `disabled` only for one switched off on the slide. */
+/**
+ * A slide's macro by its name, as an edit names it, with `disabled` only for
+ * one switched off on the slide, and its `uuid`, which is what matches it to
+ * a configured macro: the name is the one it had when the slide was given
+ * it, and another configured macro may have that name now.
+ */
 export interface SlideMacroEntry {
   name: string;
   uuid?: string;
   disabled?: true;
 }
 
-const macroEntry = ({ name, uuid, enabled }: SlideMacro): SlideMacroEntry => ({
-  name,
-  uuid,
-  ...(enabled ? {} : { disabled: true as const }),
-});
+/** A slide's macros as read_presentation says them. */
+function macroEntries(macros: readonly SlideMacro[]): SlideMacroEntry[] {
+  return macros.map(({ name, uuid, enabled }) => ({
+    name,
+    ...(uuid && { uuid }),
+    ...(enabled ? {} : { disabled: true as const }),
+  }));
+}
 
 export async function readPresentationFile(root: string, file: string): Promise<PresentationContent> {
   const { path: real, bytes, modified, converted } = await readWorkspaceFile([root], file);
@@ -231,28 +289,34 @@ export async function readPresentationFile(root: string, file: string): Promise<
   // Every slide, not only those with words: a blank or image-only slide is
   // still one ProPresenter shows, and leaving it out read as a gap in the
   // numbering with nothing to say why.
-  const slides: PresentationContent["slides"] = doc.slides.map(({ slideIndex, cueName, groupName, macros }) => ({
-    slideIndex,
-    label: cueName,
-    group: groupName,
-    macros: macros.map(macroEntry),
-    textBoxes: [],
-  }));
+  const boxes = new Map<number, { boxIndex: number; lines: string[] }[]>();
   let emptyTextBoxes = 0;
   for (const box of doc.textBoxes) {
     if (!hasText(box)) {
       emptyTextBoxes++;
       continue;
     }
-    slides[box.slideIndex].textBoxes.push({ boxIndex: box.boxIndex, lines: box.lines.map((line) => line.text) });
+    const on = boxes.get(box.slideIndex) ?? [];
+    boxes.set(box.slideIndex, on);
+    on.push({ boxIndex: box.boxIndex, lines: box.lines.map((line) => line.text) });
   }
+  const slides = doc.slides.map(({ slideIndex, cueName, macros }) => ({
+    slideIndex,
+    ...(cueName && { label: cueName }),
+    macros: macroEntries(macros),
+    textBoxes: boxes.get(slideIndex),
+  }));
 
   const structure = readStructure(raw);
-  return {
-    path: real,
+  const { arrangements, ...details } = readDetails(raw);
+  return lean({
     name: doc.name || presentationName(real),
     fileModified: modified.toISOString(),
-    ...readDetails(raw),
+    ...details,
+    arrangements: arrangements.map(({ name, groups }) => {
+      const named = groups.filter((group): group is string => group !== null);
+      return { name, groups: named, ...(named.length < groups.length && { missing: groups.length - named.length }) };
+    }),
     slideCount: doc.slideCount,
     fidelity: fidelityOf(converted, checkPresentationFidelity(bytes).fidelity),
     emptyTextBoxes,
@@ -262,12 +326,11 @@ export async function readPresentationFile(root: string, file: string): Promise<
       slides: groupSlides(structure, groupIndex),
     })),
     slides,
-  };
+  });
 }
 
+/** A line the search found, where it is: the addresses plan_edits takes. */
 export interface TextMatch {
-  path: string;
-  name: string;
   slideIndex: number;
   group?: string;
   boxIndex: number;
@@ -276,12 +339,15 @@ export interface TextMatch {
 }
 
 export interface SearchResult {
+  /** The workspace each match's `path` is inside, said once. */
+  root: string;
   filesSearched: number;
   /** Files that could not be read as presentations, so a miss is not mistaken for absence. */
-  unreadable: string[];
+  unreadable?: string[];
   /** The walk stopped at its limit: not every presentation was searched. */
-  truncated: boolean;
-  matches: TextMatch[];
+  truncated?: true;
+  /** Each presentation with a match, and every line in it that matched. Absent when nothing matched. */
+  matches?: { path: string; lines: TextMatch[] }[];
 }
 
 /**
@@ -299,7 +365,7 @@ export async function searchText(
 
   const dirs = folder ? [await resolveFolder([root], folder)] : [root];
   const { files, truncated } = await findPresentations(dirs);
-  const matches: TextMatch[] = [];
+  const matches: NonNullable<SearchResult["matches"]> = [];
   const unreadable: string[] = [];
 
   let searched = 0;
@@ -309,24 +375,30 @@ export async function searchText(
     try {
       doc = open(file, (await readFoundFile(file)).bytes).doc;
     } catch {
-      unreadable.push(file);
+      unreadable.push(inRoot(root, file));
       continue;
     }
+    const lines: TextMatch[] = [];
     for (const box of doc.textBoxes) {
       for (const line of box.lines) {
         if (!fold(line.text).includes(wanted)) continue;
-        matches.push({
-          path: file,
-          name: doc.name || presentationName(file),
+        lines.push({
           slideIndex: box.slideIndex,
-          group: box.groupName,
+          ...(box.groupName && { group: box.groupName }),
           boxIndex: box.boxIndex,
           lineIndex: line.index,
           text: line.text,
         });
       }
     }
+    if (lines.length > 0) matches.push({ path: inRoot(root, file), lines });
   }
 
-  return { filesSearched: searched, unreadable, truncated, matches };
+  return {
+    root,
+    filesSearched: searched,
+    ...(unreadable.length > 0 && { unreadable }),
+    ...(truncated && { truncated: true as const }),
+    ...(matches.length > 0 && { matches }),
+  };
 }

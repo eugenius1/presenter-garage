@@ -5,6 +5,7 @@ import { planView, type AppliedFile } from "../edits";
 import { changeNumbers, chosenNow, needNewPlan, readReview, writtenIn, type Review } from "../review";
 import { UserError } from "../workspace";
 import { defineOperation, readIn, writeWhole } from "./operation";
+import { inRoot, lean } from "./lean";
 
 /**
  * A review folder as the person left it: shown to them again, and read,
@@ -12,10 +13,25 @@ import { defineOperation, readIn, writeWhole } from "./operation";
  * (`plan-ops.ts`); applying it is the surface's own (`apply_edits`).
  */
 
-/** An outcome for the model: each refusal said in the app's own English sentence, the system's words after it. */
-export function sayRefusals<R extends { files: Pick<AppliedFile, "reason" | "detail">[] }>(run: R): R {
+/**
+ * An outcome for the model: each refusal said in the app's own English
+ * sentence, the system's words after it, and with `root`, each file's path
+ * relative to the workspace written, which is said once beside them.
+ */
+export function sayRefusals<R extends { files: (Pick<AppliedFile, "reason" | "detail"> & { path?: string })[] }>(
+  run: R,
+  root?: string
+): R & { root?: string } {
   const refusals = createI18n("en").t.tools.presentations.refusals;
-  return { ...run, files: run.files.map((file) => (file.reason ? { ...file, detail: [refusals[file.reason], file.detail].filter(Boolean).join(": ") } : file)) };
+  return {
+    ...run,
+    ...(root !== undefined && { root }),
+    files: run.files.map((file) => ({
+      ...file,
+      ...(root !== undefined && file.path !== undefined && { path: inRoot(root, file.path) }),
+      ...(file.reason && { detail: [refusals[file.reason], file.detail].filter(Boolean).join(": ") }),
+    })),
+  };
 }
 
 /** A review in counts, for a model: never its lines, which stay on disk. */
@@ -39,10 +55,10 @@ export function reviewSummary(review: Review) {
  * was left ticked.
  */
 function described(review: Review, wanted: ReadonlySet<number>) {
-  return planView(review.plan).flatMap((file) =>
-    [...file.lines, ...file.changes]
+  return planView(review.plan, review.root, "again").flatMap((file) =>
+    [...(file.lines ?? []), ...(file.changes ?? [])]
       .filter(({ n }) => wanted.has(n))
-      .map((change) => ({ path: file.path, presentation: file.name, ...change, ticked: review.choices.changes[change.n]?.ticked === true }))
+      .map((change) => ({ path: file.path, ...change, ticked: review.choices.changes[change.n]?.ticked === true }))
   );
 }
 
@@ -98,8 +114,11 @@ export const readReviewOp = defineOperation({
   async run({ folder }, ctx) {
     const review = await readReview(folder, ctx.reviewsDir);
     const last = review.runs.at(-1);
-    return {
-      ...reviewSummary(review),
+    // The folder asked about is not said back.
+    const { review: _folder, ...summary } = reviewSummary(review);
+    return lean({
+      root: review.root,
+      ...summary,
       // In a presentation an earlier apply wrote: plan these again to make them.
       needNewPlan: needNewPlan(review).length,
       ...(last && {
@@ -111,19 +130,21 @@ export const readReviewOp = defineOperation({
         },
       }),
       notes: reviewNotes(review),
-    };
+    });
   },
   // Everything, for the person or a later look: every run, and every change that needs a new plan.
   async writeOut({ folder }, ctx, out) {
     // Taken before the review is read: one switched to meanwhile is refused, not missed.
     const read = readIn(ctx.session);
     const review = await readReview(folder, ctx.reviewsDir);
-    const whole = {
-      ...reviewSummary(review),
+    const { review: _folder, ...summary } = reviewSummary(review);
+    const whole = lean({
+      root: review.root,
+      ...summary,
       needNewPlan: described(review, new Set(needNewPlan(review))),
-      runs: review.runs.map((run) => ({ ...run, files: sayRefusals(run).files })),
+      runs: review.runs.map((run) => ({ ...run, files: sayRefusals(run, review.root).files })),
       notes: reviewNotes(review),
-    };
+    });
     // Kept out of the workspace open as well as the review's own, which can be another.
     return writeWhole("read_review", ["needNewPlan", "runs", "notes"], whole, out, read, [review.root]);
   },

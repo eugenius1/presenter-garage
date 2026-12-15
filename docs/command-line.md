@@ -68,7 +68,8 @@ come first, and a filter keeps either size. Case counts, unless you tick
 where the picks are made; `--view all` opens there instead. The same
 changes are in `words.json`, by song and group, each marked `caseOnly`
 where case is all that differs, for an agent to read without rebuilding
-them; it is the one file of the comparison's data with lyrics in it.
+them, a list that would hold nothing left out (a change that only adds has
+no `removed`); it is the one file of the comparison's data with lyrics in it.
 
 ## Planning a sync
 
@@ -141,9 +142,15 @@ from, found through ProPresenter's registry or given with
 such file is found, it shows only that it was not edited since the
 upgrade. Edits after the upgrade are dated from the workspace's own change
 history, leaving out
-what ProPresenter saves just from opening a song. Every command takes `--json`, and
-lyrics reach the terminal only from `show`, the lines `ls --text` finds and,
-with `--json`, the line each of `check`'s rule breaks is on.
+what ProPresenter saves just from opening a song. Every command takes `--json`,
+which prints the MCP server's answer for its tool, in the same shape: paths
+relative to the workspace's `root`, grouped by file, nothing empty
+([ADR 0004](adr/0004-mcp-payloads.md)). With `--out`, `--json` prints what the
+MCP server answers then: counts and the paths written, not the findings;
+`check.json` in that folder holds the findings, in the shape `check --json`
+prints without `--out`. Before 1.0 a shape can change in any release. Lyrics reach the
+terminal only from `show`, the lines `ls --text` finds and, with `--json`,
+the line each of `check`'s rule breaks is on.
 It reads, writes into `--out`, and makes review folders; it never writes to
 a workspace, and has no command that applies a plan. It needs Node 22.13 or
 later.

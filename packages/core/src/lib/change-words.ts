@@ -287,9 +287,9 @@ export function changeWords({ t, f, plural, list, num }: I18n) {
       presentations: plural(c.chosenPresentations, presentations, { chosen: num(chosenPresentations) }),
     });
 
-  /** Said before anything is written: to quit ProPresenter, or close what it has open, and a Cloud workspace's warning. */
+  /** Said before anything is written: to quit ProPresenter, or close what it has open, and a Cloud workspace's whole warning. */
   const beforeWriting = ({ cloud, database }: { cloud: boolean; database: boolean }) => ({
-    cloud: cloud ? t.tools.presentations.cloudWrite : "",
+    cloud: cloud ? `${t.tools.presentations.cloudIntro} ${t.tools.presentations.cloudWrite}` : "",
     closed: database ? c.quitFirst : c.closeFirst,
   });
 

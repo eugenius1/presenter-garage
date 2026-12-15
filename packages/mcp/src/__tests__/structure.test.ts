@@ -84,30 +84,11 @@ describe("changing a song's structure through the MCP server", () => {
         swapMacros: [{ path: SONG, slideIndex: 2, from: "Louange", to: "Bienvenue" }],
       }))
     ).json();
-    expect(planned.files[0].lines).toEqual([]);
+    expect(planned.files[0]).not.toHaveProperty("lines");
     expect(planned.files[0].changes).toEqual([
-      {
-        n: 1,
-        kind: "renameGroup",
-        groupIndex: 1,
-        slides: [2, 3, 4, 5, 6, 7],
-        before: { name: "Chorus", color: "none" },
-        after: { name: "Refrain", color: "rgba(255,69,0,0.5)" },
-        recolored: {},
-        summary: expect.stringMatching(/^Group renamed: “Chorus” → “Refrain”\. Colour: none → /),
-      },
-      {
-        n: 2,
-        kind: "swapMacro",
-        slideIndex: 2,
-        macroIndex: 0,
-        group: "Chorus",
-        before: "Louange",
-        after: "Bienvenue",
-        actionName: { before: "Louange", after: "Bienvenue" },
-        // Said in a line: only a restyle has details.
-        summary: "Macro swapped: “Louange” → “Bienvenue”. Its action is renamed to match: “Louange” → “Bienvenue”.",
-      },
+      { n: 1, kind: "renameGroup", summary: expect.stringMatching(/^Group renamed: “Chorus” → “Refrain”\. Colour: none → /) },
+      // Said in a line: a restyle's details are the person's form's, not the answer's.
+      { n: 2, kind: "swapMacro", slideIndex: 2, summary: "Macro swapped: “Louange” → “Bienvenue”. Its action is renamed to match: “Louange” → “Bienvenue”." },
     ]);
     expect(fs.readFileSync(file)).toEqual(before);
   });
@@ -266,7 +247,7 @@ describe("changing a song's structure through the MCP server", () => {
     const before = fs.readFileSync(file);
     const { planId } = (await call("plan_edits", byFile({ renameGroups: [{ path: SONG, groupIndex: 0, name: "Couplet 1" }] }))).json();
     reply = () => ({ action: "decline" });
-    expect((await call("apply_edits", { planId })).json()).toEqual({ answer: "decline", files: [], next: expect.stringContaining("plan again with `review`") });
+    expect((await call("apply_edits", { planId })).json()).toEqual({ answer: "decline", next: expect.stringContaining("plan again with `review`") });
     expect(fs.readFileSync(file)).toEqual(before);
   });
 });

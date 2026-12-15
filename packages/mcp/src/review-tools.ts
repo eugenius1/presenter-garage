@@ -11,7 +11,7 @@ import { openInBrowser } from "./loopback";
 import { reviewHost } from "./review-server";
 import { nextAfter, showPage } from "./show-page";
 import { wordsFor } from "@presenter-garage/core/lib/change-words";
-import { beforeWriting, osLanguage } from "./wording";
+import { beforeWriting, osLanguage, presentationsNamed } from "./wording";
 
 /**
  * Choosing slide edits on a review page rather than in a form: the page
@@ -34,8 +34,8 @@ export interface ReviewOptions {
 export interface ReviewApplyResult extends Omit<ApplyResult, "answer"> {
   /** `notAsked` where the client cannot ask: the saved choices were taken as the person's. */
   answer: ApplyResult["answer"] | "notAsked" | "nothingChosen";
-  review: string;
-  notes: ReturnType<typeof reviewNotes>;
+  /** The changes the person left a note on; the review folder asked about is not said back. */
+  notes?: ReturnType<typeof reviewNotes>;
   /** Why the outcome is missing from `runs.json`, when it is. */
   unrecorded?: string;
 }
@@ -43,7 +43,10 @@ export interface ReviewApplyResult extends Omit<ApplyResult, "answer"> {
 /**
  * The one question asked before a review is applied, where the client can
  * ask: what it writes into, and the chosen set, counted as the page counts
- * it and then presentation by presentation, in the plan's language or this
+ * it, the libraries it is in, and the presentations it writes by name --
+ * only the first and the last, in the page's order, where there are more
+ * than two, since the page itself showed every one -- each with its
+ * library where there are several, in the plan's language or this
  * computer's, as the confirmation form asks.
  */
 export function summaryRequest(review: Review, chosen: ReadonlySet<number>) {
@@ -57,15 +60,17 @@ export function summaryRequest(review: Review, chosen: ReadonlySet<number>) {
   const open = changeNumbers(review.plan).filter((n) => !shut.has(n)).length;
   const openFiles = review.plan.files.filter((file) => file.edits.some(({ n }) => !shut.has(n)));
   const touched = review.plan.files.filter((f) => f.edits.some(({ n }) => chosen.has(n)));
-  const each = touched.map((file) => {
-    const all = file.edits.filter(({ n }) => !shut.has(n));
-    return f(c.chosenIn, { name: file.name, chosen: all.filter(({ n }) => chosen.has(n)).length, all: all.length });
-  });
+  const { libraries, names: named } = presentationsNamed(review.root, touched);
   const { to, cloud, closed } = beforeWriting(touched, review, lang);
   const what = words.chosenIn({ chosen: chosen.size, changes: open, chosenPresentations: touched.length, presentations: openFiles.length });
+  const where = libraries.length > 0 ? f(c.inLibraries, { libraries: words.list(libraries) }) : "";
+  const write =
+    named.length > 2
+      ? f(c.writeChosenSome, { what, libraries: where, first: named[0], last: named[named.length - 1] })
+      : f(c.writeChosen, { what, libraries: where, names: words.list(named) });
   return {
     message: [
-      to + cloud + f(c.writeChosen, { what, each: each.join(c.chosenSeparator) }),
+      to + cloud + write,
       written.size > 0 ? plural(c.writtenBefore, written.size, { n: written.size }) : "",
       f(c.backedUp, { dir: review.backupDir }),
       closed,
@@ -128,7 +133,9 @@ export function reviewSurface(server: McpServer, session: WorkspaceSession, opti
       }
       const chosen = chosenNow(review);
       const notes = reviewNotes(review);
-      if (chosen.size === 0) return { answer: "nothingChosen", review: review.folder, files: [], notes };
+      // The root its notes' paths are relative to, said beside them.
+      const noted = { ...(notes.length > 0 && { root: review.root }), notes };
+      if (chosen.size === 0) return { answer: "nothingChosen", ...noted };
 
       let asked = false;
       if (server.server.getClientCapabilities()?.elicitation?.form) {
@@ -139,7 +146,7 @@ export function reviewSurface(server: McpServer, session: WorkspaceSession, opti
           throw new UserError(`No answer came back from the confirmation (${(e as Error).message}), so nothing was written.`);
         }
         if (reply.action !== "accept") {
-          return { answer: reply.action, review: review.folder, files: [], notes, next: "Nothing was written. The person's choices are as they left them: open_review shows them the page again." };
+          return { answer: reply.action, ...noted, next: "Nothing was written. The person's choices are as they left them: open_review shows them the page again." };
         }
         asked = true;
         // The page can still save while the question waits: the person confirmed the set they were shown, so
@@ -169,7 +176,7 @@ export function reviewSurface(server: McpServer, session: WorkspaceSession, opti
         unrecorded = `The outcome could not be saved in the review (${(e as Error).message}): its page will not show it.`;
       }
       await snapshot(review.folder);
-      return { answer: asked ? "accept" : "notAsked", review: review.folder, ...sayRefusals(run), notes, ...(unrecorded && { unrecorded }) };
+      return { answer: asked ? "accept" : "notAsked", ...sayRefusals(run, review.root), notes, ...(unrecorded && { unrecorded }) };
     },
   };
 }

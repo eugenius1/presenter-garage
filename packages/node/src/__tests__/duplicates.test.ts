@@ -246,9 +246,9 @@ describe("written out", () => {
       files: { json: path.join(written.out, "duplicates.json"), text: path.join(written.out, "duplicates.txt") },
       source: { songs: 4, notRead: 0 },
       summary: { songs: 4, sets: 1, exact: 0, variants: 1, copies: 3 },
-      playlists: { file: path.join(show, "Playlists", "Library"), count: 2 },
-      notes: [],
+      playlists: { file: "Playlists/Library", count: 2 },
     });
+    expect(written).not.toHaveProperty("notes");
     expect(JSON.stringify(written)).not.toContain("wretch");
 
     const document = JSON.parse(fs.readFileSync(written.files.json, "utf8"));

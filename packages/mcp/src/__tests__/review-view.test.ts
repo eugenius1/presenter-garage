@@ -259,7 +259,9 @@ describe("the confirmation form", () => {
       { id: "p", created: 0, files: [file("Song", 1), file("Other", 2)], shown: { lang: "en" } },
       { root, name: "Sunday Services", backupDir: "/backups" }
     );
-    expect(message).toMatch(/^Writing to Sunday Services \(Cloud workspace\)\. This is a ProPresenter Cloud workspace\..* Make 2 changes in 2 presentations\? /);
+    // Cloud said once, in the heading, then what a change made elsewhere costs; every tick box as it was.
+    expect(message).toMatch(/^Writing to Sunday Services \(Cloud workspace\)\. If the same text box was changed on another computer.* Make 2 changes in 2 presentations\? /);
+    expect(message.match(/Cloud/g)).toHaveLength(1);
     expect(message).not.toContain(root);
   });
 });

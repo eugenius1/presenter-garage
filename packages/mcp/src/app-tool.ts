@@ -35,7 +35,7 @@ export function openApp(
       throw e;
     });
     return {
-      workspace: now?.root ?? null,
+      ...(now && { workspace: now.root }),
       url,
       opened,
       ...(!now && { warning: "No workspace is open now: the page reads nothing until one is." }),

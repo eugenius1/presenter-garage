@@ -65,12 +65,15 @@ suite("putting a presentation back through the server", () => {
     expect(revisions.map((r: { by: string }) => r.by)).toEqual(["upgrade", "presenterGarage"]);
     expect(revisions[1]).toMatchObject({ message: expect.stringMatching(/^Presenter Garage/), changes: 1 });
     expect(revisions[0]).not.toHaveProperty("version");
-    expect(revisions.map((r: { openedOnly: boolean }) => r.openedOnly)).toEqual([false, false]);
+    // Said only of a revision that was only opened.
+    expect(revisions.map((r: { openedOnly?: true }) => r.openedOnly)).toEqual([undefined, undefined]);
 
     const planned = (await call("plan_revert", { path: song, revision: revisions[0].id })).json();
-    expect(planned.revert).toMatchObject({ id: revisions[0].id });
-    expect(planned.files[0].lines).toEqual([expect.objectContaining({ before: "Changed", after: "A tidy line" })]);
-    expect(planned.files[0].changes).toEqual([expect.objectContaining({ kind: "renameGroup", after: expect.objectContaining({ name: "Bridge" }) })]);
+    // The revision asked for is not said again; what it was is.
+    expect(planned.revert).toEqual({ by: "upgrade" });
+    // Worked out, not asked for, so what each line would read is said.
+    expect(planned.files[0].lines).toEqual([{ n: 1, slideIndex: 0, before: "Changed", after: "A tidy line" }]);
+    expect(planned.files[0].changes).toEqual([{ n: 2, kind: "renameGroup", summary: expect.stringContaining("Bridge") }]);
 
     const result = (await call("apply_edits", { planId: planned.planId })).json();
     expect(Object.keys((asked.at(-1)!.params as { requestedSchema: { properties: object } }).requestedSchema.properties)).toEqual(["line1", "change2"]);
@@ -90,7 +93,7 @@ suite("putting a presentation back through the server", () => {
     const out = path.join(dir, "out");
     fs.mkdirSync(out);
     const planned = (await call("plan_revert", { path: song, revision: edited.id, review: out })).json();
-    expect(planned).toMatchObject({ revert: { id: edited.id, by: "presenterGarage", at: edited.to }, presentations: 1, chosen: 3 });
+    expect(planned).toMatchObject({ revert: { by: "presenterGarage", at: edited.to }, presentations: 1, chosen: 3 });
     expect(path.dirname(planned.review)).toBe(out);
   });
 

@@ -37,10 +37,9 @@ export const exportWorkspace = defineOperation({
   name: "export_workspace",
   title: "Write out every song",
   description:
-    "Write every song in the workspace to a new folder in `out`: under songs/, one JSON file (groups, slides, lines, macros, " +
-    "edit date) and one text file per song, laid out as the workspace is, and index.json listing them without " +
-    "their words. Answers with how many songs were written and how many could not be read, and the paths: " +
-    "no lyrics. Read a song's file only when the person asks for it.",
+    "Write every song in the workspace to a new folder in `out`: under songs/, one JSON file (groups, slides, lines, " +
+    "macros, edit date) and one text file per song, laid out as the workspace is, and index.json listing them " +
+    "without words. Answers with counts and paths, no lyrics. Read a song's file only when the person asks.",
   input: { out: OUT },
   touches: "writes",
   async run({ out }, ctx) {
@@ -55,20 +54,18 @@ export const compareWorkspaces = defineOperation({
   name: "compare_workspaces",
   title: "Compare two workspaces song by song",
   description:
-    "Match the songs of the workspace open now with another workspace's, by uuid, then by name, then by their words (a " +
-    "match by words is marked with how alike the two are, for the person to confirm), flagging songs saved more than " +
-    "once within either, and for each place two versions differ propose one by the team's rules, then by which was " +
-    "edited later in a ProPresenter 22 workspace's history since the upgrade (a .pro file's date never decides), then by " +
-    "the preferred workspace. The person is asked, by their app, to let the other workspace be read; nothing is read " +
-    "unless they do. Writes to a new folder in `out` compare.json (every pair, where they differ and what is proposed, " +
-    "without the words), words.json (for each song both have, each group whose words differ once line and slide breaks, " +
-    "spacing, .,;: at the end of a word and line markers are set aside: the words removed and added, as written, with " +
-    "three words of context, each change small (up to 3 words out and in) or large, and caseOnly where only case " +
-    "differs), report.html (opening on those words alone, small changes first, then every difference side by side with " +
-    "every differing word marked, to choose from), offers.txt (the songs " +
-    "the workspace that is not the base has a difference the ranking prefers in, each with what decided it) and " +
-    "text/<label>/ (a text file per song, for `git diff --no-index --word-diff`). Answers with counts and " +
-    "paths: no lyrics. The decisions the person saves from report.html become a review with plan_sync.",
+    "Match the songs of the workspace open now with another workspace's, by uuid, then name, then words (a match by " +
+    "words marked with how alike, for the person to confirm), flagging songs saved more than once in either. Where " +
+    "two versions differ, propose one by the team's rules, then by which was edited later in a ProPresenter 22 " +
+    "history since the upgrade (a .pro file's date never decides), then by the preferred workspace. The person is " +
+    "asked, by their app, to let the other workspace be read; nothing is read unless they do. Writes to a new folder " +
+    "in `out` compare.json (every pair, its differences and proposal, no words), words.json (each group whose " +
+    "words differ in a song both have, breaks, spacing, end-of-word .,;: and line markers aside: the words removed " +
+    "and added, three either side, each change small (up to 3 out and in) or large, caseOnly where only case " +
+    "differs), report.html (those words first, small changes first, then every " +
+    "difference side by side, to choose from), offers.txt (songs where the workspace that is not the base has what " +
+    "the ranking prefers, and why) and text/<label>/ (a text file per song, for `git diff --no-index --word-diff`). " +
+    "Answers with counts and paths: no lyrics. The decisions the person saves from report.html become a review with plan_sync.",
   input: {
     other: z.string().describe("The other workspace's absolute path: a ProPresenter 7 folder or a ProPresenter 22 workspace."),
     out: OUT,
@@ -121,13 +118,12 @@ export const findDuplicates = defineOperation({
   name: "find_duplicates",
   title: "Find songs saved more than once",
   description:
-    "Find the songs in the workspace open now that are one song saved more than once, by their words rather than " +
-    "their names: accents, case, punctuation, spacing, line and slide breaks and the team's line markers set aside. " +
-    "Exact copies are told apart from variants (a verse added or missing, groups in another order, a line reworded), " +
-    "each variant with how alike it is and which groups differ. Writes to a new folder in `out` duplicates.json " +
-    "(every set; for each copy its path, uuid, edit date, group and slide counts, the playlists that play it, and " +
-    "for a variant the lines that differ) and duplicates.txt (the same without lyrics). Answers with counts and " +
-    "paths: no lyrics. Nothing in the workspace is changed; the person decides which copy to keep.",
+    "Find the songs in the workspace open now saved more than once, by their words, not their names: accents, case, " +
+    "punctuation, spacing, line and slide breaks and the team's line markers set aside. Exact copies are told from " +
+    "variants (a verse added or missing, groups reordered, a line reworded), each with how alike and which groups " +
+    "differ. Writes to a new folder in `out` duplicates.json (every set; each copy's path, uuid, edit date, group and " +
+    "slide counts, the playlists playing it, and a variant's differing lines) and duplicates.txt (the same without " +
+    "lyrics). Answers with counts and paths: no lyrics. Nothing is changed; the person decides which copy to keep.",
   input: {
     out: OUT,
     minSimilarity: z

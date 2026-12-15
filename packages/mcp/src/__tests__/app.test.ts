@@ -171,7 +171,8 @@ describe("open_app", () => {
     );
     clients.push(client);
     const app = await openApp(call);
-    expect(app).toMatchObject({ workspace: null, opened: "client", warning: "No workspace is open now: the page reads nothing until one is." });
+    expect(app).not.toHaveProperty("workspace");
+    expect(app).toMatchObject({ opened: "client", warning: "No workspace is open now: the page reads nothing until one is." });
     expect(app.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/a\/[\w-]+\/$/);
   });
 
