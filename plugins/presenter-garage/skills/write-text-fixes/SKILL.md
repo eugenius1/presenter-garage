@@ -87,6 +87,10 @@ with a `SHA256SUMS` file:
   `workspace-v1.sqlite3`, its `-wal` and `-shm` files if they exist, and
   `media-projection-cache-v1.json`.
   Check the copy with `sqlite3 "file:<copy>?immutable=1" "pragma quick_check"`.
+  That reads the main file only. If a `-wal` was copied, also copy the backed-up
+  files to a scratch folder and run `pragma quick_check` there with a plain
+  `sqlite3 <scratch copy>`, which reads the WAL and may fold it in. Leave the
+  backup itself untouched, so its checksums still match.
 - ProPresenter 7: the `.pro` files about to change.
 
 Done when the checksums of the copies match.
@@ -110,13 +114,17 @@ To undo:
 
 - ProPresenter 7: put the backed-up `.pro` files back while ProPresenter is
   closed;
-- ProPresenter 22 without Cloud, or before Cloud sync resumes: copy the
-  second backup's files back while ProPresenter is closed;
+- ProPresenter 22 without Cloud, or before Cloud sync resumes: with
+  ProPresenter and everything else that opens the database closed, delete the
+  workspace's `-wal` and `-shm` files, then copy the second backup's files
+  back. A `-wal` left beside the restored database would bring the write back;
 - ProPresenter 22 after Cloud sync resumes: for each song, find the revision
-  before the write with `read_presentation` and `revisions`, then revert to it
-  with `plan_revert`. The person confirms the revert like any other change.
-  Copying the database back then would fight with the copies the other
-  computers already have.
+  before this task's write with `read_presentation` and `revisions`, plan the
+  revert to it with `plan_revert` and `review`, and give the person the page.
+  A revert also undoes whatever was changed after the write, on any computer,
+  so ask them to untick every change this task did not make. Then call
+  `apply_edits` with the review folder, as in step 7. Copying the database
+  back then would fight with the copies the other computers already have.
 
 ## 9. Leave a note
 

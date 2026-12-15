@@ -25,10 +25,12 @@ Ask the person, in one go:
 
 ## 2. Export the lyrics
 
-Call `export_workspace` with `out` set to a folder outside the workspace. Work
-from its `songs/<library>/<song>.json` files (groups → slides → lines). The
-export has no box or line addresses, so the plan is built later from
-`read_presentation`.
+Call `export_workspace` with `out` set to a folder outside the workspace. Its
+`index.json` lists every presentation with its source path and its JSON file
+(groups → slides → lines): take each one's library from that path. A
+`notRead` count above 0 in the answer means some presentations were not
+checked: name them in the report. The export has no box or line addresses,
+so the plan is built later from `read_presentation`.
 
 Leave out what is not lyrics: announcements, set-up slides, Bible readings,
 empty presentations, and songs in another language. Count the words of each

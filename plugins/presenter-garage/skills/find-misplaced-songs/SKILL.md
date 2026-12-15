@@ -12,8 +12,11 @@ in ProPresenter.
 
 Check with `read_workspace` that the open workspace is the one the person
 means. Call `export_workspace` and `find_duplicates`, each with `out` set to a
-folder outside the workspace. From the export's `songs/<library>/<song>.json`
-files, work out for each presentation:
+folder outside the workspace. The export's `index.json` lists every
+presentation with its source path and its JSON file: take each one's library
+from that path, not from where its file sits. If the export's answer gives a
+`notRead` count above 0, those presentations cannot be checked: name them in
+the report and say it is incomplete. For each presentation, work out:
 
 - its library;
 - its number of lines;
@@ -35,7 +38,12 @@ Check every presentation against each of these, in turn:
   copy of it.
 - **A copy that has drifted apart.** `find_duplicates` reports it as a
   variant or a reordered copy. A fix made in one copy does not reach the
-  other. Give how alike they are and the groups that differ.
+  other. Give how alike they are and the groups that differ. It sets accents
+  aside, so also compare the copies it calls the same words: a copy that
+  differs only by an accent has drifted too. It misses copies that differ more
+  than its similarity threshold: compare presentations with the same or a
+  close name in different libraries yourself, or say that the report can miss
+  them.
 - **Something that is not a song, inside a song library.** For example
   announcements, set-up and intro loops, a welcome slide, Communion slides, or
   Bible readings. A library that is a service's running order may hold these
@@ -45,9 +53,11 @@ Check every presentation against each of these, in turn:
   `proofread-lyrics` step 3 checks words. Say whether the
   right library already holds a copy.
 - **An empty presentation**, with no words. It is often a video or an
-  unfinished song. Flag it when a song of the same name elsewhere has words.
+  unfinished song. List every one, and mark those where a presentation of the
+  same name elsewhere has words.
 
-Done when every presentation has been checked against every kind.
+Done when every presentation the export read has been checked against every
+kind.
 
 ## 3. Report
 
