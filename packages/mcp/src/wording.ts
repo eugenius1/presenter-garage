@@ -41,15 +41,14 @@ export const writingTo = (files: readonly PlannedFile[]) => ({
 
 /**
  * The library a presentation is in, as a person is told it: the folder
- * directly under `Libraries` that holds it, which in a ProPresenter 22
+ * directly under the workspace's `Libraries` that holds it, which in a ProPresenter 22
  * workspace is its library; elsewhere its folder relative to the workspace,
  * or the workspace's own folder's name for a file straight inside it.
  */
 export function libraryNamed(root: string, file: string): string {
   const parts = path.relative(root, path.resolve(root, file)).split(path.sep);
-  // The workspace's own `Libraries`, the first: a library may hold a folder of that name.
-  const at = parts.indexOf("Libraries");
-  if (at >= 0 && at < parts.length - 2) return parts[at + 1];
+  // Only the workspace's own `Libraries`: a folder of that name elsewhere, or inside a library, is just a folder.
+  if (parts[0] === "Libraries" && parts.length > 2) return parts[1];
   const folder = parts.slice(0, -1).join("/");
   return folder || path.basename(root);
 }

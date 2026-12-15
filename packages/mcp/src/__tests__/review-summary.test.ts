@@ -97,6 +97,7 @@ describe("a presentation's library", () => {
     // A folder named Libraries inside a library is still that library's.
     expect(libraryNamed(root, path.join(root, "Libraries", "Chants", "Libraries", "Advent", "Song.pro"))).toBe("Chants");
     expect(libraryNamed(root, path.join(root, "Songs", "Advent", "Song.pro"))).toBe("Songs/Advent");
+    expect(libraryNamed(root, path.join(root, "Songs", "Libraries", "Chants", "Song.pro"))).toBe("Songs/Libraries/Chants");
     expect(libraryNamed(root, path.join(root, "Song.pro"))).toBe("ProPresenter");
   });
 });
