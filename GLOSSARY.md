@@ -177,6 +177,14 @@ that sings it.
 A song's group naming the configured group it came from
 (`application_group_identifier` and `application_group_name`).
 
+**Outcome** (of a run that writes)
+What a run says it did, presentation by presentation: written, or left
+alone and why (a file refusal), with where its backup went; or, before
+anything is written, why the run wrote nothing at all (a run refusal).
+Every surface that writes answers in these terms
+(`packages/core/src/lib/outcomes.ts`), and each refusal has a sentence in
+both dictionaries.
+
 ## Sync
 
 **Base**

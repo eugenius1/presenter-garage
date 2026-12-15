@@ -1,0 +1,60 @@
+import type { FixRefusal } from "./fixes";
+import type { RangeRefusal } from "./database-edit";
+
+/**
+ * What a run that writes presentations says it did: file by file, what was
+ * written and why the rest was left alone, or why nothing was written at
+ * all.
+ *
+ * Every surface that writes answers in these terms -- `applyPlan()` in
+ * `packages/node`, the desktop shell, the browser's own write path -- and
+ * the page says each in the person's language. They live apart from any
+ * one surface's contract so that `packages/node` does not reach into the
+ * desktop app's for them.
+ */
+
+/** Why a presentation was left alone. Every one has a sentence under `refusals` in the dictionaries. */
+export type FileRefusal =
+  | FixRefusal
+  | "moved"
+  | "backupFailed"
+  | "writeFailed"
+  | "readBackFailed"
+  | "attributeRanges"
+  | "rolledBack";
+
+export interface FileOutcome {
+  path: string;
+  /** Lines of text chosen in it. */
+  lines: number;
+  /** Structural changes chosen in it besides, when there are any: never counted as lines. */
+  structural?: number;
+  written: boolean;
+  /** Where its copy from before the change is, once it was made. */
+  backup?: string;
+  reason?: FileRefusal;
+  /** For `attributeRanges`, why the formatting could not be moved. */
+  rangeReason?: RangeRefusal;
+}
+
+/**
+ * Why a ProPresenter 22 workspace cannot be written at all, which refuses a
+ * whole run before anything is written. `packages/node` throws these as
+ * `DatabaseRefused`, so a refusal added there has a sentence here or does
+ * not compile.
+ */
+export type DatabaseRefusalCode = "propresenterOpen" | "unverifiedWorkspace";
+
+/**
+ * Why nothing at all was written. Each has a sentence under
+ * `runRefusals` in the dictionaries; `failed` shows `detail`.
+ */
+export type RunRefusal = DatabaseRefusalCode | "failed";
+
+export interface RunOutcome {
+  /** The folder this run's backups went into. */
+  backupFolder?: string;
+  files: FileOutcome[];
+  /** Set when the run refused before anything was written. */
+  refused?: { code: RunRefusal; detail: string };
+}

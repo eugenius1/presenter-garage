@@ -4,7 +4,8 @@ import { requestHandlePermission } from "../../lib/persistence";
 import { download, stamp } from "@presenter-garage/core/lib/download";
 import { fixFiles, type LineFix } from "@presenter-garage/core/lib/fixes";
 import type { TextIssueKind } from "@presenter-garage/core/lib/presentation";
-import type { DesktopBridge, NativeFileOutcome, RunRefusal } from "@presenter-garage/core/lib/desktop";
+import type { DesktopBridge } from "@presenter-garage/core/lib/desktop";
+import type { FileOutcome, RunRefusal } from "@presenter-garage/core/lib/outcomes";
 import { zip } from "@presenter-garage/core/lib/zip";
 import { macroFixRequest, macroUuidOf, shownAs as saidAs } from "@presenter-garage/core/lib/macro-fixes";
 import type { MacroRow } from "./rows";
@@ -70,7 +71,7 @@ export interface Progress {
  * shell's, which can refuse for more reasons -- a backup that failed, a
  * ProPresenter 22 workspace's formatting that cannot be moved.
  */
-export type Outcome = Pick<NativeFileOutcome, "path" | "reason" | "rangeReason">;
+export type Outcome = Pick<FileOutcome, "path" | "reason" | "rangeReason">;
 
 interface FixRunInputs {
   /** The desktop shell, when this is the desktop app. */

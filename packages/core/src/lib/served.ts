@@ -20,7 +20,17 @@ export interface ServedPage {
   base: string;
 }
 
-/** The calls the server answers, by name, each a `POST` to `<base>call/<name>`. */
+/** Every call a `DesktopBridge` makes, `readOnly` being a flag rather than a call. */
+export type BridgeCall = Exclude<keyof DesktopBridge, "readOnly">;
+
+/**
+ * The calls the server answers, by name, each a `POST` to `<base>call/<name>`.
+ *
+ * Kept by hand, never worked out from the desktop's channels less the ones
+ * that write: a call added to the bridge is then refused here until someone
+ * decides it only reads, rather than served because nobody listed it as a
+ * write.
+ */
 export const SERVED_CALLS = [
   "pickFolder",
   "reopenLast",
@@ -33,17 +43,34 @@ export const SERVED_CALLS = [
   "history",
   "revision",
   "compareRevisions",
-] as const satisfies readonly (keyof DesktopBridge)[];
+] as const satisfies readonly BridgeCall[];
 
 export type ServedCall = (typeof SERVED_CALLS)[number];
+
+/** Every call the bridge has that is not served, each answered with `NOT_SERVED` and never sent. */
+export type RefusedCall = Exclude<BridgeCall, ServedCall>;
 
 /** The header `read`'s bytes come back with their hash in. */
 export const HASH_HEADER = "X-Sha256";
 
-/** Why `applyFixes` and `showBackups` are refused here; the page never offers either. */
-const NOT_SERVED = "Nothing is written from this page: ask Claude to plan the changes, and choose them on the review page it opens.";
+/** Why a call that is not served is refused; the page never offers one. */
+export const NOT_SERVED = "Nothing is written from this page: ask Claude to plan the changes, and choose them on the review page it opens.";
 
-/** A bridge answering each call with a request to the server that served the page. */
+/** The refusals, one to a call the bridge has and the server does not answer: a call added to the bridge fails to compile until it is listed here or served. */
+const REFUSED: Record<RefusedCall, () => Promise<never>> = {
+  applyFixes: () => Promise.reject(new Error(NOT_SERVED)),
+  showBackups: () => Promise.reject(new Error(NOT_SERVED)),
+};
+
+/** The calls this bridge refuses without sending anything. */
+export const REFUSED_CALLS = Object.keys(REFUSED) as RefusedCall[];
+
+/**
+ * A bridge answering each call with a request to the server that served the
+ * page: every served call but `read` sends its arguments and answers the
+ * JSON that comes back, `read` answers bytes and the hash beside them, and
+ * every other call is refused.
+ */
 export function httpBridge(base: string, send: typeof fetch = (...args) => fetch(...args)): DesktopBridge {
   const call = async (name: ServedCall, args: unknown[]) => {
     const response = await send(`${base}call/${name}`, {
@@ -54,15 +81,13 @@ export function httpBridge(base: string, send: typeof fetch = (...args) => fetch
     if (!response.ok) throw new Error((await response.text()) || `${name} failed (${response.status})`);
     return response;
   };
-  const json = async <T>(name: ServedCall, ...args: unknown[]) => (await (await call(name, args)).json()) as T;
-  type Bridge = DesktopBridge;
+  // Each sends its arguments as it is given them: every caller calls one with exactly its parameters.
+  const served = Object.fromEntries(
+    SERVED_CALLS.filter((name) => name !== "read").map((name) => [name, async (...args: unknown[]) => (await call(name, args)).json()]),
+  ) as unknown as Omit<Pick<DesktopBridge, ServedCall>, "read">;
   return {
     readOnly: true,
-    pickFolder: () => json<Awaited<ReturnType<Bridge["pickFolder"]>>>("pickFolder"),
-    reopenLast: () => json<Awaited<ReturnType<Bridge["reopenLast"]>>>("reopenLast"),
-    forgetLast: async () => void (await call("forgetLast", [])),
-    workspaces: () => json<Awaited<ReturnType<Bridge["workspaces"]>>>("workspaces"),
-    openWorkspace: (root) => json<Awaited<ReturnType<Bridge["openWorkspace"]>>>("openWorkspace", root),
+    ...served,
     async read(path) {
       const response = await call("read", [path]);
       const sha256 = response.headers.get(HASH_HEADER);
@@ -70,13 +95,7 @@ export function httpBridge(base: string, send: typeof fetch = (...args) => fetch
       if (sha256 === null) throw new Error(`${path} came back without its hash.`);
       return { bytes: new Uint8Array(await response.arrayBuffer()), sha256 };
     },
-    loadTeamRules: () => json<Awaited<ReturnType<Bridge["loadTeamRules"]>>>("loadTeamRules"),
-    readConfiguration: () => json<Awaited<ReturnType<Bridge["readConfiguration"]>>>("readConfiguration"),
-    history: (path) => json<Awaited<ReturnType<Bridge["history"]>>>("history", path),
-    revision: (path, id) => json<Awaited<ReturnType<Bridge["revision"]>>>("revision", path, id),
-    compareRevisions: (path, from, to) => json<Awaited<ReturnType<Bridge["compareRevisions"]>>>("compareRevisions", path, from, to),
-    applyFixes: () => Promise.reject(new Error(NOT_SERVED)),
-    showBackups: () => Promise.reject(new Error(NOT_SERVED)),
+    ...REFUSED,
   };
 }
 

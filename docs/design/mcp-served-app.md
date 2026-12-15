@@ -150,7 +150,12 @@ bridge where `desktopBridge()` finds it, and only for a base of the form
 `/a/<token>/`. Each call is a `POST` of JSON to
 `/a/<token>/call/<name>`, answered with JSON, except `read`, whose bytes
 come back as they are with the hash in a header. A call not on the list is
-answered 404 (Not Found).
+answered 404 (Not Found). The bridge is made from that list
+(`SERVED_CALLS`), `read` the one call written out by hand; every other call
+`DesktopBridge` has is refused without sending anything, and a call added to
+it does not compile until it is either served or refused. The list itself is
+kept by hand, never worked out from the shell's channels less the ones that
+write, so a new call is refused until someone decides it only reads.
 
 The server answers each call with the same `packages/node` code the shell
 uses. The read-only half of `createHandlers()` moved from
