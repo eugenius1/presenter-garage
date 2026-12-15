@@ -554,6 +554,8 @@ select.mini { max-width: 9em; }
   column-gap: 8px;
   align-items: baseline;
 }
+/* A long unbroken word wraps rather than push the page sideways on a phone. */
+.line-change .path { min-width: 0; overflow-wrap: anywhere; }
 /* What a change takes out and puts in, marked by line and colour both, so
    neither colour nor its absence is needed to tell them apart. */
 .line-change del {

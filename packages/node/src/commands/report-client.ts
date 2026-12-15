@@ -327,7 +327,8 @@ export const CLIENT = String.raw`
       root.appendChild(el("div", { "class": "word-group", text: name + (g.group.a === undefined ? " (only in " + L.b + ")" : g.group.b === undefined ? " (only in " + L.a + ")" : "") }));
       x.changes.forEach(function (c) {
         var link = el("a", { href: "#row-" + g.row, text: "in All differences →" });
-        link.addEventListener("click", function (e) { e.preventDefault(); setView("all", g.row); });
+        // Opened first: a folded song would hide the group the link leads to.
+        link.addEventListener("click", function (e) { e.preventDefault(); folded[p.id] = false; setView("all", g.row); });
         root.appendChild(el("div", { "class": "word-change" }, [
           c.before.length ? "… " + c.before.join(" ") + " " : "",
           c.removed.length ? el("del", { title: "only " + L.a + " has", text: c.removed.join(" ") }) : null,

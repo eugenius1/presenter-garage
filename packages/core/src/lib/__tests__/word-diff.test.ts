@@ -30,6 +30,12 @@ describe("a changed line as a word diff", () => {
     expect(said("Gloire à Dieu", "Gloire à Dieu")).toBe("Gloire[-·-]{+ +}à Dieu");
   });
 
+  it("splits a long run of spaces at once, never backtracking over it", () => {
+    const start = performance.now();
+    expect(said(`${" ".repeat(5000)}x`, "x")).toBe(`[-${"·".repeat(5000)}-]x`);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
   it("is nothing to mark where the lines are the same", () => {
     expect(lineDiff("Même ligne", "Même ligne")).toEqual([{ kind: "same", text: "Même ligne" }]);
     expect(lineDiff("", "")).toEqual([]);
@@ -67,5 +73,12 @@ describe("stretches", () => {
       { kind: "gap", a: [3, 3], b: [3, 4] },
     ]);
     expect(stretches([], [])).toEqual([]);
+  });
+
+  it("matches the ends two long lists share before weighing their size, so lists alike are never one gap", () => {
+    const long = Array.from({ length: 6000 }, (_, i) => `w${i}`);
+    expect(stretches(long, long).every((s) => s.kind === "same")).toBe(true);
+    const changed = [...long.slice(0, 3000), "x", ...long.slice(3001)];
+    expect(stretches(long, changed).filter((s) => s.kind === "gap")).toEqual([{ kind: "gap", a: [3000, 3001], b: [3000, 3001] }]);
   });
 });

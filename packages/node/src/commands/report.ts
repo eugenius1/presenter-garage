@@ -191,6 +191,8 @@ mark.break { padding: 0 3px; margin-left: 2px; }
 .nbsp { text-decoration: underline dotted; background: rgba(127,127,127,.25); }
 .none { color: var(--muted); font-style: italic; }
 .views button { border-radius: 999px; }
+/* label's display would otherwise outrank the hidden attribute. */
+.words-only[hidden], #accept-shown[hidden] { display: none; }
 .views button.chosen { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); outline: none; }
 .view-note { margin: 4px 0 12px; }
 .word-group { margin: 12px 0 4px; font-weight: 600; }

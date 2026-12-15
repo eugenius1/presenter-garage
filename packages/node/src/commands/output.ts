@@ -121,7 +121,8 @@ export async function writeCompare(
   }
   // Each pair's words compared on their own, ignoring layout: only where both sides have the song and it reads otherwise.
   const words = new Map<Pair, GroupWords[]>();
-  for (const pair of pairs) if (pair.a && pair.b && pair.content !== "identical") words.set(pair, wordChangesOf(pair.a, pair.b, base, markers));
+  // A pair whose words already compare the same, spacing or group names apart, has none to show, however its groups line up by name.
+  for (const pair of pairs) if (pair.a && pair.b && pair.content === "different") words.set(pair, wordChangesOf(pair.a, pair.b, base, markers));
   const summary = {
     ...summarise(pairs, count(a), count(b), base),
     duplicates: { a: within.a.counts, b: within.b.counts },

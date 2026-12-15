@@ -130,8 +130,13 @@ describe("the words-only view of report.html", () => {
     expect(storage().length).toBe(0);
   });
 
-  it("leads each change to its group among every difference, where the picks are made", () => {
+  it("leads each change to its group among every difference, where the picks are made, opening a folded song", () => {
+    $("v-all").click();
+    toggle().click();
+    expect(body().hidden).toBe(true);
+    $("v-words").click();
     (page.document.querySelector(".word-change a") as HTMLAnchorElement).click();
+    expect(body().hidden).toBe(false);
     expect($("v-all").getAttribute("aria-pressed")).toBe("true");
     expect(page.document.querySelector("#song table.sbs #row-0")).not.toBeNull();
     expect($("accept-shown").hidden).toBe(false);

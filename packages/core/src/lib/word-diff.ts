@@ -26,7 +26,20 @@ const MAX_PAIRS = 25_000_000;
  * (by `key`), and the gaps between. A gap empty on both sides is left out.
  */
 export function stretches<T>(a: readonly T[], b: readonly T[], key: (item: T) => string = String): Stretch[] {
-  const anchors = a.length * b.length > MAX_PAIRS ? [] : lcs(a.map(key), b.map(key));
+  const [ka, kb] = [a.map(key), b.map(key)];
+  // The ends both share are matched before the size is weighed: two long lists alike but for a word are not one gap.
+  let start = 0;
+  while (start < ka.length && start < kb.length && ka[start] === kb[start]) start++;
+  let end = 0;
+  while (end < ka.length - start && end < kb.length - start && ka[ka.length - 1 - end] === kb[kb.length - 1 - end]) end++;
+  const [n, m] = [ka.length - start - end, kb.length - start - end];
+  const middle =
+    n * m > MAX_PAIRS ? [] : lcs(ka.slice(start, start + n), kb.slice(start, start + m)).map(([x, y]): [number, number] => [x + start, y + start]);
+  const anchors: [number, number][] = [
+    ...Array.from({ length: start }, (_, k): [number, number] => [k, k]),
+    ...middle,
+    ...Array.from({ length: end }, (_, k): [number, number] => [start + n + k, start + m + k]),
+  ];
   const out: Stretch[] = [];
   let i = 0;
   let j = 0;
@@ -51,7 +64,8 @@ export interface Marked {
   changed: boolean;
 }
 
-const SPACE = `(?:${SPACE_CLASS}|\\s)`;
+// One class, never two that overlap: alternatives both matching a space backtrack exponentially on a long run of them.
+const SPACE = `[\\s${SPACE_CLASS.slice(1, -1)}]`;
 const SPLIT = new RegExp(`(${SPACE}+)`);
 const ONLY_SPACE = new RegExp(`^${SPACE}+$`);
 const isSpaceRun = (text: string) => ONLY_SPACE.test(text);
