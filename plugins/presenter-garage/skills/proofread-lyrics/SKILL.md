@@ -31,7 +31,10 @@ Call `export_workspace` with `out` set to a folder outside the workspace. Its
 `notRead` count above 0 in the answer means some presentations were not
 checked: name them in the report. A `truncated` of true means the export
 stopped before the end of the workspace: tell the person it did not cover
-the whole workspace, even when `notRead` is 0. The export has no box or line addresses,
+the whole workspace, even when `notRead` is 0. In a ProPresenter 7 folder, a
+folder the export cannot open is skipped without being counted in either: give
+the number of presentations found in each library, and ask the person to
+compare it with what ProPresenter shows before calling the pass complete. The export has no box or line addresses,
 so the plan is built later from `read_presentation`.
 
 Leave out what is not lyrics: announcements, set-up slides, Bible readings,
@@ -111,8 +114,11 @@ homophones. Have proofreader agents read every song for those.
 
 For each song in another library the person included, find its copies with
 `find_duplicates`, which matches songs by their words across the whole
-workspace (half alike or more, by default). Give a copy the same fix wherever it has
-the same line. Name the songs found only in that other library: they are left
+workspace (half alike or more, by default). It compares whole songs, so a
+copy that differs a lot elsewhere can be missed: also look for songs of the
+same or a close name in that library, and read their lyrics. Give a copy the
+same fix wherever it has the same line, and say in the report that copies
+below the threshold may remain. Name the songs found only in that other library: they are left
 alone unless the person adds them.
 
 ## 6. Report

@@ -112,9 +112,12 @@ check a song on another computer that syncs it.
 
 To undo:
 
+Before any undo that writes, repeat step 5: pause Cloud sync in a Cloud
+workspace, and quit ProPresenter, which it was opened again for this check.
+
 Putting backed-up files back also throws away everything changed in them
 since the backup, in any song of the database. Before restoring, ask the
-person whether anything was changed since the write; if so, or if they are
+person whether anything was changed since the backup; if so, or if they are
 unsure, reverse only this task's lines with `plan_edits` instead, as below.
 
 - ProPresenter 7: put the backed-up `.pro` files back while ProPresenter is
@@ -136,7 +139,9 @@ unsure, reverse only this task's lines with `plan_edits` instead, as below.
   unticked because it was changed again later: plan the reverse of only this
   task's words with `plan_edits` and `review`, from the line as it reads now,
   keeping what was changed since ("new lyric!" back to "old lyric!", not to
-  "old lyric"), and give the person the page.
+  "old lyric"), and give the person the page. Once they say they are done,
+  call `apply_edits` with the review folder and report what it wrote, as in
+  steps 4 to 7.
 
 ## 9. Leave a note
 
