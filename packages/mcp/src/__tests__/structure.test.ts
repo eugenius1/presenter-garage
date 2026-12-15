@@ -88,7 +88,7 @@ describe("changing a song's structure through the MCP server", () => {
     expect(planned.files[0].changes).toEqual([
       { n: 1, kind: "renameGroup", summary: expect.stringMatching(/^Group renamed: “Chorus” → “Refrain”\. Colour: none → /) },
       // Said in a line: a restyle's details are the person's form's, not the answer's.
-      { n: 2, kind: "swapMacro", summary: "Macro swapped: “Louange” → “Bienvenue”. Its action is renamed to match: “Louange” → “Bienvenue”." },
+      { n: 2, kind: "swapMacro", slideIndex: 2, summary: "Macro swapped: “Louange” → “Bienvenue”. Its action is renamed to match: “Louange” → “Bienvenue”." },
     ]);
     expect(fs.readFileSync(file)).toEqual(before);
   });

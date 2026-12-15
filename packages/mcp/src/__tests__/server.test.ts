@@ -1056,11 +1056,12 @@ describe("editing slide text", () => {
       { boxIndex: 6, lineIndex: 2, text: "(bis)", insert: "after" },
       { boxIndex: 6, lineIndex: 0, text: "Refrain", insert: "before" },
     ]);
-    // In reading order, each saying which side of which line it goes, with no line before it.
-    expect(planned.files[0].lines.map((l: Record<string, unknown>) => [l.n, l.insert, l.before])).toEqual([
-      [1, "before", undefined],
-      [2, "after", undefined],
-      [3, "after", undefined],
+    // In reading order, each saying which side of which line it goes and what it adds, with no line before it:
+    // the words tell apart two added beside one line.
+    expect(planned.files[0].lines.map((l: Record<string, unknown>) => [l.n, l.insert, l.after, l.before])).toEqual([
+      [1, "before", "Refrain", undefined],
+      [2, "after", "Que ton nom,", undefined],
+      [3, "after", "(bis)", undefined],
     ]);
 
     reply = () => ({ action: "accept", content: { line1: true, line2: true, line3: false } });

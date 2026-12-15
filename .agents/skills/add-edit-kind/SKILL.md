@@ -59,8 +59,8 @@ once the kind is in the registry; the steps it cannot name are marked.
   entry names things. Keep the tool list inside `BUDGET` in
   `packages/mcp/src/__tests__/shapes.test.ts`: raise it only in the same
   change, saying why.
-- What the model is told of it is `n`, `kind` and the `summary`
-  (`planView()` in `packages/node/src/planning.ts`). Do not add its fields to
+- What the model is told of it is `n`, `kind`, its `slideIndex` if it has
+  one, and the `summary` (`planView()` in `packages/node/src/planning.ts`). Do not add its fields to
   the answer: the person's form and the review page read the stored plan.
 
 ## 4. The person sees it (guard 3)

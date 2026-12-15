@@ -19,25 +19,21 @@ const rootOf = async (ctx: OperationContext) => (await ctx.session.get()).root;
  * whatever date it was given. See `PresentationDetails`.
  */
 const CREATION_DATE_NOTE =
-  "No creation date is given: presentations do not record one, and the file system's is reset " +
-  "whenever a file is copied, synced or restored from backup, so it would mislead.";
+  "No creation date is given: files keep none that a copy, sync or restore does not reset.";
 
 export const listPresentationsOp = defineOperation({
   name: "list_presentations",
   title: "List or search presentations",
   description:
-    "List ProPresenter presentation (.pro) files in the workspace, optionally filtered by a case- and accent-insensitive " +
-    "substring of the file name (`query`): the workspace's `root` once, then `folders`, each a folder relative to it and " +
-    "the file names of its presentations; folder and name joined with `/` are the path read_presentation takes. With " +
-    "`details`, each is instead its `file` with its size and `fileModified` (the file system's time). " +
-    "Filtering or sorting by when a presentation was last shown (`notUsedSince`, `usedSince`, `sort: \"lastUsed\"`) also " +
-    "gives each ProPresenter's own `lastUsed` (absent if never shown) and `lastModified`, but is much slower: that date " +
-    "is stored inside each file, so every presentation the name filter leaves is read and decoded -- about a second per " +
-    "500 files on a local disk, far longer on a network or cloud-synced folder. A plain listing only reads file names " +
-    "and is near-instant. A ProPresenter 22 workspace keeps no date of use at all, so these are refused there. " +
-    "With `text` instead, finds a phrase in the slide text of every presentation (or of `folder`), ignoring case and " +
-    "accents, and answers `matches`: each presentation's `path` and its lines that match, with the slide, group, box and " +
-    "line of each, the addresses plan_edits takes. " +
+    "List the workspace's presentations (.pro), or only those whose file name holds `query` (ignoring case and " +
+    "accents): `root` once, then `folders`, each a folder relative to it with its presentations' file names; folder " +
+    "and name joined with `/` are the path read_presentation takes. `details` gives each its `file`, size and " +
+    "`fileModified` (the file system's time). Filtering or sorting by when each was last shown (`notUsedSince`, " +
+    "`usedSince`, `sort: \"lastUsed\"`) gives ProPresenter's own `lastUsed` (absent if never shown) and " +
+    "`lastModified`, but every file listed is read and decoded: about a second per 500 on a local disk, far longer on " +
+    "a synced one. A ProPresenter 22 workspace keeps no date of use, so these are refused there. With `text` instead, " +
+    "finds a phrase in the slides' text (of `folder`, or everywhere), ignoring case and accents: `matches` gives each " +
+    "presentation's `path` and its matching lines, each with the slide, group, box and line plan_edits takes. " +
     CREATION_DATE_NOTE,
   input: {
     query: z.string().optional().describe("Part of the presentation's name, e.g. 'amazing grace'."),
@@ -47,12 +43,12 @@ export const listPresentationsOp = defineOperation({
     notUsedSince: z
       .string()
       .optional()
-      .describe("ISO date, e.g. '2025-10-24'. Only presentations not shown since then, including never shown. Reads every file: see the description."),
-    usedSince: z.string().optional().describe("ISO date. Only presentations shown on or after it. Reads every file: see the description."),
+      .describe("ISO date, e.g. '2025-10-24'. Only presentations not shown since then, including never shown. Reads every file."),
+    usedSince: z.string().optional().describe("ISO date. Only presentations shown on or after it. Reads every file."),
     sort: z
       .enum(["name", "lastUsed"])
       .optional()
-      .describe("'lastUsed' lists the most recently shown first. Reads every file: see the description."),
+      .describe("'lastUsed' lists the most recently shown first. Reads every file."),
   },
   touches: "reads",
   grows: { keys: ["folders", "matches"], items: { folders: "presentations", matches: "lines" } },
@@ -73,18 +69,15 @@ export const readPresentationOp = defineOperation({
   name: "read_presentation",
   title: "Read a presentation",
   description:
-    "Read a presentation's slides: each slide's label, the macros it triggers (by `name`, as the slide records it and " +
-    "as an edit names it; `disabled` for one switched off; `uuid` only where two on the slide share a name) and the text " +
-    "of every text box, line by line, and every group in stored order with the `groupIndex` a rename names it by and " +
-    "the slides it holds. Names and text are exact; an invisible character such as a non-breaking space is written " +
-    "as its escape, e.g. `\\u00a0`. Also reports `fidelity` (whether the file would survive being " +
-    "written back; always 'lossy' in a ProPresenter 22 workspace, which has no files, though its slide " +
-    "text can still be edited with plan_edits) and what the file records about itself: ProPresenter's `lastModified` and `lastUsed` (when it was last " +
-    "shown; absent if never), category, notes, CCLI details, music key, arrangements, and the " +
-    "ProPresenter version that saved it. Prefer `lastModified` for when it was last edited: it is " +
-    "ProPresenter's own record, kept inside the file, so copies, syncs and backups keep it. " +
-    "`fileModified` is the file system's time, which a copy or download resets. A path may leave out `Libraries/`. " +
-    "With `revisions`, answers instead a ProPresenter 22 presentation's revisions, as plan_revert describes. " +
+    "Read a presentation: each slide's label, macros (by `name`, as an edit names them; `disabled` if switched off; " +
+    "`uuid` only where two share a name) and the text of every text box, line by line; every group in stored order, " +
+    "with the `groupIndex` a rename names it by and its slides. Names and text are exact, an invisible character as " +
+    "its escape (`\\u00a0`). Also `fidelity` (whether the file would survive being written back; always 'lossy' in a " +
+    "ProPresenter 22 workspace, whose text plan_edits still edits) and what the file records: `lastModified`, " +
+    "`lastUsed` (absent if never shown), category, notes, CCLI details, key, arrangements and the version that saved " +
+    "it. Prefer `lastModified` for when it was last edited: it is kept inside the file, while `fileModified`, the " +
+    "file system's, is reset by a copy or download. A path may leave out `Libraries/`. With `revisions`, a " +
+    "ProPresenter 22 presentation's revisions instead, as plan_revert describes. " +
     CREATION_DATE_NOTE,
   input: {
     path: z.string().describe("Path of the presentation, as list_presentations gives it."),
@@ -113,12 +106,10 @@ export const readConfigurationOp = defineOperation({
   name: "read_configuration",
   title: "Read the configured groups and macros",
   description:
-    "Read ProPresenter's own configured lists: the groups a slide can be put in (name, uuid, colour) and " +
-    "the macros a slide can trigger (name, uuid, the collections listing it), each in ProPresenter's order. " +
-    "A presentation's group matches a configured one by name alone, never by uuid, so names are given " +
-    "exactly as stored: a non-breaking space is written `\\u00a0`, so `Couplet\\u00a01` and `Couplet 1` " +
-    "are different names. A slide's macro matches by uuid, compared without regard to case; the name a " +
-    "slide records is the macro's name when the slide was given it. `unreadable` says why a list is empty.",
+    "Read ProPresenter's configured groups (name, uuid, colour) and macros (name, uuid, the collections listing it), " +
+    "in its order. A presentation's group matches a configured one by name alone, so names are exact: a non-breaking " +
+    "space is written `\\u00a0`, so `Couplet\\u00a01` and `Couplet 1` differ. A slide's macro matches by uuid, " +
+    "ignoring case; the name a slide records is the macro's when it was given. `unreadable` says why a list is empty.",
   input: {},
   touches: "reads",
   run: async (_args, ctx) => readConfiguration(await rootOf(ctx)),
@@ -139,13 +130,12 @@ export const readPlaylistsOp = defineOperation({
   name: "read_playlists",
   title: "Read the playlists",
   description:
-    "Read ProPresenter's playlists. By default (`kind: \"services\"`) the presentation playlists -- the services built " +
-    "from songs, headers and media -- every playlist, with its `uuid` to tell apart two of the same name, and its " +
-    "entries in order. A presentation or media entry's `file` is a path wherever one can be worked out, relative " +
-    "to the workspace's `root` when inside it, and a presentation's can be passed to read_presentation; `arrangement` is the arrangement it plays, " +
-    "when it names one. A presentation entry marked `missing` plays nothing: its presentation is gone, and " +
-    "`lastKnownName` is only the name the entry still carries. With `kind: \"media\"`, the media bin instead: every " +
-    "playlist and the media items in it, with any mirroring, rotation, crop or effects applied to each.",
+    "Read ProPresenter's playlists. By default (`kind: \"services\"`) the presentation playlists, the services built " +
+    "from songs, headers and media: each with its `uuid` (two can share a name) and its entries in order. An entry's " +
+    "`file` is a path where one can be worked out, relative to `root` inside the workspace; a presentation's goes to " +
+    "read_presentation, and `arrangement` is the one it plays. An entry marked `missing` plays nothing: its " +
+    "presentation is gone, and `lastKnownName` is only the name it still carries. With `kind: \"media\"`, the media " +
+    "bin instead: each playlist's media items, with any mirroring, rotation, crop or effects.",
   input: {
     kind: z.enum(["services", "media"]).optional().describe("The presentation playlists (default), or the media bin."),
     path: z

@@ -113,7 +113,7 @@ describe("giving a song's slides a theme style through the MCP server", () => {
     const changes = planned.files[0].changes;
     // Each change by its kind and a line; how its look changes is the person's form, not the answer.
     expect(changes).toHaveLength(7);
-    expect(changes[0]).toEqual({ n: 1, kind: "applyStyle", summary: "Slide given the style “Pour importation” of theme “Louanges”." });
+    expect(changes[0]).toEqual({ n: 1, kind: "applyStyle", slideIndex: 1, summary: "Slide given the style “Pour importation” of theme “Louanges”." });
     expect(planned.restyles).toEqual([
       {
         path: "Libraries/Chants/Macro Song.pro",

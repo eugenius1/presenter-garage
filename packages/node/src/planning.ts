@@ -52,9 +52,10 @@ import { inRoot, lean } from "./operations/lean";
 
 /**
  * One line of a plan, as the model is told it. The box and line it is at,
- * and for a plan made from the model's own edits what it would read, are
- * the model's own request, so they are not said back; the person's form and
- * page are drawn from the stored plan, which keeps everything.
+ * and for a line the model's own edit changes what it would read, are the
+ * model's own request, so they are not said back; an added line says what
+ * it adds, so two added beside one line can be told apart. The person's form
+ * and page are drawn from the stored plan, which keeps everything.
  */
 export interface PlannedLine {
   /** Position in the plan, which is how the confirmation names it. */
@@ -64,7 +65,7 @@ export interface PlannedLine {
   insert?: "before" | "after";
   /** The line as it reads now; absent for an added line, which was not there before. */
   before?: string;
-  /** What it would read, where the model did not ask for exactly that: a plan the server worked out. */
+  /** What it would read: an added line's words, or any line of a plan the server worked out. */
   after?: string;
   /** The line goes, where the model did not ask for that itself. */
   removed?: true;
@@ -72,10 +73,11 @@ export interface PlannedLine {
   styling?: string[];
 }
 
-/** A structural change as the model is told it: what it does, in one line of English. */
+/** A structural change as the model is told it: what it does, in one line of English, and the slide it is on, if one. */
 export interface PlannedChangeSaid {
   n: number;
   kind: PlannedChange["kind"];
+  slideIndex?: number;
   summary: string;
 }
 
@@ -258,8 +260,8 @@ export async function planFiles(
  * to `root`: each line as it is, and each structural change in a line.
  * `asked` is for a plan made from the model's own edits, whose lines read
  * exactly as it asked (`planLineEdits()` takes its text as it is), so what
- * each would read is not said back; `workedOut`, for one the server made
- * (a revert), says it; `again`, for changes read back from a review to be
+ * a changed line would read is not said back, though an added line's is;
+ * `workedOut`, for one the server made (a revert), says it of every line; `again`, for changes read back from a review to be
  * planned anew (its notes, or those an earlier run left needing a new plan),
  * also says what a new plan names each by: a line's box and line, and a
  * structural change's every field.
@@ -272,7 +274,11 @@ export function planView(plan: Plan, root: string, made: "asked" | "workedOut" |
       if (!isLine(edit)) {
         const change = plannedChange(n, edit);
         const { summary } = wordsFor("en").describeChange(change);
-        changes.push(made === "again" ? lean({ ...change, summary }) : { n, kind: change.kind, summary });
+        changes.push(
+          made === "again"
+            ? lean({ ...change, summary })
+            : { n, kind: change.kind, ...("slideIndex" in change && { slideIndex: change.slideIndex }), summary }
+        );
         continue;
       }
       lines.push({
@@ -280,7 +286,7 @@ export function planView(plan: Plan, root: string, made: "asked" | "workedOut" |
         slideIndex: edit.slideIndex,
         ...(made === "again" && { boxIndex: edit.boxIndex, lineIndex: edit.lineIndex }),
         ...(edit.insert ? { insert: edit.insert } : { before: edit.before }),
-        ...(made !== "asked" && (edit.after === null ? { removed: true as const } : { after: edit.after })),
+        ...((made !== "asked" || edit.insert) && (edit.after === null ? { removed: true as const } : { after: edit.after })),
         // Said to the model in English, as every answer is.
         ...(styling && { styling: styling.map((note) => wordsFor("en").stylingList([note])) }),
       });

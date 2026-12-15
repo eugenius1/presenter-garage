@@ -39,14 +39,15 @@ tool that pages. The command line's `--json` printed the same shapes, and
   the model can lose; an absent field costs nothing, and the descriptions
   say what absence means.
 - **An answer does not repeat the call.** What the model sent is not said
-  back: plan_edits does not echo the text asked for (`after` is said only
-  where the server worked it out, as in a revert), plan_revert not the
-  revision asked for, a rename by name not the names given. Why: the model
-  has its request; saying it back doubles the answer and invites it to
-  compare the two.
+  back: plan_edits does not echo the text a changed line was asked to read
+  (`after` is said where the server worked it out, as in a revert, and for
+  an added line, whose words are what tell two added beside one line apart),
+  plan_revert not the revision asked for, a rename by name not the names
+  given. Why: the model has its request; saying it back doubles the answer
+  and invites it to compare the two.
 - **Big answers to an `out` folder; the rest inline, paged.** A tool that
   takes `out` writes its whole answer there and answers with counts and
-  where; without `out`, a long list is answered 100 at a time, the paging
+  where; without `out`, a long list is answered a page at a time, the paging
   said once in the server's instructions rather than in every tool. Nothing
   is written to a folder unasked. Why: the lyrics stay on disk until the
   person asks for one song, and paging keeps a single answer bounded.
@@ -69,14 +70,20 @@ what the model is told is trimmed. AGENTS.md's four guards are untouched.
 `heldToShape()` in `packages/mcp/src/__tests__/connect.ts` holds every
 answer of the MCP suite to these rules on every call: no `null`, `""` or
 `[]`, no absolute path inside the workspace, no string the call sent said
-back but a `root` or a `path`. `shapes.test.ts` beside it holds the tool
-list to a budget, plan_edits to its own, the sentences that keep the
+back but a `root`, a `path`, or an added line's words. `shapes.test.ts`
+beside it holds the tool list and the server's instructions to a budget,
+plan_edits to its own, the sentences that keep the
 person's choices theirs word for word, and plan_edits' schema to changes
 listed under their file. A change that needs a bigger budget raises it in
 the same change, saying why.
 
 A model that needs a field now left out asks for it: `details: true` on
 list_presentations gives each file's size and dates, `out` gives everything.
-Structural changes in plan_edits' answer are their kind and a sentence; a
-model that needs more reads the presentation again, as the person's form
-shows them every change in full.
+Structural changes in plan_edits' answer are their kind, the slide they are
+on where there is one, and a sentence; a model that needs more reads the
+presentation again, as the person's form shows them every change in full.
+
+Every tool description is held to the same rule: it says what the tool does
+and what its answer holds, once, and leaves to the schema what a field
+takes. Trimming them took the tool list and the instructions from 46,901
+characters to about 40,300 (#153).

@@ -73,12 +73,12 @@ describe("arranging a song's slides through the MCP server", () => {
   it("plans each change as it is and as it would be, writing nothing", async () => {
     const before = fs.readFileSync(file);
     const planned = (await call("plan_edits", PLAN)).json();
-    // Each by its kind and a line: the person's form says the rest.
+    // Each by its kind, the slide it is on, if one, and a line: the person's form says the rest.
     expect(planned.files[0].changes).toEqual([
-      { n: 1, kind: "addMacro", summary: expect.stringMatching(/^Macro added: “Louange”/) },
-      { n: 2, kind: "moveSlide", summary: expect.stringMatching(/^Slide moved: group “Bridge”, its last slide → group “Chorus”/) },
-      { n: 3, kind: "duplicateSlide", summary: expect.stringMatching(/^Slide copied: a new slide in group “Couplet.1”, right after slide 1/) },
-      { n: 4, kind: "removeSlide", summary: "Slide removed from group “Chorus”: “”." },
+      { n: 1, kind: "addMacro", slideIndex: 7, summary: expect.stringMatching(/^Macro added: “Louange”/) },
+      { n: 2, kind: "moveSlide", slideIndex: 7, summary: expect.stringMatching(/^Slide moved: group “Bridge”, its last slide → group “Chorus”/) },
+      { n: 3, kind: "duplicateSlide", slideIndex: 0, summary: expect.stringMatching(/^Slide copied: a new slide in group “Couplet.1”, right after slide 1/) },
+      { n: 4, kind: "removeSlide", slideIndex: 5, summary: "Slide removed from group “Chorus”: “”." },
       { n: 5, kind: "dropGroup", summary: expect.stringMatching(/^Group dropped: “Bridge”, .* arrangement “Default” too, where it is 2 times \(place 3, 5\)/) },
     ]);
     expect(fs.readFileSync(file)).toEqual(before);
@@ -190,6 +190,7 @@ describe("macros over ranges of slides, and groups renamed by name, through the 
     expect(planned.files[0].changes[2]).toEqual({
       n: 3,
       kind: "removeMacro",
+      slideIndex: 1,
       summary: "Macro taken off: “Louange”, its action removed from the slide; the slide's other actions stay as they are.",
     });
     reply = (request) => ({

@@ -12,7 +12,8 @@ export type TestOptions = ServerOptions & SessionOptions;
 /**
  * Where an answer may say back a string the call sent: the workspace's
  * root, said once, and a `path` naming the file an entry is about.
- * `insert` is one of two words, which a line added says it was.
+ * `insert` is one of two words, which a line added says it was; and that
+ * line's `after`, its words, so two added beside one line can be told apart.
  */
 const SAID_AGAIN = new Set(["root", "path", "insert"]);
 
@@ -39,16 +40,19 @@ export function heldToShape(name: string, args: Record<string, unknown>, answer:
   };
   collect(args);
   const inside = (text: string) => roots.some((root) => text.startsWith(`${root}${path.sep}`));
-  const walk = (value: unknown, at: string, key: string | undefined, inList: boolean) => {
+  const walk = (value: unknown, at: string, key: string | undefined, inList: boolean, again = false) => {
     if (value === null) wrong.push(`${at} is null`);
     else if (value === "" && !inList) wrong.push(`${at} is an empty string`);
     else if (Array.isArray(value)) {
       if (value.length === 0) wrong.push(`${at} is an empty list`);
       value.forEach((item, i) => walk(item, `${at}[${i}]`, key, true));
-    } else if (typeof value === "object") for (const [k, v] of Object.entries(value)) walk(v, `${at}.${k}`, k, false);
+    } else if (typeof value === "object") {
+      const added = "insert" in value;
+      for (const [k, v] of Object.entries(value)) walk(v, `${at}.${k}`, k, false, added && k === "after");
+    }
     else if (typeof value === "string") {
       if (inside(value) && !ITS_OWN.has(key ?? "")) wrong.push(`${at} is an absolute path inside the workspace: ${value}`);
-      if (sent.has(value) && !SAID_AGAIN.has(key ?? "") && !roots.includes(value)) wrong.push(`${at} says back what the call sent: ${value}`);
+      if (sent.has(value) && !again && !SAID_AGAIN.has(key ?? "") && !roots.includes(value)) wrong.push(`${at} says back what the call sent: ${value}`);
     }
   };
   walk(answer, name, undefined, false);

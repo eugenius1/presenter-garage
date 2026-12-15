@@ -15,11 +15,12 @@ import { connect, heldToShape } from "./connect";
  */
 
 /**
- * The tool list as JSON, and plan_edits alone, rounded up to the next
- * thousand characters from their size once trimmed (#153). A change that
- * needs more raises the budget here, in the same PR, saying why.
+ * The tool list as JSON, the server's instructions, and plan_edits alone,
+ * rounded up to the next thousand characters from their size once trimmed
+ * (#153). A change that needs more raises the budget here, in the same PR,
+ * saying why.
  */
-const BUDGET = { tools: 44_000, planEdits: 14_000 };
+const BUDGET = { tools: 39_000, instructions: 3_000, planEdits: 12_000 };
 
 /** Said word for word where the model is told to plan, so no rewording can drop the person from it. */
 const NEXT_FORM = "Then call apply_edits with the planId: the person is asked there, by their app, to confirm.";
@@ -62,8 +63,9 @@ const tool = (name: string) => tools.find((t) => t.name === name)!;
 type Schema = { properties?: Record<string, Schema>; items?: Schema; anyOf?: Schema[]; type?: string | string[] };
 
 describe("the tool list", () => {
-  it("stays within its budget, plan_edits within its own", () => {
+  it("stays within its budget, the instructions and plan_edits within their own", () => {
     expect(JSON.stringify(tools).length).toBeLessThanOrEqual(BUDGET.tools);
+    expect(client.getInstructions()!.length).toBeLessThanOrEqual(BUDGET.instructions);
     expect(JSON.stringify(tool("plan_edits")).length).toBeLessThanOrEqual(BUDGET.planEdits);
   });
 
@@ -123,6 +125,14 @@ describe("what every answer of the suite is held to", () => {
       "read_presentation.group is null",
       `read_presentation.file is an absolute path inside the workspace: ${path.join(root, "Song.pro")}`,
       "read_presentation.query says back what the call sent: Grace",
+    ]);
+  });
+
+  it("lets an added line say its words, and no other line", () => {
+    const args = { files: [{ path: "Song.pro", edits: [{ text: "Added" }, { text: "Changed" }] }] };
+    const lines = [{ n: 1, insert: "after", after: "Added" }, { n: 2, before: "Was", after: "Changed" }];
+    expect(heldToShape("plan_edits", args, { root, files: [{ path: "Song.pro", lines }] }, [root])).toEqual([
+      "plan_edits.files[0].lines[1].after says back what the call sent: Changed",
     ]);
   });
 });

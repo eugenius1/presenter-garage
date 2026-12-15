@@ -41,11 +41,10 @@ export const readWorkspace = defineOperation({
   name: "read_workspace",
   title: "Which workspace is open",
   description:
-    "Say which ProPresenter workspace the server reads now: its `root` folder and `name`, its `kind` (`folder` for ProPresenter 7, " +
-    "`database` for a ProPresenter 22 workspace), whether it is a `cloud` workspace, where it came from (`default`, " +
-    "`client` roots, or `approved` through switch_workspace), whether its slide text can be edited and where backups go, " +
-    "the team's `rules` as found (or, with none found, where they were looked for), and `notes`: what to know before " +
-    "trusting what it reads.",
+    "Say which ProPresenter workspace is open: its `root` and `name`, `kind` (`folder` for ProPresenter 7, `database` " +
+    "for 22), whether it is `cloud`, where it came from (`default`, `client` roots, or `approved` through " +
+    "switch_workspace), whether its slide text can be edited and where backups go, the team's `rules` as found (or " +
+    "where they were looked for), and `notes`: what to know before trusting what it reads.",
   input: {},
   touches: "reads",
   async run(_args, ctx): Promise<WorkspaceAnswer> {
@@ -79,11 +78,10 @@ export const findWorkspaces = defineOperation({
   name: "find_workspaces",
   title: "Find the workspaces on this computer",
   description:
-    "Find the ProPresenter workspaces on this computer, where ProPresenter keeps them: the ProPresenter 22 " +
-    "workspaces in its registry (each with its name, whether it is Cloud, whether ProPresenter has it open, and " +
-    "whether its folder is still there), the folder workspaces ProPresenter 20 and 21 made, the workspaces ProPresenter 20 " +
-    "or 21 records with the one it has open (stale once ProPresenter 22 has registered any), and Documents/ProPresenter. " +
-    "Hand a path to switch_workspace or compare_workspaces.",
+    "Find the ProPresenter workspaces on this computer: ProPresenter 22's registry (each with its name, whether it is " +
+    "Cloud or open in ProPresenter, and whether its folder is still there), the folders ProPresenter 20 and 21 made, " +
+    "the ones they record with the one open (stale once 22 has registered any), and Documents/ProPresenter. Hand a " +
+    "path to switch_workspace or compare_workspaces.",
   input: {},
   touches: "reads",
   run: async (_args, ctx) => discover(ctx.sources),
@@ -93,10 +91,9 @@ export const openApp = defineOperation({
   name: "open_app",
   title: "Open Presenter Garage for the person",
   description:
-    "Open the Presenter Garage app in the person's browser, on the workspace open now, for them to look through it " +
-    "themselves: its checks, every presentation's slides, and a ProPresenter 22 workspace's history. It reads " +
-    "only, and writes nothing; the page tells the person that changes are made by asking you to plan them for " +
-    "review. Another workspace is opened with switch_workspace, and the page then reads that one.",
+    "Open the Presenter Garage app in the person's browser on the workspace open now, for them to look through: its " +
+    "checks, every presentation's slides, and a ProPresenter 22 workspace's history. It writes nothing; the page tells " +
+    "the person that changes are made by asking you to plan them. After switch_workspace, it reads the new one.",
   input: {},
   touches: "reads",
 });

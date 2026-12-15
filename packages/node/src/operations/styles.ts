@@ -33,15 +33,13 @@ export async function listThemes(root: string) {
 
 /** What `plan_edits` says of `applyStyles`, in its description. */
 export const APPLY_STYLES_SAID =
-  "`applyStyles` gives a presentation's slides a look, as ProPresenter's 'apply theme slide' does: from a theme's " +
-  "style (`theme`, and `style` by name or styleIndex as list_themes gives them) or from a slide of another " +
-  "presentation (`fromPresentation`, and `style` its slideIndex). Every element of each slide is replaced by the " +
-  "style's, and its words go into the style's text boxes, so a slide holding an image or shape is left alone unless " +
-  "`replaceOtherElements`. Each slide restyled is a change of its own, shown with its look as it is and as it would " +
-  "be; `restyles` says, for each presentation, which slides are left alone and why: `listed` (in `skipSlides`), " +
-  "`macro` (triggers one of `skipMacros`), `distinctMacro` (carries another macro than most slides, usually a title " +
-  "slide), `otherElements`, `moreTextThanStyle` (more text boxes than the style), `notASlide`, `hasLook` (has the " +
-  "look already), `notChosen` (outside `slides`). A presentation restyled has no other change in the same plan. ";
+  "`applyStyles` restyles slides as ProPresenter's 'apply theme slide' does, from a theme's style (`theme`, and " +
+  "`style` by name or styleIndex, from list_themes) or another presentation's slide (`fromPresentation`, and `style` " +
+  "its slideIndex): each element is replaced by the style's, its words put in the style's text boxes. `restyles` " +
+  "says which slides each leaves alone and why: `listed` (`skipSlides`), `macro` (`skipMacros`), `distinctMacro` " +
+  "(another macro than most slides, often a title), `otherElements` (an image or shape, unless " +
+  "`replaceOtherElements`), `moreTextThanStyle`, `notASlide`, `hasLook` (has it already), `notChosen` (outside " +
+  "`slides`). A presentation restyled has no other change in the plan. ";
 
 const slideIndex = whole();
 

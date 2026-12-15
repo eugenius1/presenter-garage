@@ -71,24 +71,23 @@ const CONTEXT_SLIDES = z
   .max(MAX_CONTEXT_SLIDES)
   .optional()
   .describe(
-    "How many slides either side of each change the person is shown, to read it by, in the confirmation form and on " +
-      "the review page alike. By default 1 in each."
+    "How many slides either side of each change the person is shown, on the form and the review page (default 1)."
   );
 
 const LANG = z
   .enum(LANGUAGES as [Lang, ...Lang[]])
   .optional()
   .describe(
-    "The language the person writes to you in, if it is one of these: the confirmation form speaks it. Without it, " +
-      "the form speaks this computer's language. The review page follows the browser's. Only how changes read."
+    "The person's language, if one of these: the form speaks it (by default, this computer's; the review page, the " +
+      "browser's). Only how changes read."
   );
 
 const REVIEW = z
   .string()
   .optional()
   .describe(
-    "An absolute folder, outside the workspace, to make the review in for the person to choose on a page: a new review " +
-      "folder is made inside it, and nothing already there is touched. The answer's `review` is that folder."
+    "An absolute folder outside the workspace: the plan goes into a new review folder made inside, the answer's " +
+      "`review`, for the person to choose on a page; nothing already there is touched."
   );
 
 /** How a plan is shown to the person, kept with it, and how many slides it keeps either side of a change: as many as either surface shows. */
@@ -133,19 +132,19 @@ const ENTRY = {
   removeMacros: z.object({ slideIndex: index.optional(), slides: SLIDES, macro: z.string().describe("The macro on the slide to take off, by name or uuid.") }),
   moveSlides: z.object({
     slideIndex: index,
-    toGroup: index.optional().describe("The group's `groupIndex`; the slide goes at its end unless `beforeSlide` is given."),
-    beforeSlide: index.optional().describe("The slide, in that group, to put it before."),
+    toGroup: index.optional().describe("The group's `groupIndex`."),
+    beforeSlide: index.optional().describe("A slide of that group, to put it before."),
   }),
   addSlides: z.object({
     like: index.describe("The slide it is made from: its look, macros and other text boxes."),
     lines: z.array(z.string()).min(1).describe("What the first of its text boxes holding words reads, one line each."),
-    toGroup: index.optional().describe("The group it goes into, at its end unless `beforeSlide` is given."),
-    beforeSlide: index.optional().describe("The slide to put it before. With neither, right after `like`."),
+    toGroup: index.optional().describe("The group's `groupIndex`."),
+    beforeSlide: index.optional().describe("A slide of that group, to put it before."),
   }),
   duplicateSlides: z.object({
     slideIndex: index,
-    toGroup: index.optional().describe("The group the copy goes into, at its end unless `beforeSlide` is given."),
-    beforeSlide: index.optional().describe("The slide to put the copy before. With neither, right after the slide."),
+    toGroup: index.optional().describe("The group's `groupIndex`."),
+    beforeSlide: index.optional().describe("A slide of that group, to put it before."),
   }),
   removeSlides: z.object({ slideIndex: index }),
   dropGroups: z.object({ groupIndex: index.describe("A group the plan's other changes leave empty, or one that is empty.") }),
@@ -180,43 +179,32 @@ export const planEdits = defineOperation({
   name: "plan_edits",
   title: "Plan slide edits",
   description:
-    "Work out changes to slides, writing nothing, given file by file in `files`: each presentation's `path` and the " +
-    "changes to it -- their text (`edits`), and their structure, a group renamed " +
-    "(`renameGroups`), a macro on a slide swapped for another " +
-    "(`swapMacros`), added to it (`addMacros`) or taken off it (`removeMacros`), a slide moved " +
-    "(`moveSlides`), copied (`duplicateSlides`) or removed (`removeSlides`), a new slide added with its own words " +
-    "(`addSlides`), a group left empty dropped (`dropGroups`), slides given a theme style's or another slide's look " +
-    "(`applyStyles`). Every group of one name renamed (`renameGroupsNamed`), which spans presentations, is given " +
-    "beside `files` instead. " +
-    "Each text edit names a line by the `boxIndex` and `lineIndex` read_presentation or list_presentations' " +
-    "`text` search gave it, and the whole text the line should read afterwards, or null to remove the line. Only what " +
-    "differs is touched, so formatting elsewhere on the line is kept. With `insert`, the edit adds `text` as a new line " +
-    "after (or before) that line instead, leaving it as it is; the new line takes its formatting as ProPresenter would " +
-    "(in a ProPresenter 22 workspace, a line added before another takes the line above's), and several added on one " +
-    "side of one line read in the order given. Line indexes always name lines as they read now, before " +
-    "any edit. A group is named by its `groupIndex` in read_presentation's `groups`, and renamed to exactly " +
-    "the name given (a non-breaking space is a different name); a name in ProPresenter's configured groups " +
-    "(read_configuration) brings that group's colour with it. `renameGroupsNamed` finds every group named exactly " +
-    "`from`, in the whole workspace or the `presentations` listed, and renames each to `to`, which must be a configured " +
-    "group's name: one change, and one tick box, a group. A macro is named on its slide by name or uuid, " +
-    "and swapped for a configured macro, named the same way, or taken off, the slide's other actions left as they are; " +
-    "an added macro goes after the slide's other actions, stored " +
-    "as a macro on another slide of the presentation is (with none, it cannot be added), and several can be added to one " +
-    "slide. A macro change names its slide by `slideIndex`, or several by `slides`, e.g. [3, { from: 5, to: 9 }], both " +
-    "ends included: one change, and one tick box, a slide. A slide and the slide it goes " +
-    "before are named by `slideIndex`, a group by `groupIndex`, all as read now: a slide moved or copied goes into " +
-    "`toGroup`, before `beforeSlide` (a slide of that group) or at the group's end; a copy with neither goes right after " +
-    "its slide. A new slide is made from slide `like`, its look, macros and other boxes kept and the first of its text " +
-    "boxes holding words reading `lines`, and goes where a copy of `like` would. " +
-    "A group is dropped only when the plan's other changes leave it empty, and from every arrangement too. " +
+    "Plan changes to slides, writing nothing. `files` gives each presentation's `path` and its changes: line text " +
+    "(`edits`); groups renamed (`renameGroups`) or, left empty, dropped (`dropGroups`); macros swapped, added or " +
+    "taken off (`swapMacros`, `addMacros`, `removeMacros`); slides moved, copied, added or removed (`moveSlides`, " +
+    "`duplicateSlides`, `addSlides`, `removeSlides`); slides restyled (`applyStyles`). `renameGroupsNamed`, beside " +
+    "`files`, renames every group of one name. Every index names what read_presentation (or a `text` search) reads " +
+    "now, before any change. " +
+    "An edit gives a line's whole new text, or null to remove it; only what differs is touched, so other formatting " +
+    "is kept. With `insert`, `text` is a new line before or after that one, formatted as ProPresenter would; several " +
+    "on one side read in the order given. " +
+    "A group is renamed to exactly the name given; a configured group's name (read_configuration) brings its colour. " +
+    "`renameGroupsNamed` renames every group named exactly `from` to the configured group `to`, in the workspace or " +
+    "the `presentations` listed. " +
+    "A macro is named by name or uuid, the slide's other actions left as they are; an added one goes after them, " +
+    "stored as on another slide of the presentation (with none, it cannot be added). " +
+    "A slide moved, copied or added goes into `toGroup` before `beforeSlide`, or at the group's end; with neither, a " +
+    "copy goes right after its slide, and a new slide after `like`, whose look, macros and other boxes it keeps, the " +
+    "first of its text boxes with words reading `lines`. A group is dropped only when the plan leaves it empty, and " +
+    "from every arrangement too. " +
     APPLY_STYLES_SAID +
-    "No change may need a slide another moves or removes. Returns a `planId` and, under the workspace's `root`, each " +
-    "file's `path` with its `lines` and structural `changes`, each numbered `n` as the person's confirmation names it: " +
-    "a line by its `slideIndex` and how it reads now (`before`; an added line has `insert` instead), what it would " +
-    "read being the `text` asked for; a structural change by its `kind` and a one-line `summary`. A line's `styling` " +
-    "says what the change does to formatting ranges on it (All Caps, say), which the person sees too. The person is " +
-    "shown every change as it is and as it would be. If any edit cannot be made, nothing is planned and the error " +
-    "says which. " +
+    "Each line, group or slide is one change and one tick box. No change may need a slide another moves or removes; " +
+    "if any cannot be made, nothing is planned and the error says which. " +
+    "Returns a `planId` and, under the workspace's `root`, each file's `path` with its `lines` and structural " +
+    "`changes`, each numbered `n` as the person's confirmation names it: a line by its `slideIndex` and how it reads " +
+    "now (`before`), or an added one by `insert` and the `after` it adds; a change by its `kind`, its `slideIndex` " +
+    "when it is on one slide, and a one-line `summary`. A line's `styling` says what the change does to its " +
+    "formatting (All Caps, say). The person is shown every change as it is and as it would be. " +
     `${NEXT_FORM} At most ${MAX_PLAN_LINES} changes. ${ON_A_PAGE}`,
   input: {
     files: FILES,
@@ -289,20 +277,17 @@ export const planRevertOp = defineOperation({
   name: "plan_revert",
   title: "Plan putting a presentation back as a revision left it",
   description:
-    "In a ProPresenter 22 workspace: the changes that put a presentation back as it read at the end of one of its " +
-    "revisions, worked out by the server as the same edits plan_edits makes -- lines " +
-    "replaced, removed or added, groups renamed or dropped, macros swapped or added, slides moved or removed -- and " +
-    "planned as it plans them, one tick box each, then checked: made all together, they must make it read as the " +
-    "revision, every line and the whole structure. Written, once applied, as a new change on top, so the history is " +
-    "kept. A revert that needs anything these edits cannot make (a slide or group deleted since, a macro taken off) is " +
-    "refused with every such difference said, and nothing is planned. Formatting and anything else beyond the words and " +
-    "the structure is neither compared nor put back. " +
-    "read_presentation with `revisions` lists a presentation's revisions, oldest first, from the history its workspace " +
-    "keeps: each with its `id`, when it was made (`from`, `to`, by the clock of the computer that made it), who made it " +
-    "(`by`: thisComputer, otherComputer, propresenter for its own migrations, presenterGarage for a write of ours, " +
-    "upgrade for the import from the .pro file), ProPresenter's `message` if any, how many `changes` it holds, and " +
-    "`openedOnly` for one where the song was only opened. A revision is a sitting: one computer's changes a few minutes " +
-    "apart at most. Only a ProPresenter 22 workspace keeps a history. " +
+    "In a ProPresenter 22 workspace: plan putting a presentation back as it read at the end of one of its " +
+    "revisions, as the edits plan_edits makes (lines, group names, groups dropped, macros swapped or added, slides " +
+    "moved or removed), one tick box each, checked to make it read as the revision, every line and the whole " +
+    "structure. Applied, it is a new change on top, so the history is kept. A revert these edits cannot make (a slide " +
+    "or group deleted since, a macro taken off) is refused, every such difference said. Formatting is neither " +
+    "compared nor put back. Answers as plan_edits does, each line with what it would read (`after`) or `removed`. " +
+    "read_presentation with `revisions` lists a presentation's revisions, oldest first: each with its `id`, `from` " +
+    "and `to` (by the clock of the computer that made it), `by` (thisComputer, otherComputer, propresenter for its " +
+    "own migrations, presenterGarage for ours, upgrade for the import from the .pro file), ProPresenter's " +
+    "`message`, how many `changes`, and `openedOnly` when the song was only opened. A revision is one computer's " +
+    "changes a few minutes apart at most. " +
     `${NEXT_FORM} ${ON_A_PAGE}`,
   input: {
     path: z.string().describe("The presentation, in a ProPresenter 22 workspace."),
@@ -330,16 +315,14 @@ export const planSyncOp = defineOperation({
   name: "plan_sync",
   title: "Plan the changes a comparison's decisions take",
   description:
-    "Turn the decisions a person made on compare_workspaces' report.html (the decisions.json it downloads) into a " +
-    "plan for the workspace open now, which must be the comparison's base: every line, group name, slide, group and " +
-    "macro they took from the other workspace becomes a change here -- a line replaced, removed or added, a group " +
-    "renamed or dropped, a slide removed, a macro swapped or added -- as plan_edits would plan it. Nothing is " +
-    "written: the plan is kept in a new review folder inside `review` and shown to the person on its page, where they " +
-    "tick each change, then apply_edits with `review` writes what they left ticked. The person is asked, by " +
-    "their app, to let the other workspace be read again. What cannot be planned (a slide or a group only the other " +
-    "workspace has, a change the file refuses, a song changed since the comparison) is listed with why in sync.json " +
-    "and sync.txt in that folder. Answers with counts and paths, no lyrics. The decisions are a proposal, not the " +
-    "person's confirmation: never tick, untick or apply for them.",
+    "Turn the decisions a person saved from compare_workspaces' report.html (decisions.json) into a plan for the " +
+    "workspace open now, the comparison's base: every line, group name, slide, group and macro they took from the " +
+    "other workspace becomes a change here, as plan_edits would plan it. Nothing is written: the plan goes into a " +
+    "new review folder inside `review`, shown to the person on its page to tick each change; apply_edits with " +
+    "`review` then writes what they left ticked. The person is asked, by their app, to let the other workspace be " +
+    "read again. What cannot be planned (a slide or group only the other has, a change the file refuses, a song " +
+    "changed since) is listed with why in sync.json and sync.txt there. Answers with counts and paths, no lyrics. " +
+    "The decisions are a proposal, not the person's confirmation: never tick, untick or apply for them.",
   input: {
     compare: z.string().describe("compare.json from compare_workspaces, or the folder holding it, as an absolute path."),
     decisions: z.string().describe("The decisions.json the person saved from report.html, as an absolute path."),

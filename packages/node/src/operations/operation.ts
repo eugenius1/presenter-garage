@@ -181,9 +181,8 @@ export function countOf(list: readonly unknown[], items: string | undefined): nu
 export const OUT = z
   .string()
   .describe(
-    "An absolute folder, outside the workspace, to put the results in. Each call makes a new folder inside it, " +
-      "named for the operation and the time, and writes only there; nothing already in `out` is touched. The answer's " +
-      "`out` is that new folder."
+    "An absolute folder outside the workspace: each call writes only into a new folder it makes inside, the " +
+      "answer's `out`, and touches nothing already there."
   );
 
 /** The folder named for the results, as an absolute path. */

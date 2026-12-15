@@ -23,8 +23,7 @@ export const SLIDES = z
   .min(1)
   .optional()
   .describe(
-    "Instead of `slideIndex`: several slides, each a `slideIndex` or a range `{ from, to }`, both ends included, " +
-      "counted from 0 as `slideIndex` is, e.g. [3, { from: 5, to: 9 }]. Each slide is its own change, kept together."
+    "Instead of `slideIndex`: several, each a slideIndex or a range { from, to }, ends included, e.g. [3, { from: 5, to: 9 }]."
   );
 
 export type SlideRanges = z.infer<typeof SLIDES>;

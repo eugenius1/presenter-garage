@@ -339,6 +339,7 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
       n: 1,
       slideIndex: 6,
       insert: "after",
+      after: "sois glorifie",
       styling: ["All Caps on the whole line, taken from the line beside it"],
     });
 
