@@ -15,7 +15,7 @@ import { shownGroupName } from "./slide-context";
  */
 
 /** A mark plain text can use, each explained only where it is used. */
-export type Mark = "line" | "box" | "blank" | "changed" | "added" | "head" | "macroAdded" | "note" | "holds";
+export type Mark = "line" | "box" | "blank" | "changed" | "added" | "head" | "macroAdded" | "note" | "holds" | "diff";
 
 const BOX_MARK = "‖";
 const BLANK_MARK = "∅";
@@ -55,7 +55,11 @@ export function changesAsText(words: ChangeWords, file: TextFile, used: Set<Mark
     const where = change.kind === "line" ? words.lineWhere(change) : words.changeWhere(change);
     // Summary first, then any details, each on a line: nothing here can be opened, so nothing is folded away.
     const said = change.kind === "line" ? words.lineSaid(change) : saidAsText(words.describeChange(change));
-    out.set(change.n, { title: `${change.n}. ${file.name} (${where})`, description: [said, ...(under.get(change.n) ?? [])].join("\n\n") });
+    // A changed line's word diff under its whole two readings, never in place of them.
+    const diff = change.kind === "line" ? words.lineDiffSaid(change) : undefined;
+    if (diff !== undefined) used.add("diff");
+    const first = diff === undefined ? said : `${said}\n${diff}`;
+    out.set(change.n, { title: `${change.n}. ${file.name} (${where})`, description: [first, ...(under.get(change.n) ?? [])].join("\n\n") });
   }
   // The marks that carry no number, found where they were drawn: in a slide's lines and in the change's own words.
   const all = [...out.values()].map((each) => each.description).join("\n");
@@ -78,6 +82,7 @@ export function marksExplained(words: ChangeWords, used: ReadonlySet<Mark>): str
     ["macroAdded", c.markMacroAdded],
     ["note", c.markNote],
     ["holds", c.markHolds],
+    ["diff", c.markDiff],
   ];
   const said = order.filter(([mark]) => used.has(mark)).map(([, text]) => text);
   return said.length ? words.f(c.marks, { list: said.join("; ") }) : "";

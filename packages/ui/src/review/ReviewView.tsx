@@ -3,7 +3,7 @@ import { MAX_NOTE, type Choice, type ReviewData, type ViewChange, type ViewFile 
 import { wordsFor, type ChangeWords } from "@presenter-garage/core/lib/change-words";
 import { shownGroupName } from "@presenter-garage/core/lib/slide-context";
 import { useI18n } from "../i18n";
-import { Becomes, ContextLine, LineText, SlideBlock } from "../slides";
+import { ContextLine, LineChange, SlideBlock } from "../slides";
 import { ChangeText, FoldableSong, FoldAllButtons } from "../collapse";
 import { useFolded } from "../folded";
 import { createSaver, type SaveStatus } from "./saving";
@@ -350,12 +350,12 @@ function ChangeRow({
         <ChangeText said={words.describeChange(change)} />
       ) : (
         <>
-          {change.insert ? (
-            <LineText label={change.insert === "before" ? r.addedBefore : r.addedAfter} text={change.before} />
-          ) : (
-            <LineText text={change.before} />
-          )}
-          <Becomes text={change.after} />
+          <LineChange
+            before={change.before}
+            after={change.after}
+            label={change.insert === "before" ? r.addedBefore : change.insert === "after" ? r.addedAfter : undefined}
+            marks={change.marks}
+          />
           {change.styling && change.styling.length > 0 && <div className="why">{f(r.styling, { list: words.stylingList(change.styling) })}</div>}
         </>
       )}

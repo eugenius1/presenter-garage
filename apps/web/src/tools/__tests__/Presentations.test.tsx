@@ -152,13 +152,22 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks());
 
+/** Each changed line as drawn, as it reads now and as it would read, without what is said only to a screen reader. */
+function shownLines(): (string | null)[] {
+  return [...document.querySelectorAll(".line-change .path")].map((line) => {
+    const drawn = line.cloneNode(true) as Element;
+    for (const said of drawn.querySelectorAll(".sr-only")) said.remove();
+    return drawn.textContent;
+  });
+}
+
 describe("reopening the last folder", () => {
   it("rereads a folder whose permission is still granted, without asking", async () => {
     remembered.set("presentations.folder", { name: "Libraries", queryPermission: async () => "granted" });
     renderTool();
     // Read straight away: nothing to click, and no offer to grant access again.
     expect(await screen.findByRole("heading", { name: "Fix these" })).toBeInTheDocument();
-    expect(screen.getByText("leading space")).toBeInTheDocument();
+    expect(shownLines()).toContain("leading space");
   });
 
   it("reads nothing once the tool is closed while the folder was still being reopened", async () => {
@@ -263,9 +272,9 @@ describe("finding and showing fixes", () => {
     renderTool();
     await openFolder(user);
 
-    // A leading space, shown as a dot, and the line without it.
-    expect(screen.getByText("·leading space")).toBeInTheDocument();
-    expect(screen.getByText("leading space")).toBeInTheDocument();
+    // A leading space, shown as a dot, and the line without it: the dot alone marked as what goes.
+    expect(shownLines()).toEqual(expect.arrayContaining(["·leading space", "leading space"]));
+    expect([...document.querySelectorAll(".line-change del")].map((el) => el.textContent)).toContain("removed: ·");
     // A blank line is removed rather than rewritten.
     expect(screen.getByText("the line is removed")).toBeInTheDocument();
   });
@@ -428,7 +437,7 @@ describe("the opt-in checks", () => {
     expect(screen.queryByRole("button", { name: /^Trailing comma/ })).not.toBeInTheDocument();
     // One more line to fix than before, and it is the full stop.
     expect(screen.getByRole("button", { name: "Make 5 fixes" })).toBeInTheDocument();
-    expect(screen.getByText("je te loue")).toBeInTheDocument();
+    expect(shownLines()).toContain("je te loue");
   });
 
   it("leaves a line ending in an ellipsis alone", async () => {

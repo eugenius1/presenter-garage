@@ -1,6 +1,7 @@
 import type { FileRefusal } from "./outcomes";
 import type { ChangesShown, ShownChange } from "./change-view";
 import type { Destination } from "./change-words";
+import type { Marked } from "./word-diff";
 
 /**
  * What a review page is sent, or its read-only snapshot holds: every
@@ -19,8 +20,12 @@ import type { Destination } from "./change-words";
 /** The longest note kept: one line, said in a sentence or two. */
 export const MAX_NOTE = 500;
 
-/** One change, ready to say and draw. A line's text has the whitespace that matters made visible. */
-export type ViewChange = ShownChange;
+/**
+ * One change, ready to say and draw. A line's text has the whitespace that
+ * matters made visible, and a changed line comes with each side in pieces,
+ * marked where it differs (`lineMarks()`), which spell that text exactly.
+ */
+export type ViewChange = Exclude<ShownChange, { kind: "line" }> | (Extract<ShownChange, { kind: "line" }> & { marks?: { before: Marked[]; after: Marked[] } });
 
 /** A presentation by name only: the snapshot is for sending to someone, and its path would say where the workspace is, and whose. */
 export interface ViewFile extends ChangesShown {

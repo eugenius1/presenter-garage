@@ -5,6 +5,7 @@ import type { SlideMacro } from "./presentation";
 import { lookPropertyName } from "../i18n/rules";
 import type { OrderName } from "./style-look";
 import { NO_CODE } from "./look-fields";
+import { diffText, lineDiff, sharesWords, visibleParts } from "./word-diff";
 
 /**
  * How a planned change is said to whoever reads it, in their language:
@@ -252,6 +253,19 @@ export function changeWords({ t, f, plural, list, num }: I18n) {
     return line.styling?.length ? `${said}. ${f(c.styling, { list: stylingList(line.styling) })}` : said;
   };
 
+  /**
+   * A changed line as a word diff, for wherever it is said as plain text:
+   * the line once, what goes marked `[-…-]` and what comes `{+…+}`, the
+   * whitespace that matters made visible. Only where it says more than the
+   * line as it is and as it would read, which it never replaces: not for a
+   * line added or removed, nor two lines sharing no word.
+   */
+  const lineDiffSaid = (line: Pick<LineChange, "insert" | "before" | "after">): string | undefined => {
+    if (line.insert || line.after === null) return undefined;
+    const parts = lineDiff(line.before, line.after);
+    return sharesWords(parts) ? diffText(visibleParts(parts)) : undefined;
+  };
+
   /** What a line's change does to its styling, every range that changes, as one list. */
   const stylingList = (notes: readonly StylingNote[]) => notes.map(styling).join("; ");
 
@@ -291,6 +305,7 @@ export function changeWords({ t, f, plural, list, num }: I18n) {
     describeChange,
     lineWhere,
     lineSaid,
+    lineDiffSaid,
     stylingList,
     macroNames,
     writingTo,
