@@ -29,7 +29,9 @@ Call `export_workspace` with `out` set to a folder outside the workspace. Its
 `index.json` lists every presentation with its source path and its JSON file
 (groups → slides → lines): take each one's library from that path. A
 `notRead` count above 0 in the answer means some presentations were not
-checked: name them in the report. The export has no box or line addresses,
+checked: name them in the report. A `truncated` of true means the export
+stopped before the end of the workspace: tell the person it did not cover
+the whole workspace, even when `notRead` is 0. The export has no box or line addresses,
 so the plan is built later from `read_presentation`.
 
 Leave out what is not lyrics: announcements, set-up slides, Bible readings,

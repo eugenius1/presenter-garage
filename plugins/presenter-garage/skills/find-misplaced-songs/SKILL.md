@@ -16,7 +16,9 @@ folder outside the workspace. The export's `index.json` lists every
 presentation with its source path and its JSON file: take each one's library
 from that path, not from where its file sits. If the export's answer gives a
 `notRead` count above 0, those presentations cannot be checked: name them in
-the report and say it is incomplete. For each presentation, work out:
+the report and say it is incomplete. If its `truncated` is true, the export
+stopped before the end of the workspace: say the report is incomplete even
+when `notRead` is 0. For each presentation, work out:
 
 - its library;
 - its number of lines;

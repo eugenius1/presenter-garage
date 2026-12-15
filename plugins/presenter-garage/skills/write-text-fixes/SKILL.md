@@ -112,6 +112,11 @@ check a song on another computer that syncs it.
 
 To undo:
 
+Putting backed-up files back also throws away everything changed in them
+since the backup, in any song of the database. Before restoring, ask the
+person whether anything was changed since the write; if so, or if they are
+unsure, reverse only this task's lines with `plan_edits` instead, as below.
+
 - ProPresenter 7: put the backed-up `.pro` files back while ProPresenter is
   closed;
 - ProPresenter 22 without Cloud, or before Cloud sync resumes: with
@@ -122,9 +127,16 @@ To undo:
   before this task's write with `read_presentation` and `revisions`, plan the
   revert to it with `plan_revert` and `review`, and give the person the page.
   A revert also undoes whatever was changed after the write, on any computer,
-  so ask them to untick every change this task did not make. Then call
-  `apply_edits` with the review folder, as in step 7. Copying the database
-  back then would fight with the copies the other computers already have.
+  so ask them to untick every change this task did not make. A line changed
+  both by this task and later is one change there, so ask them to untick it
+  too. Then call `apply_edits` with the review folder, as in step 7. Copying
+  the database back then would fight with the copies the other computers
+  already have.
+- Where `plan_revert` refuses (a slide removed since, say), or for a line
+  unticked because it was changed again later: plan the reverse of only this
+  task's words with `plan_edits` and `review`, from the line as it reads now,
+  keeping what was changed since ("new lyric!" back to "old lyric!", not to
+  "old lyric"), and give the person the page.
 
 ## 9. Leave a note
 
