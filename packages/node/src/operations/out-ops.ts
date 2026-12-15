@@ -60,8 +60,8 @@ export const compareWorkspaces = defineOperation({
     "history since the upgrade (a .pro file's date never decides), then by the preferred workspace. The person is " +
     "asked, by their app, to let the other workspace be read; nothing is read unless they do. Writes to a new folder " +
     "in `out` compare.json (every pair, its differences and proposal, no words), report.html (both versions side by " +
-    "side, differing words marked), offers.txt (songs where the other workspace has what the ranking prefers, and " +
-    "why) and text/<label>/ (a text file per song, for `git diff --no-index --word-diff`). Answers with counts and " +
+    "side, differing words marked), offers.txt (songs where the workspace that is not the base has what the " +
+    "ranking prefers, and why) and text/<label>/ (a text file per song, for `git diff --no-index --word-diff`). Answers with counts and " +
     "paths: no lyrics. The decisions the person saves from report.html become a review with plan_sync.",
   input: {
     other: z.string().describe("The other workspace's absolute path: a ProPresenter 7 folder or a ProPresenter 22 workspace."),

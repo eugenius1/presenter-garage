@@ -78,8 +78,8 @@ const LANG = z
   .enum(LANGUAGES as [Lang, ...Lang[]])
   .optional()
   .describe(
-    "The person's language, if one of these: the form speaks it (by default, this computer's; the review page, the " +
-      "browser's). Only how changes read."
+    "The person's language, if one of these: the form speaks it (by default, this computer's). The review page " +
+      "always speaks the browser's. Only how changes read."
   );
 
 const REVIEW = z
@@ -133,18 +133,18 @@ const ENTRY = {
   moveSlides: z.object({
     slideIndex: index,
     toGroup: index.optional().describe("The group's `groupIndex`."),
-    beforeSlide: index.optional().describe("A slide of that group, to put it before."),
+    beforeSlide: index.optional().describe("The slide to put it before; `toGroup` may then be left out."),
   }),
   addSlides: z.object({
     like: index.describe("The slide it is made from: its look, macros and other text boxes."),
     lines: z.array(z.string()).min(1).describe("What the first of its text boxes holding words reads, one line each."),
     toGroup: index.optional().describe("The group's `groupIndex`."),
-    beforeSlide: index.optional().describe("A slide of that group, to put it before."),
+    beforeSlide: index.optional().describe("The slide to put it before; `toGroup` may then be left out."),
   }),
   duplicateSlides: z.object({
     slideIndex: index,
     toGroup: index.optional().describe("The group's `groupIndex`."),
-    beforeSlide: index.optional().describe("A slide of that group, to put it before."),
+    beforeSlide: index.optional().describe("The slide to put it before; `toGroup` may then be left out."),
   }),
   removeSlides: z.object({ slideIndex: index }),
   dropGroups: z.object({ groupIndex: index.describe("A group the plan's other changes leave empty, or one that is empty.") }),
@@ -182,15 +182,14 @@ export const planEdits = defineOperation({
     "Plan changes to slides, writing nothing. `files` gives each presentation's `path` and its changes: line text " +
     "(`edits`); groups renamed (`renameGroups`) or, left empty, dropped (`dropGroups`); macros swapped, added or " +
     "taken off (`swapMacros`, `addMacros`, `removeMacros`); slides moved, copied, added or removed (`moveSlides`, " +
-    "`duplicateSlides`, `addSlides`, `removeSlides`); slides restyled (`applyStyles`). `renameGroupsNamed`, beside " +
-    "`files`, renames every group of one name. Every index names what read_presentation (or a `text` search) reads " +
+    "`duplicateSlides`, `addSlides`, `removeSlides`); slides restyled (`applyStyles`). Every index names what read_presentation (or a `text` search) reads " +
     "now, before any change. " +
     "An edit gives a line's whole new text, or null to remove it; only what differs is touched, so other formatting " +
     "is kept. With `insert`, `text` is a new line before or after that one, formatted as ProPresenter would; several " +
     "on one side read in the order given. " +
     "A group is renamed to exactly the name given; a configured group's name (read_configuration) brings its colour. " +
-    "`renameGroupsNamed` renames every group named exactly `from` to the configured group `to`, in the workspace or " +
-    "the `presentations` listed. " +
+    "`renameGroupsNamed`, beside `files`, renames every group named exactly `from` to the configured group `to`, in " +
+    "the workspace or the `presentations` listed. " +
     "A macro is named by name or uuid, the slide's other actions left as they are; an added one goes after them, " +
     "stored as on another slide of the presentation (with none, it cannot be added). " +
     "A slide moved, copied or added goes into `toGroup` before `beforeSlide`, or at the group's end; with neither, a " +
@@ -198,7 +197,8 @@ export const planEdits = defineOperation({
     "first of its text boxes with words reading `lines`. A group is dropped only when the plan leaves it empty, and " +
     "from every arrangement too. " +
     APPLY_STYLES_SAID +
-    "Each line, group or slide is one change and one tick box. No change may need a slide another moves or removes; " +
+    "Each entry is one change and one tick box, as is each slide of `slides` and each group `renameGroupsNamed` " +
+    "finds. No change may need a slide another moves or removes; " +
     "if any cannot be made, nothing is planned and the error says which. " +
     "Returns a `planId` and, under the workspace's `root`, each file's `path` with its `lines` and structural " +
     "`changes`, each numbered `n` as the person's confirmation names it: a line by its `slideIndex` and how it reads " +
@@ -281,8 +281,8 @@ export const planRevertOp = defineOperation({
     "revisions, as the edits plan_edits makes (lines, group names, groups dropped, macros swapped or added, slides " +
     "moved or removed), one tick box each, checked to make it read as the revision, every line and the whole " +
     "structure. Applied, it is a new change on top, so the history is kept. A revert these edits cannot make (a slide " +
-    "or group deleted since, a macro taken off) is refused, every such difference said. Formatting is neither " +
-    "compared nor put back. Answers as plan_edits does, each line with what it would read (`after`) or `removed`. " +
+    "or group deleted since, a macro taken off) is refused, every such difference said. Only the words and " +
+    "the structure are compared and put back, not formatting. Answers as plan_edits does, each line with what it would read (`after`) or `removed`. " +
     "read_presentation with `revisions` lists a presentation's revisions, oldest first: each with its `id`, `from` " +
     "and `to` (by the clock of the computer that made it), `by` (thisComputer, otherComputer, propresenter for its " +
     "own migrations, presenterGarage for ours, upgrade for the import from the .pro file), ProPresenter's " +
@@ -316,7 +316,7 @@ export const planSyncOp = defineOperation({
   title: "Plan the changes a comparison's decisions take",
   description:
     "Turn the decisions a person saved from compare_workspaces' report.html (decisions.json) into a plan for the " +
-    "workspace open now, the comparison's base: every line, group name, slide, group and macro they took from the " +
+    "workspace open now, which must be the comparison's base: every line, group name, slide, group and macro they took from the " +
     "other workspace becomes a change here, as plan_edits would plan it. Nothing is written: the plan goes into a " +
     "new review folder inside `review`, shown to the person on its page to tick each change; apply_edits with " +
     "`review` then writes what they left ticked. The person is asked, by their app, to let the other workspace be " +

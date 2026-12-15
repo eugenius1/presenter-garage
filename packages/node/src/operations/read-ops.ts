@@ -30,7 +30,7 @@ export const listPresentationsOp = defineOperation({
     "and name joined with `/` are the path read_presentation takes. `details` gives each its `file`, size and " +
     "`fileModified` (the file system's time). Filtering or sorting by when each was last shown (`notUsedSince`, " +
     "`usedSince`, `sort: \"lastUsed\"`) gives ProPresenter's own `lastUsed` (absent if never shown) and " +
-    "`lastModified`, but every file listed is read and decoded: about a second per 500 on a local disk, far longer on " +
+    "`lastModified`, but every file `query` leaves is read and decoded: about a second per 500 on a local disk, far longer on " +
     "a synced one. A ProPresenter 22 workspace keeps no date of use, so these are refused there. With `text` instead, " +
     "finds a phrase in the slides' text (of `folder`, or everywhere), ignoring case and accents: `matches` gives each " +
     "presentation's `path` and its matching lines, each with the slide, group, box and line plan_edits takes. " +
@@ -109,7 +109,7 @@ export const readConfigurationOp = defineOperation({
     "Read ProPresenter's configured groups (name, uuid, colour) and macros (name, uuid, the collections listing it), " +
     "in its order. A presentation's group matches a configured one by name alone, so names are exact: a non-breaking " +
     "space is written `\\u00a0`, so `Couplet\\u00a01` and `Couplet 1` differ. A slide's macro matches by uuid, " +
-    "ignoring case; the name a slide records is the macro's when it was given. `unreadable` says why a list is empty.",
+    "ignoring case; the name a slide records is the macro's when the slide was given it. `unreadable` says why a list is empty.",
   input: {},
   touches: "reads",
   run: async (_args, ctx) => readConfiguration(await rootOf(ctx)),

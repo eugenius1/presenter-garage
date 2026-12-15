@@ -56,7 +56,7 @@ export const PAGING =
   "paged by the entries in each; `page` says how many there are, and its `next`, when there are more, is the offset " +
   "to read on from. Pages after the first, asked with the same arguments, come from the first's reading for a few " +
   "minutes. With `out` instead, the whole answer is written to a new folder inside it, and the answer says where, " +
-  "with counts.";
+  "with counts. Prefer `out` for a whole workspace: the lyrics stay on disk.";
 
 /**
  * One page of the first list `keys` names in `result`, and where the list

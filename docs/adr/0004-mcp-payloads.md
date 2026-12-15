@@ -70,7 +70,7 @@ what the model is told is trimmed. AGENTS.md's four guards are untouched.
 `heldToShape()` in `packages/mcp/src/__tests__/connect.ts` holds every
 answer of the MCP suite to these rules on every call: no `null`, `""` or
 `[]`, no absolute path inside the workspace, no string the call sent said
-back but a `root`, a `path`, or an added line's words. `shapes.test.ts`
+back but a `root`, a `path`, an added line's `insert` or its words. `shapes.test.ts`
 beside it holds the tool list and the server's instructions to a budget,
 plan_edits to its own, the sentences that keep the
 person's choices theirs word for word, and plan_edits' schema to changes
@@ -86,4 +86,4 @@ presentation again, as the person's form shows them every change in full.
 Every tool description is held to the same rule: it says what the tool does
 and what its answer holds, once, and leaves to the schema what a field
 takes. Trimming them took the tool list and the instructions from 46,901
-characters to about 40,300 (#153).
+characters to about 40,600 (#153).

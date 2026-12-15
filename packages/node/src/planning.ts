@@ -261,8 +261,8 @@ export async function planFiles(
  * `asked` is for a plan made from the model's own edits, whose lines read
  * exactly as it asked (`planLineEdits()` takes its text as it is), so what
  * a changed line would read is not said back, though an added line's is;
- * `workedOut`, for one the server made (a revert), says it of every line; `again`, for changes read back from a review to be
- * planned anew (its notes, or those an earlier run left needing a new plan),
+ * `workedOut`, for one the server made (a revert), says it of every line;
+ * `again`, for changes read back from a review to be planned anew (its notes, or those an earlier run left needing a new plan),
  * also says what a new plan names each by: a line's box and line, and a
  * structural change's every field.
  */

@@ -25,7 +25,7 @@ const ITS_OWN = new Set(["backupDir", "backupFolder", "backup"]);
  * nothing that holds nothing (an empty string, an empty list or null; an
  * empty line in a list of lines is a line), no absolute path inside the
  * workspace (said relative to its `root`), and no string the call sent in
- * said back, but where `SAID_AGAIN` allows it. The rules the call tried are
+ * said back, but where `SAID_AGAIN` allows it or as an added line's `after`. The rules the call tried are
  * its own data, so what a finding names of them is not counted.
  */
 export function heldToShape(name: string, args: Record<string, unknown>, answer: unknown, roots: readonly string[]): string[] {
