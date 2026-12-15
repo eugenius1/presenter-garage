@@ -61,7 +61,11 @@ export const compareWorkspaces = defineOperation({
     "edited later in a ProPresenter 22 workspace's history since the upgrade (a .pro file's date never decides), then by " +
     "the preferred workspace. The person is asked, by their app, to let the other workspace be read; nothing is read " +
     "unless they do. Writes to a new folder in `out` compare.json (every pair, where they differ and what is proposed, " +
-    "without the words), report.html (both versions side by side, every differing word marked), offers.txt (the songs " +
+    "without the words), words.json (for each song both have, each group whose words differ once line and slide breaks, " +
+    "spacing, .,;: at the end of a word and line markers are set aside: the words removed and added, as written, with " +
+    "three words of context, each change small (up to 3 words out and in) or large, and caseOnly where only case " +
+    "differs), report.html (opening on those words alone, small changes first, then every difference side by side with " +
+    "every differing word marked, to choose from), offers.txt (the songs " +
     "the workspace that is not the base has a difference the ranking prefers in, each with what decided it) and " +
     "text/<label>/ (a text file per song, for `git diff --no-index --word-diff`). Answers with counts and " +
     "paths: no lyrics. The decisions the person saves from report.html become a review with plan_sync.",
@@ -77,9 +81,13 @@ export const compareWorkspaces = defineOperation({
       .describe("What to call each workspace in the report and its text folders: a word of letters, digits, '-', '_' or '.'."),
     prefer: z.enum(["open", "other"]).optional().describe("The main workspace, kept where nothing else decides (default the open one)."),
     offers: z.boolean().optional().describe("Open report.html on its Offers filter: the songs offers.txt lists."),
+    view: z
+      .enum(["words", "all"])
+      .optional()
+      .describe("The view report.html opens on: words (default), only the songs and groups whose words differ; or all, every difference to choose from."),
   },
   touches: "writes",
-  async run({ other, out, labels = {}, prefer = "open", offers }, ctx) {
+  async run({ other, out, labels = {}, prefer = "open", offers, view }, ctx) {
     const dir = outFolder(out);
     const opened = await ctx.session.get();
     const [root] = await openRoots([absolutePath(other, "the other workspace")]);
@@ -105,7 +113,7 @@ export const compareWorkspaces = defineOperation({
     // A rule comparing slides with a theme the other workspace lacks is left out there and said, not the comparison refused.
     const a = await readWhole(ctx, opened.root, { rules: rules.set, unusableStyles: "note" }, names.open);
     const b = await readWhole(ctx, root, { rules: rules.set, unusableStyles: "note" }, names.other);
-    return { answer, ...(await writing(() => writeCompare(dir, a, b, { prefer: names[prefer], rules, offers }))) };
+    return { answer, ...(await writing(() => writeCompare(dir, a, b, { prefer: names[prefer], rules, offers, view }))) };
   },
 });
 

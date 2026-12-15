@@ -114,6 +114,36 @@ export const CLIENT = String.raw`
   $("f-offers-yes").textContent = L[OTHER] + " has something the ranking prefers (" + data.summary.offers + ")";
   if (data.offersOnly) $("f-offers").value = "yes";
 
+  // Words only, or every difference: a view, never a pick, so nothing of it is saved.
+  var view = data.view === "all" ? "all" : "words";
+  // The group to bring into sight once the full view is drawn, when a change in the words view led there.
+  var scrollTo = null;
+  function setView(next, row) {
+    view = next;
+    scrollTo = row === undefined ? null : row;
+    $("v-words").className = view === "words" ? "chosen" : "";
+    $("v-all").className = view === "all" ? "chosen" : "";
+    $("v-words").setAttribute("aria-pressed", String(view === "words"));
+    $("v-all").setAttribute("aria-pressed", String(view === "all"));
+    Array.prototype.forEach.call(document.querySelectorAll(".words-only"), function (n) { n.hidden = view !== "words"; });
+    // The words view only reads: picks are made in the full view, item by item.
+    $("accept-shown").hidden = view !== "all";
+    applyFilters(shown[at] && shown[at].id);
+  }
+  $("v-words").addEventListener("click", function () { setView("words"); });
+  $("v-all").addEventListener("click", function () { setView("all"); });
+  ["f-size", "f-case"].forEach(function (id) { $(id).addEventListener("change", function () { applyFilters(shown[at] && shown[at].id); }); });
+  // A group's changes as the words view shows them: case set aside if asked, then by size.
+  function changesIn(g) {
+    var size = $("f-size").value;
+    var changes = $("f-case").checked ? (g.ignoringCase || g.changes.filter(function (c) { return !c.caseOnly; })) : g.changes;
+    return changes.filter(function (c) { return !size || c.size === size; });
+  }
+  function wordGroups(p) {
+    return p.words.map(function (g) { return { g: g, changes: changesIn(g) }; }).filter(function (x) { return x.changes.length; });
+  }
+  function hasSmall(p) { return wordGroups(p).some(function (x) { return x.changes.some(function (c) { return c.size === "small"; }); }); }
+
   var shown = [];
   var at = 0;
   function nameOf(p) { return (p.a || p.b).name; }
@@ -127,8 +157,11 @@ export const CLIENT = String.raw`
       if (decided === "yes" && !isDecided(p)) return false;
       if (decided === "no" && isDecided(p)) return false;
       if (q && nameOf(p).toLowerCase().indexOf(q) < 0 && (!p.b || p.b.name.toLowerCase().indexOf(q) < 0)) return false;
+      if (view === "words" && !wordGroups(p).length) return false;
       return true;
     });
+    // Songs with a word or two to read one by one first, each kind in the order the comparison found them.
+    if (view === "words") shown = shown.filter(hasSmall).concat(shown.filter(function (p) { return !hasSmall(p); }));
     var jump = $("jump");
     jump.textContent = "";
     shown.forEach(function (p, i) {
@@ -209,8 +242,12 @@ export const CLIENT = String.raw`
     root.textContent = "";
     $("position").textContent = shown.length ? (at + 1) + " of " + shown.length + " shown" : "";
     $("jump").value = String(at);
-    if (!shown.length) { root.appendChild(el("div", { "class": "empty", text: "No song matches these filters." })); return; }
+    if (!shown.length) {
+      root.appendChild(el("div", { "class": "empty", text: view === "words" ? "No song's words differ under these filters." : "No song matches these filters." }));
+      return;
+    }
     var p = shown[at];
+    if (view === "words") return drawWords(root, p);
     var renamed = p.bucket === "renamed" ? " → " + p.b.name : "";
     var closed = isFolded(p);
     var toggle = el("button", { type: "button", "class": "song-toggle", "aria-expanded": String(!closed), "aria-controls": "song-body" }, [
@@ -263,13 +300,45 @@ export const CLIENT = String.raw`
           items
         ])]));
       }
-      rows.appendChild(el("tr", null, [
+      rows.appendChild(el("tr", { id: "row-" + row }, [
         el("td", null, [p.a ? groupView(r.a) : el("div", { "class": "none", text: "—" })]),
         el("td", null, [p.b ? groupView(r.b) : el("div", { "class": "none", text: "—" })])
       ]));
     });
     table.appendChild(rows);
     root.appendChild(table);
+    var target = scrollTo === null ? null : $("row-" + scrollTo);
+    scrollTo = null;
+    if (target) target.scrollIntoView({ block: "center" });
+  }
+
+  // The words view: each group whose words differ, each change with the words around it, leading to its place in the full view.
+  function drawWords(root, p) {
+    var groups = wordGroups(p);
+    var all = groups.reduce(function (n, x) { return n.concat(x.changes); }, []);
+    var small = all.filter(function (c) { return c.size === "small"; }).length;
+    root.appendChild(el("h2", null, [nameOf(p) + (p.bucket === "renamed" ? " → " + p.b.name : ""), el("span", { "class": "muted", text:
+      small + " small, " + (all.length - small) + " large" })]));
+    root.appendChild(el("div", { "class": "muted view-note", text: "The words alone: line and slide breaks, spacing, .,;: at the end of a word and the team's line markers are not compared" +
+      ($("f-case").checked ? ", nor case. " : ". ") + "Removed words are " + L.a + "'s, added words " + L.b + "'s, the words around them " + L[data.base] + "'s. " +
+      "Choose in All differences; songs only one side has are there too." }));
+    groups.forEach(function (x) {
+      var g = x.g, name = g.group.a !== undefined && g.group.b !== undefined && g.group.a !== g.group.b ? g.group.a + " → " + g.group.b : (g.group.a !== undefined ? g.group.a : g.group.b);
+      root.appendChild(el("div", { "class": "word-group", text: name + (g.group.a === undefined ? " (only in " + L.b + ")" : g.group.b === undefined ? " (only in " + L.a + ")" : "") }));
+      x.changes.forEach(function (c) {
+        var link = el("a", { href: "#row-" + g.row, text: "in All differences →" });
+        link.addEventListener("click", function (e) { e.preventDefault(); setView("all", g.row); });
+        root.appendChild(el("div", { "class": "word-change" }, [
+          c.before.length ? "… " + c.before.join(" ") + " " : "",
+          c.removed.length ? el("del", { title: "only " + L.a + " has", text: c.removed.join(" ") }) : null,
+          c.added.length ? el("ins", { title: "only " + L.b + " has", text: c.added.join(" ") }) : null,
+          c.after.length ? " " + c.after.join(" ") + " …" : "",
+          " ", el("span", { "class": c.size === "large" ? "badge large" : "badge", text: c.size }),
+          c.caseOnly ? el("span", { "class": "badge", text: "case only" }) : null,
+          link
+        ]));
+      });
+    });
   }
 
   $("prev").addEventListener("click", function () { if (at > 0) { at--; draw(); } });
@@ -281,8 +350,8 @@ export const CLIENT = String.raw`
     var p = shown[at];
     if (e.key === "ArrowLeft" || e.key === "k") { if (at > 0) { at--; draw(); } }
     else if (e.key === "ArrowRight" || e.key === "j") { if (at < shown.length - 1) { at++; draw(); } }
-    // A folded song is decided only once it is open: its differences are what a pick is made by.
-    else if (p && p.bucket !== "identical" && !isFolded(p) && (e.key === "a" && p.a || e.key === "b" && p.b || e.key === "s")) decide(p, e.key === "s" ? "skip" : e.key);
+    // A folded song is decided only once it is open, and only in the full view: its differences are what a pick is made by.
+    else if (view === "all" && p && p.bucket !== "identical" && !isFolded(p) && (e.key === "a" && p.a || e.key === "b" && p.b || e.key === "s")) decide(p, e.key === "s" ? "skip" : e.key);
   });
 
   $("accept-shown").addEventListener("click", function () {
@@ -369,6 +438,6 @@ export const CLIENT = String.raw`
     e.target.value = "";
   });
 
-  applyFilters();
+  setView(view);
 })();
 `;
