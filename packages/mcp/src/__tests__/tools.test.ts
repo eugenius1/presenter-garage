@@ -37,8 +37,12 @@ beforeAll(() => {
 
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-/** A server whose `list_presentations` answers three presentations, opening `second` as it reads while `switching`. */
-async function serve() {
+/**
+ * A server whose `list_presentations` answers three presentations, or what
+ * `answer` holds in place of its `folders`, opening `second` as it reads
+ * while `switching`.
+ */
+async function serve(answer: { folders?: unknown[] } = { folders: [{ folder: "Libraries/Default", presentations: ["A.pro", "B.pro", "C.pro"] }] }) {
   const session = new WorkspaceSession({ registered: async () => [], workspaceReadOnly: true });
   await session.open(first, "default");
   const state = { switching: false, reads: 0 };
@@ -46,7 +50,8 @@ async function serve() {
   own.list_presentations = async () => {
     state.reads++;
     if (state.switching) await session.open(second, "approved");
-    return { folders: [{ folder: "Libraries/Default", presentations: ["A.pro", "B.pro", "C.pro"] }] };
+    // An empty list is left out of an answer, as the operations leave it.
+    return answer.folders?.length ? answer : {};
   };
   const server = new McpServer({ name: "test", version: "0" });
   registerOperations(server, session, () => ({ session }) as unknown as OperationContext, own);
@@ -79,6 +84,16 @@ describe("a growing answer read while the workspace is switched", () => {
   });
 });
 
+describe("a growing list left out for holding nothing", () => {
+  it("is answered without a page, and any offset into it is past its end", async () => {
+    const { call } = await serve({ folders: [] });
+    const first = (await call({})).json();
+    expect(first).not.toHaveProperty("page");
+    const past = await call({ offset: 1 });
+    expect([past.isError, past.text]).toEqual([true, expect.stringMatching(/There are only 0: offset 1 is past the end/)]);
+  });
+});
+
 describe("an answer written whole to `out`", () => {
   const whole = { notes: [1, 2], said: "yes" };
   /** A session with `first` open. */
@@ -94,6 +109,12 @@ describe("an answer written whole to `out`", () => {
     const answer = await writeWhole("read_review", ["notes"], whole, path.join(tmp, "whole"), readIn(session));
     expect(answer).toMatchObject({ said: "yes", counts: { notes: 2 } });
     expect(JSON.parse(fs.readFileSync(answer.file, "utf8"))).toEqual(whole);
+  });
+
+  it("counts a list left out for holding nothing as none", async () => {
+    const session = await opened();
+    const answer = await writeWhole("check_presentations", ["files"], { filesChecked: 3 }, path.join(tmp, "empty"), readIn(session));
+    expect(answer.counts).toEqual({ files: 0 });
   });
 
   it("is written nowhere once another workspace is open, though `out` is outside the one it was read from", async () => {

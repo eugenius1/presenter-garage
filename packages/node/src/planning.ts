@@ -41,7 +41,7 @@ import { rulesConfiguration } from "./rules";
 import { planStyling } from "./styling";
 import { documentAt, isInDatabase } from "./database";
 import { readForPlanning, rehearseDatabaseEdit } from "./database-write";
-import { sha256 } from "./write";
+import { sha256 } from "./hash";
 import { inRoot, lean } from "./operations/lean";
 
 /**

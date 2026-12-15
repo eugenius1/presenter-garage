@@ -26,9 +26,13 @@ function code(file: string): string {
   return fs.readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 }
 
-/** Every module a file imports or re-exports from, type-only ones included. */
+/** Every module a file imports or re-exports from, type-only and dynamic ones included, without its extension. */
 function imported(file: string): string[] {
-  return [...code(file).matchAll(/\b(?:import|export)\b[^;]*?\bfrom\s+["']([^"']+)["']/g)].map(([, spec]) => spec);
+  const text = code(file);
+  return [
+    ...text.matchAll(/\b(?:import|export)\b[^;]*?\bfrom\s+["']([^"']+)["']/g),
+    ...text.matchAll(/\b(?:import|require)\s*\(\s*["']([^"']+)["']\s*\)/g),
+  ].map(([, spec]) => spec.replace(/\.[cm]?[jt]s$/, ""));
 }
 
 /** The files, relative to the repository, whose code matches `call`. */

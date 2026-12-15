@@ -95,7 +95,7 @@ const unread = (source: SourceCounts, where: string) =>
 
 const folderLines = (out: string, files: Record<string, string>) => [`Folder: ${out}`, ...Object.entries(files).map(([what, file]) => `${what}: ${file}`)];
 
-function listingText(result: PresentationListing | SearchResult): string {
+function listingText(result: PresentationListing | SearchResult, ran: Ran): string {
   const notes = [
     ...(result.unreadable?.length ? [`Not read: ${result.unreadable.join(", ")}`] : []),
     ...(result.truncated ? ["Stopped at the walk's limit: not every file was looked at."] : []),
@@ -106,12 +106,14 @@ function listingText(result: PresentationListing | SearchResult): string {
     );
     return [...found, `${plural(found.length, "match", "matches")} in ${plural(result.filesSearched, "presentation")} searched`, ...notes].join("\n");
   }
-  const shown = (p: string | ListedDetails) =>
-    typeof p === "string" || (p.lastUsed === undefined && p.lastModified === undefined)
-      ? ""
-      : p.lastUsed === undefined
-        ? "  (never shown)"
-        : `  (last shown ${p.lastUsed.slice(0, 10)})`;
+  // Dates are read only when asked for by use; then a presentation without `lastUsed` was never shown.
+  const { sort, notUsedSince, usedSince } = ran.input;
+  const dated = sort === "lastUsed" || notUsedSince !== undefined || usedSince !== undefined;
+  const shown = (p: string | ListedDetails) => {
+    if (!dated) return "";
+    const lastUsed = typeof p === "string" ? undefined : p.lastUsed;
+    return lastUsed === undefined ? "  (never shown)" : `  (last shown ${lastUsed.slice(0, 10)})`;
+  };
   const listed = result.folders.flatMap(({ folder, presentations }) =>
     presentations.map((p) => `${folder}/${typeof p === "string" ? p : p.file}${shown(p)}`)
   );

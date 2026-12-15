@@ -246,8 +246,10 @@ export async function writeWhole(
       writeOut(outFolder(out), name, [...new Set([...read.roots, ...also])], async (folder) => {
         const file = await folder.put(`${name}.json`, `${JSON.stringify(result, null, 1)}\n`);
         const rest = Object.fromEntries(Object.entries(result).filter(([key]) => !keys.includes(key)));
+        // A list that holds nothing is left out of an answer: counted as none, so the counts never say nothing.
+        const present = keys.filter((key) => Array.isArray(result[key]));
         const counts = Object.fromEntries(
-          keys.filter((key) => Array.isArray(result[key])).map((key) => [items[key] ?? key, countOf(result[key] as unknown[], items[key])])
+          (present.length > 0 ? present : keys.slice(0, 1)).map((key) => [items[key] ?? key, countOf((result[key] as unknown[] | undefined) ?? [], items[key])])
         );
         return { ...rest, out: folder.dir, file, counts };
       })

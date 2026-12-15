@@ -128,7 +128,9 @@ export function reviewSurface(server: McpServer, session: WorkspaceSession, opti
       }
       const chosen = chosenNow(review);
       const notes = reviewNotes(review);
-      if (chosen.size === 0) return { answer: "nothingChosen", notes };
+      // The root its notes' paths are relative to, said beside them.
+      const noted = { ...(notes.length > 0 && { root: review.root }), notes };
+      if (chosen.size === 0) return { answer: "nothingChosen", ...noted };
 
       let asked = false;
       if (server.server.getClientCapabilities()?.elicitation?.form) {
@@ -139,7 +141,7 @@ export function reviewSurface(server: McpServer, session: WorkspaceSession, opti
           throw new UserError(`No answer came back from the confirmation (${(e as Error).message}), so nothing was written.`);
         }
         if (reply.action !== "accept") {
-          return { answer: reply.action, notes, next: "Nothing was written. The person's choices are as they left them: open_review shows them the page again." };
+          return { answer: reply.action, ...noted, next: "Nothing was written. The person's choices are as they left them: open_review shows them the page again." };
         }
         asked = true;
         // The page can still save while the question waits: the person confirmed the set they were shown, so

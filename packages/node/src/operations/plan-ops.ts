@@ -276,7 +276,9 @@ export const planEdits = defineOperation({
     }));
     const said = { ...(restyles.length > 0 && { restyles }), ...(renamedByName.length > 0 && { renamedByName }) };
     if (review !== undefined) {
-      return { ...(await reviewed(ctx, open, await planFiles([open.root], edits, structural, MAX_REVIEW_LINES, radius), review, shown)), ...said };
+      // The root the reports' paths are relative to, said beside them: a review's answer says none of its own.
+      const beside = { ...(Object.keys(said).length > 0 && { root: open.root }), ...said };
+      return { ...(await reviewed(ctx, open, await planFiles([open.root], edits, structural, MAX_REVIEW_LINES, radius), review, shown)), ...beside };
     }
     const made = ctx.session.keep(open, await planFiles([open.root], edits, structural, MAX_PLAN_LINES, radius), shown);
     return { planId: made.id, root: open.root, files: planView(made, open.root, "asked"), ...said };

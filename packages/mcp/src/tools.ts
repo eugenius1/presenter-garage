@@ -52,7 +52,8 @@ const PAGES_KEPT_MS = 10 * 60 * 1000;
  * such tool's `offset` and `out` say where to look.
  */
 export const PAGING =
-  "A tool that takes `offset` answers its longest list 100 at a time, from `offset`; `page` says how many there are, " +
+  "A tool that takes `offset` answers its list a page at a time, from `offset`, a list grouped by folder or file " +
+  "paged by the entries in each; `page` says how many there are, " +
   "and its `next`, when there are more, is the offset to read on from. The first page is read afresh; the ones after " +
   "it, asked with the same arguments, come from that same reading for a few minutes. With `out` instead, nothing is " +
   "paged: the whole answer is written to a new folder inside it, and the answer says where, with counts. Prefer it " +
@@ -68,7 +69,11 @@ function paged(result: unknown, keys: readonly string[], offset: number, size: n
   if (typeof result !== "object" || result === null) return result;
   const record = result as Record<string, unknown>;
   const key = keys.find((k) => Array.isArray(record[k]));
-  if (!key) return result;
+  // A list that holds nothing is left out of an answer: past its end all the same.
+  if (!key) {
+    if (offset > 0) throw new UserError(`There are only 0: offset ${offset} is past the end.`);
+    return result;
+  }
   const all = record[key] as unknown[];
   const inner = items[key];
   const total = countOf(all, inner);

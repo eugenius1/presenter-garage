@@ -73,6 +73,8 @@ export interface ApplyResult {
   /** What the person answered. Nothing is written unless they accepted. */
   answer: "accept" | "decline" | "cancel";
   backupFolder?: string;
+  /** The workspace every `path` below is relative to. */
+  root?: string;
   /** Each file's outcome, its path relative to the workspace written; absent when nothing was. */
   files?: Omit<AppliedFile, "rangeReason">[];
   /** What to do next, when nothing was written. */

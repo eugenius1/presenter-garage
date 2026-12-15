@@ -393,8 +393,7 @@ export function checkText(source: Source, rules: LoadedRules, i18n: I18n): strin
 
 /** A break as a person reads it: the slide and group it is on, what it says, and its rule and tier. */
 export function findingHeading(finding: SongFinding, i18n: I18n): string {
-  const where = `${i18n.f(i18n.t.tools.presentations.slide, { n: finding.slideIndex + 1 })}${finding.groupName ? ` [${shownGroupName(finding.groupName)}]` : ""}`;
-  return `${where}: ${describeFinding(i18n, finding)} (${finding.rule}, ${findingTags(i18n, finding)})`;
+  return checkFindingHeading(checkFinding(finding, i18n), finding.tier, i18n);
 }
 
 /** The slides around a break, the one it is on marked, and its line marked where it has one. */

@@ -380,7 +380,7 @@ export async function searchText(
         if (!fold(line.text).includes(wanted)) continue;
         lines.push({
           slideIndex: box.slideIndex,
-          ...(box.groupName !== undefined && { group: box.groupName }),
+          ...(box.groupName && { group: box.groupName }),
           boxIndex: box.boxIndex,
           lineIndex: line.index,
           text: line.text,

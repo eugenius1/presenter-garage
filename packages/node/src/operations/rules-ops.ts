@@ -18,11 +18,12 @@ export const checkPresentationsOp = defineOperation({
     "Run the team's rules (their rules.json, compiled from RULES.md) on one .pro file or a folder; with neither, " +
     "on the whole workspace. With no rules.json, runs the default text checks: leading/trailing/repeated spaces, blank " +
     "lines inside a slide or around its text, and lines ending in a comma, semicolon or full stop. Each finding gives its " +
-    "rule, tier, slide, group and line, and a message. Lists only files with findings, or that could not be read. " +
+    "rule, slide, group and line, and a message; `totals` gives each rule's tier and breaks. Lists only files with " +
+    "findings, or that could not be read. " +
     "`rules` says which rules ran: where RULES.md and rules.json are, how many rules and exceptions, and whether " +
     "rules.json is `stale` (older than RULES.md), or, with none found, where they were looked for (`searched`). " +
-    "`notes` says what to know before trusting the findings. With `out`, every break is written with the two slides " +
-    "either side to check.json and check.txt in a new folder inside it, and the answer is counts and paths: prefer it " +
+    "`notes` says what to know before trusting the findings. With `out`, every break is written to check.json, and with " +
+    "the two slides either side to check.txt, in a new folder inside it, and the answer is counts and paths: prefer it " +
     "for a whole workspace.",
   input: {
     path: z.string().optional().describe("A .pro file or a folder."),

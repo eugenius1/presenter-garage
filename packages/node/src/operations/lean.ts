@@ -8,12 +8,15 @@ import path from "node:path";
 
 /**
  * A path inside `root`, as an answer says it: relative to the root, with
- * `/` between its parts, which every tool takes back. One outside it -- a
- * backup, a review folder, another workspace -- stays as it is.
+ * `/` between its parts, which every tool takes back; the root itself is
+ * `.`. One outside it -- a backup, a review folder, another workspace --
+ * stays as it is.
  */
 export function inRoot(root: string, file: string): string {
   const relative = path.relative(root, file);
-  if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) return file;
+  if (relative === "") return ".";
+  // `..` alone or as the first part leads out; a name that only starts with it (`..Songs`) is inside.
+  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return file;
   return relative.split(path.sep).join("/");
 }
 

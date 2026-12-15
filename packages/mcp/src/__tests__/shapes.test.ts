@@ -19,7 +19,7 @@ import { connect, heldToShape } from "./connect";
  * thousand characters from their size once trimmed (#153). A change that
  * needs more raises the budget here, in the same PR, saying why.
  */
-const BUDGET = { tools: 45_000, planEdits: 14_000 };
+const BUDGET = { tools: 44_000, planEdits: 14_000 };
 
 /** Said word for word where the model is told to plan, so no rewording can drop the person from it. */
 const NEXT_FORM = "Then call apply_edits with the planId: the person is asked there, by their app, to confirm.";

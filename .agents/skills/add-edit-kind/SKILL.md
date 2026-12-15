@@ -27,8 +27,10 @@ once the kind is in the registry; the steps it cannot name are marked.
   more. Too little shows at once: its own writes fail the read-back. Too much
   hides a bug from `sameOutside()`.
 - **`toLoro()`**: the change in a ProPresenter 22 document's own terms. A
-  value set only over a plain value or nothing; a container only through
-  `newContainer`; a copied number only through Loro's JSON form
+  value set only over a plain value or nothing; a new container only as a
+  copy of one the document holds, every uuid it owns told and renewed,
+  refused as `newContainer` otherwise (`copySlideOps()` in
+  `packages/core/src/lib/database-copy.ts`); a copied number only through Loro's JSON form
   (`editDocument()` in `packages/node/src/loro-edit.ts`), never the
   JavaScript API, which turns a whole double into an integer.
 - **`check()`**, where the structure cannot show its promise (a copy holds
