@@ -81,7 +81,11 @@ A dictionary misses grammar: verb endings, agreement, past participles,
 homophones. Have proofreader agents read every song for those.
 
 - These agents use much of the person's usage allowance. Say how many you
-  will start, and start them only once the person agrees.
+  will start, and start them only once the person agrees. Where a tool reports
+  the plan's usage limits (the Claude desktop app's `get_usage`), read it
+  first: start no agents while the 5-hour limit is above 60%, and above 90%
+  stop and wait for it to reset. Read it again before the reviewer agent.
+  Where nothing reports usage, say so, and let the person watch it.
 - Split the songs into chunks of about 90 songs (about 80 KB) each. Write each
   chunk as one file: every song's `.txt` from the export, each after a line
   `=== <library>/<song>.pro`. Give each chunk to an agent on a small, fast
