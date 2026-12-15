@@ -5,7 +5,7 @@ import type { Lang } from "@presenter-garage/core/i18n/core";
 import type { Review } from "@presenter-garage/node/review";
 import type { PlannedFile } from "@presenter-garage/node/edits";
 import { summaryRequest } from "../review-tools";
-import { librariesNamed, libraryNamed } from "../wording";
+import { librariesNamed, libraryNamed, presentationsNamed } from "../wording";
 
 /**
  * The one question asked before a review is written, said short enough to
@@ -101,18 +101,61 @@ describe("a presentation's library", () => {
     expect(libraryNamed(root, path.join(root, "Song.pro"))).toBe("ProPresenter");
   });
 
-  it("never says two libraries, or two presentations, by one name", () => {
+  it("never says two libraries alike", () => {
     expect(librariesNamed(root, [path.join(root, "Libraries", "Chants", "Song.pro"), path.join(root, "Chants", "Song.pro"), path.join(root, "Libraries", "Concert", "Song.pro")])).toEqual([
       "Libraries/Chants",
       "Chants",
       "Concert",
     ]);
+  });
+});
+
+describe("the presentations a confirmation names", () => {
+  /** Each presentation as its path in the workspace and the name it holds. */
+  type Layout = [file: string, name: string][];
+  const cases: [layout: string, files: Layout, libraries: string[], names: string[]][] = [
+    ["one library", [["Libraries/Chants/44.pro", "44"], ["Libraries/Chants/Abba.pro", "Abba"]], ["Chants"], ["44", "Abba"]],
+    ["several libraries", [["Libraries/Chants/44.pro", "44"], ["Libraries/Concert/44.pro", "44"]], ["Chants", "Concert"], ["Chants/44", "Concert/44"]],
+    [
+      "a library holding a folder named Libraries",
+      [["Libraries/Chants/Libraries/Advent/Song.pro", "Song"], ["Libraries/Chants/Song.pro", "Song"]],
+      ["Chants"],
+      ["Libraries/Chants/Libraries/Advent/Song", "Libraries/Chants/Song"],
+    ],
+    ["a folder named as a library", [["Libraries/Chants/A.pro", "A"], ["Chants/B.pro", "B"]], ["Libraries/Chants", "Chants"], ["Libraries/Chants/A", "Chants/B"]],
+    ["a folder named as a library, case aside", [["Libraries/Chants/A.pro", "A"], ["chants/B.pro", "B"]], ["Libraries/Chants", "chants"], ["Libraries/Chants/A", "chants/B"]],
+    [
+      "one name held in two folders of a library",
+      [["Libraries/Chants/Advent/Song.pro", "Song"], ["Libraries/Chants/Noël/Hymn.pro", "Song"]],
+      ["Chants"],
+      ["Libraries/Chants/Advent/Song", "Libraries/Chants/Noël/Hymn"],
+    ],
+    ["one name held twice, case aside", [["Libraries/Chants/a.pro", "Amen"], ["Libraries/Chants/b.pro", "amen"]], ["Chants"], ["Libraries/Chants/a", "Libraries/Chants/b"]],
+    ["one name held twice, composed and not", [["Libraries/Chants/a.pro", "Noël"], ["Libraries/Chants/b.pro", "Noe\u0308l"]], ["Chants"], ["Libraries/Chants/a", "Libraries/Chants/b"]],
+    [
+      "a presentation renamed as another's path",
+      [["Libraries/Chants/A.pro", "Song"], ["Libraries/Chants/B.pro", "Song"], ["Chants/D.pro", "D"], ["Libraries/Chants/C.pro", "A"]],
+      ["Libraries/Chants", "Chants"],
+      ["Libraries/Chants/A", "Libraries/Chants/B", "Chants/D", "Libraries/Chants/C"],
+    ],
+  ];
+
+  it.each(cases)("in %s", (_, layout, libraries, names) => {
+    const said = presentationsNamed(
+      root,
+      layout.map(([file, name]) => ({ path: path.join(root, ...file.split("/")), name }))
+    );
+    expect(said).toEqual({ libraries, names });
+    const read = (labels: string[]) => new Set(labels.map((label) => label.normalize("NFC").toLowerCase())).size;
+    expect(read(said.names)).toBe(said.names.length);
+    expect(read(said.libraries)).toBe(said.libraries.length);
+  });
+
+  it("are said so in the confirmation", () => {
     const files = [
       { ...song("Chants", "Song", 1), path: path.join(root, "Libraries", "Chants", "Advent", "Song.pro") },
       { ...song("Chants", "Song", 2), path: path.join(root, "Libraries", "Chants", "Noël", "Song.pro") },
     ];
-    expect(summaryRequest(review(files), new Set([1, 2])).message).toContain(
-      "in Chants (Libraries/Chants/Advent/Song and Libraries/Chants/Noël/Song)?"
-    );
+    expect(ask(files)).toContain("in Chants (Libraries/Chants/Advent/Song and Libraries/Chants/Noël/Song)?");
   });
 });

@@ -4,6 +4,7 @@ import { editSlides, isLine } from "@presenter-garage/core/lib/edit";
 import { wordsFor, type Destination } from "@presenter-garage/core/lib/change-words";
 import type { ChangeOnSlides, LineChange } from "@presenter-garage/core/lib/change-view";
 import { plannedChange, type PlannedFile } from "@presenter-garage/node/edits";
+import { inRoot } from "@presenter-garage/node/operations/lean";
 
 /**
  * What the MCP server's form and page share about saying a change: each
@@ -58,17 +59,60 @@ function libraryOf(root: string, file: string): { folder: string; name: string }
   return { folder, name: folder || path.basename(root) };
 }
 
+/** How a label reads to a person: case and Unicode normalisation aside, as macOS keeps a file's name decomposed and a stored name may not be. */
+const asRead = (label: string) => label.normalize("NFC").toLowerCase();
+
+/** Which of these labels read as another does. */
+function alike(labels: readonly string[]): boolean[] {
+  const count = new Map<string, number>();
+  for (const label of labels) count.set(asRead(label), (count.get(asRead(label)) ?? 0) + 1);
+  return labels.map((label) => count.get(asRead(label))! > 1);
+}
+
 /**
- * The library each file is in, as `libraryNamed()` says it, but never one
- * name for two: where two libraries would read the same (`Libraries/Chants`
- * and a folder `Chants`), each is said by its folder relative to the
- * workspace instead.
+ * Each label as given where no other reads the same; each that does, by
+ * its fallback instead; and every one by its fallback where even that
+ * leaves two alike (a fallback reading as another's label). Fallbacks
+ * that are distinct, as paths in one workspace are, make the result so.
+ */
+export function readApart(labels: readonly string[], fallbacks: readonly string[]): string[] {
+  const clash = alike(labels);
+  const once = labels.map((label, i) => (clash[i] ? fallbacks[i] : label));
+  return alike(once).some(Boolean) ? [...fallbacks] : once;
+}
+
+/**
+ * The library each file is in, as `libraryNamed()` says it, but never two
+ * alike: where two libraries would read the same (`Libraries/Chants` and a
+ * folder `Chants`), each is said by its folder relative to the workspace.
  */
 export function librariesNamed(root: string, files: readonly string[]): string[] {
   const of = files.map((file) => libraryOf(root, file));
-  const folders = new Map<string, Set<string>>();
-  for (const { folder, name } of of) folders.set(name, (folders.get(name) ?? new Set()).add(folder));
-  return of.map(({ folder, name }) => (folders.get(name)!.size > 1 ? folder || "." : name));
+  const folders = [...new Set(of.map(({ folder }) => folder))];
+  const said = readApart(
+    folders.map((folder) => of.find((library) => library.folder === folder)!.name),
+    folders.map((folder) => folder || ".")
+  );
+  return of.map(({ folder }) => said[folders.indexOf(folder)]);
+}
+
+/**
+ * The libraries these presentations are in and each presentation, as the
+ * confirmation names them, never two alike: a presentation by the name it
+ * holds, after its library where there are several, and by its path in
+ * the workspace, its file's own name, wherever that would read as another.
+ */
+export function presentationsNamed(root: string, files: readonly { path: string; name: string }[]): { libraries: string[]; names: string[] } {
+  const libraryOf = librariesNamed(
+    root,
+    files.map((file) => file.path)
+  );
+  const libraries = [...new Set(libraryOf)];
+  const names = readApart(
+    files.map((file, i) => (libraries.length > 1 ? `${libraryOf[i]}/${file.name}` : file.name)),
+    files.map((file) => inRoot(root, file.path).replace(/\.pro$/i, ""))
+  );
+  return { libraries, names };
 }
 
 /** The workspace a plan was made in: its root, and its name as the session opened it. */
