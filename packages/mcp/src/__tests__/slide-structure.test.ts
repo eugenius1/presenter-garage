@@ -254,6 +254,11 @@ describe("macros over ranges of slides, and groups renamed by name, through the 
     try {
       const unread = (await call("plan_edits", { renameGroupsNamed: [{ from: "Pont", to: "Refrain", presentations: [broken] }] })).text;
       expect(unread).toMatch(/No group is named exactly “Pont” in those presentations that could be read; these could not: .*Broken\.pro\. Nothing was planned/);
+      // Where a group was found, what could not be read is said beside it, relative to the root like every path.
+      const found = (await call("plan_edits", { renameGroupsNamed: [{ from: "Bridge", to: "Refrain" }] })).json();
+      expect(found.renamedByName).toEqual([
+        { groups: 2, presentations: 2, unreadable: [path.relative(found.root, broken).split(path.sep).join("/")] },
+      ]);
     } finally {
       fs.rmSync(broken, { force: true });
     }

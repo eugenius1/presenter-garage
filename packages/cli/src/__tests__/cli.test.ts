@@ -286,6 +286,49 @@ describe.skipIf(!sqlite)("presenter-garage", () => {
     });
   });
 
+  describe("what holds little or nothing", () => {
+    it("lists by use, each never shown said so, and a slide's macros beside it", async () => {
+      const used = capture();
+      expect(await run(["ls", `annex=${annex}`, "--sort", "lastUsed"], used)).toBe(0);
+      expect(used.stdout).toContain("Chants/Edited.pro  (never shown)\n");
+      expect(used.stdout).toContain("Not read: Chants/Chords.pro");
+
+      const lib = path.join(tmp, "macros");
+      writeLibrary(lib, {
+        "Chants/Macro.pro": {
+          name: "Macro",
+          groups: [
+            { name: "Refrain", slides: [{ lines: ["Un"], macros: ["Louange"] }, { lines: [] }] },
+            { name: "Vide", slides: [] },
+          ],
+        },
+        "Chants/Empty.pro": { name: "Empty", groups: [] },
+      });
+      const shown = capture();
+      // Named by its absolute path, it is headed as inside its source.
+      expect(await run(["show", `lib=${lib}`, path.join(lib, "Chants", "Macro.pro")], shown)).toBe(0);
+      expect(shown.stdout).toMatch(/^=== Chants\/Macro\.pro\n/);
+      expect(shown.stdout).toContain("1 [Refrain] (Louange)\n    Un\n2 [Refrain]\n");
+      const empty = capture();
+      expect(await run(["show", `lib=${lib}`, "Chants/Empty.pro"], empty)).toBe(0);
+      expect(empty.stdout).toMatch(/^=== Chants\/Empty\.pro\n.*\n0 slides\n$/);
+    });
+
+    it("lists, searches and checks an empty folder, each saying it found none", async () => {
+      const empty = path.join(tmp, "empty");
+      fs.mkdirSync(empty, { recursive: true });
+      const listed = capture();
+      expect(await run(["ls", `empty=${empty}`], listed)).toBe(0);
+      expect(listed.stdout).toBe("0 presentations\n");
+      const searched = capture();
+      expect(await run(["ls", `empty=${empty}`, "--text", "agneau"], searched)).toBe(0);
+      expect(searched.stdout).toBe("0 matches in 0 presentations searched\n");
+      const checked = capture();
+      expect(await run(["check", `empty=${empty}`], checked)).toBe(0);
+      expect(checked.stdout).not.toContain("===");
+    });
+  });
+
   describe("dump", () => {
     it("writes every song as JSON and text, with an index that holds no words", async () => {
       const io = capture();

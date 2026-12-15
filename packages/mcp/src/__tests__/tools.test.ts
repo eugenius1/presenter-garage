@@ -94,6 +94,19 @@ describe("a growing list left out for holding nothing", () => {
   });
 });
 
+describe("a list grouped by folder", () => {
+  it("is paged by the presentations in each, a folder cut by a page going on in the next", async () => {
+    const names = (n: number, prefix: string) => Array.from({ length: n }, (_, i) => `${prefix}${i}.pro`);
+    const { call } = await serve({ folders: [{ folder: "A", presentations: names(70, "a") }, { folder: "B", presentations: names(80, "b") }] });
+    const first = (await call({})).json();
+    expect(first.folders.map((f: { folder: string; presentations: string[] }) => [f.folder, f.presentations.length])).toEqual([["A", 70], ["B", 30]]);
+    expect(first.page).toEqual({ offset: 0, shown: 100, total: 150, next: 100 });
+    const last = (await call({ offset: 100 })).json();
+    expect(last.folders).toEqual([{ folder: "B", presentations: names(80, "b").slice(30) }]);
+    expect(last.page).toEqual({ offset: 100, shown: 50, total: 150 });
+  });
+});
+
 describe("an answer written whole to `out`", () => {
   const whole = { notes: [1, 2], said: "yes" };
   /** A session with `first` open. */
