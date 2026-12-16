@@ -75,7 +75,10 @@ Then have the person:
   another computer, and at the next sync one computer's whole text box can
   replace the other's without a word. Then let every other computer that
   edits these songs finish syncing, so none has a change to them still
-  waiting, and only then let Cloud sync finish here and pause it. While it
+  waiting, and only then let Cloud sync finish here and pause it with the
+  Status button, For 24 Hours: a pause is timed and lifts by itself, so
+  whenever ProPresenter is opened again while it should hold, check first
+  that the Status button still shows Paused. While it
   is paused, change nothing else in this workspace on this computer: resuming
   sends every change made here meanwhile, in any song, and one to a box
   another computer also changed can lose to it or replace it;
@@ -122,7 +125,9 @@ To undo:
 Before any undo that writes, quit ProPresenter, which was opened again for
 this check. In a Cloud workspace whose sync is still paused from step 5,
 keep it paused: syncing first would send out the change being undone. Once
-sync has resumed, repeat step 5 in full instead, in its order.
+sync has resumed, repeat step 5 in full instead, in its order. After any undo
+that writes, check it in ProPresenter and resume Cloud sync as in step 8, so
+the other computers get it too.
 
 Putting backed-up files back also throws away everything changed in them
 since the backup, in any song of the database. Before restoring, ask the
