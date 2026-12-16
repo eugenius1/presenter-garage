@@ -136,8 +136,11 @@ changed since the backup on this computer; or resume sync and reverse only
 this task's lines afterwards, which sends this task's change to every other
 computer first, until the reversal is written and synced. Resuming also
 sends anything else changed on this computer while sync was paused: before
-resuming, ask whether anything was, and if so, that nobody edits those
-songs elsewhere either until they have synced.
+resuming, ask whether anything was, and whether any of those songs was also
+changed on another computer meanwhile. If one was, the next sync keeps only
+one side's box, so have the person note down both versions and settle which
+to keep before resuming. Either way, ask that nobody edits those songs
+elsewhere until they have synced.
 
 - ProPresenter 7: put the backed-up `.pro` files back while ProPresenter is
   closed;
