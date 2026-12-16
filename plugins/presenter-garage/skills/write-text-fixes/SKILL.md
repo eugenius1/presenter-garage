@@ -70,12 +70,12 @@ where the backups will be, and how to undo the write.
 
 Then have the person:
 
-- for a ProPresenter Cloud workspace, first let every other computer that
+- for a ProPresenter Cloud workspace, first ask that nobody edits these songs
+  anywhere until the change has synced: pausing sync here does not stop
+  another computer, and at the next sync one computer's whole text box can
+  replace the other's without a word. Then let every other computer that
   edits these songs finish syncing, so none has a change to them still
-  waiting; then let Cloud sync finish here and pause it. Pausing here does
-  not stop another computer: ask that nobody edits these songs anywhere until
-  the changes have synced, since at the next sync one computer's whole text
-  box can replace the other's without a word;
+  waiting, and only then let Cloud sync finish here and pause it;
 - quit ProPresenter. A ProPresenter 22 workspace cannot be written while it is
   open, and a running ProPresenter 7 can save its own copy of a song over the
   change.
@@ -116,10 +116,10 @@ check a song on another computer that syncs it.
 
 To undo:
 
-Before any undo that writes, repeat step 5 in full: in a Cloud workspace,
-let the other computers finish syncing, then pause sync here, and ask that
-nobody edits these songs anywhere until the undo has synced; and quit
-ProPresenter, which was opened again for this check.
+Before any undo that writes, quit ProPresenter, which was opened again for
+this check. In a Cloud workspace whose sync is still paused from step 5,
+keep it paused: syncing first would send out the change being undone. Once
+sync has resumed, repeat step 5 in full instead, in its order.
 
 Putting backed-up files back also throws away everything changed in them
 since the backup, in any song of the database. Before restoring, ask the
