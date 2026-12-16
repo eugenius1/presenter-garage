@@ -134,16 +134,11 @@ songs this task wrote, since they have not synced. The person then chooses:
 restore the backup with sync still paused, which loses whatever else was
 changed since the backup on this computer; or resume sync and reverse only
 this task's lines afterwards, which sends this task's change to every other
-computer first, until the reversal is written and synced. Resuming also
-sends anything else changed on this computer while sync was paused: before
-resuming, let every other computer that edits these songs finish syncing,
-and ask whether anything was changed here, and whether any of those songs,
-or of this task's, was also changed on another computer meanwhile. If one was, the
-next sync keeps one side's whole box, not necessarily the one the person
-would keep: have them note down both versions and choose before resuming,
-and after the sync put back with a reviewed `plan_edits` any box that lost.
-Either way, ask that nobody edits those songs elsewhere until they have
-synced.
+computer first. Offer the second only when nothing else was changed here
+while sync was paused and nobody changed this task's songs elsewhere;
+otherwise write nothing until the person has settled those changes in
+ProPresenter. Before resuming, ask that nobody edits this task's songs
+anywhere, and let every other computer that edits them finish syncing.
 
 - ProPresenter 7: put the backed-up `.pro` files back while ProPresenter is
   closed;
