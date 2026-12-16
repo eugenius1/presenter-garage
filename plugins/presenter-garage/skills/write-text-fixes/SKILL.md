@@ -126,6 +126,13 @@ since the backup, in any song of the database. Before restoring, ask the
 person whether anything was changed since the backup; if so, or if they are
 unsure, reverse only this task's lines with `plan_edits` instead, as below.
 
+While a Cloud workspace's sync is still paused, `plan_edits` refuses the
+songs this task wrote, since they have not synced. The person then chooses:
+restore the backup with sync still paused, which loses whatever else was
+changed since the backup on this computer; or resume sync and reverse only
+this task's lines afterwards, which sends this task's change to every other
+computer first, until the reversal is written and synced.
+
 - ProPresenter 7: put the backed-up `.pro` files back while ProPresenter is
   closed;
 - ProPresenter 22 without Cloud, or before Cloud sync resumes: with
