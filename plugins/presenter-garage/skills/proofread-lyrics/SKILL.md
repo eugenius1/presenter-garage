@@ -118,7 +118,8 @@ workspace (half alike or more, by default). It compares whole songs, so a
 copy that differs a lot elsewhere can be missed: also look for songs of the
 same or a close name in that library, and read their lyrics. Give a copy the
 same fix wherever it has the same line, and say in the report that copies
-below the threshold may remain. Name the songs found only in that other library: they are left
+may remain: below the threshold, and above it too, since it skips any
+three-word run more than 300 songs share. Name the songs found only in that other library: they are left
 alone unless the person adds them.
 
 ## 6. Report

@@ -71,7 +71,10 @@ where the backups will be, and how to undo the write.
 Then have the person:
 
 - for a ProPresenter Cloud workspace, let Cloud sync finish and pause it, so
-  that no other computer writes in the meantime;
+  that nothing syncs in while it writes. Pausing here does not stop another
+  computer: ask that nobody edits these songs elsewhere until the write has
+  synced, since at the next sync one computer's whole text box can replace
+  the other's without a word;
 - quit ProPresenter. A ProPresenter 22 workspace cannot be written while it is
   open, and a running ProPresenter 7 can save its own copy of a song over the
   change.
@@ -113,7 +116,9 @@ check a song on another computer that syncs it.
 To undo:
 
 Before any undo that writes, repeat step 5: pause Cloud sync in a Cloud
-workspace, and quit ProPresenter, which it was opened again for this check.
+workspace, ask that nobody edits these songs on another computer until the
+undo has synced, and quit ProPresenter, which was opened again for this
+check.
 
 Putting backed-up files back also throws away everything changed in them
 since the backup, in any song of the database. Before restoring, ask the
@@ -136,7 +141,9 @@ unsure, reverse only this task's lines with `plan_edits` instead, as below.
   the database back then would fight with the copies the other computers
   already have.
 - Where `plan_revert` refuses (a slide removed since, say), or for a line
-  unticked because it was changed again later: plan the reverse of only this
+  unticked because it was changed again later: if a revert has just written
+  that song, first have the person open ProPresenter, let Cloud sync finish,
+  then pause it and quit again, since a song not yet synced is refused. Plan the reverse of only this
   task's words with `plan_edits` and `review`, from the line as it reads now,
   keeping what was changed since ("new lyric!" back to "old lyric!", not to
   "old lyric"), and give the person the page. Once they say they are done,
