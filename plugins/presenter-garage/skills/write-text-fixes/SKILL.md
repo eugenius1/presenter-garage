@@ -75,7 +75,10 @@ Then have the person:
   another computer, and at the next sync one computer's whole text box can
   replace the other's without a word. Then let every other computer that
   edits these songs finish syncing, so none has a change to them still
-  waiting, and only then let Cloud sync finish here and pause it;
+  waiting, and only then let Cloud sync finish here and pause it. While it
+  is paused, change nothing else in this workspace on this computer: resuming
+  sends every change made here meanwhile, in any song, and one to a box
+  another computer also changed can lose to it or replace it;
 - quit ProPresenter. A ProPresenter 22 workspace cannot be written while it is
   open, and a running ProPresenter 7 can save its own copy of a song over the
   change.
@@ -131,7 +134,10 @@ songs this task wrote, since they have not synced. The person then chooses:
 restore the backup with sync still paused, which loses whatever else was
 changed since the backup on this computer; or resume sync and reverse only
 this task's lines afterwards, which sends this task's change to every other
-computer first, until the reversal is written and synced.
+computer first, until the reversal is written and synced. Resuming also
+sends anything else changed on this computer while sync was paused: before
+resuming, ask whether anything was, and if so, that nobody edits those
+songs elsewhere either until they have synced.
 
 - ProPresenter 7: put the backed-up `.pro` files back while ProPresenter is
   closed;
