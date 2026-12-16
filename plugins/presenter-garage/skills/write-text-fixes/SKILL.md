@@ -136,8 +136,9 @@ changed since the backup on this computer; or resume sync and reverse only
 this task's lines afterwards, which sends this task's change to every other
 computer first, until the reversal is written and synced. Resuming also
 sends anything else changed on this computer while sync was paused: before
-resuming, ask whether anything was, and whether any of those songs, or of
-this task's, was also changed on another computer meanwhile. If one was, the
+resuming, let every other computer that edits these songs finish syncing,
+and ask whether anything was changed here, and whether any of those songs,
+or of this task's, was also changed on another computer meanwhile. If one was, the
 next sync keeps one side's whole box, not necessarily the one the person
 would keep: have them note down both versions and choose before resuming,
 and after the sync put back with a reviewed `plan_edits` any box that lost.
