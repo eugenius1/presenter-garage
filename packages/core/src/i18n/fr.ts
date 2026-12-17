@@ -566,7 +566,7 @@ export const fr: Dictionary = {
         renamedSince: "le groupe ne porte plus le nom sous lequel il a été trouvé ; planifiez à nouveau",
         notConfigured: "aucun groupe configuré ne porte plus ce nom, comme renommer tous les groupes d’un même nom l’exige ; planifiez à nouveau",
         badFileName:
-          "ce nom ne peut pas être celui d’un fichier à la fois sur macOS et sur Windows : il lui faut du texte, aucun des caractères / \\ : < > \" | ? * ni caractère de contrôle, aucune espace au début ni à la fin, aucun point au début ni à la fin, aucun nom que Windows réserve à un périphérique (CON, NUL, COM1…), et au plus 255 octets avec son extension",
+          "ce nom ne peut pas être celui d’un fichier à la fois sur macOS et sur Windows : il lui faut du texte, aucun des caractères / \\ : < > \" | ? * ni caractère de contrôle, aucune espace au début ni à la fin, aucun point au début ni à la fin, pas de .pro à lui (l’extension est gardée), aucun nom que Windows réserve à un périphérique (CON, NUL, COM1…), et au plus 255 octets avec son extension",
         caseOnly: "le nouveau nom ne diffère que par des majuscules ou par l’encodage de ses accents, que la plupart des disques lisent comme le même nom ; renommez-la dans ProPresenter",
         renameAlone: "une présentation est renommée seule : ne planifiez aucune autre modification de cette présentation avec le changement de nom",
         noFile: "le nom du fichier de la présentation n’est pas connu, donc elle ne peut pas être renommée",

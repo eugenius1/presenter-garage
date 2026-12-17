@@ -132,9 +132,10 @@ export function backupPath(folder: string, roots: readonly string[], file: strin
  * flush it. The mode is set outright rather than left to `open`, which the
  * umask would narrow: a replacement must keep the original's group-write.
  */
-async function writeNew(file: string, bytes: Uint8Array, mode: number): Promise<void> {
+async function writeNew(file: string, bytes: Uint8Array, mode: number, created?: () => void): Promise<void> {
   const flags = fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | (fsConstants.O_NOFOLLOW ?? 0);
   const handle = await fs.open(file, flags, mode);
+  created?.();
   try {
     await handle.writeFile(bytes);
     await handle.chmod(mode);
@@ -145,6 +146,41 @@ async function writeNew(file: string, bytes: Uint8Array, mode: number): Promise<
 }
 
 export const same = (a: Uint8Array, b: Uint8Array) => Buffer.compare(a, b) === 0;
+
+/** A hidden name beside `file` to stage it under, so a listing caught mid-write never shows it as a presentation. */
+const stagedBeside = (file: string) => path.join(path.dirname(file), `.${path.basename(file)}.${randomBytes(6).toString("hex")}.garage-tmp`);
+
+/** What `link()` fails with on a disk that has no hard links (FAT, exFAT) or will not make one here. */
+const NO_LINKS = new Set(["EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EXDEV"]);
+
+/**
+ * Make `file` holding `bytes`, never over anything already at its path
+ * (EEXIST). Staged under a hidden name and linked into place, which is one
+ * step that refuses a taken name, so the file is never seen half-written,
+ * even after a crash. On a disk with no hard links it is made in place
+ * instead, exclusively, and taken away again if it cannot be written whole.
+ */
+async function createExclusive(file: string, bytes: Uint8Array, mode: number): Promise<void> {
+  const staged = stagedBeside(file);
+  try {
+    await writeNew(staged, bytes, mode);
+    try {
+      await fs.link(staged, file);
+      return;
+    } catch (e) {
+      if (!NO_LINKS.has((e as NodeJS.ErrnoException).code ?? "")) throw e;
+    }
+  } finally {
+    await fs.rm(staged, { force: true }).catch(() => undefined);
+  }
+  let made = false;
+  try {
+    await writeNew(file, bytes, mode, () => (made = true));
+  } catch (e) {
+    if (made) await fs.rm(file, { force: true }).catch(() => undefined);
+    throw e;
+  }
+}
 
 
 /** Backups hold somebody's songs: readable by them alone, whatever the folder above allows. */
@@ -259,8 +295,7 @@ async function replaceOne(roots: readonly string[], r: Replacement): Promise<Pic
   if (r.to !== undefined) return relocateOne(roots, r, r.to);
 
   const dir = path.dirname(r.path);
-  // Hidden, so a listing caught mid-write never shows it as a presentation.
-  const temp = path.join(dir, `.${path.basename(r.path)}.${randomBytes(6).toString("hex")}.garage-tmp`);
+  const temp = stagedBeside(r.path);
   try {
     const { mode } = await fs.stat(r.path);
     await writeNew(temp, r.updated, mode & 0o777);
@@ -297,12 +332,13 @@ async function replaceOne(roots: readonly string[], r: Replacement): Promise<Pic
  *
  * In this order, so that no step leaves the presentation with no copy, nor
  * with two: the new file is made exclusively, refusing anything already at
- * its path (and its name is checked free first, as a disk ignoring case and
- * how accents are composed reads it, since an exclusive create on a disk
- * that does not would make a second song of the same name beside it); it is
- * read back; the old file is checked once more, since ProPresenter may have
- * saved over it while the new one was made; and only then does the old file
- * go. A failure at any step after the new file exists takes the new file
+ * its path (`createExclusive()`; and its name is checked free first, as a
+ * disk ignoring case and how accents are composed reads it, since an
+ * exclusive create on a disk that does not would make a second song of the
+ * same name beside it); it is read back, and its folder flushed, so a crash
+ * cannot keep the old file's removal and lose the new one's entry; the old
+ * file is checked once more, since ProPresenter may have saved over it while
+ * the new one was made; and only then does the old file go. A failure at any step after the new file exists takes the new file
  * away again, the old one untouched. Not written over the old one and then
  * renamed, which is a single step, because `rename()` replaces whatever is
  * at its target: a song saved under the new name meanwhile would be lost.
@@ -310,14 +346,19 @@ async function replaceOne(roots: readonly string[], r: Replacement): Promise<Pic
 async function relocateOne(roots: readonly string[], r: Replacement, to: string): Promise<Pick<WriteOutcome, "written" | "renamedTo" | "reason" | "detail">> {
   const dir = path.dirname(to);
   if (!roots.some((root) => isInside(root, to)) || !(await isUnmoved(dir))) return { written: false, reason: "moved" };
-  const taken = await nameTakenBy(to);
-  if (taken !== undefined) return { written: false, reason: "nameTaken", detail: taken };
+  // Details name files by their name alone: each is in the old file's folder, and the answer says paths inside the workspace relative to it.
+  try {
+    const taken = await nameTakenBy(to);
+    if (taken !== undefined) return { written: false, reason: "nameTaken", detail: path.basename(taken) };
+  } catch (e) {
+    return { written: false, reason: "writeFailed", detail: errorDetail(e) };
+  }
   try {
     const { mode } = await fs.stat(r.path);
-    await writeNew(to, r.updated, mode & 0o777);
+    await createExclusive(to, r.updated, mode & 0o777);
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
-    // Nothing was made: an exclusive create that fails leaves what was there.
+    // Nothing was left: an exclusive create that fails leaves what was there, and takes away what it made.
     return { written: false, reason: code === "EEXIST" ? "nameTaken" : "writeFailed", detail: errorDetail(e) };
   }
 
@@ -328,16 +369,18 @@ async function relocateOne(roots: readonly string[], r: Replacement, to: string)
       await syncDir(dir).catch(() => undefined);
       return { written: false, ...outcome };
     } catch (e) {
-      const left = `${to} is left beside it and could not be taken away (${errorDetail(e)}): delete it`;
+      const left = `${path.basename(to)} is left beside it and could not be taken away (${errorDetail(e)}): delete it`;
       return { written: false, ...outcome, detail: [outcome.detail, left].filter(Boolean).join("; ") };
     }
   };
 
   try {
-    if (!same((await readFoundFile(to)).bytes, r.updated)) return await undo({ reason: "writeFailed", detail: `${to} did not read back` });
+    if (!same((await readFoundFile(to)).bytes, r.updated)) return await undo({ reason: "writeFailed", detail: `${path.basename(to)} did not read back` });
   } catch (e) {
     return await undo({ reason: "writeFailed", detail: errorDetail(e) });
   }
+  // Best effort, as for a replacement, where the disk cannot flush a folder; but before the old file goes, so its removal is never kept without the new entry.
+  await syncDir(dir).catch(() => undefined);
   const late = await stillPlanned(roots, r);
   if (late) return await undo(late);
   try {
@@ -346,7 +389,6 @@ async function relocateOne(roots: readonly string[], r: Replacement, to: string)
     return await undo({ reason: "notRemoved", detail: errorDetail(e) });
   }
   // Best effort, as for a replacement: both entries are already as they should be.
-  await syncDir(dir).catch(() => undefined);
-  if (path.dirname(r.path) !== dir) await syncDir(path.dirname(r.path)).catch(() => undefined);
+  await syncDir(path.dirname(r.path)).catch(() => undefined);
   return { written: true, renamedTo: to };
 }

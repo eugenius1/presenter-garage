@@ -555,7 +555,7 @@ export const en = {
         renamedSince: "the group is no longer named as it was when it was found; plan it again",
         notConfigured: "no configured group is named that any more, as renaming every group of one name needs; plan it again",
         badFileName:
-          "that cannot be a file's name on both macOS and Windows: it needs some text, none of / \\ : < > \" | ? * or a control character, no space at either end, no dot at its start or end, no name Windows keeps for a device (CON, NUL, COM1...), and at most 255 bytes with its extension",
+          "that cannot be a file's name on both macOS and Windows: it needs some text, none of / \\ : < > \" | ? * or a control character, no space at either end, no dot at its start or end, no .pro of its own (the extension is kept), no name Windows keeps for a device (CON, NUL, COM1...), and at most 255 bytes with its extension",
         caseOnly: "the new name differs only in capitals or in how its accents are encoded, which most disks read as the same name; rename it in ProPresenter",
         renameAlone: "a presentation is renamed on its own: plan no other change to it with the rename",
         noFile: "the presentation's file name is not known, so it cannot be renamed",

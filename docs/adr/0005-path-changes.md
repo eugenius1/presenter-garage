@@ -35,8 +35,12 @@ is there, a song saved under it meanwhile included.
 - **Never zero copies, never two.** `relocateOne()`, after the backup and
   `stillPlanned()` as any write: checks the new name free as a disk ignoring
   case and composition reads it (`nameTakenBy()`), makes the new file
-  exclusively (`O_EXCL`), reads it back, checks the old file once more, and
-  only then removes the old one. If any step after the new file exists
+  without ever replacing anything at its path (`createExclusive()`: staged
+  under a hidden name and hard-linked into place, which refuses a taken
+  name in one step and is never seen half-written; on a disk with no hard
+  links, made in place with `O_EXCL` and taken away if it cannot be written
+  whole), reads it back, flushes its folder, checks the old file once more,
+  and only then removes the old one. If any step after the new file exists
   fails, the new file is removed again and the old one is left as it was;
   if even that fails, the outcome names the file to delete.
 - **Everything else keeps the old path.** A plan, its review folder and the
@@ -65,7 +69,12 @@ change, and the disk is never left with the song missing or doubled. Moving
 one to another library needs a kind, a case in `pathAfter()` and its own
 refusals, not another write path.
 
+The new file is a new file: it keeps the old one's permissions, but not its
+creation date, extended attributes (a Finder tag, say) or other hard links,
+which a `rename()` would have kept.
+
 ProPresenter is not told: a running ProPresenter may keep showing the old
 name until it rescans its libraries, so the confirmation keeps asking the
-person to close it. A playlist that plays a song blocks its rename for now;
+person to close it. A playlist that plays a song blocks its rename for now,
+checked when the plan is made, not again just before writing;
 renaming the playlist entries with the song is left to a later change.

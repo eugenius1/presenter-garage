@@ -29,6 +29,9 @@ const structureRefusals = t.tools.presentations.structureRefusals;
 export function renaming(real: string, wanted: { lines: readonly LineChange[]; structure: readonly StructureRequest[] }, inDatabase: boolean): PresentationFile | undefined {
   if (!wanted.structure.some((request) => request.kind === "renamePresentation")) return undefined;
   if (inDatabase) throw new UserError(`${real}, its name: ${t.tools.presentations.refusals.renameInDatabase}. Nothing was planned.`);
+  if (wanted.lines.length === 0 && wanted.structure.every((request) => request.kind === "renamePresentation") && wanted.structure.length > 1) {
+    throw new UserError(`${real}, its name: a presentation is renamed once in a plan, to one name. Nothing was planned.`);
+  }
   if (wanted.lines.length > 0 || wanted.structure.length > 1) throw new UserError(`${real}, its name: ${structureRefusals.renameAlone}. Nothing was planned.`);
   const extension = path.extname(real);
   return { name: path.basename(real, extension), extension };
@@ -56,7 +59,12 @@ export async function checkRenames(roots: readonly string[], files: readonly Pla
     const other = targets.get(key);
     if (other !== undefined) throw new UserError(`${file}, its name: ${other} would be renamed to the same name. Nothing was planned.`);
     targets.set(key, file);
-    const taken = await nameTakenBy(to);
+    let taken;
+    try {
+      taken = await nameTakenBy(to);
+    } catch (e) {
+      throw new UserError(`${file}, its name: its folder could not be listed (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}), so whether the name is free cannot be told. Nothing was planned.`);
+    }
     if (taken !== undefined) {
       throw new UserError(`${file}, its name: ${taken} is already in its library, however it is cased or composed. Nothing was planned.`);
     }

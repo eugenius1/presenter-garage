@@ -13,7 +13,7 @@ import type { Edit, StructureKind } from "../edit";
  */
 
 /** Names Windows keeps for devices, whatever follows them after a dot. */
-const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])$/i;
+const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$|clock\$)$/i;
 
 /** Characters one of macOS and Windows will not have in a file's name, a tab among them; every other control character is `hasLineControl()`'s. */
 const FORBIDDEN = /[/\\:<>"|?*\t]/;
@@ -28,8 +28,11 @@ const bytes = (text: string) => new TextEncoder().encode(text).length;
  * macOS and Windows, and listed as a presentation: not empty, no character
  * either refuses, no space at either end, no dot at its end (Windows drops
  * both), no device name, no dot at its start (a hidden file, which no
- * listing shows), and at most 255 bytes however its accents are composed
- * (macOS keeps them decomposed). The name is otherwise kept as given.
+ * listing shows), not ending in the extension itself (which would be
+ * doubled), no half of a surrogate pair on its own (which a disk writes as
+ * another character), and at most 255 bytes however its accents are
+ * composed (macOS keeps them decomposed). The name is otherwise kept as
+ * given.
  */
 export function isFileName(name: string, extension: string): boolean {
   return (
@@ -39,6 +42,8 @@ export function isFileName(name: string, extension: string): boolean {
     !/^\s|\s$/.test(name) &&
     !name.endsWith(".") &&
     !name.startsWith(".") &&
+    !name.toLowerCase().endsWith(extension.toLowerCase()) &&
+    !/\p{Cs}/u.test(name) &&
     !RESERVED.test(name.split(".")[0]) &&
     Math.max(bytes(`${name}${extension}`.normalize("NFC")), bytes(`${name}${extension}`.normalize("NFD"))) <= MAX_NAME_BYTES
   );

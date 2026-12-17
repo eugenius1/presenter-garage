@@ -481,7 +481,7 @@ export type StructureRequest =
  * - `referenced`: something else in the presentation names the slide or group to take out, which would be left naming nothing.
  * - `notEmpty`: the group to drop still holds slides once the plan's other changes are made.
  * - `changed`: the presentation is no longer as it was read when the slide to restyle was chosen.
- * - `badFileName`: the new name cannot be a file's name on both macOS and Windows (`fileNameProblem()`).
+ * - `badFileName`: the new name cannot be a file's name on both macOS and Windows (`isFileName()`).
  * - `caseOnly`: the new name differs from the old only in case or in how its accents are composed.
  * - `renameAlone`: a presentation renamed with another change to it, which a rename is never planned with.
  * - `noFile`: the presentation has no file to rename: whoever planned it gave no name it has now.

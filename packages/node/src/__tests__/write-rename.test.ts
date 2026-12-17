@@ -69,29 +69,47 @@ describe("a file written at a new path", () => {
   it("writes nothing where the name is taken, however it is cased", async () => {
     const file = song("Old.pro", "before");
     song("new.pro", "somebody else's song");
-    expect(await run(renamed(file, "New.pro"))).toMatchObject({ written: false, reason: "nameTaken", detail: path.join(songs, "new.pro") });
+    expect(await run(renamed(file, "New.pro"))).toMatchObject({ written: false, reason: "nameTaken", detail: "new.pro" });
     expect(listed()).toEqual(["Old.pro", "new.pro"]);
     expect(fs.readFileSync(path.join(songs, "new.pro"), "utf8")).toBe("somebody else's song");
   });
 
-  it("writes nothing where a file appears at the new path as it is made", async () => {
+  it("writes nothing where a file appears at the new path as it is made, and leaves nothing staged", async () => {
     const file = song("Old.pro", "before");
-    const open = fsp.open.bind(fsp);
-    vi.spyOn(fsp, "open").mockImplementation(async (p, ...rest) => {
-      if (String(p).endsWith("New.pro")) fs.writeFileSync(String(p), "saved just now");
-      return open(p, ...rest);
+    const link = fsp.link.bind(fsp);
+    vi.spyOn(fsp, "link").mockImplementation(async (from, to) => {
+      fs.writeFileSync(String(to), "saved just now");
+      return link(from, to);
     });
     expect(await run(renamed(file, "New.pro"))).toMatchObject({ written: false, reason: "nameTaken" });
     expect(fs.readFileSync(file, "utf8")).toBe("before");
     expect(fs.readFileSync(path.join(songs, "New.pro"), "utf8")).toBe("saved just now");
+    expect(listed()).toEqual(["New.pro", "Old.pro"]);
+  });
+
+  it("is made in place on a disk with no hard links, and taken away again if it cannot be written whole", async () => {
+    const file = song("Old.pro", "before");
+    vi.spyOn(fsp, "link").mockRejectedValue(Object.assign(new Error("no links"), { code: "EPERM" }));
+    expect(await run(renamed(file, "New.pro"))).toMatchObject({ written: true });
+    expect(listed()).toEqual(["New.pro"]);
+
+    const other = song("Other.pro", "other");
+    const open = fsp.open.bind(fsp);
+    vi.spyOn(fsp, "open").mockImplementation(async (p, ...rest) => {
+      const handle = await open(p, ...rest);
+      if (String(p).endsWith("Newer.pro")) handle.writeFile = async () => Promise.reject(Object.assign(new Error("full"), { code: "ENOSPC" }));
+      return handle;
+    });
+    expect(await run(renamed(other, "Newer.pro"))).toMatchObject({ written: false, reason: "writeFailed", detail: "ENOSPC" });
+    expect(listed()).toEqual(["New.pro", "Other.pro"]);
   });
 
   it("takes the new file away again when the old one was saved over while it was made", async () => {
     const file = song("Old.pro", "before");
-    const open = fsp.open.bind(fsp);
-    vi.spyOn(fsp, "open").mockImplementation(async (p, ...rest) => {
-      if (String(p).endsWith("New.pro")) fs.writeFileSync(file, "ProPresenter saved this meanwhile");
-      return open(p, ...rest);
+    const link = fsp.link.bind(fsp);
+    vi.spyOn(fsp, "link").mockImplementation(async (from, to) => {
+      fs.writeFileSync(file, "ProPresenter saved this meanwhile");
+      return link(from, to);
     });
     expect(await run(renamed(file, "New.pro"))).toMatchObject({ written: false, reason: "stale" });
     expect(listed()).toEqual(["Old.pro"]);
@@ -115,7 +133,7 @@ describe("a file written at a new path", () => {
     vi.spyOn(fsp, "unlink").mockRejectedValue(Object.assign(new Error("busy"), { code: "EBUSY" }));
     const outcome = await run(renamed(file, "New.pro"));
     expect(outcome).toMatchObject({ written: false, reason: "notRemoved" });
-    expect(outcome.detail).toContain(`${path.join(songs, "New.pro")} is left beside it and could not be taken away (EBUSY): delete it`);
+    expect(outcome.detail).toContain("New.pro is left beside it and could not be taken away (EBUSY): delete it");
   });
 
   it("refuses a new path outside the roots", async () => {
@@ -137,5 +155,6 @@ describe("a path after a rename", () => {
     song("Café.pro".normalize("NFD"), "x");
     expect(await nameTakenBy(path.join(songs, "CAFÉ.pro".normalize("NFC")))).toBe(path.join(songs, "Café.pro".normalize("NFD")));
     expect(await nameTakenBy(path.join(songs, "Tea.pro"))).toBeUndefined();
+    await expect(nameTakenBy(path.join(songs, "Missing", "Tea.pro"))).rejects.toThrow(/ENOENT/);
   });
 });

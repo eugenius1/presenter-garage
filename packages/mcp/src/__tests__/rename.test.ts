@@ -148,7 +148,7 @@ describe("renaming a presentation through the MCP server", () => {
 
   it("refuses a name a Mac or Windows could not give a file", async () => {
     const call = await server();
-    for (const name of ["A/B", "A:B", "Trailing.", " Leading", "", "CON", "x".repeat(260)]) {
+    for (const name of ["A/B", "A:B", "Trailing.", " Leading", "", "CON", "conout$", "Doubled.PRO", "\uD800 Half", "x".repeat(260)]) {
       const refused = await call("plan_edits", rename("Other", name));
       expect(refused.isError, name).toBe(true);
     }
@@ -168,6 +168,8 @@ describe("renaming a presentation through the MCP server", () => {
       ],
     });
     expect(same.text).toMatch(/would be renamed to the same name\. Nothing was planned/);
+    const twice = await call("plan_edits", { files: [{ path: "Libraries/Default/Other.pro", renamePresentations: [{ name: "A" }, { name: "B" }] }] });
+    expect(twice.text).toMatch(/its name: a presentation is renamed once in a plan, to one name\. Nothing was planned/);
   });
 
   it("refuses to rename a presentation a playlist plays, naming the playlists", async () => {
@@ -223,6 +225,13 @@ describe("marking duplicates through the MCP server", () => {
     // Again: every other copy carries the mark already, so there is nothing to plan.
     const again = await call("plan_edits", MARK);
     expect(again.text).toMatch(/already carries the mark\. Nothing was planned/);
+  });
+
+  it("names the copies left because their name already carries the mark", async () => {
+    fs.renameSync(at("Grace copy"), at("zz delete - Grace copy"));
+    const call = await server();
+    const planned = (await call("plan_edits", MARK)).json();
+    expect(planned.markedDuplicates).toEqual({ sets: 1, renamed: 1, alreadyMarked: ["Libraries/Default/zz delete - Grace copy.pro"] });
   });
 
   it("marks with a suffix as well", async () => {

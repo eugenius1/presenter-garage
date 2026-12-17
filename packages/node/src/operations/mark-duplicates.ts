@@ -29,11 +29,15 @@ export const MARK_DUPLICATES = z
   })
   .optional();
 
-/** What marking duplicates found, said beside the plan: how many sets and copies, and how many already carried the mark. */
+/**
+ * What marking duplicates found, said beside the plan: how many sets and
+ * copies, and which copies were left because their name already carries the
+ * mark, by path in the workspace, so one merely named that way is seen.
+ */
 export interface MarkedDuplicates {
   sets: number;
   renamed: number;
-  alreadyMarked?: number;
+  alreadyMarked?: string[];
 }
 
 /**
@@ -41,7 +45,7 @@ export interface MarkedDuplicates {
  * the sets found again, as find_duplicates finds them, from the workspace as
  * it reads now. A kept file in no set, or two kept files of one set, refuse
  * the lot; a set no kept file is in is left alone. A copy whose name already
- * carries the mark is left too, and counted.
+ * carries the mark is left too, and named.
  */
 export async function duplicatesMarked(
   ctx: Pick<OperationContext, "reading" | "rulesDirs">,
@@ -68,7 +72,7 @@ export async function duplicatesMarked(
   }
 
   const requests: RequestedChange[] = [];
-  let alreadyMarked = 0;
+  const alreadyMarked: string[] = [];
   for (const [set, keep] of keptIn) {
     const label = sets[set].copies.find((copy) => songPath(source, copy) === keep)!.file.replace(/\.pro$/i, "");
     for (const copy of sets[set].copies) {
@@ -76,14 +80,14 @@ export async function duplicatesMarked(
       if (file === keep) continue;
       const name = path.basename(file, path.extname(file));
       if ((prefix !== undefined && name.startsWith(prefix)) || (suffix !== undefined && name.endsWith(suffix))) {
-        alreadyMarked++;
+        alreadyMarked.push(path.relative(root, file).split(path.sep).join("/"));
         continue;
       }
       requests.push({ path: file, kind: "renamePresentation", name: `${prefix ?? ""}${name}${suffix ?? ""}`, kept: label });
     }
   }
   if (requests.length === 0) throw new UserError("Every other copy of those sets already carries the mark. Nothing was planned.");
-  return { requests, report: { sets: keptIn.size, renamed: requests.length, ...(alreadyMarked > 0 && { alreadyMarked }) } };
+  return { requests, report: { sets: keptIn.size, renamed: requests.length, ...(alreadyMarked.length > 0 && { alreadyMarked }) } };
 }
 
 /** The rules whose exceptions name a song by the name it has, in its library or in any, each once. */

@@ -24,18 +24,13 @@ export function pathAfter(file: string, edits: readonly Edit[]): string | undefi
  * The file or folder already in the folder `target` would go in that has
  * its name, or one a disk ignoring case and how accents are composed reads
  * as it, as macOS's and Windows's both do by default; undefined when the
- * name is free. A folder that cannot be listed takes every name: nothing
- * can be said to be free there.
+ * name is free. Throws where the folder cannot be listed: nothing can be
+ * said to be free there.
  */
 export async function nameTakenBy(target: string): Promise<string | undefined> {
   const dir = path.dirname(target);
   const key = fileNameKey(path.basename(target));
-  let entries: string[];
-  try {
-    entries = await fs.readdir(dir);
-  } catch {
-    return dir;
-  }
+  const entries = await fs.readdir(dir);
   const taken = entries.find((entry) => fileNameKey(entry) === key);
   return taken === undefined ? undefined : path.join(dir, taken);
 }
