@@ -6,9 +6,9 @@ import type { LineChange } from "@presenter-garage/core/lib/fixes";
 import type { StructureRequest } from "@presenter-garage/core/lib/structure";
 import type { PlannedFile } from "./plans";
 import { nameTakenBy, pathAfter } from "./path-change";
-import { playlistUses, readEveryPresentationPlaylists } from "./playlists";
+import { playlistUses, readPresentationPlaylists, type PlaylistUse } from "./playlists";
 import { keptChange } from "./write";
-import { isInside, UserError } from "./workspace";
+import { isInside, showFileIn, UserError } from "./workspace";
 
 /**
  * What a plan renaming presentations is refused for, beyond what the kind
@@ -99,28 +99,56 @@ export async function checkRenames(roots: readonly string[], files: readonly Pla
 }
 
 /**
- * Throws where the playlists that could play `file` are not where they are
- * read from, `Playlists/Library` in the root or its `ProPresenter` folder: a
- * song in a library (`…/Libraries/<library>/`) whose ProPresenter folder is
- * not one of those, as when the root is the library folder itself. That
- * folder is never read, since only the roots are; so whether a playlist
- * plays the song cannot be told, and the rename is refused rather than taken
- * as unplayed. A song in no library, a loose folder of `.pro` files, has no
- * playlists to be played in.
+ * The ProPresenter folder whose playlists could play `file`, the show of
+ * the nearest library above it (`…/Libraries/<library>/`), or undefined for
+ * a song in no library, a loose folder of `.pro` files. Throws where that
+ * show is not where playlists are read from, the root or its `ProPresenter`
+ * folder, as when the root is the library folder itself: that show is never
+ * read, since only the roots are, so whether a playlist plays the song
+ * cannot be told, and the rename is refused rather than taken as unplayed.
  */
-export function showReadable(root: string, file: string): void {
+export function showReadable(root: string, file: string): string | undefined {
   // The nearest library above it, a folder of any subfolder, so a song filed deeper is not taken as loose.
   let library = path.dirname(file);
   while (path.basename(path.dirname(library)).toLowerCase() !== "libraries") {
-    if (path.dirname(library) === library) return;
+    if (path.dirname(library) === library) return undefined;
     library = path.dirname(library);
   }
   const show = path.dirname(path.dirname(library));
-  if (show === root || show === path.join(root, "ProPresenter")) return;
+  if (show === root || show === path.join(root, "ProPresenter")) return show;
   throw new UserError(
     `${path.relative(root, file) || path.basename(file)} is in a library whose ProPresenter folder, holding its playlists, is not the folder given ` +
       "(or its ProPresenter folder inside), so its playlists cannot be read; give the ProPresenter folder itself"
   );
+}
+
+/**
+ * Which playlists play each of `files`, by its path, read from its own
+ * show's `Playlists/Library` (`showReadable()`), never another's, its path
+ * taken from that show as its entries name it; a song in no library from
+ * every ProPresenter folder of the root, its path from the root. Throws
+ * where a song's show is not one read, or its playlists cannot be looked at
+ * or read.
+ */
+export async function playlistUsesByShow(root: string, files: readonly string[]): Promise<Map<string, PlaylistUse[]>> {
+  const shows = new Map<string, { file: string; relative: string }[]>();
+  const add = (show: string, file: string, relative: string) => shows.set(show, [...(shows.get(show) ?? []), { file, relative }]);
+  for (const file of files) {
+    const show = showReadable(root, file);
+    if (show !== undefined) add(show, file, path.relative(show, file));
+    else for (const folder of [root, path.join(root, "ProPresenter")]) add(folder, file, path.relative(root, file));
+  }
+  const uses = new Map<string, PlaylistUse[]>();
+  for (const [show, songs] of shows) {
+    const at = await showFileIn(show, "Playlists", "Library");
+    if (at === undefined) continue;
+    const found = playlistUses((await readPresentationPlaylists(root, at))?.playlists ?? [], songs.map((song) => song.relative));
+    for (const { file, relative } of songs) {
+      const playing = found.get(relative);
+      if (playing?.length) uses.set(file, [...(uses.get(file) ?? []), ...playing]);
+    }
+  }
+  return uses;
 }
 
 /**
@@ -143,9 +171,9 @@ export const quoted = (names: readonly string[]) => names.map((name) => `“${na
 
 /**
  * The playlists that play each of `files` as their workspaces read now, by
- * name, each once, for those any plays; the playlists of each workspace read
- * once, every ProPresenter folder's in it (`readEveryPresentationPlaylists()`),
- * so a song is checked against its own show's wherever the root holds two.
+ * name, each once, for those any plays; each song's against its own
+ * show's (`playlistUsesByShow()`), even where the root holds playlists of
+ * its own as well.
  * Asked when a rename is planned and again just before it is written
  * (`applyPlan()`), since ProPresenter 7 saves its playlists when it quits.
  * Throws where a workspace's playlists cannot be read.
@@ -155,11 +183,9 @@ export async function playedNow(roots: readonly string[], files: readonly string
   for (const root of roots) {
     const inRoot = files.filter((file) => isInside(root, file));
     if (inRoot.length === 0) continue;
-    for (const file of inRoot) showReadable(root, file);
-    const relative = inRoot.map((file) => path.relative(root, file));
-    const uses = playlistUses(await readEveryPresentationPlaylists(root), relative);
-    for (const [i, file] of inRoot.entries()) {
-      const playing = uses.get(relative[i]);
+    const uses = await playlistUsesByShow(root, inRoot);
+    for (const file of inRoot) {
+      const playing = uses.get(file);
       if (playing?.length) played.set(file, [...new Set(playing.map((use) => use.playlist))]);
     }
   }

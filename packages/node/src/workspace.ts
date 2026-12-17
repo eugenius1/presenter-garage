@@ -334,17 +334,13 @@ async function findShowFile(roots: readonly string[], ...segments: string[]): Pr
 }
 
 /**
- * Every ProPresenter folder's file at `segments` under the roots, for a
- * check that must miss none, where a root holds a ProPresenter folder of its
- * own as well. Throws where any place cannot be looked at.
+ * The file at `segments` in one ProPresenter folder, or undefined where it
+ * holds none: for a check that must read a song's own show and no other.
+ * Throws where that cannot be told.
  */
-async function everyShowFile(roots: readonly string[], ...segments: string[]): Promise<string[]> {
-  const found: string[] = [];
-  for (const folder of showFolders(roots)) {
-    const candidate = path.join(folder, ...segments);
-    if (await isShowFile(candidate)) found.push(candidate);
-  }
-  return found;
+export async function showFileIn(folder: string, ...segments: string[]): Promise<string | undefined> {
+  const candidate = path.join(folder, ...segments);
+  return (await isShowFile(candidate)) ? candidate : undefined;
 }
 
 /** Whether a file, or a database's document, is at `candidate`; throws where that cannot be told. */
@@ -365,11 +361,6 @@ export function findMediaBin(roots: readonly string[]): Promise<string | undefin
 /** The presentation playlists, `Playlists/Library` inside the ProPresenter folder. */
 export function findPlaylists(roots: readonly string[]): Promise<string | undefined> {
   return findShowFile(roots, "Playlists", "Library");
-}
-
-/** Every ProPresenter folder's presentation playlists under the roots (`everyShowFile()`). */
-export function findEveryPlaylists(roots: readonly string[]): Promise<string[]> {
-  return everyShowFile(roots, "Playlists", "Library");
 }
 
 /**

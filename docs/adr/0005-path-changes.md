@@ -60,9 +60,10 @@ is there, a song saved under it meanwhile included.
   composition alone (ProPresenter itself does that), a name the library
   holds however cased or composed, two renames to one name, a rename beside
   any other change to the same presentation (`writtenAlone()`), a song a
-  playlist plays, naming the playlists (every ProPresenter folder's under
-  the folder given, `readEveryPresentationPlaylists()`, so the song's own
-  show's is read even where the folder given holds playlists of its own), a
+  playlist plays, naming the playlists (its own show's, the ProPresenter
+  folder of its library, `playlistUsesByShow()`, never the first found, so
+  where the folder given holds playlists of its own as well the nested
+  show's are still the ones read), a
   song whose playlists cannot be
   read (`showReadable()`: in a library whose ProPresenter folder is not the
   folder given or the `ProPresenter` folder in it, as when the folder given
@@ -104,14 +105,18 @@ by a crash at the one moment both copies exist. Moving
 one to another library needs a kind, a case in `pathAfter()` and its own
 refusals, not another write path.
 
-On a disk that cannot flush a folder at all, the order in which the new
-file's link and the old one's unlink reach the disk is the disk's to keep:
-one that lost the link to a power cut and kept the unlink would leave
-neither name, the backup still holding the song. Nothing here locks a
-folder of `.pro` files against a second server: two writing into one
-workspace each check the file, and the copy kept, at the last moment, and
-only the instant between that check and the unlink is unguarded, as it is
-for every write into such a folder.
+On a volume that cannot flush a folder at all (exFAT, SMB and the like,
+`NO_FOLDER_SYNC`), the rename is still allowed, since otherwise nothing on
+it could be renamed; the order in which the new file's link and the old
+one's unlink reach the disk is then the disk's to keep, and a power cut
+right after the run could leave neither name live. The backup is the
+recovery, and that file's outcome says so (`notFlushed`, written all the
+same). Nothing here locks a folder of `.pro` files against a second
+server: two writing into one workspace each check the file, and the copy
+kept, at the last moment, and only the instant between that check and the
+unlink is unguarded, as it is for every write into such a folder; nothing
+is ever deleted, since a mark is a rename and the backup exists, and a copy
+already marked cannot be kept, so a later run sees what an earlier one did.
 
 The new file is a new file: it keeps the old one's permissions, but not its
 creation date, extended attributes (a Finder tag, say) or other hard links,

@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nameTakenBy, pathAfter } from "../path-change";
 import { showReadable } from "../renames";
-import { findEveryPlaylists, findPlaylists, openRoots } from "../workspace";
+import { findPlaylists, openRoots, showFileIn } from "../workspace";
 import { openBackupDir, replaceWithBackup, type Replacement } from "../write";
 import { sha256 } from "../hash";
 
@@ -203,7 +203,7 @@ describe("a file written at a new path", () => {
       if (String(p) === songs) handle.sync = async () => Promise.reject(Object.assign(new Error("not here"), { code: "EINVAL" }));
       return handle;
     });
-    expect(await run(renamed(file, "New.pro"))).toMatchObject({ written: true });
+    expect(await run(renamed(file, "New.pro"))).toMatchObject({ written: true, reason: "notFlushed" });
     expect(listed()).toEqual(["New.pro"]);
   });
 
@@ -253,9 +253,9 @@ describe("whether a song's playlists can be read from a root", () => {
   const song = path.join(show, "Libraries", "Default", "Song.pro");
 
   it("reads them from its ProPresenter folder or the folder above, and needs none for a song in no library", () => {
-    expect(() => showReadable(show, song)).not.toThrow();
-    expect(() => showReadable(path.dirname(show), song)).not.toThrow();
-    expect(() => showReadable(path.join(path.sep, "loose"), path.join(path.sep, "loose", "Songs", "Song.pro"))).not.toThrow();
+    expect(showReadable(show, song)).toBe(show);
+    expect(showReadable(path.dirname(show), song)).toBe(show);
+    expect(showReadable(path.join(path.sep, "loose"), path.join(path.sep, "loose", "Songs", "Song.pro"))).toBeUndefined();
   });
 
   it("refuses a root inside the show, whose playlists it never reads", () => {
@@ -263,7 +263,7 @@ describe("whether a song's playlists can be read from a root", () => {
     expect(() => showReadable(path.join(show, "LIBRARIES"), path.join(show, "LIBRARIES", "Default", "Song.pro"))).toThrow(/give the ProPresenter folder itself/);
     const deeper = path.join(show, "Libraries", "Default", "Old", "Song.pro");
     expect(() => showReadable(path.join(show, "Libraries", "Default"), deeper)).toThrow(/Old[\\/]Song\.pro is in a library/);
-    expect(() => showReadable(show, deeper)).not.toThrow();
+    expect(showReadable(show, deeper)).toBe(show);
   });
 });
 
@@ -274,11 +274,12 @@ describe("the playlists file of the ProPresenter folders under a root", () => {
     return path.join(folder, "Playlists", "Library");
   };
 
-  it("is every one, for a rename, where a root holds a ProPresenter folder of its own too", async () => {
+  it("is the first found for a reader, and the one asked for for a rename, where a root holds a ProPresenter folder of its own too", async () => {
     const outer = playlistsIn(tmp);
     const inner = playlistsIn(library);
     expect(await findPlaylists([tmp])).toBe(outer);
-    expect(await findEveryPlaylists([tmp])).toEqual([outer, inner]);
+    expect(await showFileIn(library, "Playlists", "Library")).toBe(inner);
+    expect(await showFileIn(songs, "Playlists", "Library")).toBeUndefined();
   });
 
   it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
@@ -290,7 +291,7 @@ describe("the playlists file of the ProPresenter folders under a root", () => {
       fs.chmodSync(blocked, 0o000);
       try {
         expect(await findPlaylists([tmp])).toBe(inner);
-        await expect(findEveryPlaylists([tmp])).rejects.toMatchObject({ code: "EACCES" });
+        await expect(showFileIn(tmp, "Playlists", "Library")).rejects.toMatchObject({ code: "EACCES" });
         fs.rmSync(inner);
         await expect(findPlaylists([tmp])).rejects.toMatchObject({ code: "EACCES" });
       } finally {

@@ -66,8 +66,9 @@ export interface Replacement {
  * - `nameTaken`: the name a file was to be renamed to is taken in its folder now.
  * - `notRemoved`: the file was made at its new path, and the old one would not go, so the new one went instead.
  * - `keptChanged`: a duplicate was to be marked, and the copy kept of its set is no longer as the set was shown.
+ * - `notFlushed`: written, at its new path, on a disk that cannot flush a folder, so a power cut just after could keep neither name.
  */
-export type WriteRefusal = "stale" | "moved" | "backupFailed" | "writeFailed" | "readBackFailed" | "nameTaken" | "notRemoved" | "keptChanged";
+export type WriteRefusal = "stale" | "moved" | "backupFailed" | "writeFailed" | "readBackFailed" | "nameTaken" | "notRemoved" | "keptChanged" | "notFlushed";
 
 export interface WriteOutcome {
   path: string;
@@ -422,11 +423,14 @@ async function relocateOne(roots: readonly string[], r: Replacement, to: string)
   } catch (e) {
     return await undo({ reason: "writeFailed", detail: errorDetail(e) });
   }
-  // Before the old file goes, so its removal is never kept without the new entry: skipped only where the disk cannot flush a folder at all.
+  // Before the old file goes, so its removal is never kept without the new entry: skipped only where the disk cannot flush a
+  // folder at all, which the outcome says.
+  let unflushed = false;
   try {
     await syncDir(dir);
   } catch (e) {
     if (!NO_FOLDER_SYNC.has((e as NodeJS.ErrnoException).code ?? "")) return await undo({ reason: "writeFailed", detail: errorDetail(e) });
+    unflushed = true;
   }
   const late = await stillPlanned(roots, r);
   if (late) return await undo(late);
@@ -440,7 +444,7 @@ async function relocateOne(roots: readonly string[], r: Replacement, to: string)
   }
   // Best effort, as for a replacement: both entries are already as they should be.
   await syncDir(path.dirname(r.path)).catch(() => undefined);
-  return { written: true, renamedTo: to };
+  return { written: true, renamedTo: to, ...(unflushed && { reason: "notFlushed" as const }) };
 }
 
 /**

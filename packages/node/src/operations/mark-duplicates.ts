@@ -4,9 +4,8 @@ import { looseName, type RuleSet } from "@presenter-garage/core/lib/rules";
 import type { RequestedChange } from "../edits";
 import type { MarkedCopy, MarkedSet } from "@presenter-garage/core/lib/marked-set";
 import { againstKept, findDuplicates, markersOf, MIN_SIMILARITY, type Copy } from "../commands/duplicates";
-import { playlistUses, readEveryPresentationPlaylists } from "../playlists";
-import { showReadable } from "../renames";
-import { songPath } from "../commands/source";
+import { playlistUsesByShow, showReadable } from "../renames";
+import { songPath, type Source } from "../commands/source";
 import { findRules, libraryOf, loadRules } from "../rules";
 import { resolveInRoots, UserError } from "../workspace";
 import { readWhole, type OperationContext } from "./operation";
@@ -74,7 +73,7 @@ export async function duplicatesMarked(
     (prefix !== undefined && nfc(name).startsWith(nfc(prefix))) || (suffix !== undefined && nfc(name).endsWith(nfc(suffix)));
   const source = await readWhole(ctx, root, { hashes: true });
   const rules = await loadRules(await findRules(undefined, ctx.rulesDirs));
-  const options = { minSimilarity: entry.minSimilarity, markers: markersOf(rules.set), uses: await playedBy(root, source.songs.map((s) => s.file)) };
+  const options = { minSimilarity: entry.minSimilarity, markers: markersOf(rules.set), uses: await playedBy(root, source) };
   const { sets } = findDuplicates(source.songs, options);
   const setOf = new Map(sets.flatMap((set, i) => set.copies.map((copy) => [songPath(source, copy), i] as const)));
 
@@ -154,16 +153,30 @@ export async function duplicatesMarked(
   };
 }
 
-/** Which playlists play each song, by its `file`, as find_duplicates reads them; refused, as a rename is, when they cannot be read. */
-async function playedBy(root: string, files: readonly string[]) {
-  let playlists;
+/**
+ * Which playlists play each song, by its `file`, each read from its own
+ * show's (`playlistUsesByShow()`); refused, as a rename is, when they cannot
+ * be read. A song whose show is not read is left out here, and refused if it
+ * is to be renamed.
+ */
+async function playedBy(root: string, source: Source) {
+  const readable = source.songs.flatMap((song) => {
+    const file = songPath(source, song);
+    try {
+      showReadable(root, file);
+      return [{ song: song.file, file }];
+    } catch {
+      return [];
+    }
+  });
+  let uses;
   try {
-    playlists = await readEveryPresentationPlaylists(root);
+    uses = await playlistUsesByShow(root, readable.map(({ file }) => file));
   } catch (e) {
     // As `checkRenames()` refuses a rename: unread, no copy can be told unplayed.
     throw new UserError(`The playlists could not be read (${(e as Error).message}), so which copies they play cannot be told. Nothing was planned.`);
   }
-  return playlistUses(playlists, files);
+  return new Map(readable.flatMap(({ song, file }) => (uses.has(file) ? [[song, uses.get(file)!] as const] : [])));
 }
 
 /** A copy as its set is shown beside each rename: by name and library, against the kept copy, and why it is left where it is. */

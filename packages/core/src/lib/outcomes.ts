@@ -33,7 +33,9 @@ export type FileRefusal =
   /** To be renamed, and the playlists could not be read just before writing, so whether one plays it cannot be told. */
   | "playlistsUnread"
   /** A duplicate to be marked whose copy kept has changed, gone or been renamed since its set was shown: `detail` says which. */
-  | "keptChanged";
+  | "keptChanged"
+  /** Written, renamed, on a disk that cannot flush a folder: a power cut just after could keep neither name, the backup holding it. */
+  | "notFlushed";
 
 export interface FileOutcome {
   path: string;
