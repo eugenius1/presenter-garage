@@ -51,8 +51,9 @@ is there, a song saved under it meanwhile included.
   open until the rename is settled so its inode cannot pass to another
   file: one another writer put at that path meanwhile is theirs and stays,
   and the outcome says so. The same look comes last before the old file
-  goes, so it never goes for a new one moved or replaced since it was read
-  back. The old
+  goes, with the new file's bytes read again, so it never goes for a new
+  one moved, replaced or changed in place since it was read back (one
+  changed in place holds somebody's writing, and is left beside it). The old
   one is left as it was; if the new one will not go, or a staged or
   half-written file will not go, the outcome names the file to delete, and
   both names are then left without a crash. Otherwise only a crash (or
@@ -135,8 +136,9 @@ or one, never neither, and saying `notFlushed` on every Windows rename
 would be noise. A FAT or exFAT disk on Windows has no such journal, and
 Node cannot cheaply tell one from NTFS, so there that risk goes unreported.
 On a disk with no hard links the new file is written in place, so a crash
-while it is written can leave it half-written beside the old one, which is
-untouched: the old one is the copy to keep, and the backup holds it too. Nothing here locks a folder of `.pro` files against a second
+while it is written can leave an incomplete file under the new name beside
+the old one, which is untouched and is the copy to keep: anyone recovering
+checks the new file against the backup before discarding the original. Nothing here locks a folder of `.pro` files against a second
 server: two writing into one workspace each check the file, and the copy
 kept, at the last moment, and only the instant between that check and the
 unlink is unguarded, as it is for every write into such a folder; nothing

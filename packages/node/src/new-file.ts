@@ -96,6 +96,9 @@ export async function removeMade(file: string, made: Made): Promise<{ kind: "rem
   if (made.ino < 0n) return { kind: "left", why: "not identified" };
   try {
     if (!(await stillMade(file, made))) return { kind: "others" };
+    // Windows: closed before the unlink, which an open handle may hold up there, rather than trusting libuv's share-delete
+    // mode; a file ID is not handed straight to the next file made, as a Linux inode is, so the look just made still holds.
+    if (process.platform === "win32") await made.handle.close().catch(() => undefined);
     await fs.unlink(file);
     return { kind: "removed" };
   } catch (e) {

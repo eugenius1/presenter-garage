@@ -363,10 +363,17 @@ async function settleRename(roots: readonly string[], r: Replacement, to: string
   // And the copy kept, at the last moment too: removed or marked meanwhile, this rename would leave its set no unmarked copy.
   const kept = r.keep && (await keptChange(r.keep));
   if (kept) return await undo({ reason: "keptChanged", detail: kept });
-  // And the new file, last of all: moved or replaced since it was read back, the old one would go for a copy no longer there.
-  const mine = await stillMade(to, made).catch((e: unknown) => errorDetail(e));
-  if (mine === false) return { written: false, reason: "writeFailed", detail: notMine(to) };
-  if (mine !== true) return await undo({ reason: "writeFailed", detail: mine });
+  // And the new file, last of all: moved, replaced or changed in place since it was read back, the old one would go for a
+  // copy no longer there. Its bytes as well as its identity, since a writer changing it in place keeps its disk and inode.
+  try {
+    if (!(await stillMade(to, made))) return await undo({ reason: "writeFailed" });
+    // Changed in place, it holds somebody's writing now, so it is left as it is, beside the old file, and said.
+    if (!same((await readFoundFile(to)).bytes, r.updated)) {
+      return { written: false, reason: "writeFailed", detail: `${path.basename(to)} has changed since it was read back, so it is left as it is beside it` };
+    }
+  } catch (e) {
+    return await undo({ reason: "writeFailed", detail: errorDetail(e) });
+  }
   try {
     await fs.unlink(r.path);
   } catch (e) {

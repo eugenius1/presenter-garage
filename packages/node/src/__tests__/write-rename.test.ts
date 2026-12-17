@@ -221,13 +221,17 @@ describe("a file written at a new path", () => {
     expect(listed()).toEqual(["New.pro"]);
   });
 
-  /** Put another file at `to`, made while the one there still exists and renamed over it, so it is another inode. */
+  /**
+   * Put another file at `to`, made under its own name while the one there still exists and renamed over it, so it is
+   * another file by disk and inode whatever the allocator does with a freed inode.
+   */
   const replaceAt = (to: string, content: string) => {
-    const before = fs.statSync(to).ino;
+    const before = fs.statSync(to, { bigint: true });
     const other = path.join(songs, ".other");
     fs.writeFileSync(other, content);
     fs.renameSync(other, to);
-    expect(fs.statSync(to).ino).not.toBe(before);
+    const after = fs.statSync(to, { bigint: true });
+    expect([after.dev, after.ino]).not.toEqual([before.dev, before.ino]);
   };
 
   it("leaves a file put at the new path by somebody else, never taking it for its own", async () => {
@@ -260,6 +264,27 @@ describe("a file written at a new path", () => {
       detail: "New.pro is no longer the file this rename made, so it is left as it is",
     });
     expect(fs.readFileSync(to, "utf8")).toBe("somebody else's song");
+    expect(fs.readFileSync(file, "utf8")).toBe("before");
+  });
+
+  it("keeps the old file, and leaves the new one, when the new one is changed in place after it was read back", async () => {
+    const file = song("Old.pro", "before");
+    const to = path.join(songs, "New.pro");
+    const lstat = fsp.lstat.bind(fsp);
+    vi.spyOn(fsp, "lstat").mockImplementation(async (p, ...rest) => {
+      if (String(p) === to && fs.existsSync(to) && fs.readFileSync(to, "utf8") === "renamed") {
+        const ino = fs.statSync(to).ino;
+        fs.writeFileSync(to, "edited meanwhile");
+        expect(fs.statSync(to).ino).toBe(ino);
+      }
+      return lstat(p, ...(rest as [])) as never;
+    });
+    expect(await run(renamed(file, "New.pro"))).toMatchObject({
+      written: false,
+      reason: "writeFailed",
+      detail: "New.pro has changed since it was read back, so it is left as it is beside it",
+    });
+    expect(fs.readFileSync(to, "utf8")).toBe("edited meanwhile");
     expect(fs.readFileSync(file, "utf8")).toBe("before");
   });
 
