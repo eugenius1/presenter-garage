@@ -803,7 +803,7 @@ export const en = {
       copy: "{name} in {library}",
       keptSummary: "The copy kept is {copy}; against it, this one is {difference}.",
       kept: "kept, not renamed",
-      identical: "identical on screen",
+      identical: "the same in text, groups and macros (fonts and backgrounds not compared)",
       sameWords: "the same words, differing in {what}",
       reordered: "{percent} alike: the same groups, in another order",
       variant: "{percent} alike",

@@ -80,6 +80,9 @@ describe("a file's name", () => {
     // 125 é: 250 bytes composed, 375 decomposed, as macOS keeps them.
     expect(isFileName("é".repeat(125), ".pro")).toBe(false);
     expect(isFileName("é".repeat(83), ".pro")).toBe(true);
+    // The ohm sign, 3 bytes as typed, is Ω (2 bytes) once composed either way: the file is made as typed.
+    expect(isFileName("\u2126".repeat(85), ".pro")).toBe(false);
+    expect(isFileName("\u2126".repeat(83), ".pro")).toBe(true);
   });
 });
 
@@ -112,14 +115,14 @@ describe("renaming a presentation", () => {
       "“Bridge Song” in Chants: kept, not renamed.",
       "“Bridge Song 2” in Chants, this one: 82% alike; only here: “Verse 3”; reworded: “Chorus”; groups in another order.",
       "“Bridge Song copy” in Archive: the same words, differing in line breaks and macros; renamed by its own change.",
-      "“Bridge Song old”: identical on screen; won't be renamed: used in playlist “Sunday”.",
+      "“Bridge Song old”: the same in text, groups and macros (fonts and backgrounds not compared); won't be renamed: used in playlist “Sunday”.",
       "“zz Bridge Song” in Chants: 90% alike: the same groups, in another order; already carries the mark, so not renamed again.",
       "Lines only in this copy: “A line only here”.",
     ]);
     const fr = describeChange("fr", kindOf(change).view(1, change as never));
     expect(fr.summary).toMatch(/^Présentation renommée : «.Bridge Song.» → «.x Bridge Song.»/);
     expect(fr.summary).toContain("La copie gardée est «\u202fBridge Song\u202f» dans Chants\u202f; par rapport à elle, celle-ci est semblable à 82\u202f%");
-    expect(fr.details![3]).toBe("«\u202fBridge Song old\u202f»\u202f: identique à l’écran\u202f; ne sera pas renommée\u202f: utilisée dans la liste «\u202fSunday\u202f».");
+    expect(fr.details![3]).toBe("«\u202fBridge Song old\u202f»\u202f: identique en texte, groupes et macros (polices et arrière-plans non comparés)\u202f; ne sera pas renommée\u202f: utilisée dans la liste «\u202fSunday\u202f».");
   });
 
   it("is refused for a bad name, the same name, a change of case, no file, or beside another change", () => {

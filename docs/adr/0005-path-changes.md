@@ -39,10 +39,13 @@ is there, a song saved under it meanwhile included.
   under a hidden name and hard-linked into place, which refuses a taken
   name in one step and is never seen half-written; on a disk with no hard
   links, made in place with `O_EXCL` and taken away if it cannot be written
-  whole), reads it back, flushes its folder, checks the old file once more,
-  and only then removes the old one. If any step after the new file exists
-  fails, the new file is removed again and the old one is left as it was;
-  if even that fails, the outcome names the file to delete. Only a crash
+  whole; the staged name is short and its own, so a name as long as the
+  disk takes can be staged), reads it back, flushes its folder (a flush
+  that fails is a step that fails, unless the disk cannot flush a folder at
+  all), checks the old file once more, and only then removes the old one.
+  If any step after the new file exists fails, the new file is removed
+  again and the old one is left as it was; if even that fails, or a staged
+  or half-written file will not go, the outcome names the file to delete. Only a crash
   (or power lost) between the new file's link and the old one's unlink can
   leave both copies, the old name and the new, for the person to delete one.
 - **Everything else keeps the old path.** A plan, its review folder and the
@@ -56,7 +59,11 @@ is there, a song saved under it meanwhile included.
   composition alone (ProPresenter itself does that), a name the library
   holds however cased or composed, two renames to one name, a rename beside
   any other change to the same presentation (`writtenAlone()`), a song a
-  playlist plays, naming the playlists, and any rename in a ProPresenter 22
+  playlist plays, naming the playlists, a song whose playlists cannot be
+  read (`showReadable()`: in a library whose ProPresenter folder is not the
+  folder given or the `ProPresenter` folder in it, as when the folder given
+  is the library itself; or a playlists folder that cannot be looked into,
+  which is never taken as empty), and any rename in a ProPresenter 22
   workspace, whose presentations have no files.
 - **Duplicates are marked, not chosen.** `markDuplicates` takes the copy the
   person keeps of each song; the server finds the sets again as

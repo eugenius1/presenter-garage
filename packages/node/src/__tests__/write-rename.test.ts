@@ -4,13 +4,15 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nameTakenBy, pathAfter } from "../path-change";
+import { showReadable } from "../renames";
 import { openRoots } from "../workspace";
 import { openBackupDir, replaceWithBackup, type Replacement } from "../write";
 
 /**
  * A file written at a new path, the disk half of a presentation renamed
  * (docs/adr/0005-path-changes.md): never a moment with no copy of the song,
- * never two left, and nothing written over a file already at the new name.
+ * never two left by a failure caught, and nothing written over a file
+ * already at the new name.
  */
 
 let tmp: string;
@@ -136,6 +138,61 @@ describe("a file written at a new path", () => {
     expect(outcome.detail).toContain("New.pro is left beside it and could not be taken away (EBUSY): delete it");
   });
 
+  it("stages a name as long as a disk takes under a short name of its own", async () => {
+    const file = song("Old.pro", "before");
+    const long = `${"x".repeat(251)}.pro`;
+    expect(await run(renamed(file, long))).toMatchObject({ written: true });
+    expect(listed()).toEqual([long]);
+  });
+
+  it("names a staged file it could not take away, and takes the new one away too", async () => {
+    const file = song("Old.pro", "before");
+    const rm = fsp.rm.bind(fsp);
+    vi.spyOn(fsp, "rm").mockImplementation(async (p, options) => {
+      if (path.basename(String(p)).endsWith(".garage-tmp")) throw Object.assign(new Error("denied"), { code: "EACCES" });
+      return rm(p, options);
+    });
+    const outcome = await run(renamed(file, "New.pro"));
+    expect(outcome).toMatchObject({ written: false, reason: "writeFailed" });
+    expect(outcome.detail).toMatch(/^EACCES; \.[0-9a-f]{12}\.garage-tmp left beside it and could not be taken away: delete it$/);
+    expect(listed().filter((name) => !name.startsWith("."))).toEqual(["Old.pro"]);
+    expect(fs.readFileSync(file, "utf8")).toBe("before");
+  });
+
+  it("names a half-written file it could not take away, on a disk with no hard links", async () => {
+    const file = song("Old.pro", "before");
+    vi.spyOn(fsp, "link").mockRejectedValue(Object.assign(new Error("no links"), { code: "EPERM" }));
+    const open = fsp.open.bind(fsp);
+    vi.spyOn(fsp, "open").mockImplementation(async (p, ...rest) => {
+      const handle = await open(p, ...rest);
+      if (String(p).endsWith("New.pro")) handle.writeFile = async () => Promise.reject(Object.assign(new Error("full"), { code: "ENOSPC" }));
+      return handle;
+    });
+    const rm = fsp.rm.bind(fsp);
+    vi.spyOn(fsp, "rm").mockImplementation(async (p, options) => {
+      if (String(p).endsWith("New.pro")) throw Object.assign(new Error("denied"), { code: "EACCES" });
+      return rm(p, options);
+    });
+    expect(await run(renamed(file, "New.pro"))).toMatchObject({
+      written: false,
+      reason: "writeFailed",
+      detail: "ENOSPC; New.pro left beside it and could not be taken away: delete it",
+    });
+    expect(fs.readFileSync(file, "utf8")).toBe("before");
+  });
+
+  it("keeps the old file when the new one's folder cannot be flushed", async () => {
+    const file = song("Old.pro", "before");
+    const open = fsp.open.bind(fsp);
+    vi.spyOn(fsp, "open").mockImplementation(async (p, ...rest) => {
+      const handle = await open(p, ...rest);
+      if (String(p) === songs) handle.sync = async () => Promise.reject(Object.assign(new Error("io"), { code: "EIO" }));
+      return handle;
+    });
+    expect(await run(renamed(file, "New.pro"))).toMatchObject({ written: false, reason: "writeFailed", detail: "EIO" });
+    expect(listed()).toEqual(["Old.pro"]);
+  });
+
   it("refuses a new path outside the roots", async () => {
     const file = song("Old.pro", "before");
     const outside = { ...renamed(file, "New.pro"), to: path.join(tmp, "New.pro") };
@@ -156,5 +213,24 @@ describe("a path after a rename", () => {
     expect(await nameTakenBy(path.join(songs, "CAFÉ.pro".normalize("NFC")))).toBe(path.join(songs, "Café.pro".normalize("NFD")));
     expect(await nameTakenBy(path.join(songs, "Tea.pro"))).toBeUndefined();
     await expect(nameTakenBy(path.join(songs, "Missing", "Tea.pro"))).rejects.toThrow(/ENOENT/);
+  });
+});
+
+describe("whether a song's playlists can be read from a root", () => {
+  const show = path.join(path.sep, "show", "ProPresenter");
+  const song = path.join(show, "Libraries", "Default", "Song.pro");
+
+  it("reads them from its ProPresenter folder or the folder above, and needs none for a song in no library", () => {
+    expect(() => showReadable(show, song)).not.toThrow();
+    expect(() => showReadable(path.dirname(show), song)).not.toThrow();
+    expect(() => showReadable(path.join(path.sep, "loose"), path.join(path.sep, "loose", "Songs", "Song.pro"))).not.toThrow();
+  });
+
+  it("refuses a root inside the show, whose playlists it never reads", () => {
+    expect(() => showReadable(path.join(show, "Libraries", "Default"), song)).toThrow(/Song\.pro is in a library whose ProPresenter folder/);
+    expect(() => showReadable(path.join(show, "LIBRARIES"), path.join(show, "LIBRARIES", "Default", "Song.pro"))).toThrow(/give the ProPresenter folder itself/);
+    const deeper = path.join(show, "Libraries", "Default", "Old", "Song.pro");
+    expect(() => showReadable(path.join(show, "Libraries", "Default"), deeper)).toThrow(/Old[\\/]Song\.pro is in a library/);
+    expect(() => showReadable(show, deeper)).not.toThrow();
   });
 });

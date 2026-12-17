@@ -45,7 +45,8 @@ export function isFileName(name: string, extension: string): boolean {
     !name.toLowerCase().endsWith(extension.toLowerCase()) &&
     !/\p{Cs}/u.test(name) &&
     !RESERVED.test(name.split(".")[0]) &&
-    Math.max(bytes(`${name}${extension}`.normalize("NFC")), bytes(`${name}${extension}`.normalize("NFD"))) <= MAX_NAME_BYTES
+    // As given (the file is made under that spelling), and as either disk composes it.
+    Math.max(...[undefined, "NFC", "NFD"].map((form) => bytes(form ? `${name}${extension}`.normalize(form) : `${name}${extension}`))) <= MAX_NAME_BYTES
   );
 }
 

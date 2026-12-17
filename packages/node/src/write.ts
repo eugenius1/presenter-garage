@@ -148,8 +148,26 @@ async function writeNew(file: string, bytes: Uint8Array, mode: number, created?:
 
 export const same = (a: Uint8Array, b: Uint8Array) => Buffer.compare(a, b) === 0;
 
-/** A hidden name beside `file` to stage it under, so a listing caught mid-write never shows it as a presentation. */
-const stagedBeside = (file: string) => path.join(path.dirname(file), `.${path.basename(file)}.${randomBytes(6).toString("hex")}.garage-tmp`);
+/**
+ * A hidden name beside `file` to stage it under, so a listing caught
+ * mid-write never shows it as a presentation: short, and not built from its
+ * name, so a name as long as a disk takes can still be staged.
+ */
+const stagedBeside = (file: string) => path.join(path.dirname(file), `.${randomBytes(6).toString("hex")}.garage-tmp`);
+
+/**
+ * A file `createExclusive()` made and could not take away again: the error
+ * it failed with, its `detail` naming each file left, by its name, for the
+ * person to delete.
+ */
+const leftBehind = (cause: unknown, left: readonly string[]) =>
+  Object.assign(new Error((cause as Error).message), {
+    code: (cause as NodeJS.ErrnoException).code,
+    detail: `${errorDetail(cause)}; ${left.map((file) => path.basename(file)).join(" and ")} left beside it and could not be taken away: delete it`,
+  });
+
+/** What flushing a folder fails with on a disk that cannot flush one (some network and FUSE disks), rather than one that failed to. */
+const NO_FOLDER_SYNC = new Set(["EINVAL", "ENOTSUP", "EOPNOTSUPP", "EPERM", "EISDIR", "EBADF", "ENOSYS"]);
 
 /** What `link()` fails with on a disk that has no hard links (FAT, exFAT) or will not make one here. */
 const NO_LINKS = new Set(["EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EXDEV"]);
@@ -163,22 +181,41 @@ const NO_LINKS = new Set(["EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EXDEV"]);
  */
 async function createExclusive(file: string, bytes: Uint8Array, mode: number): Promise<void> {
   const staged = stagedBeside(file);
+  let linked = false;
+  let failure: unknown;
   try {
     await writeNew(staged, bytes, mode);
     try {
       await fs.link(staged, file);
-      return;
+      linked = true;
     } catch (e) {
       if (!NO_LINKS.has((e as NodeJS.ErrnoException).code ?? "")) throw e;
     }
-  } finally {
-    await fs.rm(staged, { force: true }).catch(() => undefined);
+  } catch (e) {
+    failure = e;
   }
+  try {
+    await fs.rm(staged, { force: true });
+  } catch (e) {
+    // Never a file left unsaid: the new one goes too, so the rename is not made, and what stays is named.
+    const left = [staged];
+    if (linked) await fs.unlink(file).catch(() => left.push(file));
+    throw leftBehind(failure ?? e, left);
+  }
+  if (failure !== undefined) throw failure;
+  if (linked) return;
+  // Only a file this call made is taken away: never one whose name refused it (EEXIST).
   let made = false;
   try {
     await writeNew(file, bytes, mode, () => (made = true));
   } catch (e) {
-    if (made) await fs.rm(file, { force: true }).catch(() => undefined);
+    if (made) {
+      try {
+        await fs.rm(file, { force: true });
+      } catch {
+        throw leftBehind(e, [file]);
+      }
+    }
     throw e;
   }
 }
@@ -360,8 +397,8 @@ async function relocateOne(roots: readonly string[], r: Replacement, to: string)
     await createExclusive(to, r.updated, mode & 0o777);
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
-    // Nothing was left: an exclusive create that fails leaves what was there, and takes away what it made.
-    return { written: false, reason: code === "EEXIST" ? "nameTaken" : "writeFailed", detail: errorDetail(e) };
+    // An exclusive create that fails leaves what was there, and takes away what it made, or names it (`leftBehind()`).
+    return { written: false, reason: code === "EEXIST" ? "nameTaken" : "writeFailed", detail: (e as { detail?: string }).detail ?? errorDetail(e) };
   }
 
   /** The new file taken away again, the old one left as it was; said if even that fails, so two copies are never left unsaid. */
@@ -381,8 +418,12 @@ async function relocateOne(roots: readonly string[], r: Replacement, to: string)
   } catch (e) {
     return await undo({ reason: "writeFailed", detail: errorDetail(e) });
   }
-  // Best effort, as for a replacement, where the disk cannot flush a folder; but before the old file goes, so its removal is never kept without the new entry.
-  await syncDir(dir).catch(() => undefined);
+  // Before the old file goes, so its removal is never kept without the new entry: skipped only where the disk cannot flush a folder at all.
+  try {
+    await syncDir(dir);
+  } catch (e) {
+    if (!NO_FOLDER_SYNC.has((e as NodeJS.ErrnoException).code ?? "")) return await undo({ reason: "writeFailed", detail: errorDetail(e) });
+  }
   const late = await stillPlanned(roots, r);
   if (late) return await undo(late);
   try {

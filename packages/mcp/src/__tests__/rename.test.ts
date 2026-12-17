@@ -65,9 +65,9 @@ afterAll(async () => {
 });
 
 /** A server on the show folder whose client can be asked, or not. */
-async function server({ ask = true, reviewsDir = undefined as string | undefined } = {}) {
+async function server({ ask = true, reviewsDir = undefined as string | undefined, root = show } = {}) {
   const { client, call } = await connect(
-    show,
+    root,
     { backupDir: backups, rulesDirs: [team], ...(reviewsDir && { reviewsDir, openUrl: async () => true }) },
     ask ? { elicitation: { form: {} } } : {},
     (c) =>
@@ -226,6 +226,28 @@ describe("renaming a presentation through the MCP server", () => {
     expect(listed()).toEqual(["Amazing Grace 2.pro", "Amazing Grace.pro", "Grace copy.pro", "Other.pro"]);
   });
 
+  it("refuses a rename where the song's playlists are outside the folder given", async () => {
+    writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Other.pro", recordedAt: show }] });
+    const library = await server({ root: songs });
+    const refused = await library("plan_edits", { files: [{ path: "Other.pro", renamePresentations: [{ name: "Something Else" }] }] });
+    expect(refused.text).toMatch(/Other\.pro, its name: the playlists could not be read \(Other\.pro is in a library whose ProPresenter folder.*give the ProPresenter folder itself\)/);
+    const marked = await library("plan_edits", { markDuplicates: { keep: ["Amazing Grace.pro"], prefix: "zz " } });
+    expect(marked.text).toMatch(/The playlists could not be read \((Amazing Grace 2|Grace copy)\.pro is in a library whose ProPresenter folder/);
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("refuses a rename when the playlists' folder cannot be looked into, rather than taking it as empty", async () => {
+    const playlists = path.join(show, "Playlists");
+    fs.mkdirSync(playlists);
+    fs.chmodSync(playlists, 0o000);
+    try {
+      const call = await server();
+      const refused = await call("plan_edits", rename("Other", "Something Else"));
+      expect(refused.text).toMatch(/the playlists could not be read \(EACCES/);
+    } finally {
+      fs.chmodSync(playlists, 0o755);
+    }
+  });
+
   it("says when a team's rule exception names the presentation by the name it has", async () => {
     fs.writeFileSync(
       path.join(team, "rules.json"),
@@ -246,7 +268,7 @@ describe("marking duplicates through the MCP server", () => {
     expect(planned.markedDuplicates).toEqual({ sets: 1, renamed: 2 });
     expect(planned.files.map((f: { path: string }) => f.path).sort()).toEqual(["Libraries/Default/Amazing Grace 2.pro", "Libraries/Default/Grace copy.pro"]);
     const summaries = Object.fromEntries(planned.files.map((f: { path: string; changes: { summary: string }[] }) => [f.path, f.changes[0].summary]));
-    expect(summaries["Libraries/Default/Grace copy.pro"]).toContain("The copy kept is “Amazing Grace” in Default; against it, this one is identical on screen.");
+    expect(summaries["Libraries/Default/Grace copy.pro"]).toContain("The copy kept is “Amazing Grace” in Default; against it, this one is the same in text, groups and macros (fonts and backgrounds not compared).");
     expect(summaries["Libraries/Default/Amazing Grace 2.pro"]).toContain(
       "The copy kept is “Amazing Grace” in Default; against it, this one is 93% alike; only here: “Verse 3”."
     );
@@ -272,7 +294,7 @@ describe("marking duplicates through the MCP server", () => {
     const variant = boxes.find((b) => b.title.includes("Amazing Grace 2"))!.description;
     expect(variant).toContain("• “Amazing Grace” in Default: kept, not renamed.");
     expect(variant).toContain("• “Amazing Grace 2” in Default, this one: 93% alike; only here: “Verse 3”.");
-    expect(variant).toContain("• “Grace copy” in Default: identical on screen; renamed by its own change.");
+    expect(variant).toContain("• “Grace copy” in Default: the same in text, groups and macros (fonts and backgrounds not compared); renamed by its own change.");
     expect(variant).toContain("• Lines only in this copy: “Through many dangers toils and snares”, “I have already come”.");
   });
 
@@ -284,7 +306,7 @@ describe("marking duplicates through the MCP server", () => {
     expect(planned.markedDuplicates).toEqual({ sets: 1, renamed: 1, inPlaylists: [{ path: "Libraries/Default/Grace copy.pro", playlists: ["Sunday 5 Jan"] }] });
     await call("apply_edits", { planId: planned.planId });
     const [box] = Object.values(form(asked[0]).requestedSchema.properties);
-    expect(box.description).toContain("• “Grace copy” in Default: identical on screen; won't be renamed: used in playlist “Sunday 5 Jan”.");
+    expect(box.description).toContain("• “Grace copy” in Default: the same in text, groups and macros (fonts and backgrounds not compared); won't be renamed: used in playlist “Sunday 5 Jan”.");
     expect(listed()).toEqual(["Amazing Grace.pro", "Grace copy.pro", "Other.pro", "zz delete - Amazing Grace 2.pro"]);
 
     // Asked for by name, it is still refused.
@@ -316,6 +338,14 @@ describe("marking duplicates through the MCP server", () => {
     const call = await server();
     const planned = (await call("plan_edits", MARK)).json();
     expect(planned.markedDuplicates).toEqual({ sets: 1, renamed: 1, alreadyMarked: ["Libraries/Default/zz delete - Grace copy.pro"] });
+  });
+
+  it("knows a mark however its accents are composed, and keeps the name as it is stored", async () => {
+    const stored = "e\u0301 - Grace copy";
+    fs.renameSync(at("Grace copy"), at(stored));
+    const call = await server();
+    const planned = (await call("plan_edits", { markDuplicates: { keep: ["Libraries/Default/Amazing Grace.pro"], prefix: "\u00e9 - " } })).json();
+    expect(planned.markedDuplicates).toEqual({ sets: 1, renamed: 1, alreadyMarked: [`Libraries/Default/${stored}.pro`] });
   });
 
   it("marks with a suffix as well", async () => {

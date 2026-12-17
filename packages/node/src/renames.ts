@@ -88,6 +88,31 @@ export async function checkRenames(roots: readonly string[], files: readonly Pla
   }
 }
 
+/**
+ * Throws where the playlists that could play `file` are not where they are
+ * read from, `Playlists/Library` in the root or its `ProPresenter` folder: a
+ * song in a library (`…/Libraries/<library>/`) whose ProPresenter folder is
+ * not one of those, as when the root is the library folder itself. That
+ * folder is never read, since only the roots are; so whether a playlist
+ * plays the song cannot be told, and the rename is refused rather than taken
+ * as unplayed. A song in no library, a loose folder of `.pro` files, has no
+ * playlists to be played in.
+ */
+export function showReadable(root: string, file: string): void {
+  // The nearest library above it, a folder of any subfolder, so a song filed deeper is not taken as loose.
+  let library = path.dirname(file);
+  while (path.basename(path.dirname(library)).toLowerCase() !== "libraries") {
+    if (path.dirname(library) === library) return;
+    library = path.dirname(library);
+  }
+  const show = path.dirname(path.dirname(library));
+  if (show === root || show === path.join(root, "ProPresenter")) return;
+  throw new UserError(
+    `${path.relative(root, file) || path.basename(file)} is in a library whose ProPresenter folder, holding its playlists, is not the folder given ` +
+      "(or its ProPresenter folder inside), so its playlists cannot be read; give the ProPresenter folder itself"
+  );
+}
+
 /** Playlist names as said: each quoted, joined with commas. */
 export const quoted = (names: readonly string[]) => names.map((name) => `“${name}”`).join(", ");
 
@@ -103,6 +128,7 @@ export async function playedNow(roots: readonly string[], files: readonly string
   for (const root of roots) {
     const inRoot = files.filter((file) => isInside(root, file));
     if (inRoot.length === 0) continue;
+    for (const file of inRoot) showReadable(root, file);
     const read = await readPresentationPlaylists(root);
     if (!read) continue;
     const relative = inRoot.map((file) => path.relative(root, file));

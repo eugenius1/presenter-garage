@@ -16,7 +16,8 @@ export interface MarkedCopy {
   /** The library it is in, where it is in one. */
   library?: string;
   /**
-   * Against the kept copy: `kept` for that copy; `identical` on screen;
+   * Against the kept copy: `kept` for that copy; `identical` in its text,
+   * groups and macros (fonts and backgrounds are not compared);
    * `sameWords` in the same order, differing in `differs`; `reordered`, the
    * same groups in another order; or `variant`, its words differing.
    */

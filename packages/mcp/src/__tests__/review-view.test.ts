@@ -130,11 +130,11 @@ describe("where the page draws each change", () => {
     expect(change.kind === "line" ? undefined : en.describeChange(change)).toEqual({
       summary:
         "Presentation renamed: “Song” → “zz Song”, its file in the same library. The name it holds inside, “Song”, becomes “zz Song” too. " +
-        "The copy kept is “Song 2” in Default; against it, this one is identical on screen.",
+        "The copy kept is “Song 2” in Default; against it, this one is the same in text, groups and macros (fonts and backgrounds not compared).",
       details: [
         "“Song 2” in Default: kept, not renamed.",
-        "“Song” in Default, this one: identical on screen.",
-        "“Song old” in Archive: identical on screen; won't be renamed: used in playlist “Sunday”.",
+        "“Song” in Default, this one: the same in text, groups and macros (fonts and backgrounds not compared).",
+        "“Song old” in Archive: the same in text, groups and macros (fonts and backgrounds not compared); won't be renamed: used in playlist “Sunday”.",
       ],
     });
   });

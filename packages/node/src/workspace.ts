@@ -312,12 +312,20 @@ function showFolders(roots: readonly string[]): string[] {
   return roots.flatMap((root) => [root, path.join(root, "ProPresenter")]);
 }
 
-/** A file ProPresenter keeps at a fixed place in its folder, e.g. `Playlists/Media`. */
+/**
+ * A file ProPresenter keeps at a fixed place in its folder, e.g.
+ * `Playlists/Media`; undefined only where it is not there. A place that
+ * cannot be looked at (`EACCES`, say) throws: nothing there is not the same
+ * as nothing seen, and a rename trusts the difference.
+ */
 async function findShowFile(roots: readonly string[], ...segments: string[]): Promise<string | undefined> {
   for (const folder of showFolders(roots)) {
     const candidate = path.join(folder, ...segments);
     if (await documentAt(candidate)) return candidate;
-    const stat = await fs.stat(candidate).catch(() => undefined);
+    const stat = await fs.stat(candidate).catch((e: NodeJS.ErrnoException) => {
+      if (e.code === "ENOENT" || e.code === "ENOTDIR") return undefined;
+      throw e;
+    });
     if (stat?.isFile()) return candidate;
   }
   return undefined;

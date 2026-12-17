@@ -5,6 +5,7 @@ import type { RequestedChange } from "../edits";
 import type { MarkedCopy, MarkedSet } from "@presenter-garage/core/lib/marked-set";
 import { againstKept, findDuplicates, markersOf, MIN_SIMILARITY, type Copy } from "../commands/duplicates";
 import { playlistUses, readPresentationPlaylists } from "../playlists";
+import { showReadable } from "../renames";
 import { songPath } from "../commands/source";
 import { findRules, libraryOf, loadRules } from "../rules";
 import { resolveInRoots, UserError } from "../workspace";
@@ -87,7 +88,10 @@ export async function duplicatesMarked(
   const inPlaylists: { path: string; playlists: string[] }[] = [];
   let setsLeft = 0;
   const inRoot = (file: string) => path.relative(root, file).split(path.sep).join("/");
-  const marked = (name: string) => (prefix !== undefined && name.startsWith(prefix)) || (suffix !== undefined && name.endsWith(suffix));
+  // Composed alike, as a disk reads names: a mark typed composed still finds one stored decomposed.
+  const nfc = (text: string) => text.normalize("NFC");
+  const marked = (name: string) =>
+    (prefix !== undefined && nfc(name).startsWith(nfc(prefix))) || (suffix !== undefined && nfc(name).endsWith(nfc(suffix)));
   for (const [set, keep] of keptIn) {
     const keptFile = sets[set].copies.find((copy) => songPath(source, copy) === keep)!.file;
     const copies = againstKept(sets[set], source.songs, keptFile, options).map((copy) => {
@@ -102,6 +106,14 @@ export async function duplicatesMarked(
       if (copy.role === "played") inPlaylists.push({ path: inRoot(copy.file), playlists: copy.shown.playlists! });
     }
     const renamed = copies.filter((copy) => copy.role === "renamed");
+    // As for a rename asked for by name: a copy whose playlists cannot be read is never taken as unplayed.
+    for (const copy of renamed) {
+      try {
+        showReadable(root, copy.file);
+      } catch (e) {
+        throw new UserError(`The playlists could not be read (${(e as Error).message}), so which copies they play cannot be told. Nothing was planned.`);
+      }
+    }
     if (renamed.length === 0) setsLeft++;
     for (const copy of renamed) {
       const set: MarkedSet = { copies: copies.map((other) => (other === copy ? { ...other.shown, self: true as const } : other.shown)) };
