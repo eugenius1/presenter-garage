@@ -271,6 +271,14 @@ describe("marking duplicates through the MCP server", () => {
     expect(none.text).toMatch(/already carries the mark or is played by a playlist, so there is nothing to rename\. Nothing was planned/);
   });
 
+  it("plans no marks when the playlists cannot be read, since no copy can be told unplayed", async () => {
+    fs.mkdirSync(path.join(show, "Playlists"), { recursive: true });
+    fs.writeFileSync(path.join(show, "Playlists", "Library"), "not a playlist");
+    const call = await server();
+    const refused = await call("plan_edits", MARK);
+    expect(refused.text).toMatch(/The playlists could not be read .*Nothing was planned/);
+  });
+
   it("names the copies left because their name already carries the mark", async () => {
     fs.renameSync(at("Grace copy"), at("zz delete - Grace copy"));
     const call = await server();

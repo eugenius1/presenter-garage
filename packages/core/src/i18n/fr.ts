@@ -809,7 +809,7 @@ export const fr: Dictionary = {
       keptSummary: "La copie gardée est {copy}\u202f; par rapport à elle, celle-ci est {difference}.",
       kept: "gardée, pas renommée",
       identical: "identique à l’écran",
-      sameWords: "aux mêmes paroles, avec d’autres {what}",
+      sameWords: "aux mêmes paroles, différant par\u202f: {what}",
       reordered: "semblable à {percent}\u202f: les mêmes groupes, dans un autre ordre",
       variant: "semblable à {percent}",
       percent: "{n}\u202f%",

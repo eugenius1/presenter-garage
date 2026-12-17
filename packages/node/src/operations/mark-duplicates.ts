@@ -129,6 +129,7 @@ async function playedBy(root: string, files: readonly string[]) {
   try {
     read = await readPresentationPlaylists(root);
   } catch (e) {
+    // As `checkRenames()` refuses a rename: unread, no copy can be told unplayed.
     throw new UserError(`The playlists could not be read (${(e as Error).message}), so which copies they play cannot be told. Nothing was planned.`);
   }
   return playlistUses(read?.playlists ?? [], files);
