@@ -1,3 +1,4 @@
+import type { MarkedSet } from "../marked-set";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyFixes, FixError, planLineEdits } from "../fixes";
 import { decodePresentation, readPresentation } from "../presentation";
@@ -89,15 +90,36 @@ describe("renaming a presentation", () => {
     expect(rename("New Song", unnamed)[0]).toEqual({ kind: "renamePresentation", before: "Bridge Song", after: "New Song" });
   });
 
-  it("carries the copy kept and the rules' exceptions, said and never written", () => {
-    const [change] = planStructure(decodePresentation(named), [{ kind: "renamePresentation", name: "x Bridge Song", kept: "Chants/Bridge Song", exceptions: ["group-order"] }], {}, FILE);
-    expect(change).toMatchObject({ kept: "Chants/Bridge Song", exceptions: ["group-order"] });
+  it("carries its duplicate set and the rules' exceptions, said and never written", () => {
+    const set: MarkedSet = {
+      copies: [
+        { name: "Bridge Song", library: "Chants", likeness: "kept" },
+        { name: "Bridge Song 2", library: "Chants", likeness: "variant", similarity: 0.82, groups: { extra: ["Verse 3", "Verse 3"], missing: [], changed: ["Chorus"], order: true }, onlyHere: ["A line only here"], self: true },
+        { name: "Bridge Song copy", library: "Archive", likeness: "sameWords", differs: ["lineBreaks", "macros"] },
+        { name: "Bridge Song old", likeness: "identical", playlists: ["Sunday"] },
+        { name: "zz Bridge Song", library: "Chants", likeness: "reordered", similarity: 0.9, alreadyMarked: true },
+      ],
+    };
+    const [change] = planStructure(decodePresentation(named), [{ kind: "renamePresentation", name: "x Bridge Song", set, exceptions: ["group-order"] }], {}, FILE);
+    expect(change).toMatchObject({ set, exceptions: ["group-order"] });
     const said = describeChange("en", kindOf(change).view(1, change as never));
     expect(said.summary).toBe(
       "Presentation renamed: “Bridge Song” → “x Bridge Song”, its file in the same library. The name it holds inside, “Macro Song”, becomes “x Bridge Song” too. " +
-        "A copy of the same song, “Chants/Bridge Song”, is kept as it is. The team's rules have an exception naming it by the name it has now (“group-order”), which will no longer match it."
+        "The copy kept is “Bridge Song” in Chants; against it, this one is 82% alike; only here: “Verse 3”; reworded: “Chorus”; groups in another order. " +
+        "The team's rules have an exception naming it by the name it has now (“group-order”), which will no longer match it."
     );
-    expect(describeChange("fr", kindOf(change).view(1, change as never)).summary).toMatch(/^Présentation renommée : «.Bridge Song.» → «.x Bridge Song.»/);
+    expect(said.details).toEqual([
+      "“Bridge Song” in Chants: kept, not renamed.",
+      "“Bridge Song 2” in Chants, this one: 82% alike; only here: “Verse 3”; reworded: “Chorus”; groups in another order.",
+      "“Bridge Song copy” in Archive: the same words, differing in line breaks and macros; renamed by its own change.",
+      "“Bridge Song old”: identical on screen; won't be renamed: used in playlist “Sunday”.",
+      "“zz Bridge Song” in Chants: 90% alike: the same groups, in another order; already carries the mark, so not renamed again.",
+      "Lines only in this copy: “A line only here”.",
+    ]);
+    const fr = describeChange("fr", kindOf(change).view(1, change as never));
+    expect(fr.summary).toMatch(/^Présentation renommée : «.Bridge Song.» → «.x Bridge Song.»/);
+    expect(fr.summary).toContain("La copie gardée est «\u202fBridge Song\u202f» dans Chants\u202f; par rapport à elle, celle-ci est semblable à 82\u202f%");
+    expect(fr.details![3]).toBe("«\u202fBridge Song old\u202f»\u202f: identique à l’écran\u202f; ne sera pas renommée\u202f: utilisée dans la liste «\u202fSunday\u202f».");
   });
 
   it("is refused for a bad name, the same name, a change of case, no file, or beside another change", () => {

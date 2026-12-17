@@ -206,7 +206,7 @@ export const planEdits = defineOperation({
     "A rename, alone in its file, renames the file in its library and the name inside; refused for a name taken (case " +
     "aside), one macOS or Windows refuses, a case change alone, a song a playlist plays, or ProPresenter 22. " +
     "`markDuplicates` renames every other copy of each duplicate set (find_duplicates, run again) a `keep` file is in, " +
-    "with `prefix` (e.g. `zz delete - `) or `suffix`; the person picks the copies kept, never you. " +
+    "with `prefix` (e.g. `zz delete - `) or `suffix`, but a copy a playlist plays; the person picks the copies kept, never you. " +
     "Each entry is one change and one tick box, as is each slide of `slides` and each group `renameGroupsNamed` " +
     "finds. No change may need a slide another moves or removes; " +
     "if any cannot be made, nothing is planned and the error says which. " +

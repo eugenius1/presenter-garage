@@ -2,6 +2,7 @@
 // planned from and the refusals it can meet are read together by every
 // writer; split, each kind's shape would sit apart from its refusals.
 
+import type { MarkedSet } from "./marked-set";
 import { rgbaOf, type ConfiguredGroup, type ConfiguredMacro, type Rgba } from "./configuration";
 import type { RawDoc } from "./decode";
 import type { LineFix } from "./fixes";
@@ -392,8 +393,8 @@ export interface PresentationRename {
   after: string;
   /** The name the presentation holds inside it, as read, which becomes `after` too; unset where it holds none. */
   inner?: string;
-  /** The copy of the same song that is kept, where the rename marks a duplicate: said beside it, never written. */
-  kept?: string;
+  /** The duplicate set it is in, where the rename marks a copy (`markDuplicates`): said beside it, never written. */
+  set?: MarkedSet;
   /** The team's rules with an exception naming the presentation by the name it has now: said, never written. */
   exceptions?: string[];
 }
@@ -450,9 +451,9 @@ export type StructureRequest =
     }
   /**
    * The presentation's file, and the name it holds, renamed to `name`, kept
-   * as given. `kept` and `exceptions` are the planner's, said beside it.
+   * as given. `set` and `exceptions` are the planner's, said beside it.
    */
-  | { kind: "renamePresentation"; name: string; kept?: string; exceptions?: string[] };
+  | { kind: "renamePresentation"; name: string; set?: MarkedSet; exceptions?: string[] };
 
 /**
  * Why a structural change could not be planned.

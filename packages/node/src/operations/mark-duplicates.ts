@@ -2,7 +2,9 @@ import path from "node:path";
 import { z } from "zod";
 import { looseName, type RuleSet } from "@presenter-garage/core/lib/rules";
 import type { RequestedChange } from "../edits";
-import { findDuplicates, markersOf, MIN_SIMILARITY } from "../commands/duplicates";
+import type { MarkedCopy, MarkedSet } from "@presenter-garage/core/lib/marked-set";
+import { againstKept, findDuplicates, markersOf, MIN_SIMILARITY, type Copy } from "../commands/duplicates";
+import { playlistUses, readPresentationPlaylists } from "../playlists";
 import { songPath } from "../commands/source";
 import { findRules, libraryOf, loadRules } from "../rules";
 import { resolveInRoots, UserError } from "../workspace";
@@ -31,13 +33,17 @@ export const MARK_DUPLICATES = z
 
 /**
  * What marking duplicates found, said beside the plan: how many sets and
- * copies, and which copies were left because their name already carries the
- * mark, by path in the workspace, so one merely named that way is seen.
+ * copies; which copies were left because their name already carries the
+ * mark, so one merely named that way is seen, and which because playlists
+ * play them, by path in the workspace; and how many sets were left with no
+ * copy to rename, which the plan does not show.
  */
 export interface MarkedDuplicates {
   sets: number;
   renamed: number;
   alreadyMarked?: string[];
+  inPlaylists?: { path: string; playlists: string[] }[];
+  setsLeft?: number;
 }
 
 /**
@@ -45,7 +51,11 @@ export interface MarkedDuplicates {
  * the sets found again, as find_duplicates finds them, from the workspace as
  * it reads now. A kept file in no set, or two kept files of one set, refuse
  * the lot; a set no kept file is in is left alone. A copy whose name already
- * carries the mark is left too, and named.
+ * carries the mark is left, and so is one a playlist plays (a rename asked
+ * for by name is refused for it instead, `checkRenames()`); a set with no
+ * copy left to rename is dropped, and counted. Each rename carries its set
+ * (`MarkedSet`): every copy, by name and library, against the kept one as
+ * find_duplicates compares copies (`againstKept()`), for the person to see.
  */
 export async function duplicatesMarked(
   ctx: Pick<OperationContext, "reading" | "rulesDirs">,
@@ -57,7 +67,8 @@ export async function duplicatesMarked(
   const kept = await Promise.all(entry.keep.map((p) => resolveInRoots([root], p)));
   const source = await readWhole(ctx, root);
   const rules = await loadRules(await findRules(undefined, ctx.rulesDirs));
-  const { sets } = findDuplicates(source.songs, { minSimilarity: entry.minSimilarity, markers: markersOf(rules.set) });
+  const options = { minSimilarity: entry.minSimilarity, markers: markersOf(rules.set), uses: await playedBy(root, source.songs.map((s) => s.file)) };
+  const { sets } = findDuplicates(source.songs, options);
   const setOf = new Map(sets.flatMap((set, i) => set.copies.map((copy) => [songPath(source, copy), i] as const)));
 
   const keptIn = new Map<number, string>();
@@ -73,21 +84,69 @@ export async function duplicatesMarked(
 
   const requests: RequestedChange[] = [];
   const alreadyMarked: string[] = [];
+  const inPlaylists: { path: string; playlists: string[] }[] = [];
+  let setsLeft = 0;
+  const inRoot = (file: string) => path.relative(root, file).split(path.sep).join("/");
+  const marked = (name: string) => (prefix !== undefined && name.startsWith(prefix)) || (suffix !== undefined && name.endsWith(suffix));
   for (const [set, keep] of keptIn) {
-    const label = sets[set].copies.find((copy) => songPath(source, copy) === keep)!.file.replace(/\.pro$/i, "");
-    for (const copy of sets[set].copies) {
+    const keptFile = sets[set].copies.find((copy) => songPath(source, copy) === keep)!.file;
+    const copies = againstKept(sets[set], source.songs, keptFile, options).map((copy) => {
       const file = songPath(source, copy);
-      if (file === keep) continue;
       const name = path.basename(file, path.extname(file));
-      if ((prefix !== undefined && name.startsWith(prefix)) || (suffix !== undefined && name.endsWith(suffix))) {
-        alreadyMarked.push(path.relative(root, file).split(path.sep).join("/"));
-        continue;
-      }
-      requests.push({ path: file, kind: "renamePresentation", name: `${prefix ?? ""}${name}${suffix ?? ""}`, kept: label });
+      const playlists = [...new Set(copy.playlists.map((use) => use.playlist))];
+      const role = file === keep ? "kept" : marked(name) ? "marked" : playlists.length > 0 ? "played" : "renamed";
+      return { file, name, role, shown: markedCopy(copy, name, libraryOf(root, file), role === "played" ? playlists : [], role === "marked") };
+    });
+    for (const copy of copies) {
+      if (copy.role === "marked") alreadyMarked.push(inRoot(copy.file));
+      if (copy.role === "played") inPlaylists.push({ path: inRoot(copy.file), playlists: copy.shown.playlists! });
+    }
+    const renamed = copies.filter((copy) => copy.role === "renamed");
+    if (renamed.length === 0) setsLeft++;
+    for (const copy of renamed) {
+      const set: MarkedSet = { copies: copies.map((other) => (other === copy ? { ...other.shown, self: true as const } : other.shown)) };
+      requests.push({ path: copy.file, kind: "renamePresentation", name: `${prefix ?? ""}${copy.name}${suffix ?? ""}`, set });
     }
   }
-  if (requests.length === 0) throw new UserError("Every other copy of those sets already carries the mark. Nothing was planned.");
-  return { requests, report: { sets: keptIn.size, renamed: requests.length, ...(alreadyMarked.length > 0 && { alreadyMarked }) } };
+  if (requests.length === 0) {
+    throw new UserError("Every other copy of those sets already carries the mark or is played by a playlist, so there is nothing to rename. Nothing was planned.");
+  }
+  return {
+    requests,
+    report: {
+      sets: keptIn.size - setsLeft,
+      renamed: requests.length,
+      ...(alreadyMarked.length > 0 && { alreadyMarked }),
+      ...(inPlaylists.length > 0 && { inPlaylists }),
+      ...(setsLeft > 0 && { setsLeft }),
+    },
+  };
+}
+
+/** Which playlists play each song, by its `file`, as find_duplicates reads them; refused, as a rename is, when they cannot be read. */
+async function playedBy(root: string, files: readonly string[]) {
+  let read;
+  try {
+    read = await readPresentationPlaylists(root);
+  } catch (e) {
+    throw new UserError(`The playlists could not be read (${(e as Error).message}), so which copies they play cannot be told. Nothing was planned.`);
+  }
+  return playlistUses(read?.playlists ?? [], files);
+}
+
+/** A copy as its set is shown beside each rename: by name and library, against the kept copy, and why it is left where it is. */
+function markedCopy(copy: Copy, name: string, library: string | undefined, playlists: string[], alreadyMarked: boolean): MarkedCopy {
+  return {
+    name,
+    ...(library !== undefined && { library }),
+    likeness: copy.likeness === "reference" ? "kept" : copy.likeness,
+    ...((copy.likeness === "reordered" || copy.likeness === "variant") && { similarity: copy.similarity }),
+    ...(copy.differs && { differs: copy.differs }),
+    ...(copy.groupDifferences && { groups: copy.groupDifferences }),
+    ...(copy.lines?.extra.length && { onlyHere: copy.lines.extra }),
+    ...(playlists.length > 0 && { playlists }),
+    ...(alreadyMarked && { alreadyMarked: true as const }),
+  };
 }
 
 /** The rules whose exceptions name a song by the name it has, in its library or in any, each once. */

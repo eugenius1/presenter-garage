@@ -113,16 +113,30 @@ describe("where the page draws each change", () => {
   });
 
   it("shows a presentation renamed on its own, under its file, with no slide", () => {
-    const rename = { kind: "renamePresentation" as const, before: "Song", after: "zz Song", inner: "Song", kept: "Default/Song 2" };
+    const set = {
+      copies: [
+        { name: "Song 2", library: "Default", likeness: "kept" as const },
+        { name: "Song", library: "Default", likeness: "identical" as const, self: true as const },
+        { name: "Song old", library: "Archive", likeness: "identical" as const, playlists: ["Sunday"] },
+      ],
+    };
+    const rename = { kind: "renamePresentation" as const, before: "Song", after: "zz Song", inner: "Song", set };
     const data = reviewData(review({ edits: [{ n: 1, edit: rename }], context: [slide(0, ["a"])] }));
     expect(data.files[0].stray).toEqual([1]);
     expect(data.files[0].runs.flat().every((s) => !s.holds && s.marks.length === 0)).toBe(true);
     const [change] = data.files[0].changes;
     expect(where(change)).toBe("its name");
-    expect(said(change)).toBe(
-      "Presentation renamed: “Song” → “zz Song”, its file in the same library. The name it holds inside, “Song”, becomes “zz Song” too. " +
-        "A copy of the same song, “Default/Song 2”, is kept as it is."
-    );
+    // The summary in its line, the whole set behind the "?".
+    expect(change.kind === "line" ? undefined : en.describeChange(change)).toEqual({
+      summary:
+        "Presentation renamed: “Song” → “zz Song”, its file in the same library. The name it holds inside, “Song”, becomes “zz Song” too. " +
+        "The copy kept is “Song 2” in Default; against it, this one is identical on screen.",
+      details: [
+        "“Song 2” in Default: kept, not renamed.",
+        "“Song” in Default, this one: identical on screen.",
+        "“Song old” in Archive: identical on screen; won't be renamed: used in playlist “Sunday”.",
+      ],
+    });
   });
 
   it("shows on its own a change with no slide around it, and makes the whitespace that matters visible", () => {

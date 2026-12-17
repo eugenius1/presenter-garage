@@ -60,7 +60,17 @@ is there, a song saved under it meanwhile included.
   person keeps of each song; the server finds the sets again as
   `find_duplicates` does and plans a rename, with the prefix or suffix
   given, for every other copy, each its own tick box saying which copy is
-  kept. The model names the copy kept; it never picks one.
+  kept. The model names the copy kept; it never picks one. Beside each
+  rename the whole set is shown (`MarkedSet`, said by
+  `markedSetWords()`): every copy, the kept one first, by library, and how
+  it compares with the kept copy as `find_duplicates` compares copies
+  (`againstKept()`, which runs its `copyOf()` with the kept copy as the
+  reference), so the person sees what they would lose before ticking it;
+  the lines only a copy has go behind the "?", never into what the model is
+  told. A copy a playlist plays is shown in its set as not renamed, naming
+  the playlists, and the set's other copies are still offered; a set left
+  with nothing to rename is dropped, and counted (`setsLeft`). A rename
+  asked for by name of a song a playlist plays is still refused.
 
 ## Consequences
 

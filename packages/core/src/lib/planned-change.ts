@@ -1,3 +1,4 @@
+import type { MarkedSet } from "./marked-set";
 import type { LookChange } from "./style-look";
 import { canonical, colorName, type GroupLink, type GroupLook, type GroupRename, type MacroRef, type MacroSwap, type SlidePlace } from "./structure";
 
@@ -135,8 +136,8 @@ export type PlannedChange =
       after: string;
       /** The name it holds inside it now, which becomes `after` too; unset where it holds none. */
       inner?: string;
-      /** The copy of the same song that is kept, where the rename marks a duplicate. */
-      kept?: string;
+      /** The duplicate set it is in, where the rename marks a copy. */
+      set?: MarkedSet;
       /** The team's rules with an exception naming it by the name it has now. */
       exceptions?: string[];
     };

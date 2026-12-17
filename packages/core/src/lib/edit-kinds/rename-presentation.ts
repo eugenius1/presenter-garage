@@ -77,7 +77,7 @@ export const renamePresentation: StructureKind<PresentationRename> = {
       before: file.name,
       after: name,
       ...(inner !== undefined && { inner }),
-      ...(request.kept !== undefined && { kept: request.kept }),
+      ...(request.set !== undefined && { set: request.set }),
       ...(request.exceptions?.length && { exceptions: [...request.exceptions] }),
     };
   },
@@ -96,13 +96,13 @@ export const renamePresentation: StructureKind<PresentationRename> = {
     throw new FixError("renameInDatabase");
   },
 
-  view: (n, { before, after, inner, kept, exceptions }) => ({
+  view: (n, { before, after, inner, set, exceptions }) => ({
     n,
     kind: "renamePresentation",
     before,
     after,
     ...(inner !== undefined && { inner }),
-    ...(kept !== undefined && { kept }),
+    ...(set !== undefined && { set }),
     ...(exceptions && { exceptions }),
   }),
 

@@ -213,9 +213,13 @@ describe("marking duplicates through the MCP server", () => {
     const planned = (await call("plan_edits", MARK)).json();
     expect(planned.markedDuplicates).toEqual({ sets: 1, renamed: 2 });
     expect(planned.files.map((f: { path: string }) => f.path).sort()).toEqual(["Libraries/Default/Amazing Grace 2.pro", "Libraries/Default/Grace copy.pro"]);
-    for (const file of planned.files) {
-      expect(file.changes[0].summary).toContain("A copy of the same song, “Default/Amazing Grace”, is kept as it is.");
-    }
+    const summaries = Object.fromEntries(planned.files.map((f: { path: string; changes: { summary: string }[] }) => [f.path, f.changes[0].summary]));
+    expect(summaries["Libraries/Default/Grace copy.pro"]).toContain("The copy kept is “Amazing Grace” in Default; against it, this one is identical on screen.");
+    expect(summaries["Libraries/Default/Amazing Grace 2.pro"]).toContain(
+      "The copy kept is “Amazing Grace” in Default; against it, this one is 93% alike; only here: “Verse 3”."
+    );
+    // No lyrics in what the model is told.
+    expect(JSON.stringify(planned)).not.toContain("dangers");
 
     const result = (await call("apply_edits", { planId: planned.planId })).json();
     expect(result.files.every((f: { written: boolean }) => f.written)).toBe(true);
@@ -224,7 +228,47 @@ describe("marking duplicates through the MCP server", () => {
 
     // Again: every other copy carries the mark already, so there is nothing to plan.
     const again = await call("plan_edits", MARK);
-    expect(again.text).toMatch(/already carries the mark\. Nothing was planned/);
+    expect(again.text).toMatch(/already carries the mark or is played by a playlist, so there is nothing to rename\. Nothing was planned/);
+  });
+
+  it("shows the person every copy of the set beside each rename, by library, against the kept one, and the lines they would lose", async () => {
+    const call = await server();
+    const { planId } = (await call("plan_edits", MARK)).json();
+    await call("apply_edits", { planId });
+    const boxes = Object.values(form(asked[0]).requestedSchema.properties);
+    expect(boxes.map((b) => b.title.replace(/^\d+\. /, "")).sort()).toEqual(["Amazing Grace 2 (its name)", "Grace copy (its name)"]);
+    const variant = boxes.find((b) => b.title.includes("Amazing Grace 2"))!.description;
+    expect(variant).toContain("• “Amazing Grace” in Default: kept, not renamed.");
+    expect(variant).toContain("• “Amazing Grace 2” in Default, this one: 93% alike; only here: “Verse 3”.");
+    expect(variant).toContain("• “Grace copy” in Default: identical on screen; renamed by its own change.");
+    expect(variant).toContain("• Lines only in this copy: “Through many dangers toils and snares”, “I have already come”.");
+  });
+
+  it("leaves a copy a playlist plays, saying so in its set, and still renames the others", async () => {
+    writePlaylists(show, { "Sunday 5 Jan": [{ path: "Libraries/Default/Grace copy.pro", recordedAt: show }] });
+    const call = await server();
+    const planned = (await call("plan_edits", MARK)).json();
+    expect(planned.files.map((f: { path: string }) => f.path)).toEqual(["Libraries/Default/Amazing Grace 2.pro"]);
+    expect(planned.markedDuplicates).toEqual({ sets: 1, renamed: 1, inPlaylists: [{ path: "Libraries/Default/Grace copy.pro", playlists: ["Sunday 5 Jan"] }] });
+    await call("apply_edits", { planId: planned.planId });
+    const [box] = Object.values(form(asked[0]).requestedSchema.properties);
+    expect(box.description).toContain("• “Grace copy” in Default: identical on screen; won't be renamed: used in playlist “Sunday 5 Jan”.");
+    expect(listed()).toEqual(["Amazing Grace.pro", "Grace copy.pro", "Other.pro", "zz delete - Amazing Grace 2.pro"]);
+
+    // Asked for by name, it is still refused.
+    const named = await call("plan_edits", rename("Grace copy", "Grace"));
+    expect(named.text).toMatch(/a playlist plays it \(“Sunday 5 Jan”\)/);
+  });
+
+  it("drops a set left with no copy to rename, counting it, and plans nothing when none is left", async () => {
+    fs.writeFileSync(at("Other 2"), proFile({ ...OTHER, name: "Other 2" }));
+    writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Other 2.pro", recordedAt: show }] });
+    const call = await server();
+    const both = { markDuplicates: { keep: ["Libraries/Default/Amazing Grace.pro", "Libraries/Default/Other.pro"], prefix: "zz delete - " } };
+    const planned = (await call("plan_edits", both)).json();
+    expect(planned.markedDuplicates).toEqual({ sets: 1, renamed: 2, inPlaylists: [{ path: "Libraries/Default/Other 2.pro", playlists: ["Sunday"] }], setsLeft: 1 });
+    const none = await call("plan_edits", { markDuplicates: { keep: ["Libraries/Default/Other.pro"], prefix: "zz delete - " } });
+    expect(none.text).toMatch(/already carries the mark or is played by a playlist, so there is nothing to rename\. Nothing was planned/);
   });
 
   it("names the copies left because their name already carries the mark", async () => {

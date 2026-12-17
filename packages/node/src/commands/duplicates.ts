@@ -234,6 +234,20 @@ function setOf(members: Read[], uses: ReadonlyMap<string, PlaylistUse[]>): Dupli
   return { name: reference.song.name, kind, copies: [first, ...rest] };
 }
 
+/**
+ * A set's copies described against the one kept rather than the set's
+ * reference, each as `findDuplicates` describes a copy (`copyOf()`), the kept
+ * one first: what marking the set shows the person, so they see what each
+ * other copy has that the kept one has not. `songs` holds every copy.
+ */
+export function againstKept(set: DuplicateSet, songs: readonly Song[], kept: string, options: DuplicatesOptions = {}): Copy[] {
+  const byFile = new Map(songs.map((song) => [song.file, song]));
+  const read = (file: string) => readSong(byFile.get(file)!, options.markers ?? []);
+  const reference = read(kept);
+  const uses = options.uses ?? new Map();
+  return [reference, ...set.copies.filter((c) => c.file !== kept).map((c) => read(c.file))].map((r) => copyOf(r, reference, uses.get(r.song.file) ?? []));
+}
+
 /** Negative when `a` was edited later, so a sort puts it first. */
 function later(a: Edited, b: Edited): number {
   const which = laterOf(a, b);

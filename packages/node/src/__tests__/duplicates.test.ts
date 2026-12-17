@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openPresentation } from "@presenter-garage/core/lib/presentation";
 import type { RuleSet } from "@presenter-garage/core/lib/rules";
-import { findDuplicates, lyricWords, markersOf, type DuplicateSet } from "../commands/duplicates";
+import { againstKept, findDuplicates, lyricWords, markersOf, type DuplicateSet } from "../commands/duplicates";
 import { writeDuplicates } from "../commands/output";
 import { songOf, type Edited, type Song } from "../commands/song";
 import { readSource } from "../commands/source";
@@ -56,6 +56,19 @@ describe("the words compared", () => {
 
 describe("finding the copies", () => {
   const amazing = song({ name: "Amazing Grace", groups: [V1, CHORUS, V2] });
+
+  it("describes a set against the copy kept, as against its reference, the kept one first", () => {
+    const longer = song({ name: "Amazing Grace 2", groups: [V1, CHORUS, V2, V3] }, "Songs/Amazing Grace 2.pro");
+    const same = song({ name: "Amazing Grace (copy)", groups: [V1, CHORUS, V2] }, "Songs/Amazing Grace (copy).pro");
+    const songs = [amazing, longer, same];
+    const [set] = findDuplicates(songs).sets;
+    const copies = againstKept(set, songs, "Songs/Amazing Grace 2.pro");
+    expect(copies[0]).toMatchObject({ file: "Songs/Amazing Grace 2.pro", likeness: "reference" });
+    expect(copies.slice(1).map((c) => c.likeness)).toEqual(["variant", "variant"]);
+    // What the kept copy has and these have not, from the kept copy's side.
+    expect(copies.find((c) => c.file === "Songs/Amazing Grace.pro")!.groupDifferences).toMatchObject({ extra: [], missing: ["Verse 3"] });
+    expect(copies.find((c) => c.file === "Songs/Amazing Grace.pro")!.lines).toEqual({ extra: [], missing: expect.arrayContaining(["Through many dangers toils and snares"]) });
+  });
 
   it("sets apart a copy identical on screen from one with the same words written differently", () => {
     const same = song({ name: "Amazing Grace (copy)", groups: [V1, CHORUS, V2] });
