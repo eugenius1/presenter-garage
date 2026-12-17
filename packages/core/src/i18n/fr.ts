@@ -500,6 +500,11 @@ export const fr: Dictionary = {
           "une modification choisie en demande une autre qui n’a pas été choisie : un groupe n’est supprimé qu’une fois toutes ses diapositives déplacées ou supprimées, donc rien n’a été écrit",
         restyleAlone:
           "une diapositive qui prend l’apparence d’un style est modifiée seule, sans autre modification de la même présentation, donc rien n’a été écrit",
+        renameAlone: "une présentation est renommée seule, sans autre modification, donc rien n’a été écrit",
+        renameInDatabase: "une présentation d’un espace de travail ProPresenter 22 ne peut pas encore être renommée ici ; renommez-la dans ProPresenter",
+        nameTaken: "une présentation de ce nom se trouve déjà dans sa bibliothèque, donc elle n’a pas été renommée",
+        notRemoved:
+          "la présentation a été écrite sous son nouveau nom, mais l’ancien fichier n’a pas pu être retiré : le nouveau a donc été retiré à sa place et rien n’a changé",
       },
       rangeRefusals: {
         malformed: "une plage de mise en forme y finit avant de commencer",
@@ -560,6 +565,11 @@ export const fr: Dictionary = {
         restyleAlone: "une diapositive qui prend l’apparence d’un style est modifiée seule : ne planifiez aucune autre modification de la même présentation avec elle",
         renamedSince: "le groupe ne porte plus le nom sous lequel il a été trouvé ; planifiez à nouveau",
         notConfigured: "aucun groupe configuré ne porte plus ce nom, comme renommer tous les groupes d’un même nom l’exige ; planifiez à nouveau",
+        badFileName:
+          "ce nom ne peut pas être celui d’un fichier à la fois sur macOS et sur Windows : il lui faut du texte, aucun des caractères / \\ : < > \" | ? * ni caractère de contrôle, aucune espace au début ni à la fin, aucun point au début ni à la fin, aucun nom que Windows réserve à un périphérique (CON, NUL, COM1…), et au plus 255 octets avec son extension",
+        caseOnly: "le nouveau nom ne diffère que par des majuscules ou par l’encodage de ses accents, que la plupart des disques lisent comme le même nom ; renommez-la dans ProPresenter",
+        renameAlone: "une présentation est renommée seule : ne planifiez aucune autre modification de cette présentation avec le changement de nom",
+        noFile: "le nom du fichier de la présentation n’est pas connu, donc elle ne peut pas être renommée",
       },
     },
     mediaBin: {
@@ -735,6 +745,7 @@ export const fr: Dictionary = {
     addedAfterAt: "zone de texte {box}, nouvelle ligne après la ligne {line}",
     moveAt: "diapositive {n}, {from} → {to}",
     newSlideAt: "nouvelle diapositive dans {group}",
+    fileNameAt: "son nom",
     lineChanged: "{before} → {after}",
     lineRemoved: "ligne supprimée",
     addedBefore: "Ajoutée avant {beside} : {after}",
@@ -790,6 +801,12 @@ export const fr: Dictionary = {
     retied: "Lié au groupe configuré {will} au lieu de {was}.",
     retiedRestored: "Lié au groupe configuré {will} au lieu de {was}, comme dans la révision.",
     arrangementsKeep: "Les arrangements désignent les groupes par leur uuid, qui ne change pas : chacun garde donc le groupe où il était.",
+    presentationRenamed: "Présentation renommée : {before} → {after}, son fichier dans la même bibliothèque.",
+    innerNameToo: "Le nom qu’elle porte à l’intérieur, {inner}, devient {after} lui aussi.",
+    noInnerName: "Elle ne porte aucun nom à l’intérieur : seul son fichier est renommé.",
+    copyKept: "Une copie du même chant, {kept}, est gardée telle quelle.",
+    exceptionsName:
+      "Les règles de l’équipe ont une exception qui la désigne par son nom actuel ({rules}), et qui ne la reconnaîtra plus.",
     themeStyle: "au style {style} du thème {theme}",
     slideStyle: "à l’apparence de {style}",
     slideRestyled: "Diapositive mise {style}.",

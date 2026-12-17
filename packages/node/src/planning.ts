@@ -43,6 +43,7 @@ import { documentAt, isInDatabase } from "./database";
 import { readForPlanning, rehearseDatabaseEdit } from "./database-write";
 import { sha256 } from "./hash";
 import { inRoot, lean } from "./operations/lean";
+import { checkRenames, renaming } from "./renames";
 
 /**
  * Making a plan, which writes nothing: from a model's edits for the MCP
@@ -141,6 +142,8 @@ function requestSite(request: StructureRequest): string {
       return `slide ${request.slideIndex}, macro “${request.macro}”`;
     case "addSlide":
       return `a new slide like slide ${request.like}`;
+    case "renamePresentation":
+      return "its name";
     default:
       return `slide ${request.slideIndex}`;
   }
@@ -206,12 +209,14 @@ export async function planFiles(
   for (const [real, wanted] of byFile) {
     const read = await readForPlan(real);
     const { doc, raw } = open(real, read.bytes);
+    // Refused before anything is planned in it: written in no database, and with nothing else.
+    const renamed = renaming(real, wanted, read.database !== undefined);
     let fixes: LineFix[] = [];
     let changes: StructureChange[] = [];
     try {
       // A database's lines added before another take the break above's formatting, as ProPresenter 22 types them.
       if (wanted.lines.length > 0) fixes = planLineEdits(doc, wanted.lines, read.root !== undefined ? "database" : "folder");
-      if (wanted.structure.length > 0) changes = planStructure(raw, wanted.structure, config);
+      if (wanted.structure.length > 0) changes = planStructure(raw, wanted.structure, config, renamed);
     } catch (e) {
       if (e instanceof StructureError) {
         throw new UserError(`${real}, ${requestSite(e.request)}: ${t.tools.presentations.structureRefusals[e.reason]}. Nothing was planned.`);
@@ -252,6 +257,8 @@ export async function planFiles(
     n += edits.length;
   }
 
+  // Every new name free in its library, no two the same, and no playlist playing a song renamed.
+  await checkRenames(roots, files);
   return files;
 }
 

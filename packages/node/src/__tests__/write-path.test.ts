@@ -7,7 +7,10 @@ import { describe, expect, it } from "vitest";
  * every surface and never writes a presentation, so it imports none of the
  * modules that do; and `applyPlan()` is reached only through the session,
  * from the surfaces that asked the person: `apply_edits` (with a plan id or a
- * review) and the desktop app.
+ * review) and the desktop app. A file's path changes (a presentation
+ * renamed) only inside that same path: worked out by `pathAfter()` and
+ * written by `relocateOne()`, which `replaceOne()` alone calls, past the same
+ * backup and checks as any other file.
  */
 
 const SRC = path.resolve(__dirname, "..");
@@ -63,5 +66,15 @@ describe("the write path", () => {
     // The session's two ways in: a plan the person was asked about, and the lines the desktop app's page sent.
     expect(calling(/\bsession\.apply\s*\(/)).toEqual(["packages/mcp/src/edits.ts", "packages/mcp/src/review-tools.ts"]);
     expect(calling(/\.applyChosen\s*\(/)).toEqual(["apps/desktop/src/handlers.ts"]);
+  });
+
+  it("changes a file's path only through the same backup and checks as any other write", () => {
+    // Made in write.ts, past `stillPlanned()` in `replaceOne()`, and nowhere else.
+    expect(calling(/\brelocateOne\s*\(/)).toEqual(["packages/node/src/write.ts"]);
+    expect(code(path.join(SRC, "write.ts")).match(/\brelocateOne\s*\(/g)).toHaveLength(2);
+    // The new path worked out once: for the writer in apply.ts and the planner's refusals in renames.ts.
+    expect(calling(/\bpathAfter\s*\(/)).toEqual(["packages/node/src/apply.ts", "packages/node/src/path-change.ts", "packages/node/src/renames.ts"]);
+    // Nothing else removes or renames a file: review.ts and rules.ts only their own, a review folder's and a team's rules.json.
+    expect(calling(/\b(?:fs|fsp)\.(?:unlink|rename)\s*\(/)).toEqual(["packages/node/src/review.ts", "packages/node/src/rules.ts", "packages/node/src/write.ts"]);
   });
 });

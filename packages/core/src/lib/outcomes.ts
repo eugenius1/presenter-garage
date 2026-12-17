@@ -23,7 +23,11 @@ export type FileRefusal =
   | "attributeRanges"
   | "rolledBack"
   /** In a browser, not in the last backup the page handed over, or changed since it was taken (guard 2). */
-  | "notBackedUp";
+  | "notBackedUp"
+  /** Renamed to a name its library has taken since the plan was made. */
+  | "nameTaken"
+  /** Renamed, and its old file would not go: the new one was taken away again, so nothing changed. */
+  | "notRemoved";
 
 export interface FileOutcome {
   path: string;
@@ -34,6 +38,8 @@ export interface FileOutcome {
   written: boolean;
   /** Where its copy from before the change is, once it was made. */
   backup?: string;
+  /** Where it is now, once a rename moved it there. */
+  renamedTo?: string;
   reason?: FileRefusal;
   /** For `attributeRanges`, why the formatting could not be moved. */
   rangeReason?: RangeRefusal;

@@ -7,6 +7,7 @@ import { tickedEdits, type Plan } from "./plans";
 import { databaseAt } from "./database";
 import { stageDatabaseEdits, type StagedDatabaseWrite } from "./database-write";
 import { backUpReplacements, backupFailed, openBackupDir, replaceBackedUp, sha256, type Replacement } from "./write";
+import { pathAfter } from "./path-change";
 
 /**
  * Applying a plan: the only step that writes, and only the changes the
@@ -145,9 +146,13 @@ async function applyPlanNow(
       written: false,
       reason,
     }));
+    // A file whose ticked edits rename it is written at its new path, the old one taken away once it reads back.
     const replacements: Replacement[] = fixed
       .filter((outcome) => outcome.bytes)
-      .map(({ path: p, bytes }) => ({ path: p, original: originals.get(p)!, updated: bytes! }));
+      .map(({ path: p, bytes }) => {
+        const to = pathAfter(p, tickedEdits(planned.get(p)!, ticked));
+        return { path: p, original: originals.get(p)!, updated: bytes!, ...(to !== undefined && { to }) };
+      });
     const backedUp = replacements.length > 0 ? await backUpReplacements(roots, await openBackups(), replacements) : undefined;
     /** These files' outcomes from the writer's, matched by path. */
     const record = (files: AppliedFile[], outcomes: readonly { path: string }[]) => {

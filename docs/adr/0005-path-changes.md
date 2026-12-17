@@ -1,0 +1,71 @@
+# 5. Change a presentation's path through the same guarded write
+
+Date: 2026-12-17
+
+## Context
+
+Every write so far changed a presentation's bytes and left its path alone:
+`replaceOne()` in `packages/node/src/write.ts` stages the new bytes beside
+the file and renames them over it. Renaming a presentation (issue #149), and
+one day moving it to another library (#163), changes the path itself.
+
+The path is what everything else holds on to. A plan keys each file by its
+path and hash, a review folder's runs by the plan's paths, a backup is laid
+out by the path within its root so a restore is a copy back, and a
+ProPresenter playlist finds its songs by their paths, so a playlist entry
+naming a renamed song names nothing.
+
+And the disks ProPresenter runs on read names without regard to case, and
+macOS's to how accents are composed: `Grace.pro` and `grace.pro` are one
+file there, though not on every disk. An exclusive create of `grace.pro`
+beside `Grace.pro` succeeds on a disk that tells them apart and makes two
+songs of one name; a `rename()` over a name already taken replaces whatever
+is there, a song saved under it meanwhile included.
+
+## Decision
+
+- **One mechanism, a kind of edit for each way a path changes.** A rename
+  is an edit kind (`renamePresentation`, ADR 0002) that changes only the
+  name the file holds inside (`rv.data.Presentation.name`, where it holds
+  one: footprint `["name"]`, ADR 0003), and a function, `pathAfter()` in
+  `packages/node/src/path-change.ts`, says the path a file's edits give it.
+  `applyPlan()` gives that path to the write as `Replacement.to`, and
+  `replaceOne()` hands such a replacement to `relocateOne()`. A move is one
+  more kind and one more case of `pathAfter()`, and the same write.
+- **Never zero copies, never two.** `relocateOne()`, after the backup and
+  `stillPlanned()` as any write: checks the new name free as a disk ignoring
+  case and composition reads it (`nameTakenBy()`), makes the new file
+  exclusively (`O_EXCL`), reads it back, checks the old file once more, and
+  only then removes the old one. If any step after the new file exists
+  fails, the new file is removed again and the old one is left as it was;
+  if even that fails, the outcome names the file to delete.
+- **Everything else keeps the old path.** A plan, its review folder and the
+  run records are keyed by the path the file had when planned, so a review
+  applied again finds the renamed file's change already written; the backup
+  is of the old file under its old path; the outcome says where the file is
+  now (`renamedTo`).
+- **Refused before anybody is asked** (`renaming()` and `checkRenames()` in
+  `packages/node/src/renames.ts`, and the kind's own `resolve()`): a name no
+  Mac or Windows would give a file (`isFileName()`), a change of case or
+  composition alone (ProPresenter itself does that), a name the library
+  holds however cased or composed, two renames to one name, a rename beside
+  any other change to the same presentation (`writtenAlone()`), a song a
+  playlist plays, naming the playlists, and any rename in a ProPresenter 22
+  workspace, whose presentations have no files.
+- **Duplicates are marked, not chosen.** `markDuplicates` takes the copy the
+  person keeps of each song; the server finds the sets again as
+  `find_duplicates` does and plans a rename, with the prefix or suffix
+  given, for every other copy, each its own tick box saying which copy is
+  kept. The model names the copy kept; it never picks one.
+
+## Consequences
+
+A presentation can be renamed under the same four guards as any other
+change, and the disk is never left with the song missing or doubled. Moving
+one to another library needs a kind, a case in `pathAfter()` and its own
+refusals, not another write path.
+
+ProPresenter is not told: a running ProPresenter may keep showing the old
+name until it rescans its libraries, so the confirmation keeps asking the
+person to close it. A playlist that plays a song blocks its rename for now;
+renaming the playlist entries with the song is left to a later change.

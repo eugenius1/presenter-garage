@@ -460,7 +460,7 @@ const TEXT_ISSUES: Partial<Record<CheckName, TextIssueKind[]>> = {
 };
 
 /** A name as a person would say it: case, accents' composition and outer spaces aside. */
-const looseName = (name: string) => name.normalize("NFC").trim().toLocaleLowerCase("fr");
+export const looseName = (name: string) => name.normalize("NFC").trim().toLocaleLowerCase("fr");
 const SPACES = new RegExp(`${SPACE_CLASS}+`, "g");
 /** A group name with every kind of space made the plain one: what tells a space-only difference. */
 const spacedName = (name: string) => name.replace(SPACES, " ").trim();

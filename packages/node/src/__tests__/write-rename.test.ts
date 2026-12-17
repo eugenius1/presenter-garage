@@ -1,0 +1,141 @@
+import fs from "node:fs";
+import fsp from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { nameTakenBy, pathAfter } from "../path-change";
+import { openRoots } from "../workspace";
+import { openBackupDir, replaceWithBackup, type Replacement } from "../write";
+
+/**
+ * A file written at a new path, the disk half of a presentation renamed
+ * (docs/adr/0005-path-changes.md): never a moment with no copy of the song,
+ * never two left, and nothing written over a file already at the new name.
+ */
+
+let tmp: string;
+let library: string;
+let songs: string;
+let backups: string;
+let roots: string[];
+
+const bytes = (s: string) => new TextEncoder().encode(s);
+const listed = () => fs.readdirSync(songs).sort();
+
+function song(name: string, content: string): string {
+  const file = path.join(songs, name);
+  fs.writeFileSync(file, content);
+  return file;
+}
+
+function renamed(file: string, to: string, updated = "renamed"): Replacement {
+  return { path: file, original: new Uint8Array(fs.readFileSync(file)), updated: bytes(updated), to: path.join(songs, to) };
+}
+
+const run = async (r: Replacement) => (await replaceWithBackup(roots, await openBackupDir(backups, roots), [r])).outcomes[0];
+
+beforeEach(async () => {
+  tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-rename-")));
+  library = path.join(tmp, "ProPresenter");
+  songs = path.join(library, "Libraries", "Default");
+  fs.mkdirSync(songs, { recursive: true });
+  backups = path.join(tmp, "Backups");
+  roots = await openRoots([library]);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+describe("a file written at a new path", () => {
+  it("is made, read back, and only then is the old one removed, its backup under the old name", async () => {
+    const file = song("Old.pro", "before");
+    const outcome = await run(renamed(file, "New.pro"));
+    expect(outcome).toEqual({ path: file, written: true, renamedTo: path.join(songs, "New.pro"), backup: expect.any(String) });
+    expect(listed()).toEqual(["New.pro"]);
+    expect(fs.readFileSync(path.join(songs, "New.pro"), "utf8")).toBe("renamed");
+    expect(path.basename(outcome.backup!)).toBe("Old.pro");
+    expect(fs.readFileSync(outcome.backup!, "utf8")).toBe("before");
+  });
+
+  it("keeps the old file's mode", async () => {
+    const file = song("Old.pro", "before");
+    fs.chmodSync(file, 0o664);
+    await run(renamed(file, "New.pro"));
+    expect(fs.statSync(path.join(songs, "New.pro")).mode & 0o777).toBe(0o664);
+  });
+
+  it("writes nothing where the name is taken, however it is cased", async () => {
+    const file = song("Old.pro", "before");
+    song("new.pro", "somebody else's song");
+    expect(await run(renamed(file, "New.pro"))).toMatchObject({ written: false, reason: "nameTaken", detail: path.join(songs, "new.pro") });
+    expect(listed()).toEqual(["Old.pro", "new.pro"]);
+    expect(fs.readFileSync(path.join(songs, "new.pro"), "utf8")).toBe("somebody else's song");
+  });
+
+  it("writes nothing where a file appears at the new path as it is made", async () => {
+    const file = song("Old.pro", "before");
+    const open = fsp.open.bind(fsp);
+    vi.spyOn(fsp, "open").mockImplementation(async (p, ...rest) => {
+      if (String(p).endsWith("New.pro")) fs.writeFileSync(String(p), "saved just now");
+      return open(p, ...rest);
+    });
+    expect(await run(renamed(file, "New.pro"))).toMatchObject({ written: false, reason: "nameTaken" });
+    expect(fs.readFileSync(file, "utf8")).toBe("before");
+    expect(fs.readFileSync(path.join(songs, "New.pro"), "utf8")).toBe("saved just now");
+  });
+
+  it("takes the new file away again when the old one was saved over while it was made", async () => {
+    const file = song("Old.pro", "before");
+    const open = fsp.open.bind(fsp);
+    vi.spyOn(fsp, "open").mockImplementation(async (p, ...rest) => {
+      if (String(p).endsWith("New.pro")) fs.writeFileSync(file, "ProPresenter saved this meanwhile");
+      return open(p, ...rest);
+    });
+    expect(await run(renamed(file, "New.pro"))).toMatchObject({ written: false, reason: "stale" });
+    expect(listed()).toEqual(["Old.pro"]);
+    expect(fs.readFileSync(file, "utf8")).toBe("ProPresenter saved this meanwhile");
+  });
+
+  it("takes the new file away again when the old one will not go, so two copies are never left", async () => {
+    const file = song("Old.pro", "before");
+    const unlink = fsp.unlink.bind(fsp);
+    vi.spyOn(fsp, "unlink").mockImplementation(async (p) => {
+      if (String(p) === file) throw Object.assign(new Error("busy"), { code: "EBUSY" });
+      return unlink(p);
+    });
+    expect(await run(renamed(file, "New.pro"))).toMatchObject({ written: false, reason: "notRemoved", detail: "EBUSY" });
+    expect(listed()).toEqual(["Old.pro"]);
+    expect(fs.readFileSync(file, "utf8")).toBe("before");
+  });
+
+  it("says so when even the new file will not go, naming it", async () => {
+    const file = song("Old.pro", "before");
+    vi.spyOn(fsp, "unlink").mockRejectedValue(Object.assign(new Error("busy"), { code: "EBUSY" }));
+    const outcome = await run(renamed(file, "New.pro"));
+    expect(outcome).toMatchObject({ written: false, reason: "notRemoved" });
+    expect(outcome.detail).toContain(`${path.join(songs, "New.pro")} is left beside it and could not be taken away (EBUSY): delete it`);
+  });
+
+  it("refuses a new path outside the roots", async () => {
+    const file = song("Old.pro", "before");
+    const outside = { ...renamed(file, "New.pro"), to: path.join(tmp, "New.pro") };
+    expect(await run(outside)).toMatchObject({ written: false, reason: "moved" });
+    expect(listed()).toEqual(["Old.pro"]);
+  });
+});
+
+describe("a path after a rename", () => {
+  it("is the same folder with the new name and the old extension, for a rename alone", () => {
+    const edit = { kind: "renamePresentation", before: "Old", after: "New" } as const;
+    expect(pathAfter(path.join(songs, "Old.pro"), [edit])).toBe(path.join(songs, "New.pro"));
+    expect(pathAfter(path.join(songs, "Old.pro"), [])).toBeUndefined();
+  });
+
+  it("is taken by a name however cased or composed, and by nothing in a folder that holds none", async () => {
+    song("Café.pro".normalize("NFD"), "x");
+    expect(await nameTakenBy(path.join(songs, "CAFÉ.pro".normalize("NFC")))).toBe(path.join(songs, "Café.pro".normalize("NFD")));
+    expect(await nameTakenBy(path.join(songs, "Tea.pro"))).toBeUndefined();
+  });
+});

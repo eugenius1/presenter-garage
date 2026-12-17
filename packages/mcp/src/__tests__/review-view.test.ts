@@ -112,6 +112,19 @@ describe("where the page draws each change", () => {
     expect(said(change)).toContain("→ group “Bridge”, at its end; it holds no slides now.");
   });
 
+  it("shows a presentation renamed on its own, under its file, with no slide", () => {
+    const rename = { kind: "renamePresentation" as const, before: "Song", after: "zz Song", inner: "Song", kept: "Default/Song 2" };
+    const data = reviewData(review({ edits: [{ n: 1, edit: rename }], context: [slide(0, ["a"])] }));
+    expect(data.files[0].stray).toEqual([1]);
+    expect(data.files[0].runs.flat().every((s) => !s.holds && s.marks.length === 0)).toBe(true);
+    const [change] = data.files[0].changes;
+    expect(where(change)).toBe("its name");
+    expect(said(change)).toBe(
+      "Presentation renamed: “Song” → “zz Song”, its file in the same library. The name it holds inside, “Song”, becomes “zz Song” too. " +
+        "A copy of the same song, “Default/Song 2”, is kept as it is."
+    );
+  });
+
   it("shows on its own a change with no slide around it, and makes the whitespace that matters visible", () => {
     const data = reviewData(review({ edits: [{ n: 1, edit: fix(5, 5, 0, " lead", "lead") }] }));
     expect(data.files[0].runs).toEqual([]);

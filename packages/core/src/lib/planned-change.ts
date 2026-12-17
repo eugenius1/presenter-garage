@@ -126,6 +126,19 @@ export type PlannedChange =
       lines: string[];
       /** What of its look changes, each as it is and as it would be. */
       look: LookChange[];
+    }
+  | {
+      n: number;
+      kind: "renamePresentation";
+      /** The file's name, without its extension, as it is and as it would be. */
+      before: string;
+      after: string;
+      /** The name it holds inside it now, which becomes `after` too; unset where it holds none. */
+      inner?: string;
+      /** The copy of the same song that is kept, where the rename marks a duplicate. */
+      kept?: string;
+      /** The team's rules with an exception naming it by the name it has now. */
+      exceptions?: string[];
     };
 
 /** `configured` names the configured group a tie with no name of its own is to. */

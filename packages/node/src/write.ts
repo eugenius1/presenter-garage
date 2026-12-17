@@ -5,6 +5,7 @@ import path from "node:path";
 import { isInside, isUnmoved, UserError, readFoundFile } from "./workspace";
 import { isInDatabase, DATABASE_READ_ONLY } from "./database";
 import { PRIVATE_DIR, syncDir } from "./backup-dir";
+import { nameTakenBy } from "./path-change";
 
 // Kept here for the write path's callers; an operation imports them from their own modules, never this one.
 export { sha256 } from "./hash";
@@ -31,6 +32,11 @@ export { appDataDir, defaultBackupDir, openBackupDir } from "./backup-dir";
  *   saves -- so a crash or a full disk leaves the old file or the new one,
  *   never half of either.
  * - **Read back from disk** once replaced, and compared with what was meant.
+ * - **A file whose path changes** (a presentation renamed) is made anew at
+ *   its new path, never over anything there, read back, and only then is
+ *   the old one taken away; any step that fails takes the new one away
+ *   again (`relocateOne()`). There is never a moment with no copy, and
+ *   never two left behind.
  */
 
 /** One file to replace: the bytes it was planned against, and the bytes to write. */
@@ -40,6 +46,8 @@ export interface Replacement {
   /** The file as the change was planned against it, just read and checked by the caller. This is what is backed up. */
   original: Uint8Array;
   updated: Uint8Array;
+  /** Where the file goes instead, when its path changes (`pathAfter()`): inside the roots, a name its folder does not hold. */
+  to?: string;
 }
 
 /**
@@ -51,14 +59,18 @@ export interface Replacement {
  * - `backupFailed`: a backup could not be made and checked, so nothing was written.
  * - `writeFailed`: the folder would not take the new file; the original is untouched.
  * - `readBackFailed`: the file on disk does not hold what was written. The backup has the original.
+ * - `nameTaken`: the name a file was to be renamed to is taken in its folder now.
+ * - `notRemoved`: the file was made at its new path, and the old one would not go, so the new one went instead.
  */
-export type WriteRefusal = "stale" | "moved" | "backupFailed" | "writeFailed" | "readBackFailed";
+export type WriteRefusal = "stale" | "moved" | "backupFailed" | "writeFailed" | "readBackFailed" | "nameTaken" | "notRemoved";
 
 export interface WriteOutcome {
   path: string;
   written: boolean;
   /** Where this file's backup is, when one was made. */
   backup?: string;
+  /** Where the file is now, when its path changed. */
+  renamedTo?: string;
   reason?: WriteRefusal;
   detail?: string;
 }
@@ -239,11 +251,12 @@ export async function replaceWithBackup(
   return { backupFolder, outcomes: await replaceBackedUp(roots, replacements, backups) };
 }
 
-async function replaceOne(roots: readonly string[], r: Replacement): Promise<Pick<WriteOutcome, "written" | "reason" | "detail">> {
+async function replaceOne(roots: readonly string[], r: Replacement): Promise<Pick<WriteOutcome, "written" | "renamedTo" | "reason" | "detail">> {
   // Again, right before the rename: the backup took time, and ProPresenter
   // saves whenever it likes.
   const refused = await stillPlanned(roots, r);
   if (refused) return { written: false, ...refused };
+  if (r.to !== undefined) return relocateOne(roots, r, r.to);
 
   const dir = path.dirname(r.path);
   // Hidden, so a listing caught mid-write never shows it as a presentation.
@@ -276,4 +289,64 @@ async function replaceOne(roots: readonly string[], r: Replacement): Promise<Pic
   } catch (e) {
     return { written: true, reason: "readBackFailed", detail: errorDetail(e) };
   }
+}
+
+/**
+ * Write a file at a new path and take the old one away: a presentation
+ * renamed. The old file has just been checked (`stillPlanned`).
+ *
+ * In this order, so that no step leaves the presentation with no copy, nor
+ * with two: the new file is made exclusively, refusing anything already at
+ * its path (and its name is checked free first, as a disk ignoring case and
+ * how accents are composed reads it, since an exclusive create on a disk
+ * that does not would make a second song of the same name beside it); it is
+ * read back; the old file is checked once more, since ProPresenter may have
+ * saved over it while the new one was made; and only then does the old file
+ * go. A failure at any step after the new file exists takes the new file
+ * away again, the old one untouched. Not written over the old one and then
+ * renamed, which is a single step, because `rename()` replaces whatever is
+ * at its target: a song saved under the new name meanwhile would be lost.
+ */
+async function relocateOne(roots: readonly string[], r: Replacement, to: string): Promise<Pick<WriteOutcome, "written" | "renamedTo" | "reason" | "detail">> {
+  const dir = path.dirname(to);
+  if (!roots.some((root) => isInside(root, to)) || !(await isUnmoved(dir))) return { written: false, reason: "moved" };
+  const taken = await nameTakenBy(to);
+  if (taken !== undefined) return { written: false, reason: "nameTaken", detail: taken };
+  try {
+    const { mode } = await fs.stat(r.path);
+    await writeNew(to, r.updated, mode & 0o777);
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    // Nothing was made: an exclusive create that fails leaves what was there.
+    return { written: false, reason: code === "EEXIST" ? "nameTaken" : "writeFailed", detail: errorDetail(e) };
+  }
+
+  /** The new file taken away again, the old one left as it was; said if even that fails, so two copies are never left unsaid. */
+  const undo = async (outcome: Pick<WriteOutcome, "reason" | "detail">): Promise<Pick<WriteOutcome, "written" | "reason" | "detail">> => {
+    try {
+      await fs.unlink(to);
+      await syncDir(dir).catch(() => undefined);
+      return { written: false, ...outcome };
+    } catch (e) {
+      const left = `${to} is left beside it and could not be taken away (${errorDetail(e)}): delete it`;
+      return { written: false, ...outcome, detail: [outcome.detail, left].filter(Boolean).join("; ") };
+    }
+  };
+
+  try {
+    if (!same((await readFoundFile(to)).bytes, r.updated)) return await undo({ reason: "writeFailed", detail: `${to} did not read back` });
+  } catch (e) {
+    return await undo({ reason: "writeFailed", detail: errorDetail(e) });
+  }
+  const late = await stillPlanned(roots, r);
+  if (late) return await undo(late);
+  try {
+    await fs.unlink(r.path);
+  } catch (e) {
+    return await undo({ reason: "notRemoved", detail: errorDetail(e) });
+  }
+  // Best effort, as for a replacement: both entries are already as they should be.
+  await syncDir(dir).catch(() => undefined);
+  if (path.dirname(r.path) !== dir) await syncDir(path.dirname(r.path)).catch(() => undefined);
+  return { written: true, renamedTo: to };
 }

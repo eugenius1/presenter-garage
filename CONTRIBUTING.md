@@ -191,12 +191,15 @@ server's edit tools and the desktop app, all through `applyFixes()`, and into
 a ProPresenter 22 workspace by the MCP server and the desktop app through
 `stageDatabaseEdits()` — and so is a presentation's structure, a group
 renamed or dropped, a macro swapped, added or taken off, a slide moved, copied, added
-with its own words or removed (`packages/core/src/lib/structure.ts`; each kind
+with its own words or removed, or the presentation renamed
+(`packages/core/src/lib/structure.ts`; each kind
 of edit, a line of text included, in its own module in `edit-kinds/` behind
 the `EditKind` seam in `edit.ts`, which `structure-plan.ts`,
 `structure-apply.ts` and, in a database, `database-edit.ts` call; see
-[ADR 0002](docs/adr/0002-edit-kinds.md)), by the MCP server through the same
-two, and a macro a team's rule finds a slide lacks by the web and desktop
+[ADR 0002](docs/adr/0002-edit-kinds.md); a rename written as a new file
+beside the old one before the old one goes, `relocateOne()` in
+`packages/node/src/write.ts`, see [ADR 0005](docs/adr/0005-path-changes.md)),
+by the MCP server through the same two, and a macro a team's rule finds a slide lacks by the web and desktop
 apps too (`packages/core/src/lib/macro-fixes.ts`; in a browser, which cannot
 read ProPresenter's lists, from the macros the presentation's own slides
 trigger), under four
@@ -736,7 +739,8 @@ seven:
   and bundle what they use.
 - **`node`** (`@presenter-garage/node`, private): the workspace on disk, for
   whatever runs under Node — `workspace.ts` to find and read files without
-  leaving the configured folders, `write.ts` to back them up and replace them,
+  leaving the configured folders, `write.ts` to back them up and replace them (or, renamed, write them at
+their new path, `path-change.ts` saying which, `renames.ts` what is refused),
   `database.ts` to read a ProPresenter 22 workspace as though it were those
   files, `session.ts` to hold the one workspace a surface has open (its
   kind, Cloud status and backup folder, what a page is shown of it, and the

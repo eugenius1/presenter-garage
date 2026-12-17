@@ -377,8 +377,40 @@ export interface StyleApply {
   look: LookChange[];
 }
 
+/**
+ * A presentation given a new name: its file renamed in the folder it is in,
+ * and the name it holds inside it (`rv.data.Presentation.name`) too, where
+ * it holds one. The file's new path is the writer's to work out from it
+ * (`pathAfter()` in `packages/node/src/path-change.ts`); nothing here knows
+ * where the file is. Written alone, never with another change to the same
+ * presentation, and only in a folder of `.pro` files.
+ */
+export interface PresentationRename {
+  kind: "renamePresentation";
+  /** The file's name without its extension, as it is and as it would be. */
+  before: string;
+  after: string;
+  /** The name the presentation holds inside it, as read, which becomes `after` too; unset where it holds none. */
+  inner?: string;
+  /** The copy of the same song that is kept, where the rename marks a duplicate: said beside it, never written. */
+  kept?: string;
+  /** The team's rules with an exception naming the presentation by the name it has now: said, never written. */
+  exceptions?: string[];
+}
+
 /** A change to a presentation that is not slide text. */
-export type StructureChange = GroupRename | MacroSwap | MacroAdd | MacroRemoval | SlideMove | SlideDuplicate | SlideAdd | SlideRemoval | GroupDrop | StyleApply;
+export type StructureChange =
+  | GroupRename
+  | MacroSwap
+  | MacroAdd
+  | MacroRemoval
+  | SlideMove
+  | SlideDuplicate
+  | SlideAdd
+  | SlideRemoval
+  | GroupDrop
+  | StyleApply
+  | PresentationRename;
 
 /** A structural change as asked for, by a model or a person, before it is planned. */
 export type StructureRequest =
@@ -415,7 +447,12 @@ export type StructureRequest =
       style: StyleLook;
       /** The presentation as whoever chose the slide read it (`presentationSeen()`), which it must still be. */
       seen?: string;
-    };
+    }
+  /**
+   * The presentation's file, and the name it holds, renamed to `name`, kept
+   * as given. `kept` and `exceptions` are the planner's, said beside it.
+   */
+  | { kind: "renamePresentation"; name: string; kept?: string; exceptions?: string[] };
 
 /**
  * Why a structural change could not be planned.
@@ -444,6 +481,10 @@ export type StructureRequest =
  * - `referenced`: something else in the presentation names the slide or group to take out, which would be left naming nothing.
  * - `notEmpty`: the group to drop still holds slides once the plan's other changes are made.
  * - `changed`: the presentation is no longer as it was read when the slide to restyle was chosen.
+ * - `badFileName`: the new name cannot be a file's name on both macOS and Windows (`fileNameProblem()`).
+ * - `caseOnly`: the new name differs from the old only in case or in how its accents are composed.
+ * - `renameAlone`: a presentation renamed with another change to it, which a rename is never planned with.
+ * - `noFile`: the presentation has no file to rename: whoever planned it gave no name it has now.
  */
 export type StructureRefusal =
   | "noSuchGroup"
@@ -476,7 +517,11 @@ export type StructureRefusal =
   | "changed"
   | "restyleAlone"
   | "renamedSince"
-  | "notConfigured";
+  | "notConfigured"
+  | "badFileName"
+  | "caseOnly"
+  | "renameAlone"
+  | "noFile";
 
 export class StructureError extends Error {
   readonly reason: StructureRefusal;

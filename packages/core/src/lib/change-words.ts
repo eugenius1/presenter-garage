@@ -120,6 +120,8 @@ export function changeWords({ t, f, plural, list, num }: I18n) {
       case "duplicateSlide":
       case "applyStyle":
         return on(change.slideIndex, change.group);
+      case "renamePresentation":
+        return c.fileNameAt;
     }
   };
 
@@ -170,6 +172,13 @@ export function changeWords({ t, f, plural, list, num }: I18n) {
   /** Every other structural change, all of it said in a line. */
   const inALine = (change: Exclude<PlannedChange, { kind: "applyStyle" }>): string => {
     switch (change.kind) {
+      case "renamePresentation":
+        return [
+          f(c.presentationRenamed, { before: q(change.before), after: q(change.after) }),
+          change.inner !== undefined ? f(c.innerNameToo, { inner: q(change.inner), after: q(change.after) }) : c.noInnerName,
+          ...(change.kept !== undefined ? [f(c.copyKept, { kept: q(change.kept) })] : []),
+          ...(change.exceptions?.length ? [f(c.exceptionsName, { rules: list(change.exceptions.map(q)) })] : []),
+        ].join(" ");
       case "addMacro":
         return [
           f(c.macroAdded, { name: q(change.macro) }),

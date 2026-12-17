@@ -490,6 +490,11 @@ export const en = {
           "a change chosen needs another that was not chosen: a group is dropped only once every slide it holds is moved or removed, so nothing was written",
         restyleAlone:
           "a slide given a style's look is restyled on its own, with no other change to the same presentation, so nothing was written",
+        renameAlone: "a presentation is renamed on its own, with no other change to it, so nothing was written",
+        renameInDatabase: "a presentation of a ProPresenter 22 workspace cannot be renamed here yet; rename it in ProPresenter",
+        nameTaken: "a presentation of that name is already in its library, so it was not renamed",
+        notRemoved:
+          "the presentation was written under its new name, but the old file could not be taken away, so the new one was taken away instead and nothing changed",
       },
       // Why a box's formatting cannot be moved with its text, said after `refusals.attributeRanges`.
       rangeRefusals: {
@@ -549,6 +554,11 @@ export const en = {
         restyleAlone: "a slide given a style's look is restyled on its own: plan no other change to the same presentation with it",
         renamedSince: "the group is no longer named as it was when it was found; plan it again",
         notConfigured: "no configured group is named that any more, as renaming every group of one name needs; plan it again",
+        badFileName:
+          "that cannot be a file's name on both macOS and Windows: it needs some text, none of / \\ : < > \" | ? * or a control character, no space at either end, no dot at its start or end, no name Windows keeps for a device (CON, NUL, COM1...), and at most 255 bytes with its extension",
+        caseOnly: "the new name differs only in capitals or in how its accents are encoded, which most disks read as the same name; rename it in ProPresenter",
+        renameAlone: "a presentation is renamed on its own: plan no other change to it with the rename",
+        noFile: "the presentation's file name is not known, so it cannot be renamed",
       },
     },
     mediaBin: {
@@ -721,6 +731,7 @@ export const en = {
     addedAfterAt: "text box {box}, new line after line {line}",
     moveAt: "slide {n}, {from} → {to}",
     newSlideAt: "new slide in {group}",
+    fileNameAt: "its name",
     // A line as it is and as it would read.
     lineChanged: "{before} → {after}",
     lineRemoved: "line removed",
@@ -780,6 +791,13 @@ export const en = {
     retied: "Tied to configured group {will} instead of {was}.",
     retiedRestored: "Tied to configured group {will} instead of {was}, as the revision has it.",
     arrangementsKeep: "Arrangements name groups by uuid, which does not change, so each keeps the group where it was.",
+    // A presentation renamed.
+    presentationRenamed: "Presentation renamed: {before} → {after}, its file in the same library.",
+    innerNameToo: "The name it holds inside, {inner}, becomes {after} too.",
+    noInnerName: "It holds no name inside, so only its file is renamed.",
+    copyKept: "A copy of the same song, {kept}, is kept as it is.",
+    exceptionsName:
+      "The team's rules have an exception naming it by the name it has now ({rules}), which will no longer match it.",
     themeStyle: "the style {style} of theme {theme}",
     slideStyle: "the look of {style}",
     // A restyle in a line, and the rest behind it, for whoever opens it.

@@ -227,6 +227,11 @@ A copy whose words differ from the others' but are alike enough to be the
 same song: a verse more or less, its groups in another order, a line
 reworded. How alike is the share of three-word runs the two have in common.
 
+**Marked copy**
+A copy renamed with a prefix or suffix the person chose (`zz delete - `,
+say) so they can find and delete it in ProPresenter, every copy of the song
+but the one they keep. Presenter Garage never deletes a presentation.
+
 **Reference** (of a set of copies)
 The copy the others are described against: the one most like the rest. It
 is not a recommendation to keep it.
