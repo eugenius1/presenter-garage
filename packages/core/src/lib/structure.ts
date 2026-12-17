@@ -397,6 +397,19 @@ export interface PresentationRename {
   set?: MarkedSet;
   /** The team's rules with an exception naming the presentation by the name it has now: said, never written. */
   exceptions?: string[];
+  /**
+   * Where the rename marks a duplicate, the copy kept, as the set was shown:
+   * its path and its bytes' SHA-256. The planner's note, never written or
+   * said: the rename is written only while that copy is still there,
+   * unrenamed and unchanged (`keptStill()` in `packages/node`).
+   */
+  keep?: KeptCopy;
+}
+
+/** A copy kept, as a marked duplicate's set was shown: where it is, and its bytes' SHA-256. */
+export interface KeptCopy {
+  path: string;
+  sha256: string;
 }
 
 /** A change to a presentation that is not slide text. */
@@ -451,9 +464,11 @@ export type StructureRequest =
     }
   /**
    * The presentation's file, and the name it holds, renamed to `name`, kept
-   * as given. `set` and `exceptions` are the planner's, said beside it.
+   * as given. `set` and `exceptions` are the planner's, said beside it;
+   * `keep` and `seen`, its notes (the copy kept, and this file's SHA-256 as
+   * its set was compared), never said.
    */
-  | { kind: "renamePresentation"; name: string; set?: MarkedSet; exceptions?: string[] };
+  | { kind: "renamePresentation"; name: string; set?: MarkedSet; exceptions?: string[]; keep?: KeptCopy; seen?: string };
 
 /**
  * Why a structural change could not be planned.

@@ -78,7 +78,16 @@ is there, a song saved under it meanwhile included.
   the lines only a copy has go behind the "?", never into what the model is
   told. A copy a playlist plays is shown in its set as not renamed, naming
   the playlists, and the set's other copies are still offered; a set left
-  with nothing to rename is dropped, and counted (`setsLeft`). A rename
+  with nothing to rename is dropped, and counted (`setsLeft`). A copy
+  already marked that a playlist plays is listed with its playlists too, so
+  it is not deleted unaware. Each rename carries the copy kept as its set
+  was shown, its path and SHA-256 (`keep`, never said), and is written only
+  while that copy is still there unchanged (`keptStill()`, refused as
+  `keptChanged`): a stale comparison, or two reviews each keeping the
+  other's copy, never leave a set with no unmarked copy; a plan that also
+  renames the copy kept is refused, and a copy changed between its
+  comparison and its plan too (`seen`). The lines only a copy has are
+  never in what the model reads, `read_review` included. A rename
   asked for by name of a song a playlist plays is still refused.
 
 ## Consequences

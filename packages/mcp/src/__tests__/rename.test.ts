@@ -81,6 +81,7 @@ async function server({ ask = true, reviewsDir = undefined as string | undefined
   return call;
 }
 
+const MARK = { markDuplicates: { keep: ["Libraries/Default/Amazing Grace.pro"], prefix: "zz delete - " } };
 const rename = (file: string, name: string) => ({ files: [{ path: `Libraries/Default/${file}.pro`, renamePresentations: [{ name }] }] });
 
 describe("renaming a presentation through the MCP server", () => {
@@ -260,7 +261,6 @@ describe("renaming a presentation through the MCP server", () => {
 });
 
 describe("marking duplicates through the MCP server", () => {
-  const MARK = { markDuplicates: { keep: ["Libraries/Default/Amazing Grace.pro"], prefix: "zz delete - " } };
 
   it("renames every other copy of the kept one's song, saying which is kept, and leaves songs with no copy alone", async () => {
     const call = await server();
@@ -333,6 +333,51 @@ describe("marking duplicates through the MCP server", () => {
     expect(refused.text).toMatch(/The playlists could not be read .*Nothing was planned/);
   });
 
+  it("marks nothing once the copy kept has changed since its set was shown", async () => {
+    const call = await server();
+    const { planId } = (await call("plan_edits", MARK)).json();
+    fs.writeFileSync(at("Amazing Grace"), proFile({ name: "Amazing Grace", groups: [V1, CHORUS] }));
+    const result = (await call("apply_edits", { planId })).json();
+    expect(result.files.map((f: { written: boolean; detail: string }) => [f.written, f.detail])).toEqual([
+      [false, expect.stringMatching(/^the copy of the same song kept as it is is no longer as its set was shown.*: Amazing Grace\.pro has changed$/)],
+      [false, expect.stringMatching(/^the copy of the same song kept as it is is no longer as its set was shown.*: Amazing Grace\.pro has changed$/)],
+    ]);
+    expect(listed()).toEqual(["Amazing Grace 2.pro", "Amazing Grace.pro", "Grace copy.pro", "Other.pro"]);
+  });
+
+  it("never leaves a set with no unmarked copy, when two plans keep each other's copy", async () => {
+    const call = await server();
+    const keepA = (await call("plan_edits", MARK)).json();
+    const keepB = (await call("plan_edits", { markDuplicates: { keep: ["Libraries/Default/Grace copy.pro"], prefix: "zz delete - " } })).json();
+    expect((await call("apply_edits", { planId: keepA.planId })).json().files.every((f: { written: boolean }) => f.written)).toBe(true);
+    const second = (await call("apply_edits", { planId: keepB.planId })).json();
+    expect(second.files.map((f: { written: boolean }) => f.written)).toEqual([false, false]);
+    expect(second.files[0]).toMatchObject({ reason: "keptChanged", detail: expect.stringMatching(/: Grace copy\.pro is no longer there, or cannot be read$/) });
+    expect(listed()).toEqual(["Amazing Grace.pro", "Other.pro", "zz delete - Amazing Grace 2.pro", "zz delete - Grace copy.pro"]);
+  });
+
+  it("refuses a plan renaming the copy it keeps", async () => {
+    const call = await server();
+    const refused = await call("plan_edits", { ...MARK, files: [{ path: "Libraries/Default/Amazing Grace.pro", renamePresentations: [{ name: "Grace" }] }] });
+    expect(refused.text).toMatch(/Amazing Grace\.pro, its name: it is the copy kept of a duplicate set this plan marks/);
+  });
+
+  it("still shows the playlists of a copy already marked, so it is not deleted unaware", async () => {
+    fs.renameSync(at("Grace copy"), at("zz delete - Grace copy"));
+    writePlaylists(show, { Sunday: [{ path: "Libraries/Default/zz delete - Grace copy.pro", recordedAt: show }] });
+    const call = await server();
+    const planned = (await call("plan_edits", MARK)).json();
+    expect(planned.markedDuplicates).toEqual({
+      sets: 1,
+      renamed: 1,
+      alreadyMarked: ["Libraries/Default/zz delete - Grace copy.pro"],
+      inPlaylists: [{ path: "Libraries/Default/zz delete - Grace copy.pro", playlists: ["Sunday"] }],
+    });
+    await call("apply_edits", { planId: planned.planId });
+    const [box] = Object.values(form(asked[0]).requestedSchema.properties);
+    expect(box.description).toContain("already carries the mark, so not renamed again, but a playlist uses it (“Sunday”): don't delete it until it doesn't.");
+  });
+
   it("names the copies left because their name already carries the mark", async () => {
     fs.renameSync(at("Grace copy"), at("zz delete - Grace copy"));
     const call = await server();
@@ -402,5 +447,17 @@ describe("renaming from a review page", () => {
     const again = (await call("apply_edits", { review: planned.review })).json();
     expect(again).toMatchObject({ answer: "nothingChosen" });
     expect(fs.existsSync(at("Something Else"))).toBe(true);
+  });
+
+  it("shows a marked copy's lines to the person on the page, and never to the model reading the review", async () => {
+    const call = await server({ ask: false, reviewsDir: path.join(dir, "Reviews") });
+    const planned = (await call("plan_edits", { ...MARK, review: path.join(dir, "out") })).json();
+    expect((await request(`${planned.url}review.json`)).body).toContain("Through many dangers toils and snares");
+    const changes = Object.fromEntries([1, 2].map((n) => [n, { ticked: true, note: "Check this one" }]));
+    expect((await request(`${planned.url}choices`, { method: "PUT", body: JSON.stringify({ changes }) })).status).toBe(200);
+    const read = await call("read_review", { folder: planned.review });
+    expect(read.json().notes).toHaveLength(2);
+    expect(read.json().notes[0].set.copies.length).toBe(3);
+    expect(read.text).not.toContain("dangers");
   });
 });

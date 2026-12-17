@@ -1,13 +1,14 @@
 import path from "node:path";
 import { createI18n } from "@presenter-garage/core/i18n/core";
-import type { PresentationFile } from "@presenter-garage/core/lib/edit";
+import type { Edit, PresentationFile } from "@presenter-garage/core/lib/edit";
 import { fileNameKey } from "@presenter-garage/core/lib/edit-kinds/rename-presentation";
 import type { LineChange } from "@presenter-garage/core/lib/fixes";
 import type { StructureRequest } from "@presenter-garage/core/lib/structure";
 import type { PlannedFile } from "./plans";
 import { nameTakenBy, pathAfter } from "./path-change";
 import { playlistUses, readPresentationPlaylists } from "./playlists";
-import { isInside, UserError } from "./workspace";
+import { sha256 } from "./hash";
+import { isInside, readFoundFile, UserError } from "./workspace";
 
 /**
  * What a plan renaming presentations is refused for, beyond what the kind
@@ -52,6 +53,12 @@ export async function checkRenames(roots: readonly string[], files: readonly Pla
     return to === undefined ? [] : [{ file: file.path, to }];
   });
   if (renamed.length === 0) return;
+
+  // A copy kept by a marking is never renamed in the same plan: the set would be left with no unmarked copy.
+  const kept = new Set(files.flatMap((file) => file.edits.flatMap(({ edit }) => (edit.kind === "renamePresentation" && edit.keep ? [edit.keep.path] : []))));
+  for (const { file } of renamed) {
+    if (kept.has(file)) throw new UserError(`${file}, its name: it is the copy kept of a duplicate set this plan marks, so it is not renamed too. Nothing was planned.`);
+  }
 
   const targets = new Map<string, string>();
   for (const { file, to } of renamed) {
@@ -111,6 +118,27 @@ export function showReadable(root: string, file: string): void {
     `${path.relative(root, file) || path.basename(file)} is in a library whose ProPresenter folder, holding its playlists, is not the folder given ` +
       "(or its ProPresenter folder inside), so its playlists cannot be read; give the ProPresenter folder itself"
   );
+}
+
+/**
+ * Why a rename that marks a duplicate may not be written now, or undefined
+ * if it may: the copy kept, as its set was shown (`keep`), is no longer at
+ * its path or holds other bytes, as when it was changed, renamed, or marked
+ * by another review keeping this one. Asked just before the backups.
+ */
+export async function keptStill(edits: readonly Edit[]): Promise<string | undefined> {
+  for (const edit of edits) {
+    if (edit.kind !== "renamePresentation" || !edit.keep) continue;
+    const name = path.basename(edit.keep.path);
+    let now: string;
+    try {
+      now = sha256((await readFoundFile(edit.keep.path)).bytes);
+    } catch {
+      return `${name} is no longer there, or cannot be read`;
+    }
+    if (now !== edit.keep.sha256) return `${name} has changed`;
+  }
+  return undefined;
 }
 
 /** Playlist names as said: each quoted, joined with commas. */

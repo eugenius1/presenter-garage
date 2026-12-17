@@ -30,7 +30,7 @@ export interface MarkedCopy {
   groups?: { extra: string[]; missing: string[]; changed: string[]; order: boolean };
   /** For a `variant`: lines this copy has and the kept one has not, as first written, up to 20. */
   onlyHere?: string[];
-  /** Where the copy is not renamed because playlists play it: their names. */
+  /** The playlists that play it, where it is not renamed because they do, or already carries the mark: their names. */
   playlists?: string[];
   /** Where it is not renamed because its name already carries the mark. */
   alreadyMarked?: true;

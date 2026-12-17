@@ -10,6 +10,7 @@ import { songPath } from "../commands/source";
 import { findRules, libraryOf, loadRules } from "../rules";
 import { resolveInRoots, UserError } from "../workspace";
 import { readWhole, type OperationContext } from "./operation";
+import { readWithHash } from "../planning";
 
 /**
  * Renaming presentations as `plan_edits` takes it: one new name to a file,
@@ -35,8 +36,9 @@ export const MARK_DUPLICATES = z
 /**
  * What marking duplicates found, said beside the plan: how many sets and
  * copies; which copies were left because their name already carries the
- * mark, so one merely named that way is seen, and which because playlists
- * play them, by path in the workspace; and how many sets were left with no
+ * mark, so one merely named that way is seen, and which playlists play, by
+ * path in the workspace (a copy already marked among them, so the person
+ * does not delete it unaware); and how many sets were left with no
  * copy to rename, which the plan does not show.
  */
 export interface MarkedDuplicates {
@@ -99,11 +101,13 @@ export async function duplicatesMarked(
       const name = path.basename(file, path.extname(file));
       const playlists = [...new Set(copy.playlists.map((use) => use.playlist))];
       const role = file === keep ? "kept" : marked(name) ? "marked" : playlists.length > 0 ? "played" : "renamed";
-      return { file, name, role, shown: markedCopy(copy, name, libraryOf(root, file), role === "played" ? playlists : [], role === "marked") };
+      // A copy already marked keeps its playlists in sight too: the person deletes marked copies in ProPresenter.
+      const shownPlaylists = role === "played" || role === "marked" ? playlists : [];
+      return { file, name, role, shown: markedCopy(copy, name, libraryOf(root, file), shownPlaylists, role === "marked") };
     });
     for (const copy of copies) {
       if (copy.role === "marked") alreadyMarked.push(inRoot(copy.file));
-      if (copy.role === "played") inPlaylists.push({ path: inRoot(copy.file), playlists: copy.shown.playlists! });
+      if (copy.shown.playlists && copy.role !== "kept") inPlaylists.push({ path: inRoot(copy.file), playlists: copy.shown.playlists });
     }
     const renamed = copies.filter((copy) => copy.role === "renamed");
     // As for a rename asked for by name: a copy whose playlists cannot be read is never taken as unplayed.
@@ -114,10 +118,16 @@ export async function duplicatesMarked(
         throw new UserError(`The playlists could not be read (${(e as Error).message}), so which copies they play cannot be told. Nothing was planned.`);
       }
     }
-    if (renamed.length === 0) setsLeft++;
+    if (renamed.length === 0) {
+      setsLeft++;
+      continue;
+    }
+    // Each as compared: the copy kept checked again before any rename is written, each copy marked as it is planned.
+    const keepAs = { path: keep, sha256: (await readWithHash(keep)).sha256 };
     for (const copy of renamed) {
       const set: MarkedSet = { copies: copies.map((other) => (other === copy ? { ...other.shown, self: true as const } : other.shown)) };
-      requests.push({ path: copy.file, kind: "renamePresentation", name: `${prefix ?? ""}${copy.name}${suffix ?? ""}`, set });
+      const seen = (await readWithHash(copy.file)).sha256;
+      requests.push({ path: copy.file, kind: "renamePresentation", name: `${prefix ?? ""}${copy.name}${suffix ?? ""}`, set, keep: keepAs, seen });
     }
   }
   if (requests.length === 0) {

@@ -43,6 +43,7 @@ export function markedSetWords({ t, f, list }: I18n, q: (text: string) => string
     const said = { copy: copy(c), difference: difference(c) };
     if (c.likeness === "kept") return f(m.copyLine, said);
     if (c.self) return f(m.thisOne, said);
+    if (c.alreadyMarked && c.playlists?.length) return f(m.alreadyMarkedPlayed, { ...said, playlists: list(c.playlists.map(q)) });
     if (c.alreadyMarked) return f(m.alreadyMarked, said);
     if (c.playlists?.length) return f(c.playlists.length === 1 ? m.inPlaylist : m.inPlaylists, { ...said, playlists: list(c.playlists.map(q)) });
     return f(m.ownChange, said);

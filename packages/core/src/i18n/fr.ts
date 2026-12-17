@@ -508,6 +508,7 @@ export const fr: Dictionary = {
         inPlaylist:
           "une liste la joue désormais, et ProPresenter retrouve les chants d’une liste par leur chemin, donc elle n’a pas été renommée",
         playlistsUnread: "les listes n’ont pas pu être lues, on ne peut donc pas savoir si l’une la joue, et elle n’a pas été renommée",
+        keptChanged: "la copie du même chant gardée telle quelle n’est plus comme son ensemble l’a montrée, donc celle-ci n’a pas été marquée ; marquez-les à nouveau",
       },
       rangeRefusals: {
         malformed: "une plage de mise en forme y finit avant de commencer",
@@ -826,6 +827,8 @@ export const fr: Dictionary = {
       inPlaylist: "{copy}\u202f: {difference}\u202f; ne sera pas renommée\u202f: utilisée dans la liste {playlists}.",
       inPlaylists: "{copy}\u202f: {difference}\u202f; ne sera pas renommée\u202f: utilisée dans les listes {playlists}.",
       alreadyMarked: "{copy}\u202f: {difference}\u202f; porte déjà la marque, donc pas renommée à nouveau.",
+      alreadyMarkedPlayed:
+        "{copy}\u202f: {difference}\u202f; porte déjà la marque, donc pas renommée à nouveau, mais une liste l’utilise ({playlists})\u202f: ne la supprimez pas tant que c’est le cas.",
       linesOnlyHere: "Lignes seulement dans cette copie\u202f: {lines}.",
       layout: {
         spelling: "orthographe ou ponctuation",

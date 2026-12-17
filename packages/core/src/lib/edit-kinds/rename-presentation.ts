@@ -80,6 +80,7 @@ export const renamePresentation: StructureKind<PresentationRename> = {
       ...(inner !== undefined && { inner }),
       ...(request.set !== undefined && { set: request.set }),
       ...(request.exceptions?.length && { exceptions: [...request.exceptions] }),
+      ...(request.keep !== undefined && { keep: { ...request.keep } }),
     };
   },
 

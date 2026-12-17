@@ -193,6 +193,18 @@ describe("a file written at a new path", () => {
     expect(listed()).toEqual(["Old.pro"]);
   });
 
+  it("goes ahead where the disk cannot flush a folder at all", async () => {
+    const file = song("Old.pro", "before");
+    const open = fsp.open.bind(fsp);
+    vi.spyOn(fsp, "open").mockImplementation(async (p, ...rest) => {
+      const handle = await open(p, ...rest);
+      if (String(p) === songs) handle.sync = async () => Promise.reject(Object.assign(new Error("not here"), { code: "EINVAL" }));
+      return handle;
+    });
+    expect(await run(renamed(file, "New.pro"))).toMatchObject({ written: true });
+    expect(listed()).toEqual(["New.pro"]);
+  });
+
   it("refuses a new path outside the roots", async () => {
     const file = song("Old.pro", "before");
     const outside = { ...renamed(file, "New.pro"), to: path.join(tmp, "New.pro") };

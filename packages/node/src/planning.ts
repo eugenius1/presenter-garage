@@ -211,6 +211,10 @@ export async function planFiles(
     const { doc, raw } = open(real, read.bytes);
     // Refused before anything is planned in it: written in no database, and with nothing else.
     const renamed = renaming(real, wanted, read.database !== undefined);
+    // A copy marked as its set was compared: changed since, the comparison shown would describe another song.
+    if (wanted.structure.some((request) => request.kind === "renamePresentation" && request.seen !== undefined && request.seen !== read.sha256)) {
+      throw new UserError(`${real}, its name: it changed while its duplicates were compared, so what they would show is not what it holds. Mark them again. Nothing was planned.`);
+    }
     let fixes: LineFix[] = [];
     let changes: StructureChange[] = [];
     try {
@@ -257,9 +261,19 @@ export async function planFiles(
     n += edits.length;
   }
 
-  // Every new name free in its library, no two the same, and no playlist playing a song renamed.
+  // Every new name free in its library, no two the same, no copy kept renamed, and no playlist playing a song renamed.
   await checkRenames(roots, files);
   return files;
+}
+
+/**
+ * A change as the model may be told it: a marked copy's set without the
+ * lines only each copy has, which are lyrics, for the person's form and
+ * review page alone; its copies' names, libraries and group names stay.
+ */
+function withoutLyrics(change: PlannedChange): PlannedChange {
+  if (change.kind !== "renamePresentation" || !change.set) return change;
+  return { ...change, set: { copies: change.set.copies.map(({ onlyHere: _lyrics, ...copy }) => copy) } };
 }
 
 /**
@@ -284,7 +298,7 @@ export function planView(plan: Plan, root: string, made: "asked" | "workedOut" |
         changes.push(
           made === "again"
             ? // A restyle's source presentation is said, as every path, relative to the workspace's root.
-              lean({ ...change, ...(change.kind === "applyStyle" && change.from !== undefined && { from: inRoot(root, change.from) }), summary })
+              lean({ ...withoutLyrics(change), ...(change.kind === "applyStyle" && change.from !== undefined && { from: inRoot(root, change.from) }), summary })
             : { n, kind: change.kind, ...("slideIndex" in change && { slideIndex: change.slideIndex }), summary }
         );
         continue;

@@ -31,7 +31,9 @@ export type FileRefusal =
   /** To be renamed, and a playlist plays it now, as it did not when the plan was made: `detail` names the playlists. */
   | "inPlaylist"
   /** To be renamed, and the playlists could not be read just before writing, so whether one plays it cannot be told. */
-  | "playlistsUnread";
+  | "playlistsUnread"
+  /** A duplicate to be marked whose copy kept has changed, gone or been renamed since its set was shown: `detail` says which. */
+  | "keptChanged";
 
 export interface FileOutcome {
   path: string;

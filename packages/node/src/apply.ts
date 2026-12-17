@@ -9,7 +9,7 @@ import { databaseAt } from "./database";
 import { stageDatabaseEdits, type StagedDatabaseWrite } from "./database-write";
 import { backUpReplacements, backupFailed, openBackupDir, replaceBackedUp, sha256, type Replacement } from "./write";
 import { pathAfter } from "./path-change";
-import { playedNow, quoted } from "./renames";
+import { keptStill, playedNow, quoted } from "./renames";
 
 /**
  * Applying a plan: the only step that writes, and only the changes the
@@ -175,12 +175,18 @@ async function applyPlanNow(
       reason,
     }));
     // A file whose ticked edits rename it is written at its new path, the old one taken away once it reads back.
-    const written: Replacement[] = fixed
-      .filter((outcome) => outcome.bytes)
-      .map(({ path: p, bytes }) => {
-        const to = pathAfter(p, tickedEdits(planned.get(p)!, ticked));
-        return { path: p, original: originals.get(p)!, updated: bytes!, ...(to !== undefined && { to }) };
-      });
+    const written: Replacement[] = [];
+    for (const { path: p, bytes } of fixed.filter((outcome) => outcome.bytes)) {
+      const edits = tickedEdits(planned.get(p)!, ticked);
+      // A duplicate marked only while the copy kept is as its set was shown, so a set is never left with no unmarked copy.
+      const gone = await keptStill(edits);
+      if (gone !== undefined) {
+        Object.assign(onDiskFiles.find((file) => file.path === p)!, { reason: "keptChanged", detail: gone });
+        continue;
+      }
+      const to = pathAfter(p, edits);
+      written.push({ path: p, original: originals.get(p)!, updated: bytes!, ...(to !== undefined && { to }) });
+    }
     const replacements = await notPlayed(roots, written, onDiskFiles);
     const backedUp = replacements.length > 0 ? await backUpReplacements(roots, await openBackups(), replacements) : undefined;
     /** These files' outcomes from the writer's, matched by path. */

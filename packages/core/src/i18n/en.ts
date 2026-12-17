@@ -498,6 +498,7 @@ export const en = {
         inPlaylist:
           "a playlist plays it now, and ProPresenter finds a playlist's songs by their path, so it was not renamed",
         playlistsUnread: "the playlists could not be read, so whether one plays it cannot be told, and it was not renamed",
+        keptChanged: "the copy of the same song kept as it is is no longer as its set was shown, so this one was not marked; mark them again",
       },
       // Why a box's formatting cannot be moved with its text, said after `refusals.attributeRanges`.
       rangeRefusals: {
@@ -818,6 +819,8 @@ export const en = {
       inPlaylist: "{copy}: {difference}; won't be renamed: used in playlist {playlists}.",
       inPlaylists: "{copy}: {difference}; won't be renamed: used in playlists {playlists}.",
       alreadyMarked: "{copy}: {difference}; already carries the mark, so not renamed again.",
+      alreadyMarkedPlayed:
+        "{copy}: {difference}; already carries the mark, so not renamed again, but a playlist uses it ({playlists}): don't delete it until it doesn't.",
       linesOnlyHere: "Lines only in this copy: {lines}.",
       layout: {
         spelling: "spelling or punctuation",
