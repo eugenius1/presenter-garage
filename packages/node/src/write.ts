@@ -1,5 +1,3 @@
-import { randomBytes } from "node:crypto";
-import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { isInside, isUnmoved, UserError, readFoundFile } from "./workspace";
@@ -7,9 +5,11 @@ import { isInDatabase, DATABASE_READ_ONLY } from "./database";
 import { PRIVATE_DIR, syncDir } from "./backup-dir";
 import { nameTakenBy } from "./path-change";
 import { sha256 } from "./hash";
+import { createExclusive, errorDetail, type Made, notMine, removeMade, stagedBeside, stillMade, writeNew } from "./new-file";
 
 // Kept here for the write path's callers; an operation imports them from their own modules, never this one.
 export { sha256 } from "./hash";
+export { errorDetail } from "./new-file";
 export { appDataDir, defaultBackupDir, openBackupDir } from "./backup-dir";
 
 /**
@@ -134,121 +134,13 @@ export function backupPath(folder: string, roots: readonly string[], file: strin
   return path.join(folder, shared ? `${name} (${index + 1})` : name, path.relative(root, file));
 }
 
-/**
- * Write a new file, refusing to follow or replace anything already there, and
- * flush it. The mode is set outright rather than left to `open`, which the
- * umask would narrow: a replacement must keep the original's group-write.
- */
-async function writeNew(file: string, bytes: Uint8Array, mode: number, created?: () => void): Promise<FileIdentity> {
-  const flags = fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | (fsConstants.O_NOFOLLOW ?? 0);
-  const handle = await fs.open(file, flags, mode);
-  created?.();
-  try {
-    await handle.writeFile(bytes);
-    await handle.chmod(mode);
-    await handle.sync();
-    const { dev, ino } = await handle.stat({ bigint: true });
-    return { dev, ino };
-  } finally {
-    await handle.close();
-  }
-}
-
-/** Which file a path names, told from any other that may come to be at it: its disk and inode, read from the handle that made it. */
-type FileIdentity = { dev: bigint; ino: bigint };
-
-/** Whether `file` is still the very file `made` was read from, not another put at its path since. */
-async function stillMade(file: string, made: FileIdentity): Promise<boolean> {
-  const now = await fs.lstat(file, { bigint: true });
-  return now.dev === made.dev && now.ino === made.ino;
-}
-
 export const same = (a: Uint8Array, b: Uint8Array) => Buffer.compare(a, b) === 0;
-
-/**
- * A hidden name beside `file` to stage it under, so a listing caught
- * mid-write never shows it as a presentation: short, and not built from its
- * name, so a name as long as a disk takes can still be staged.
- */
-const stagedBeside = (file: string) => path.join(path.dirname(file), `.${randomBytes(6).toString("hex")}.garage-tmp`);
-
-/**
- * A file `createExclusive()` made and could not take away again: the error
- * it failed with, its `detail` naming each file left, by its name, for the
- * person to delete.
- */
-const leftBehind = (cause: unknown, left: readonly string[]) =>
-  Object.assign(new Error((cause as Error).message), {
-    code: (cause as NodeJS.ErrnoException).code,
-    detail: `${errorDetail(cause)}; ${left.map((file) => path.basename(file)).join(" and ")} left beside it and could not be taken away: delete it`,
-  });
 
 /** What flushing a folder fails with on a disk that cannot flush one (some network and FUSE disks), rather than one that failed to. */
 const NO_FOLDER_SYNC = new Set(["EINVAL", "ENOTSUP", "EOPNOTSUPP", "EPERM", "EISDIR", "EBADF", "ENOSYS"]);
 
-/** What `link()` fails with on a disk that has no hard links (FAT, exFAT) or will not make one here. */
-const NO_LINKS = new Set(["EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EXDEV"]);
-
-/**
- * Make `file` holding `bytes`, never over anything already at its path
- * (EEXIST). Staged under a hidden name and linked into place, which is one
- * step that refuses a taken name, so the file is never seen half-written,
- * even after a crash. On a disk with no hard links it is made in place
- * instead, exclusively, and taken away again if it cannot be written whole.
- */
-async function createExclusive(file: string, bytes: Uint8Array, mode: number): Promise<FileIdentity> {
-  const staged = stagedBeside(file);
-  let linked = false;
-  let made: FileIdentity | undefined;
-  let failure: unknown;
-  try {
-    made = await writeNew(staged, bytes, mode);
-    try {
-      await fs.link(staged, file);
-      linked = true;
-    } catch (e) {
-      if (!NO_LINKS.has((e as NodeJS.ErrnoException).code ?? "")) throw e;
-    }
-  } catch (e) {
-    failure = e;
-  }
-  try {
-    await fs.rm(staged, { force: true });
-  } catch (e) {
-    // Never a file left unsaid: the new one goes too, so the rename is not made, and what stays is named.
-    // Only while it is still the file linked: one put at its path since is somebody's, and not named for deleting.
-    const left = [staged];
-    if (linked && made) {
-      const mine = await stillMade(file, made).catch(() => undefined);
-      if (mine === undefined) left.push(file);
-      else if (mine) await fs.unlink(file).catch(() => left.push(file));
-    }
-    throw leftBehind(failure ?? e, left);
-  }
-  if (failure !== undefined) throw failure;
-  // A hard link is the staged file under a second name: the same inode.
-  if (linked && made) return made;
-  // Only a file this call made is taken away: never one whose name refused it (EEXIST).
-  let opened = false;
-  try {
-    return await writeNew(file, bytes, mode, () => (opened = true));
-  } catch (e) {
-    if (opened) {
-      try {
-        await fs.rm(file, { force: true });
-      } catch {
-        throw leftBehind(e, [file]);
-      }
-    }
-    throw e;
-  }
-}
-
-
 /** Backups hold somebody's songs: readable by them alone, whatever the folder above allows. */
 const PRIVATE_FILE = 0o600;
-
-export const errorDetail = (e: unknown) => (e as NodeJS.ErrnoException).code ?? (e as Error).message;
 
 /** Why the file can no longer be replaced as planned, or nothing if it still can. */
 async function stillPlanned(roots: readonly string[], r: Replacement): Promise<Pick<WriteOutcome, "reason" | "detail"> | undefined> {
@@ -416,7 +308,7 @@ async function relocateOne(roots: readonly string[], r: Replacement, to: string)
   } catch (e) {
     return { written: false, reason: "writeFailed", detail: errorDetail(e) };
   }
-  let made: FileIdentity;
+  let made: Made;
   try {
     const { mode } = await fs.stat(r.path);
     made = await createExclusive(to, r.updated, mode & 0o777);
@@ -426,22 +318,29 @@ async function relocateOne(roots: readonly string[], r: Replacement, to: string)
     return { written: false, reason: code === "EEXIST" ? "nameTaken" : "writeFailed", detail: (e as { detail?: string }).detail ?? errorDetail(e) };
   }
 
+  // Held open until the rename is settled, so no other file can take its inode while its path is looked at and unlinked.
+  try {
+    return await settleRename(roots, r, to, made);
+  } finally {
+    await made.handle.close().catch(() => undefined);
+  }
+}
+
+/** The rest of `relocateOne()`, once the new file is made, as `made`, and held open. */
+async function settleRename(roots: readonly string[], r: Replacement, to: string, made: Made): Promise<Pick<WriteOutcome, "written" | "renamedTo" | "reason" | "detail">> {
+  const dir = path.dirname(to);
   /**
    * The new file taken away again, the old one left as it was; said if even that fails, so two copies are never left unsaid.
-   * Only while the file at the new path is still the one this rename made: one put there since, by another writer, is
-   * somebody's and stays. (Between that look and the unlink is an instant nothing on such a disk can close.)
+   * Only while the file at the new path is still the one this rename made (`removeMade()`): one put there since, by another
+   * writer, is somebody's and stays. (Between that look and the unlink is an instant nothing on such a disk can close.)
    */
   const undo = async (outcome: Pick<WriteOutcome, "reason" | "detail">): Promise<Pick<WriteOutcome, "written" | "reason" | "detail">> => {
     const said = (left: string) => ({ written: false, ...outcome, detail: [outcome.detail, left].filter(Boolean).join("; ") });
-    try {
-      if (!(await stillMade(to, made))) return said(`${path.basename(to)} is no longer the file this rename made, so it is left as it is`);
-      await fs.unlink(to);
-      await syncDir(dir).catch(() => undefined);
-      return { written: false, ...outcome };
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === "ENOENT") return { written: false, ...outcome };
-      return said(`${path.basename(to)} is left beside it and could not be taken away (${errorDetail(e)}): delete it`);
-    }
+    const removed = await removeMade(to, made);
+    if (removed.kind === "others") return said(notMine(to));
+    if (removed.kind === "left") return said(`${path.basename(to)} is left beside it and could not be taken away (${removed.why}): delete it`);
+    await syncDir(dir).catch(() => undefined);
+    return { written: false, ...outcome };
   };
 
   try {
@@ -464,6 +363,10 @@ async function relocateOne(roots: readonly string[], r: Replacement, to: string)
   // And the copy kept, at the last moment too: removed or marked meanwhile, this rename would leave its set no unmarked copy.
   const kept = r.keep && (await keptChange(r.keep));
   if (kept) return await undo({ reason: "keptChanged", detail: kept });
+  // And the new file, last of all: moved or replaced since it was read back, the old one would go for a copy no longer there.
+  const mine = await stillMade(to, made).catch((e: unknown) => errorDetail(e));
+  if (mine === false) return { written: false, reason: "writeFailed", detail: notMine(to) };
+  if (mine !== true) return await undo({ reason: "writeFailed", detail: mine });
   try {
     await fs.unlink(r.path);
   } catch (e) {

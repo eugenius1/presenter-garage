@@ -170,10 +170,10 @@ describe("a file written at a new path", () => {
       if (String(p).endsWith("New.pro")) handle.writeFile = async () => Promise.reject(Object.assign(new Error("full"), { code: "ENOSPC" }));
       return handle;
     });
-    const rm = fsp.rm.bind(fsp);
-    vi.spyOn(fsp, "rm").mockImplementation(async (p, options) => {
+    const unlink = fsp.unlink.bind(fsp);
+    vi.spyOn(fsp, "unlink").mockImplementation(async (p) => {
       if (String(p).endsWith("New.pro")) throw Object.assign(new Error("denied"), { code: "EACCES" });
-      return rm(p, options);
+      return unlink(p);
     });
     expect(await run(renamed(file, "New.pro"))).toMatchObject({
       written: false,
@@ -221,21 +221,68 @@ describe("a file written at a new path", () => {
     expect(listed()).toEqual(["New.pro"]);
   });
 
+  /** Put another file at `to`, made while the one there still exists and renamed over it, so it is another inode. */
+  const replaceAt = (to: string, content: string) => {
+    const before = fs.statSync(to).ino;
+    const other = path.join(songs, ".other");
+    fs.writeFileSync(other, content);
+    fs.renameSync(other, to);
+    expect(fs.statSync(to).ino).not.toBe(before);
+  };
+
   it("leaves a file put at the new path by somebody else, never taking it for its own", async () => {
     const file = song("Old.pro", "before");
     const kept = song("Kept.pro", "kept");
     const to = path.join(songs, "New.pro");
     const lstat = fsp.lstat.bind(fsp);
     vi.spyOn(fsp, "lstat").mockImplementation(async (p, ...rest) => {
-      if (String(p) === to && fs.readFileSync(to, "utf8") === "renamed") {
-        fs.rmSync(to);
-        fs.writeFileSync(to, "somebody else's song");
-      }
+      if (String(p) === to && fs.existsSync(to) && fs.readFileSync(to, "utf8") === "renamed") replaceAt(to, "somebody else's song");
       return lstat(p, ...(rest as [])) as never;
     });
     const outcome = await run({ ...renamed(file, "New.pro"), keep: { path: kept, sha256: sha256(bytes("other")) } });
     expect(outcome).toMatchObject({ written: false, reason: "keptChanged" });
     expect(outcome.detail).toBe("Kept.pro has changed; New.pro is no longer the file this rename made, so it is left as it is");
+    expect(fs.readFileSync(to, "utf8")).toBe("somebody else's song");
+    expect(fs.readFileSync(file, "utf8")).toBe("before");
+  });
+
+  it("keeps the old file when the new one is replaced after it was read back", async () => {
+    const file = song("Old.pro", "before");
+    const to = path.join(songs, "New.pro");
+    const lstat = fsp.lstat.bind(fsp);
+    vi.spyOn(fsp, "lstat").mockImplementation(async (p, ...rest) => {
+      if (String(p) === to && fs.existsSync(to) && fs.readFileSync(to, "utf8") === "renamed") replaceAt(to, "somebody else's song");
+      return lstat(p, ...(rest as [])) as never;
+    });
+    expect(await run(renamed(file, "New.pro"))).toMatchObject({
+      written: false,
+      reason: "writeFailed",
+      detail: "New.pro is no longer the file this rename made, so it is left as it is",
+    });
+    expect(fs.readFileSync(to, "utf8")).toBe("somebody else's song");
+    expect(fs.readFileSync(file, "utf8")).toBe("before");
+  });
+
+  it("leaves a file put at the new path by somebody else on a disk with no hard links, when its own write fails", async () => {
+    const file = song("Old.pro", "before");
+    const to = path.join(songs, "New.pro");
+    vi.spyOn(fsp, "link").mockRejectedValue(Object.assign(new Error("no links"), { code: "EPERM" }));
+    const open = fsp.open.bind(fsp);
+    vi.spyOn(fsp, "open").mockImplementation(async (p, ...rest) => {
+      const handle = await open(p, ...rest);
+      if (String(p) === to) {
+        handle.writeFile = async () => {
+          replaceAt(to, "somebody else's song");
+          throw Object.assign(new Error("full"), { code: "ENOSPC" });
+        };
+      }
+      return handle;
+    });
+    expect(await run(renamed(file, "New.pro"))).toMatchObject({
+      written: false,
+      reason: "writeFailed",
+      detail: "ENOSPC; New.pro is no longer the file this rename made, so it is left as it is",
+    });
     expect(fs.readFileSync(to, "utf8")).toBe("somebody else's song");
     expect(fs.readFileSync(file, "utf8")).toBe("before");
   });

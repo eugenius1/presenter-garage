@@ -74,7 +74,13 @@ describe("the write path", () => {
     expect(code(path.join(SRC, "write.ts")).match(/\brelocateOne\s*\(/g)).toHaveLength(2);
     // The new path worked out once: for the writer in apply.ts and the planner's refusals in renames.ts.
     expect(calling(/\bpathAfter\s*\(/)).toEqual(["packages/node/src/apply.ts", "packages/node/src/path-change.ts", "packages/node/src/renames.ts"]);
-    // Nothing else removes, renames or links a file: review.ts and rules.ts only their own, a review folder's and a team's rules.json.
-    expect(calling(/\b(?:fs|fsp)\.(?:unlink|rename|link)\s*\(/)).toEqual(["packages/node/src/review.ts", "packages/node/src/rules.ts", "packages/node/src/write.ts"]);
+    // Nothing else removes, renames or links a file: new-file.ts only a file the write itself made (`removeMade()`), review.ts and
+    // rules.ts only their own, a review folder's and a team's rules.json.
+    expect(calling(/\b(?:fs|fsp)\.(?:unlink|rename|link)\s*\(/)).toEqual([
+      "packages/node/src/new-file.ts",
+      "packages/node/src/review.ts",
+      "packages/node/src/rules.ts",
+      "packages/node/src/write.ts",
+    ]);
   });
 });

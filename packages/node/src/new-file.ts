@@ -1,0 +1,167 @@
+import { randomBytes } from "node:crypto";
+import { constants as fsConstants } from "node:fs";
+import fs, { type FileHandle } from "node:fs/promises";
+import path from "node:path";
+
+/**
+ * Making a file on disk that was not there, the way the write path needs
+ * it: never over anything at its path, never seen half-written, and taken
+ * away again, when a step after fails, only while it is still the file this
+ * run made (`Made`, `removeMade()`), never one another writer put there.
+ */
+
+export const errorDetail = (e: unknown) => (e as NodeJS.ErrnoException).code ?? (e as Error).message;
+
+/**
+ * Write a new file, refusing to follow or replace anything already there, and
+ * flush it. The mode is set outright rather than left to `open`, which the
+ * umask would narrow: a replacement must keep the original's group-write.
+ */
+export async function writeNew(file: string, bytes: Uint8Array, mode: number): Promise<void> {
+  let made: Made | undefined;
+  try {
+    await writeNewOpen(file, bytes, mode, (m) => (made = m));
+  } finally {
+    await made?.handle.close();
+  }
+}
+
+/**
+ * A file this run made and still holds open: which it is, by disk and inode,
+ * read from the handle that made it, and that handle, kept open so the inode
+ * cannot be given to another file, however the path changes, until it is
+ * closed (after any look at the path and unlink that relies on it).
+ */
+export type Made = { dev: bigint; ino: bigint; handle: FileHandle };
+
+/**
+ * `writeNew()`, leaving the file open: `opened` is handed it the moment it
+ * exists, before a byte is written, and the caller closes its handle, whether
+ * the write then succeeds or fails.
+ */
+async function writeNewOpen(file: string, bytes: Uint8Array, mode: number, opened: (made: Made) => void): Promise<Made> {
+  const flags = fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | (fsConstants.O_NOFOLLOW ?? 0);
+  const handle = await fs.open(file, flags, mode);
+  let made: Made = { dev: -1n, ino: -1n, handle };
+  try {
+    const { dev, ino } = await handle.stat({ bigint: true });
+    made = { dev, ino, handle };
+  } finally {
+    opened(made);
+  }
+  await handle.writeFile(bytes);
+  await handle.chmod(mode);
+  await handle.sync();
+  return made;
+}
+
+/** Whether `file` is still the very file `made` is, not another put at its path since. */
+export async function stillMade(file: string, made: Made): Promise<boolean> {
+  const now = await fs.lstat(file, { bigint: true });
+  return now.dev === made.dev && now.ino === made.ino;
+}
+
+/** Said of a file at a path this run made, found to be another's now and so left alone. */
+export const notMine = (file: string) => `${path.basename(file)} is no longer the file this rename made, so it is left as it is`;
+
+/**
+ * A hidden name beside `file` to stage it under, so a listing caught
+ * mid-write never shows it as a presentation: short, and not built from its
+ * name, so a name as long as a disk takes can still be staged.
+ */
+export const stagedBeside = (file: string) => path.join(path.dirname(file), `.${randomBytes(6).toString("hex")}.garage-tmp`);
+
+/**
+ * A file `createExclusive()` made and could not take away again: the error
+ * it failed with, its `detail` naming each file left, by its name, for the
+ * person to delete.
+ */
+const leftBehind = (cause: unknown, left: readonly string[], others: readonly string[] = []) =>
+  Object.assign(new Error((cause as Error).message), {
+    code: (cause as NodeJS.ErrnoException).code,
+    detail: [
+      errorDetail(cause),
+      ...(left.length ? [`${left.map((file) => path.basename(file)).join(" and ")} left beside it and could not be taken away: delete it`] : []),
+      ...others.map(notMine),
+    ].join("; "),
+  });
+
+/**
+ * Take away `file`, which this run made as `made`, only while it is still
+ * that file: "removed", "others" where another file is at its path now (left
+ * as it is), or "left" where it could not be taken away or told, with why.
+ */
+export async function removeMade(file: string, made: Made): Promise<{ kind: "removed" | "others" } | { kind: "left"; why: string }> {
+  // Made, but which file it is could not be read: it cannot be told from another, so it is named, never taken.
+  if (made.ino < 0n) return { kind: "left", why: "not identified" };
+  try {
+    if (!(await stillMade(file, made))) return { kind: "others" };
+    await fs.unlink(file);
+    return { kind: "removed" };
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "ENOENT" ? { kind: "removed" } : { kind: "left", why: errorDetail(e) };
+  }
+}
+
+/** What `link()` fails with on a disk that has no hard links (FAT, exFAT) or will not make one here. */
+const NO_LINKS = new Set(["EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EXDEV"]);
+
+/**
+ * Make `file` holding `bytes`, never over anything already at its path
+ * (EEXIST). Staged under a hidden name and linked into place, which is one
+ * step that refuses a taken name, so the file is never seen half-written,
+ * even after a crash. On a disk with no hard links it is made in place
+ * instead, exclusively, and taken away again if it cannot be written whole.
+ */
+export async function createExclusive(file: string, bytes: Uint8Array, mode: number): Promise<Made> {
+  const staged = stagedBeside(file);
+  let linked = false;
+  let made: Made | undefined;
+  let failure: unknown;
+  try {
+    await writeNewOpen(staged, bytes, mode, (m) => (made = m));
+    try {
+      await fs.link(staged, file);
+      linked = true;
+    } catch (e) {
+      if (!NO_LINKS.has((e as NodeJS.ErrnoException).code ?? "")) throw e;
+    }
+  } catch (e) {
+    failure = e;
+  }
+  const close = async (m: Made | undefined) => m?.handle.close().catch(() => undefined);
+  try {
+    await fs.rm(staged, { force: true });
+  } catch (e) {
+    // Never a file left unsaid: the new one goes too, so the rename is not made, and what stays is named; but only while
+    // it is still the file linked, one put at its path since being somebody's.
+    const left = [staged];
+    const others: string[] = [];
+    if (linked && made) {
+      const { kind } = await removeMade(file, made);
+      if (kind === "left") left.push(file);
+      if (kind === "others") others.push(file);
+    }
+    await close(made);
+    throw leftBehind(failure ?? e, left, others);
+  }
+  if (failure !== undefined) {
+    await close(made);
+    throw failure;
+  }
+  // A hard link is the staged file under a second name: the same inode, held by the same handle.
+  if (linked && made) return made;
+  await close(made);
+  // Only a file this call made is taken away: never one whose name refused it (EEXIST), nor one put at its path since.
+  let opened: Made | undefined;
+  try {
+    return await writeNewOpen(file, bytes, mode, (m) => (opened = m));
+  } catch (e) {
+    if (opened) {
+      const { kind } = await removeMade(file, opened);
+      await close(opened);
+      if (kind !== "removed") throw leftBehind(e, kind === "left" ? [file] : [], kind === "others" ? [file] : []);
+    }
+    throw e;
+  }
+}

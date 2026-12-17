@@ -740,7 +740,7 @@ seven:
 - **`node`** (`@presenter-garage/node`, private): the workspace on disk, for
   whatever runs under Node — `workspace.ts` to find and read files without
   leaving the configured folders, `write.ts` to back them up and replace them (or, renamed, write them at
-their new path, `path-change.ts` saying which, `renames.ts` what is refused),
+their new path, `path-change.ts` saying which, `renames.ts` what is refused, `new-file.ts` making the new file),
   `database.ts` to read a ProPresenter 22 workspace as though it were those
   files, `session.ts` to hold the one workspace a surface has open (its
   kind, Cloud status and backup folder, what a page is shown of it, and the
@@ -967,7 +967,7 @@ nothing to install. npm packs only what is inside the package, so
 test holds equal. It touches the disk only through `packages/node`.
 In `workspace.ts` there, every path a tool is given is resolved with `realpath`
 before it is compared with the configured folders, and nothing opens a file
-for writing; `write.ts` is the only code that does, apart from `rules.ts`
+for writing; `write.ts` is the only code that does (the new files it makes through `new-file.ts`), apart from `rules.ts`
 writing a team's `rules.json` beside its `RULES.md` or in the rules folder, `commands/out-folder.ts`
 writing a command's results into its `out` folder, `review.ts` keeping a
 review folder's choices and runs up to date (made by `out-folder.ts`, and

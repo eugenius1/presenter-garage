@@ -47,8 +47,12 @@ is there, a song saved under it meanwhile included.
   duplicate (`keptChange()`), and only then removes the old one, flushing
   the folder again. If any step after the new file exists fails, the new
   file is removed again, but only while it is still the file this rename
-  made, by its disk and inode (`stillMade()`): one another writer put at
-  that path meanwhile is theirs and stays, and the outcome says so. The old
+  made, by its disk and inode (`stillMade()`), the handle that made it held
+  open until the rename is settled so its inode cannot pass to another
+  file: one another writer put at that path meanwhile is theirs and stays,
+  and the outcome says so. The same look comes last before the old file
+  goes, so it never goes for a new one moved or replaced since it was read
+  back. The old
   one is left as it was; if the new one will not go, or a staged or
   half-written file will not go, the outcome names the file to delete, and
   both names are then left without a crash. Otherwise only a crash (or
@@ -128,8 +132,11 @@ where Node cannot open a folder to flush it, `syncDir()` does nothing and
 no outcome says `notFlushed`: NTFS journals its metadata in order, the new
 link logged before the old name's removal, so a crash leaves both names,
 or one, never neither, and saying `notFlushed` on every Windows rename
-would be noise. A FAT or exFAT disk on Windows has no such journal, and is
-the gap this leaves. Nothing here locks a folder of `.pro` files against a second
+would be noise. A FAT or exFAT disk on Windows has no such journal, and
+Node cannot cheaply tell one from NTFS, so there that risk goes unreported.
+On a disk with no hard links the new file is written in place, so a crash
+while it is written can leave it half-written beside the old one, which is
+untouched: the old one is the copy to keep, and the backup holds it too. Nothing here locks a folder of `.pro` files against a second
 server: two writing into one workspace each check the file, and the copy
 kept, at the last moment, and only the instant between that check and the
 unlink is unguarded, as it is for every write into such a folder; nothing
