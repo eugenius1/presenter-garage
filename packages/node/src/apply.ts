@@ -185,7 +185,9 @@ async function applyPlanNow(
         continue;
       }
       const to = pathAfter(p, edits);
-      written.push({ path: p, original: originals.get(p)!, updated: bytes!, ...(to !== undefined && { to }) });
+      // Checked again by the writer, just before the old file goes.
+      const kept = edits.flatMap((edit) => (edit.kind === "renamePresentation" && edit.keep ? [edit.keep] : []))[0];
+      written.push({ path: p, original: originals.get(p)!, updated: bytes!, ...(to !== undefined && { to }), ...(kept && { keep: kept }) });
     }
     const replacements = await notPlayed(roots, written, onDiskFiles);
     const backedUp = replacements.length > 0 ? await backUpReplacements(roots, await openBackups(), replacements) : undefined;

@@ -236,6 +236,20 @@ describe("renaming a presentation through the MCP server", () => {
     expect(marked.text).toMatch(/The playlists could not be read \((Amazing Grace 2|Grace copy)\.pro is in a library whose ProPresenter folder/);
   });
 
+  it("reads the playlists of the song's own ProPresenter folder where the folder given holds playlists too", async () => {
+    writePlaylists(dir, { Elsewhere: [] });
+    writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Other.pro", recordedAt: show }] });
+    // Backups never go inside the folder given, which here holds them.
+    backups = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-mcp-rename-backups-")));
+    try {
+      const call = await server({ root: dir });
+      const refused = await call("plan_edits", { files: [{ path: "ProPresenter/Libraries/Default/Other.pro", renamePresentations: [{ name: "Something Else" }] }] });
+      expect(refused.text).toMatch(/a playlist plays it \(“Sunday”\)/);
+    } finally {
+      fs.rmSync(backups, { recursive: true, force: true });
+    }
+  });
+
   it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("refuses a rename when the playlists' folder cannot be looked into, rather than taking it as empty", async () => {
     const playlists = path.join(show, "Playlists");
     fs.mkdirSync(playlists);
@@ -356,10 +370,13 @@ describe("marking duplicates through the MCP server", () => {
     expect(listed()).toEqual(["Amazing Grace.pro", "Other.pro", "zz delete - Amazing Grace 2.pro", "zz delete - Grace copy.pro"]);
   });
 
-  it("refuses a plan renaming the copy it keeps", async () => {
+  it("refuses a plan renaming or editing the copy it keeps", async () => {
     const call = await server();
-    const refused = await call("plan_edits", { ...MARK, files: [{ path: "Libraries/Default/Amazing Grace.pro", renamePresentations: [{ name: "Grace" }] }] });
-    expect(refused.text).toMatch(/Amazing Grace\.pro, its name: it is the copy kept of a duplicate set this plan marks/);
+    const keptAt = "Libraries/Default/Amazing Grace.pro";
+    const renamed = await call("plan_edits", { ...MARK, files: [{ path: keptAt, renamePresentations: [{ name: "Grace" }] }] });
+    expect(renamed.text).toMatch(/Amazing Grace\.pro: it is the copy kept of a duplicate set this plan marks, so it is not changed in the same plan/);
+    const edited = await call("plan_edits", { ...MARK, files: [{ path: keptAt, removeSlides: [{ slideIndex: 0 }] }] });
+    expect(edited.text).toMatch(/Amazing Grace\.pro: it is the copy kept of a duplicate set this plan marks, so it is not changed in the same plan/);
   });
 
   it("still shows the playlists of a copy already marked, so it is not deleted unaware", async () => {
@@ -376,6 +393,13 @@ describe("marking duplicates through the MCP server", () => {
     await call("apply_edits", { planId: planned.planId });
     const [box] = Object.values(form(asked[0]).requestedSchema.properties);
     expect(box.description).toContain("already carries the mark, so not renamed again, but a playlist uses it (“Sunday”): don't delete it until it doesn't.");
+  });
+
+  it("refuses keeping a copy that already carries the mark, which would leave none unmarked", async () => {
+    fs.renameSync(at("Grace copy"), at("zz delete - Grace copy"));
+    const call = await server();
+    const refused = await call("plan_edits", { markDuplicates: { keep: ["Libraries/Default/zz delete - Grace copy.pro"], prefix: "zz delete - " } });
+    expect(refused.text).toMatch(/zz delete - Grace copy\.pro already carries the mark, so keeping it would leave its set with every copy marked/);
   });
 
   it("names the copies left because their name already carries the mark", async () => {

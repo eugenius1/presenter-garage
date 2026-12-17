@@ -7,6 +7,7 @@ import { documentAt, isEdit, registeredWorkspaces, databaseAt } from "../databas
 import { olderActive, type RecordedWorkspace } from "../recorded-workspaces";
 import { unknownMacros, type RuleSet } from "@presenter-garage/core/lib/rules";
 import { libraryOf, rulesConfiguration, runnableRules, unusableStyles } from "../rules";
+import { sha256 } from "../hash";
 import { fileEdited, nameKey, songOf, type Edited, type Song, type SongRules } from "./song";
 
 /**
@@ -76,6 +77,8 @@ export interface Source {
    * comparison ranks neither side by it.
    */
   notRun?: string[];
+  /** Each song's hash, by its `file`, when `hashes` asked for them. */
+  hashes?: Map<string, string>;
 }
 
 /** Rules naming a macro ProPresenter's list lacks: the whole read's problem, not one song's. */
@@ -131,6 +134,12 @@ export interface ReadOptions {
    * against its whole workspace's configured lists.
    */
   within?: string;
+  /**
+   * Keep the SHA-256 of the bytes each song was read from, by its `file`,
+   * as `readWithHash()` gives it: for a caller that must later tell
+   * whether a file still holds what it compared (`duplicatesMarked()`).
+   */
+  hashes?: true;
 }
 
 export async function readSource(spec: SourceSpec, options: ReadOptions = {}): Promise<Source> {
@@ -170,6 +179,7 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
     }
   };
   const songs: Song[] = [];
+  const hashes = options.hashes ? new Map<string, string>() : undefined;
   const failures: SongFailure[] = [];
   let upgradedAt: string | undefined;
   const undated: Song[] = [];
@@ -211,6 +221,8 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
       const rules: SongRules | undefined = options.rules && { set: options.rules, config, library };
       const song = songOf(relative, opened.raw, opened.doc, edited, rules);
       songs.push(song);
+      // Of the very bytes the song was made from: a hash taken after would describe whatever was saved since.
+      if (hashes) hashes.set(song.file, found.converted ? (found.sha256 ?? "") : sha256(found.bytes));
       if (edited.source === "none") undated.push(song);
     } catch (e) {
       // Rules that name a macro the list lacks, or a style there is none of, are wrong for every song, not one: the whole read stops.
@@ -236,6 +248,7 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
     upgradedAt,
     legacy,
     ruleNotes,
+    ...(hashes && { hashes }),
     ...(options.rules && options.unusableStyles === "note" && { notRun: notRunHere(options.rules, styleProblems) }),
   };
 }

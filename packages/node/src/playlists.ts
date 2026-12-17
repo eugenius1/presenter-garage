@@ -5,7 +5,7 @@ import { DecodeError, enumLabel, type RawDoc } from "@presenter-garage/core/lib/
 import { LOCAL_ROOT, rawChildren, rawItems } from "@presenter-garage/core/lib/model";
 import { decodePlaylistsDocument } from "@presenter-garage/core/lib/playlists";
 import { documentAt } from "./database";
-import { findPlaylists, isInside, readWorkspaceFile, UserError } from "./workspace";
+import { findEveryPlaylists, findPlaylists, isInside, readWorkspaceFile, UserError } from "./workspace";
 
 /**
  * ProPresenter's presentation playlists, the services built from songs,
@@ -152,6 +152,18 @@ export async function readPresentationPlaylists(root: string, file?: string) {
   const playlists = playlistTree(decoded.root_node, showFolder);
   await markMissing(root, playlists);
   return { path: real, bytes, converted, decoded, playlists };
+}
+
+/**
+ * The presentation playlists of every ProPresenter folder in `root`, the
+ * root's and its `ProPresenter` folder's, as one list: for a check that must
+ * miss none (`playedNow()`), where only the first would otherwise be read.
+ * Throws where any cannot be looked at or read.
+ */
+export async function readEveryPresentationPlaylists(root: string): Promise<Playlist[]> {
+  const playlists: Playlist[] = [];
+  for (const file of await findEveryPlaylists([root])) playlists.push(...((await readPresentationPlaylists(root, file))?.playlists ?? []));
+  return playlists;
 }
 
 /**

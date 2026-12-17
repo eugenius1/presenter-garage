@@ -314,21 +314,47 @@ function showFolders(roots: readonly string[]): string[] {
 
 /**
  * A file ProPresenter keeps at a fixed place in its folder, e.g.
- * `Playlists/Media`; undefined only where it is not there. A place that
- * cannot be looked at (`EACCES`, say) throws: nothing there is not the same
- * as nothing seen, and a rename trusts the difference.
+ * `Playlists/Media`: the first ProPresenter folder under the roots that
+ * holds one, undefined only where none does. A place that cannot be looked
+ * at (`EACCES`, say) is passed over for the next; where none holds one, it
+ * throws, since nothing there is not the same as nothing seen.
  */
 async function findShowFile(roots: readonly string[], ...segments: string[]): Promise<string | undefined> {
+  let unseen: unknown;
   for (const folder of showFolders(roots)) {
     const candidate = path.join(folder, ...segments);
-    if (await documentAt(candidate)) return candidate;
-    const stat = await fs.stat(candidate).catch((e: NodeJS.ErrnoException) => {
-      if (e.code === "ENOENT" || e.code === "ENOTDIR") return undefined;
-      throw e;
-    });
-    if (stat?.isFile()) return candidate;
+    try {
+      if (await isShowFile(candidate)) return candidate;
+    } catch (e) {
+      unseen ??= e;
+    }
   }
+  if (unseen !== undefined) throw unseen;
   return undefined;
+}
+
+/**
+ * Every ProPresenter folder's file at `segments` under the roots, for a
+ * check that must miss none, where a root holds a ProPresenter folder of its
+ * own as well. Throws where any place cannot be looked at.
+ */
+async function everyShowFile(roots: readonly string[], ...segments: string[]): Promise<string[]> {
+  const found: string[] = [];
+  for (const folder of showFolders(roots)) {
+    const candidate = path.join(folder, ...segments);
+    if (await isShowFile(candidate)) found.push(candidate);
+  }
+  return found;
+}
+
+/** Whether a file, or a database's document, is at `candidate`; throws where that cannot be told. */
+async function isShowFile(candidate: string): Promise<boolean> {
+  if (await documentAt(candidate)) return true;
+  const stat = await fs.stat(candidate).catch((e: NodeJS.ErrnoException) => {
+    if (e.code === "ENOENT" || e.code === "ENOTDIR") return undefined;
+    throw e;
+  });
+  return stat?.isFile() === true;
 }
 
 /** The media bin, `Playlists/Media` inside the ProPresenter folder. */
@@ -339,6 +365,11 @@ export function findMediaBin(roots: readonly string[]): Promise<string | undefin
 /** The presentation playlists, `Playlists/Library` inside the ProPresenter folder. */
 export function findPlaylists(roots: readonly string[]): Promise<string | undefined> {
   return findShowFile(roots, "Playlists", "Library");
+}
+
+/** Every ProPresenter folder's presentation playlists under the roots (`everyShowFile()`). */
+export function findEveryPlaylists(roots: readonly string[]): Promise<string[]> {
+  return everyShowFile(roots, "Playlists", "Library");
 }
 
 /**

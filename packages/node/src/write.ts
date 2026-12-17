@@ -6,6 +6,7 @@ import { isInside, isUnmoved, UserError, readFoundFile } from "./workspace";
 import { isInDatabase, DATABASE_READ_ONLY } from "./database";
 import { PRIVATE_DIR, syncDir } from "./backup-dir";
 import { nameTakenBy } from "./path-change";
+import { sha256 } from "./hash";
 
 // Kept here for the write path's callers; an operation imports them from their own modules, never this one.
 export { sha256 } from "./hash";
@@ -49,6 +50,8 @@ export interface Replacement {
   updated: Uint8Array;
   /** Where the file goes instead, when its path changes (`pathAfter()`): inside the roots, a name its folder does not hold. */
   to?: string;
+  /** For a rename marking a duplicate: the copy kept, as its set was shown, checked again just before the old file goes (`keptChange()`). */
+  keep?: { path: string; sha256: string };
 }
 
 /**
@@ -62,8 +65,9 @@ export interface Replacement {
  * - `readBackFailed`: the file on disk does not hold what was written. The backup has the original.
  * - `nameTaken`: the name a file was to be renamed to is taken in its folder now.
  * - `notRemoved`: the file was made at its new path, and the old one would not go, so the new one went instead.
+ * - `keptChanged`: a duplicate was to be marked, and the copy kept of its set is no longer as the set was shown.
  */
-export type WriteRefusal = "stale" | "moved" | "backupFailed" | "writeFailed" | "readBackFailed" | "nameTaken" | "notRemoved";
+export type WriteRefusal = "stale" | "moved" | "backupFailed" | "writeFailed" | "readBackFailed" | "nameTaken" | "notRemoved" | "keptChanged";
 
 export interface WriteOutcome {
   path: string;
@@ -426,6 +430,9 @@ async function relocateOne(roots: readonly string[], r: Replacement, to: string)
   }
   const late = await stillPlanned(roots, r);
   if (late) return await undo(late);
+  // And the copy kept, at the last moment too: removed or marked meanwhile, this rename would leave its set no unmarked copy.
+  const kept = r.keep && (await keptChange(r.keep));
+  if (kept) return await undo({ reason: "keptChanged", detail: kept });
   try {
     await fs.unlink(r.path);
   } catch (e) {
@@ -434,4 +441,21 @@ async function relocateOne(roots: readonly string[], r: Replacement, to: string)
   // Best effort, as for a replacement: both entries are already as they should be.
   await syncDir(path.dirname(r.path)).catch(() => undefined);
   return { written: true, renamedTo: to };
+}
+
+/**
+ * Why the copy kept of a duplicate set is no longer as the set was shown, or
+ * undefined while it is: gone from its path (renamed, say, or marked by
+ * another review keeping this one), unreadable, or holding other bytes.
+ * Named by its file name alone, which is in the marked copy's library.
+ */
+export async function keptChange(keep: { path: string; sha256: string }): Promise<string | undefined> {
+  const name = path.basename(keep.path);
+  let now: string;
+  try {
+    now = sha256((await readFoundFile(keep.path)).bytes);
+  } catch {
+    return `${name} is no longer there, or cannot be read`;
+  }
+  return now === keep.sha256 ? undefined : `${name} has changed`;
 }

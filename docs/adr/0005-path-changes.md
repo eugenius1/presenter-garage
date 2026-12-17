@@ -42,7 +42,8 @@ is there, a song saved under it meanwhile included.
   whole; the staged name is short and its own, so a name as long as the
   disk takes can be staged), reads it back, flushes its folder (a flush
   that fails is a step that fails, unless the disk cannot flush a folder at
-  all), checks the old file once more, and only then removes the old one.
+  all), checks the old file once more, and the copy kept when the rename
+  marks a duplicate (`keptChange()`), and only then removes the old one.
   If any step after the new file exists fails, the new file is removed
   again and the old one is left as it was; if even that fails, or a staged
   or half-written file will not go, the outcome names the file to delete. Only a crash
@@ -59,7 +60,10 @@ is there, a song saved under it meanwhile included.
   composition alone (ProPresenter itself does that), a name the library
   holds however cased or composed, two renames to one name, a rename beside
   any other change to the same presentation (`writtenAlone()`), a song a
-  playlist plays, naming the playlists, a song whose playlists cannot be
+  playlist plays, naming the playlists (every ProPresenter folder's under
+  the folder given, `readEveryPresentationPlaylists()`, so the song's own
+  show's is read even where the folder given holds playlists of its own), a
+  song whose playlists cannot be
   read (`showReadable()`: in a library whose ProPresenter folder is not the
   folder given or the `ProPresenter` folder in it, as when the folder given
   is the library itself; or a playlists folder that cannot be looked into,
@@ -81,12 +85,14 @@ is there, a song saved under it meanwhile included.
   with nothing to rename is dropped, and counted (`setsLeft`). A copy
   already marked that a playlist plays is listed with its playlists too, so
   it is not deleted unaware. Each rename carries the copy kept as its set
-  was shown, its path and SHA-256 (`keep`, never said), and is written only
-  while that copy is still there unchanged (`keptStill()`, refused as
-  `keptChanged`): a stale comparison, or two reviews each keeping the
-  other's copy, never leave a set with no unmarked copy; a plan that also
-  renames the copy kept is refused, and a copy changed between its
-  comparison and its plan too (`seen`). The lines only a copy has are
+  was shown, its path and the SHA-256 of the bytes it was compared from
+  (`keep`, never said), and is written only while that copy is still there
+  unchanged (`keptStill()` before the backups, and `keptChange()` again
+  just before the old file goes; refused as `keptChanged`): a stale
+  comparison, or two reviews each keeping the other's copy, never leave a
+  set with no unmarked copy. A plan that also renames or edits the copy
+  kept is refused, and so is keeping a copy whose name carries the mark
+  already, and a copy changed since the bytes it was compared from (`seen`). The lines only a copy has are
   never in what the model reads, `read_review` included. A rename
   asked for by name of a song a playlist plays is still refused.
 
@@ -97,6 +103,15 @@ change, and the disk is never left with the song missing, nor doubled but
 by a crash at the one moment both copies exist. Moving
 one to another library needs a kind, a case in `pathAfter()` and its own
 refusals, not another write path.
+
+On a disk that cannot flush a folder at all, the order in which the new
+file's link and the old one's unlink reach the disk is the disk's to keep:
+one that lost the link to a power cut and kept the unlink would leave
+neither name, the backup still holding the song. Nothing here locks a
+folder of `.pro` files against a second server: two writing into one
+workspace each check the file, and the copy kept, at the last moment, and
+only the instant between that check and the unlink is unguarded, as it is
+for every write into such a folder.
 
 The new file is a new file: it keeps the old one's permissions, but not its
 creation date, extended attributes (a Finder tag, say) or other hard links,

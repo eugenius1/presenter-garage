@@ -5,8 +5,9 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nameTakenBy, pathAfter } from "../path-change";
 import { showReadable } from "../renames";
-import { openRoots } from "../workspace";
+import { findEveryPlaylists, findPlaylists, openRoots } from "../workspace";
 import { openBackupDir, replaceWithBackup, type Replacement } from "../write";
+import { sha256 } from "../hash";
 
 /**
  * A file written at a new path, the disk half of a presentation renamed
@@ -61,7 +62,8 @@ describe("a file written at a new path", () => {
     expect(fs.readFileSync(outcome.backup!, "utf8")).toBe("before");
   });
 
-  it("keeps the old file's mode", async () => {
+  // POSIX modes and folder flushes: Windows has neither, so it skips these as write.test.ts does.
+  it.skipIf(process.platform === "win32")("keeps the old file's mode", async () => {
     const file = song("Old.pro", "before");
     fs.chmodSync(file, 0o664);
     await run(renamed(file, "New.pro"));
@@ -181,7 +183,7 @@ describe("a file written at a new path", () => {
     expect(fs.readFileSync(file, "utf8")).toBe("before");
   });
 
-  it("keeps the old file when the new one's folder cannot be flushed", async () => {
+  it.skipIf(process.platform === "win32")("keeps the old file when the new one's folder cannot be flushed", async () => {
     const file = song("Old.pro", "before");
     const open = fsp.open.bind(fsp);
     vi.spyOn(fsp, "open").mockImplementation(async (p, ...rest) => {
@@ -193,7 +195,7 @@ describe("a file written at a new path", () => {
     expect(listed()).toEqual(["Old.pro"]);
   });
 
-  it("goes ahead where the disk cannot flush a folder at all", async () => {
+  it.skipIf(process.platform === "win32")("goes ahead where the disk cannot flush a folder at all", async () => {
     const file = song("Old.pro", "before");
     const open = fsp.open.bind(fsp);
     vi.spyOn(fsp, "open").mockImplementation(async (p, ...rest) => {
@@ -203,6 +205,24 @@ describe("a file written at a new path", () => {
     });
     expect(await run(renamed(file, "New.pro"))).toMatchObject({ written: true });
     expect(listed()).toEqual(["New.pro"]);
+  });
+
+  it("takes the new file away again when the copy kept of its set is gone or changed, at the last moment", async () => {
+    const file = song("Old.pro", "before");
+    const kept = song("Kept.pro", "kept");
+    const keep = { path: kept, sha256: sha256(bytes("kept")) };
+    expect(await run({ ...renamed(file, "New.pro"), keep: { ...keep, sha256: sha256(bytes("other")) } })).toMatchObject({
+      written: false,
+      reason: "keptChanged",
+      detail: "Kept.pro has changed",
+    });
+    expect(listed()).toEqual(["Kept.pro", "Old.pro"]);
+    fs.renameSync(kept, path.join(songs, "zz Kept.pro"));
+    expect(await run({ ...renamed(file, "New.pro"), keep })).toMatchObject({ reason: "keptChanged", detail: "Kept.pro is no longer there, or cannot be read" });
+    expect(listed()).toEqual(["Old.pro", "zz Kept.pro"]);
+    fs.renameSync(path.join(songs, "zz Kept.pro"), kept);
+    expect(await run({ ...renamed(file, "New.pro"), keep })).toMatchObject({ written: true });
+    expect(listed()).toEqual(["Kept.pro", "New.pro"]);
   });
 
   it("refuses a new path outside the roots", async () => {
@@ -245,4 +265,37 @@ describe("whether a song's playlists can be read from a root", () => {
     expect(() => showReadable(path.join(show, "Libraries", "Default"), deeper)).toThrow(/Old[\\/]Song\.pro is in a library/);
     expect(() => showReadable(show, deeper)).not.toThrow();
   });
+});
+
+describe("the playlists file of the ProPresenter folders under a root", () => {
+  const playlistsIn = (folder: string) => {
+    fs.mkdirSync(path.join(folder, "Playlists"), { recursive: true });
+    fs.writeFileSync(path.join(folder, "Playlists", "Library"), "x");
+    return path.join(folder, "Playlists", "Library");
+  };
+
+  it("is every one, for a rename, where a root holds a ProPresenter folder of its own too", async () => {
+    const outer = playlistsIn(tmp);
+    const inner = playlistsIn(library);
+    expect(await findPlaylists([tmp])).toBe(outer);
+    expect(await findEveryPlaylists([tmp])).toEqual([outer, inner]);
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "passes over a place that cannot be looked into for a reader, but not for a rename, nor where nothing else is found",
+    async () => {
+      const blocked = path.join(tmp, "Playlists");
+      fs.mkdirSync(blocked);
+      const inner = playlistsIn(library);
+      fs.chmodSync(blocked, 0o000);
+      try {
+        expect(await findPlaylists([tmp])).toBe(inner);
+        await expect(findEveryPlaylists([tmp])).rejects.toMatchObject({ code: "EACCES" });
+        fs.rmSync(inner);
+        await expect(findPlaylists([tmp])).rejects.toMatchObject({ code: "EACCES" });
+      } finally {
+        fs.chmodSync(blocked, 0o755);
+      }
+    }
+  );
 });

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -246,6 +247,14 @@ describe("written out", () => {
     expect(read?.path).toBe(path.join(show, "Playlists", "Library"));
     expect(read?.playlists.map((p) => p.path)).toEqual(["Sunday 5 Jan", "Services / Easter"]);
     expect(await readPresentationPlaylists(path.join(show, "Libraries"))).toBeUndefined();
+  });
+
+  it("keeps each song's hash, of the bytes it was read from, only when asked", async () => {
+    expect((await readSource({ label: "church", path: show })).hashes).toBeUndefined();
+    const { songs, hashes } = await readSource({ label: "church", path: show }, { hashes: true });
+    expect(hashes?.size).toBe(songs.length);
+    const file = path.join(show, "Libraries", "Default", "Grace copy.pro");
+    expect(hashes?.get("Default/Grace copy.pro")).toBe(createHash("sha256").update(fs.readFileSync(file)).digest("hex"));
   });
 
   it("writes duplicates.json and duplicates.txt, and answers with counts and paths", async () => {

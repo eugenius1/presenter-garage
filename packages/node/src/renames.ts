@@ -6,9 +6,9 @@ import type { LineChange } from "@presenter-garage/core/lib/fixes";
 import type { StructureRequest } from "@presenter-garage/core/lib/structure";
 import type { PlannedFile } from "./plans";
 import { nameTakenBy, pathAfter } from "./path-change";
-import { playlistUses, readPresentationPlaylists } from "./playlists";
-import { sha256 } from "./hash";
-import { isInside, readFoundFile, UserError } from "./workspace";
+import { playlistUses, readEveryPresentationPlaylists } from "./playlists";
+import { keptChange } from "./write";
+import { isInside, UserError } from "./workspace";
 
 /**
  * What a plan renaming presentations is refused for, beyond what the kind
@@ -54,10 +54,13 @@ export async function checkRenames(roots: readonly string[], files: readonly Pla
   });
   if (renamed.length === 0) return;
 
-  // A copy kept by a marking is never renamed in the same plan: the set would be left with no unmarked copy.
+  // A copy kept by a marking is never changed in the same plan: renamed, the set would be left with no unmarked copy, and
+  // edited, its duplicates would be marked as copies of what it no longer says.
   const kept = new Set(files.flatMap((file) => file.edits.flatMap(({ edit }) => (edit.kind === "renamePresentation" && edit.keep ? [edit.keep.path] : []))));
-  for (const { file } of renamed) {
-    if (kept.has(file)) throw new UserError(`${file}, its name: it is the copy kept of a duplicate set this plan marks, so it is not renamed too. Nothing was planned.`);
+  for (const file of files) {
+    if (kept.has(file.path) && file.edits.length > 0) {
+      throw new UserError(`${file.path}: it is the copy kept of a duplicate set this plan marks, so it is not changed in the same plan. Nothing was planned.`);
+    }
   }
 
   const targets = new Map<string, string>();
@@ -122,21 +125,15 @@ export function showReadable(root: string, file: string): void {
 
 /**
  * Why a rename that marks a duplicate may not be written now, or undefined
- * if it may: the copy kept, as its set was shown (`keep`), is no longer at
- * its path or holds other bytes, as when it was changed, renamed, or marked
- * by another review keeping this one. Asked just before the backups.
+ * if it may: the copy kept, as its set was shown (`keep`), is no longer as
+ * it was (`keptChange()`). Asked just before the backups, and again by the
+ * writer just before the old file goes.
  */
 export async function keptStill(edits: readonly Edit[]): Promise<string | undefined> {
   for (const edit of edits) {
     if (edit.kind !== "renamePresentation" || !edit.keep) continue;
-    const name = path.basename(edit.keep.path);
-    let now: string;
-    try {
-      now = sha256((await readFoundFile(edit.keep.path)).bytes);
-    } catch {
-      return `${name} is no longer there, or cannot be read`;
-    }
-    if (now !== edit.keep.sha256) return `${name} has changed`;
+    const changed = await keptChange(edit.keep);
+    if (changed !== undefined) return changed;
   }
   return undefined;
 }
@@ -147,7 +144,9 @@ export const quoted = (names: readonly string[]) => names.map((name) => `“${na
 /**
  * The playlists that play each of `files` as their workspaces read now, by
  * name, each once, for those any plays; the playlists of each workspace read
- * once. Asked when a rename is planned and again just before it is written
+ * once, every ProPresenter folder's in it (`readEveryPresentationPlaylists()`),
+ * so a song is checked against its own show's wherever the root holds two.
+ * Asked when a rename is planned and again just before it is written
  * (`applyPlan()`), since ProPresenter 7 saves its playlists when it quits.
  * Throws where a workspace's playlists cannot be read.
  */
@@ -157,10 +156,8 @@ export async function playedNow(roots: readonly string[], files: readonly string
     const inRoot = files.filter((file) => isInside(root, file));
     if (inRoot.length === 0) continue;
     for (const file of inRoot) showReadable(root, file);
-    const read = await readPresentationPlaylists(root);
-    if (!read) continue;
     const relative = inRoot.map((file) => path.relative(root, file));
-    const uses = playlistUses(read.playlists, relative);
+    const uses = playlistUses(await readEveryPresentationPlaylists(root), relative);
     for (const [i, file] of inRoot.entries()) {
       const playing = uses.get(relative[i]);
       if (playing?.length) played.set(file, [...new Set(playing.map((use) => use.playlist))]);
