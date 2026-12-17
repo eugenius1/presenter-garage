@@ -66,20 +66,6 @@ function stopIfCancelled(signal?: AbortSignal): void {
 }
 
 /**
- * The run, in two halves, so AGENTS.md's second guard holds for the whole
- * call and not only for each root by itself: a plan can span several roots,
- * a database and a folder of `.pro` files, or two databases.
- *
- * 1. Every database is taken and stays held, its rows checked and backed
- *    up; every `.pro` file is read, checked and backed up. Nothing changes.
- * 2. Only once every backup is made and read back, and the call is still
- *    wanted, does each group write.
- *
- * A backup that fails anywhere writes nothing anywhere. A refusal in the
- * first half -- ProPresenter open, a database that cannot be written --
- * refuses the whole call, which is clearest while nothing has been written.
- */
-/**
  * The replacements still to be written once every rename a playlist plays
  * now is taken out, refused with the playlists named, as the planner refuses
  * it: ProPresenter 7 saves its playlists when it quits, so one can come to
@@ -105,6 +91,20 @@ async function notPlayed(roots: readonly string[], replacements: Replacement[], 
   return replacements.filter((r) => !played.has(r.path));
 }
 
+/**
+ * The run, in two halves, so AGENTS.md's second guard holds for the whole
+ * call and not only for each root by itself: a plan can span several roots,
+ * a database and a folder of `.pro` files, or two databases.
+ *
+ * 1. Every database is taken and stays held, its rows checked and backed
+ *    up; every `.pro` file is read, checked and backed up. Nothing changes.
+ * 2. Only once every backup is made and read back, and the call is still
+ *    wanted, does each group write.
+ *
+ * A backup that fails anywhere writes nothing anywhere. A refusal in the
+ * first half -- ProPresenter open, a database that cannot be written --
+ * refuses the whole call, which is clearest while nothing has been written.
+ */
 async function applyPlanNow(
   roots: readonly string[],
   plan: Plan,
