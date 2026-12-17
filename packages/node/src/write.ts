@@ -66,7 +66,8 @@ export interface Replacement {
  * - `nameTaken`: the name a file was to be renamed to is taken in its folder now.
  * - `notRemoved`: the file was made at its new path, and the old one would not go, so the new one went instead.
  * - `keptChanged`: a duplicate was to be marked, and the copy kept of its set is no longer as the set was shown.
- * - `notFlushed`: written, at its new path, on a disk that cannot flush a folder, so a power cut just after could keep neither name.
+ * - `notFlushed`: written, at its new path, but its folder not flushed (Windows, a disk that cannot, or a flush that failed
+ *   after the old file went), so a power cut just after could keep both names, or neither.
  */
 export type WriteRefusal = "stale" | "moved" | "backupFailed" | "writeFailed" | "readBackFailed" | "nameTaken" | "notRemoved" | "keptChanged" | "notFlushed";
 
@@ -138,7 +139,7 @@ export function backupPath(folder: string, roots: readonly string[], file: strin
  * flush it. The mode is set outright rather than left to `open`, which the
  * umask would narrow: a replacement must keep the original's group-write.
  */
-async function writeNew(file: string, bytes: Uint8Array, mode: number, created?: () => void): Promise<void> {
+async function writeNew(file: string, bytes: Uint8Array, mode: number, created?: () => void): Promise<FileIdentity> {
   const flags = fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | (fsConstants.O_NOFOLLOW ?? 0);
   const handle = await fs.open(file, flags, mode);
   created?.();
@@ -146,9 +147,20 @@ async function writeNew(file: string, bytes: Uint8Array, mode: number, created?:
     await handle.writeFile(bytes);
     await handle.chmod(mode);
     await handle.sync();
+    const { dev, ino } = await handle.stat({ bigint: true });
+    return { dev, ino };
   } finally {
     await handle.close();
   }
+}
+
+/** Which file a path names, told from any other that may come to be at it: its disk and inode, read from the handle that made it. */
+type FileIdentity = { dev: bigint; ino: bigint };
+
+/** Whether `file` is still the very file `made` was read from, not another put at its path since. */
+async function stillMade(file: string, made: FileIdentity): Promise<boolean> {
+  const now = await fs.lstat(file, { bigint: true });
+  return now.dev === made.dev && now.ino === made.ino;
 }
 
 export const same = (a: Uint8Array, b: Uint8Array) => Buffer.compare(a, b) === 0;
@@ -184,12 +196,13 @@ const NO_LINKS = new Set(["EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EXDEV"]);
  * even after a crash. On a disk with no hard links it is made in place
  * instead, exclusively, and taken away again if it cannot be written whole.
  */
-async function createExclusive(file: string, bytes: Uint8Array, mode: number): Promise<void> {
+async function createExclusive(file: string, bytes: Uint8Array, mode: number): Promise<FileIdentity> {
   const staged = stagedBeside(file);
   let linked = false;
+  let made: FileIdentity | undefined;
   let failure: unknown;
   try {
-    await writeNew(staged, bytes, mode);
+    made = await writeNew(staged, bytes, mode);
     try {
       await fs.link(staged, file);
       linked = true;
@@ -203,18 +216,24 @@ async function createExclusive(file: string, bytes: Uint8Array, mode: number): P
     await fs.rm(staged, { force: true });
   } catch (e) {
     // Never a file left unsaid: the new one goes too, so the rename is not made, and what stays is named.
+    // Only while it is still the file linked: one put at its path since is somebody's, and not named for deleting.
     const left = [staged];
-    if (linked) await fs.unlink(file).catch(() => left.push(file));
+    if (linked && made) {
+      const mine = await stillMade(file, made).catch(() => undefined);
+      if (mine === undefined) left.push(file);
+      else if (mine) await fs.unlink(file).catch(() => left.push(file));
+    }
     throw leftBehind(failure ?? e, left);
   }
   if (failure !== undefined) throw failure;
-  if (linked) return;
+  // A hard link is the staged file under a second name: the same inode.
+  if (linked && made) return made;
   // Only a file this call made is taken away: never one whose name refused it (EEXIST).
-  let made = false;
+  let opened = false;
   try {
-    await writeNew(file, bytes, mode, () => (made = true));
+    return await writeNew(file, bytes, mode, () => (opened = true));
   } catch (e) {
-    if (made) {
+    if (opened) {
       try {
         await fs.rm(file, { force: true });
       } catch {
@@ -397,24 +416,31 @@ async function relocateOne(roots: readonly string[], r: Replacement, to: string)
   } catch (e) {
     return { written: false, reason: "writeFailed", detail: errorDetail(e) };
   }
+  let made: FileIdentity;
   try {
     const { mode } = await fs.stat(r.path);
-    await createExclusive(to, r.updated, mode & 0o777);
+    made = await createExclusive(to, r.updated, mode & 0o777);
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
     // An exclusive create that fails leaves what was there, and takes away what it made, or names it (`leftBehind()`).
     return { written: false, reason: code === "EEXIST" ? "nameTaken" : "writeFailed", detail: (e as { detail?: string }).detail ?? errorDetail(e) };
   }
 
-  /** The new file taken away again, the old one left as it was; said if even that fails, so two copies are never left unsaid. */
+  /**
+   * The new file taken away again, the old one left as it was; said if even that fails, so two copies are never left unsaid.
+   * Only while the file at the new path is still the one this rename made: one put there since, by another writer, is
+   * somebody's and stays. (Between that look and the unlink is an instant nothing on such a disk can close.)
+   */
   const undo = async (outcome: Pick<WriteOutcome, "reason" | "detail">): Promise<Pick<WriteOutcome, "written" | "reason" | "detail">> => {
+    const said = (left: string) => ({ written: false, ...outcome, detail: [outcome.detail, left].filter(Boolean).join("; ") });
     try {
+      if (!(await stillMade(to, made))) return said(`${path.basename(to)} is no longer the file this rename made, so it is left as it is`);
       await fs.unlink(to);
       await syncDir(dir).catch(() => undefined);
       return { written: false, ...outcome };
     } catch (e) {
-      const left = `${path.basename(to)} is left beside it and could not be taken away (${errorDetail(e)}): delete it`;
-      return { written: false, ...outcome, detail: [outcome.detail, left].filter(Boolean).join("; ") };
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return { written: false, ...outcome };
+      return said(`${path.basename(to)} is left beside it and could not be taken away (${errorDetail(e)}): delete it`);
     }
   };
 
@@ -423,11 +449,11 @@ async function relocateOne(roots: readonly string[], r: Replacement, to: string)
   } catch (e) {
     return await undo({ reason: "writeFailed", detail: errorDetail(e) });
   }
-  // Before the old file goes, so its removal is never kept without the new entry: skipped only where the disk cannot flush a
-  // folder at all, which the outcome says.
+  // Before the old file goes, so its removal is never kept without the new entry: skipped only where the disk or system cannot
+  // flush a folder at all (Windows, exFAT, SMB), which the outcome says.
   let unflushed = false;
   try {
-    await syncDir(dir);
+    unflushed = !(await syncDir(dir));
   } catch (e) {
     if (!NO_FOLDER_SYNC.has((e as NodeJS.ErrnoException).code ?? "")) return await undo({ reason: "writeFailed", detail: errorDetail(e) });
     unflushed = true;
@@ -442,8 +468,9 @@ async function relocateOne(roots: readonly string[], r: Replacement, to: string)
   } catch (e) {
     return await undo({ reason: "notRemoved", detail: errorDetail(e) });
   }
-  // Best effort, as for a replacement: both entries are already as they should be.
-  await syncDir(path.dirname(r.path)).catch(() => undefined);
+  // Both entries are already as they should be, so nothing is undone here; but a removal not flushed may not outlast a
+  // power cut, leaving both names, which the outcome says.
+  if (!(await syncDir(path.dirname(r.path)).catch(() => false))) unflushed = true;
   return { written: true, renamedTo: to, ...(unflushed && { reason: "notFlushed" as const }) };
 }
 

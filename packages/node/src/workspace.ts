@@ -315,21 +315,18 @@ function showFolders(roots: readonly string[]): string[] {
 /**
  * A file ProPresenter keeps at a fixed place in its folder, e.g.
  * `Playlists/Media`: the first ProPresenter folder under the roots that
- * holds one, undefined only where none does. A place that cannot be looked
- * at (`EACCES`, say) is passed over for the next; where none holds one, it
- * throws, since nothing there is not the same as nothing seen.
+ * holds one, a place that cannot be looked at passed over as holding none.
+ * For a reader, to which nothing found is no more than nothing shown; a
+ * check that must not take what it cannot see as absent reads one show with
+ * `showFileIn()`.
  */
 async function findShowFile(roots: readonly string[], ...segments: string[]): Promise<string | undefined> {
-  let unseen: unknown;
   for (const folder of showFolders(roots)) {
     const candidate = path.join(folder, ...segments);
-    try {
-      if (await isShowFile(candidate)) return candidate;
-    } catch (e) {
-      unseen ??= e;
-    }
+    if (await documentAt(candidate)) return candidate;
+    const stat = await fs.stat(candidate).catch(() => undefined);
+    if (stat?.isFile()) return candidate;
   }
-  if (unseen !== undefined) throw unseen;
   return undefined;
 }
 

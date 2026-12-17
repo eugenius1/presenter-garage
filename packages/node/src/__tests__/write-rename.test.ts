@@ -9,6 +9,13 @@ import { findPlaylists, openRoots, showFileIn } from "../workspace";
 import { openBackupDir, replaceWithBackup, type Replacement } from "../write";
 import { sha256 } from "../hash";
 
+// Whether the writer's folder flushes are skipped, as on Windows, which cannot open a folder to flush it.
+const flush = vi.hoisted(() => ({ skipped: false }));
+vi.mock("../backup-dir", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../backup-dir")>();
+  return { ...real, syncDir: async (dir: string) => (flush.skipped ? false : real.syncDir(dir)) };
+});
+
 /**
  * A file written at a new path, the disk half of a presentation renamed
  * (docs/adr/0005-path-changes.md): never a moment with no copy of the song,
@@ -48,6 +55,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  flush.skipped = false;
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -55,7 +63,9 @@ describe("a file written at a new path", () => {
   it("is made, read back, and only then is the old one removed, its backup under the old name", async () => {
     const file = song("Old.pro", "before");
     const outcome = await run(renamed(file, "New.pro"));
-    expect(outcome).toEqual({ path: file, written: true, renamedTo: path.join(songs, "New.pro"), backup: expect.any(String) });
+    // Windows flushes no folder, which the outcome says.
+    const unflushed = process.platform === "win32" && { reason: "notFlushed" };
+    expect(outcome).toEqual({ path: file, written: true, renamedTo: path.join(songs, "New.pro"), backup: expect.any(String), ...unflushed });
     expect(listed()).toEqual(["New.pro"]);
     expect(fs.readFileSync(path.join(songs, "New.pro"), "utf8")).toBe("renamed");
     expect(path.basename(outcome.backup!)).toBe("Old.pro");
@@ -207,6 +217,46 @@ describe("a file written at a new path", () => {
     expect(listed()).toEqual(["New.pro"]);
   });
 
+  it.skipIf(process.platform === "win32")("says so where the old file's removal could not be flushed, written all the same", async () => {
+    const file = song("Old.pro", "before");
+    const open = fsp.open.bind(fsp);
+    let flushes = 0;
+    vi.spyOn(fsp, "open").mockImplementation(async (p, ...rest) => {
+      const handle = await open(p, ...rest);
+      if (String(p) === songs && ++flushes === 2) handle.sync = async () => Promise.reject(Object.assign(new Error("io"), { code: "EIO" }));
+      return handle;
+    });
+    expect(await run(renamed(file, "New.pro"))).toMatchObject({ written: true, reason: "notFlushed" });
+    expect(flushes).toBe(2);
+    expect(listed()).toEqual(["New.pro"]);
+  });
+
+  it("says so where folders are not flushed at all, as on Windows, written all the same", async () => {
+    const file = song("Old.pro", "before");
+    flush.skipped = true;
+    expect(await run(renamed(file, "New.pro"))).toMatchObject({ written: true, reason: "notFlushed" });
+    expect(listed()).toEqual(["New.pro"]);
+  });
+
+  it("leaves a file put at the new path by somebody else, never taking it for its own", async () => {
+    const file = song("Old.pro", "before");
+    const kept = song("Kept.pro", "kept");
+    const to = path.join(songs, "New.pro");
+    const lstat = fsp.lstat.bind(fsp);
+    vi.spyOn(fsp, "lstat").mockImplementation(async (p, ...rest) => {
+      if (String(p) === to && fs.readFileSync(to, "utf8") === "renamed") {
+        fs.rmSync(to);
+        fs.writeFileSync(to, "somebody else's song");
+      }
+      return lstat(p, ...(rest as [])) as never;
+    });
+    const outcome = await run({ ...renamed(file, "New.pro"), keep: { path: kept, sha256: sha256(bytes("other")) } });
+    expect(outcome).toMatchObject({ written: false, reason: "keptChanged" });
+    expect(outcome.detail).toBe("Kept.pro has changed; New.pro is no longer the file this rename made, so it is left as it is");
+    expect(fs.readFileSync(to, "utf8")).toBe("somebody else's song");
+    expect(fs.readFileSync(file, "utf8")).toBe("before");
+  });
+
   it("takes the new file away again when the copy kept of its set is gone or changed, at the last moment", async () => {
     const file = song("Old.pro", "before");
     const kept = song("Kept.pro", "kept");
@@ -283,7 +333,7 @@ describe("the playlists file of the ProPresenter folders under a root", () => {
   });
 
   it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
-    "passes over a place that cannot be looked into for a reader, but not for a rename, nor where nothing else is found",
+    "passes over a place that cannot be looked into for a reader, as holding nothing, but not for a rename",
     async () => {
       const blocked = path.join(tmp, "Playlists");
       fs.mkdirSync(blocked);
@@ -293,7 +343,7 @@ describe("the playlists file of the ProPresenter folders under a root", () => {
         expect(await findPlaylists([tmp])).toBe(inner);
         await expect(showFileIn(tmp, "Playlists", "Library")).rejects.toMatchObject({ code: "EACCES" });
         fs.rmSync(inner);
-        await expect(findPlaylists([tmp])).rejects.toMatchObject({ code: "EACCES" });
+        expect(await findPlaylists([tmp])).toBeUndefined();
       } finally {
         fs.chmodSync(blocked, 0o755);
       }

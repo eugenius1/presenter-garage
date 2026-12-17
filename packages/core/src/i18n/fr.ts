@@ -509,7 +509,7 @@ export const fr: Dictionary = {
           "une liste la joue désormais, et ProPresenter retrouve les chants d’une liste par leur chemin, donc elle n’a pas été renommée",
         playlistsUnread: "les listes n’ont pas pu être lues, on ne peut donc pas savoir si l’une la joue, et elle n’a pas été renommée",
         keptChanged: "la copie du même chant gardée telle quelle n’est plus comme son ensemble l’a montrée, donc celle-ci n’a pas été marquée ; marquez-les à nouveau",
-        notFlushed: "son dossier n’a pas pu être écrit sur le disque, ce que ce disque ne sait pas faire, donc une coupure de courant à cet instant pourrait ne laisser aucun des deux noms ; la sauvegarde le garde",
+        notFlushed: "son dossier n’a pas pu être écrit sur le disque, donc une coupure de courant à cet instant pourrait le laisser sous les deux noms, ou sous aucun ; la sauvegarde le garde",
       },
       rangeRefusals: {
         malformed: "une plage de mise en forme y finit avant de commencer",

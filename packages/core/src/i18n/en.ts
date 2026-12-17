@@ -499,7 +499,7 @@ export const en = {
           "a playlist plays it now, and ProPresenter finds a playlist's songs by their path, so it was not renamed",
         playlistsUnread: "the playlists could not be read, so whether one plays it cannot be told, and it was not renamed",
         keptChanged: "the copy of the same song kept as it is is no longer as its set was shown, so this one was not marked; mark them again",
-        notFlushed: "its folder could not be flushed to disk, which this disk cannot do, so a power cut just now could leave neither name; the backup holds it",
+        notFlushed: "its folder could not be flushed to disk, so a power cut just now could leave it under both names, or neither; the backup holds it",
       },
       // Why a box's formatting cannot be moved with its text, said after `refusals.attributeRanges`.
       rangeRefusals: {

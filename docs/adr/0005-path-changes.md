@@ -32,7 +32,7 @@ is there, a song saved under it meanwhile included.
   `applyPlan()` gives that path to the write as `Replacement.to`, and
   `replaceOne()` hands such a replacement to `relocateOne()`. A move is one
   more kind and one more case of `pathAfter()`, and the same write.
-- **Never zero copies; two only after a crash.** `relocateOne()`, after the backup and
+- **Never zero copies, and two only after a crash, wherever folders flush.** `relocateOne()`, after the backup and
   `stillPlanned()` as any write: checks the new name free as a disk ignoring
   case and composition reads it (`nameTakenBy()`), makes the new file
   without ever replacing anything at its path (`createExclusive()`: staged
@@ -40,15 +40,22 @@ is there, a song saved under it meanwhile included.
   name in one step and is never seen half-written; on a disk with no hard
   links, made in place with `O_EXCL` and taken away if it cannot be written
   whole; the staged name is short and its own, so a name as long as the
-  disk takes can be staged), reads it back, flushes its folder (a flush
-  that fails is a step that fails, unless the disk cannot flush a folder at
-  all), checks the old file once more, and the copy kept when the rename
-  marks a duplicate (`keptChange()`), and only then removes the old one.
-  If any step after the new file exists fails, the new file is removed
-  again and the old one is left as it was; if even that fails, or a staged
-  or half-written file will not go, the outcome names the file to delete. Only a crash
-  (or power lost) between the new file's link and the old one's unlink can
-  leave both copies, the old name and the new, for the person to delete one.
+  disk takes can be staged), reads it back and compares it byte for byte
+  with what was written, flushes its folder (a flush that fails is a step
+  that fails, unless the disk or system cannot flush a folder at all),
+  checks the old file once more, and the copy kept when the rename marks a
+  duplicate (`keptChange()`), and only then removes the old one, flushing
+  the folder again. If any step after the new file exists fails, the new
+  file is removed again, but only while it is still the file this rename
+  made, by its disk and inode (`stillMade()`): one another writer put at
+  that path meanwhile is theirs and stays, and the outcome says so. The old
+  one is left as it was; if the new one will not go, or a staged or
+  half-written file will not go, the outcome names the file to delete, and
+  both names are then left without a crash. Otherwise only a crash (or
+  power lost) between the new file's link and the old one's unlink can
+  leave both copies, the old name and the new, for the person to delete
+  one; and where a folder was not flushed, a power cut just after can keep
+  both or neither (`notFlushed`, below).
 - **Everything else keeps the old path.** A plan, its review folder and the
   run records are keyed by the path the file had when planned, so a review
   applied again finds the renamed file's change already written; the backup
@@ -90,8 +97,11 @@ is there, a song saved under it meanwhile included.
   (`keep`, never said), and is written only while that copy is still there
   unchanged (`keptStill()` before the backups, and `keptChange()` again
   just before the old file goes; refused as `keptChanged`): a stale
-  comparison, or two reviews each keeping the other's copy, never leave a
-  set with no unmarked copy. A plan that also renames or edits the copy
+  comparison never leaves a set with no unmarked copy, nor do two reviews
+  each keeping the other's copy, one after the other. Two servers writing
+  them at once can each pass that last check before either removes its old
+  file, and leave the set with no unmarked copy, every copy still on disk
+  and in the backup (the accepted risk under Consequences). A plan that also renames or edits the copy
   kept is refused, and so is keeping a copy whose name carries the mark
   already, and a copy changed since the bytes it was compared from (`seen`). The lines only a copy has are
   never in what the model reads, `read_review` included. A rename
@@ -100,23 +110,28 @@ is there, a song saved under it meanwhile included.
 ## Consequences
 
 A presentation can be renamed under the same four guards as any other
-change, and the disk is never left with the song missing, nor doubled but
-by a crash at the one moment both copies exist. Moving
+change, and, where its folder flushes, the disk is never left with the
+song missing, nor doubled but by a crash at the one moment both copies
+exist or a new file that would not go again, which the outcome names. Moving
 one to another library needs a kind, a case in `pathAfter()` and its own
 refusals, not another write path.
 
 On a volume that cannot flush a folder at all (exFAT, SMB and the like,
-`NO_FOLDER_SYNC`), the rename is still allowed, since otherwise nothing on
-it could be renamed; the order in which the new file's link and the old
-one's unlink reach the disk is then the disk's to keep, and a power cut
-right after the run could leave neither name live. The backup is the
-recovery, and that file's outcome says so (`notFlushed`, written all the
-same). Nothing here locks a folder of `.pro` files against a second
+`NO_FOLDER_SYNC`), and on Windows, which cannot open a folder to flush it
+(`syncDir()` returns false there), the rename is still allowed, since
+otherwise nothing on it could be renamed; the order in which the new
+file's link and the old one's unlink reach the disk is then the disk's to
+keep, and a power cut right after the run could leave neither name live.
+A flush after the old file's unlink that fails is not undone either, the
+rename being made, and a power cut then could leave both. The backup is
+the recovery, and that file's outcome says so (`notFlushed`, written all
+the same). Nothing here locks a folder of `.pro` files against a second
 server: two writing into one workspace each check the file, and the copy
 kept, at the last moment, and only the instant between that check and the
 unlink is unguarded, as it is for every write into such a folder; nothing
 is ever deleted, since a mark is a rename and the backup exists, and a copy
-already marked cannot be kept, so a later run sees what an earlier one did.
+already marked cannot be kept, so a later run sees what an earlier one did;
+but two such runs at once can each mark the copy the other keeps.
 
 The new file is a new file: it keeps the old one's permissions, but not its
 creation date, extended attributes (a Finder tag, say) or other hard links,

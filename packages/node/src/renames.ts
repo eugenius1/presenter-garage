@@ -132,7 +132,11 @@ export function showReadable(root: string, file: string): string | undefined {
  */
 export async function playlistUsesByShow(root: string, files: readonly string[]): Promise<Map<string, PlaylistUse[]>> {
   const shows = new Map<string, { file: string; relative: string }[]>();
-  const add = (show: string, file: string, relative: string) => shows.set(show, [...(shows.get(show) ?? []), { file, relative }]);
+  const add = (show: string, file: string, relative: string) => {
+    let songs = shows.get(show);
+    if (!songs) shows.set(show, (songs = []));
+    songs.push({ file, relative });
+  };
   for (const file of files) {
     const show = showReadable(root, file);
     if (show !== undefined) add(show, file, path.relative(show, file));
@@ -145,7 +149,10 @@ export async function playlistUsesByShow(root: string, files: readonly string[])
     const found = playlistUses((await readPresentationPlaylists(root, at))?.playlists ?? [], songs.map((song) => song.relative));
     for (const { file, relative } of songs) {
       const playing = found.get(relative);
-      if (playing?.length) uses.set(file, [...(uses.get(file) ?? []), ...playing]);
+      if (!playing?.length) continue;
+      const all = uses.get(file);
+      if (all) all.push(...playing);
+      else uses.set(file, [...playing]);
     }
   }
   return uses;
