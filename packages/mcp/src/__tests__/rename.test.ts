@@ -194,6 +194,38 @@ describe("renaming a presentation through the MCP server", () => {
     expect(fs.readFileSync(at("something else"))).toEqual(squatter);
   });
 
+  it("refuses, just before writing, a rename a playlist has come to play since the plan, naming it, and writes the plan's other changes", async () => {
+    const call = await server();
+    const other = fs.readFileSync(at("Other"));
+    const planned = (
+      await call("plan_edits", {
+        files: [
+          { path: "Libraries/Default/Other.pro", renamePresentations: [{ name: "Something Else" }] },
+          { path: "Libraries/Default/Grace copy.pro", renamePresentations: [{ name: "Grace" }] },
+        ],
+      })
+    ).json();
+    // ProPresenter saves its playlists when it quits: one can come to play the song after the plan.
+    writePlaylists(show, { "Sunday 5 Jan": [{ path: "Libraries/Default/Other.pro", recordedAt: show }] });
+    const result = (await call("apply_edits", { planId: planned.planId })).json();
+    const byPath = Object.fromEntries(result.files.map((f: { path: string }) => [f.path, f]));
+    expect(byPath["Libraries/Default/Other.pro"]).toMatchObject({ written: false, detail: expect.stringMatching(/a playlist plays it now.*“Sunday 5 Jan”/) });
+    expect(byPath["Libraries/Default/Grace copy.pro"]).toMatchObject({ written: true });
+    expect(fs.readFileSync(at("Other"))).toEqual(other);
+    expect(listed()).toEqual(["Amazing Grace 2.pro", "Amazing Grace.pro", "Grace.pro", "Other.pro"]);
+  });
+
+  it("renames nothing when the playlists cannot be read just before writing", async () => {
+    const call = await server();
+    const { planId } = (await call("plan_edits", rename("Other", "Something Else"))).json();
+    fs.mkdirSync(path.join(show, "Playlists"), { recursive: true });
+    fs.writeFileSync(path.join(show, "Playlists", "Library"), "not a playlist");
+    const result = (await call("apply_edits", { planId })).json();
+    expect(result.files[0]).toMatchObject({ written: false, detail: expect.stringMatching(/^the playlists could not be read.*: Playlists\/Library: not ProPresenter's/) });
+    expect(result.files[0].detail).not.toContain(show);
+    expect(listed()).toEqual(["Amazing Grace 2.pro", "Amazing Grace.pro", "Grace copy.pro", "Other.pro"]);
+  });
+
   it("says when a team's rule exception names the presentation by the name it has", async () => {
     fs.writeFileSync(
       path.join(team, "rules.json"),

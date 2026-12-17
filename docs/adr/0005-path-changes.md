@@ -32,7 +32,7 @@ is there, a song saved under it meanwhile included.
   `applyPlan()` gives that path to the write as `Replacement.to`, and
   `replaceOne()` hands such a replacement to `relocateOne()`. A move is one
   more kind and one more case of `pathAfter()`, and the same write.
-- **Never zero copies, never two.** `relocateOne()`, after the backup and
+- **Never zero copies; two only after a crash.** `relocateOne()`, after the backup and
   `stillPlanned()` as any write: checks the new name free as a disk ignoring
   case and composition reads it (`nameTakenBy()`), makes the new file
   without ever replacing anything at its path (`createExclusive()`: staged
@@ -42,7 +42,9 @@ is there, a song saved under it meanwhile included.
   whole), reads it back, flushes its folder, checks the old file once more,
   and only then removes the old one. If any step after the new file exists
   fails, the new file is removed again and the old one is left as it was;
-  if even that fails, the outcome names the file to delete.
+  if even that fails, the outcome names the file to delete. Only a crash
+  (or power lost) between the new file's link and the old one's unlink can
+  leave both copies, the old name and the new, for the person to delete one.
 - **Everything else keeps the old path.** A plan, its review folder and the
   run records are keyed by the path the file had when planned, so a review
   applied again finds the renamed file's change already written; the backup
@@ -75,7 +77,8 @@ is there, a song saved under it meanwhile included.
 ## Consequences
 
 A presentation can be renamed under the same four guards as any other
-change, and the disk is never left with the song missing or doubled. Moving
+change, and the disk is never left with the song missing, nor doubled but
+by a crash at the one moment both copies exist. Moving
 one to another library needs a kind, a case in `pathAfter()` and its own
 refusals, not another write path.
 
@@ -86,5 +89,7 @@ which a `rename()` would have kept.
 ProPresenter is not told: a running ProPresenter may keep showing the old
 name until it rescans its libraries, so the confirmation keeps asking the
 person to close it. A playlist that plays a song blocks its rename for now,
-checked when the plan is made, not again just before writing;
-renaming the playlist entries with the song is left to a later change.
+checked when the plan is made and again just before the backups, since
+ProPresenter 7 saves its playlists when it quits (`playedNow()`; refused
+then as `inPlaylist`, or `playlistsUnread`); renaming the playlist entries
+with the song is left to a later change.

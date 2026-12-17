@@ -40,8 +40,8 @@ export function renaming(real: string, wanted: { lines: readonly LineChange[]; s
 /**
  * Refuses a plan that would rename a presentation to a name its folder
  * holds now (as a disk ignoring case and composition reads it), give two of
- * them one name, or rename one a playlist plays, naming the playlists. The
- * playlists of each workspace are read once, and only for a plan renaming.
+ * them one name, or rename one a playlist plays, naming the playlists
+ * (`playedNow()`). The playlists are read only for a plan renaming.
  */
 export async function checkRenames(roots: readonly string[], files: readonly PlannedFile[]): Promise<void> {
   const renamed = files.flatMap((file) => {
@@ -70,28 +70,47 @@ export async function checkRenames(roots: readonly string[], files: readonly Pla
     }
   }
 
+  let playing;
+  try {
+    playing = await playedNow(roots, renamed.map(({ file }) => file));
+  } catch (e) {
+    throw new UserError(
+      `${renamed[0].file}, its name: the playlists could not be read (${(e as Error).message}), so whether one plays it cannot be told. Nothing was planned.`
+    );
+  }
+  for (const { file } of renamed) {
+    const names = playing.get(file);
+    if (!names) continue;
+    throw new UserError(
+      `${file}, its name: ${names.length === 1 ? "a playlist plays" : "playlists play"} it (${quoted(names)}), and ProPresenter finds a playlist's ` +
+        "songs by their path, so renaming it would leave those entries naming nothing; it is not renamed while a playlist plays it. Nothing was planned."
+    );
+  }
+}
+
+/** Playlist names as said: each quoted, joined with commas. */
+export const quoted = (names: readonly string[]) => names.map((name) => `“${name}”`).join(", ");
+
+/**
+ * The playlists that play each of `files` as their workspaces read now, by
+ * name, each once, for those any plays; the playlists of each workspace read
+ * once. Asked when a rename is planned and again just before it is written
+ * (`applyPlan()`), since ProPresenter 7 saves its playlists when it quits.
+ * Throws where a workspace's playlists cannot be read.
+ */
+export async function playedNow(roots: readonly string[], files: readonly string[]): Promise<Map<string, string[]>> {
+  const played = new Map<string, string[]>();
   for (const root of roots) {
-    const inRoot = renamed.filter(({ file }) => isInside(root, file));
+    const inRoot = files.filter((file) => isInside(root, file));
     if (inRoot.length === 0) continue;
-    let read;
-    try {
-      read = await readPresentationPlaylists(root);
-    } catch (e) {
-      throw new UserError(
-        `${inRoot[0].file}, its name: the playlists could not be read (${(e as Error).message}), so whether one plays it cannot be told. Nothing was planned.`
-      );
-    }
+    const read = await readPresentationPlaylists(root);
     if (!read) continue;
-    const relative = inRoot.map(({ file }) => path.relative(root, file));
+    const relative = inRoot.map((file) => path.relative(root, file));
     const uses = playlistUses(read.playlists, relative);
-    for (const [i, { file }] of inRoot.entries()) {
+    for (const [i, file] of inRoot.entries()) {
       const playing = uses.get(relative[i]);
-      if (!playing?.length) continue;
-      const names = playing.map((use) => `“${use.playlist}”`).join(", ");
-      throw new UserError(
-        `${file}, its name: ${playing.length === 1 ? "a playlist plays" : "playlists play"} it (${names}), and ProPresenter finds a playlist's ` +
-          "songs by their path, so renaming it would leave those entries naming nothing; it is not renamed while a playlist plays it. Nothing was planned."
-      );
+      if (playing?.length) played.set(file, [...new Set(playing.map((use) => use.playlist))]);
     }
   }
+  return played;
 }

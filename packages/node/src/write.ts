@@ -36,7 +36,8 @@ export { appDataDir, defaultBackupDir, openBackupDir } from "./backup-dir";
  *   its new path, never over anything there, read back, and only then is
  *   the old one taken away; any step that fails takes the new one away
  *   again (`relocateOne()`). There is never a moment with no copy, and
- *   never two left behind.
+ *   every failure caught takes the new one away; only a crash between the
+ *   new file's link and the old one's unlink can leave both.
  */
 
 /** One file to replace: the bytes it was planned against, and the bytes to write. */
@@ -330,8 +331,9 @@ async function replaceOne(roots: readonly string[], r: Replacement): Promise<Pic
  * Write a file at a new path and take the old one away: a presentation
  * renamed. The old file has just been checked (`stillPlanned`).
  *
- * In this order, so that no step leaves the presentation with no copy, nor
- * with two: the new file is made exclusively, refusing anything already at
+ * In this order, so that no step leaves the presentation with no copy, and
+ * no failure caught leaves it with two (a crash between the link and the
+ * unlink can, the one moment both exist): the new file is made exclusively, refusing anything already at
  * its path (`createExclusive()`; and its name is checked free first, as a
  * disk ignoring case and how accents are composed reads it, since an
  * exclusive create on a disk that does not would make a second song of the

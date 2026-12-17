@@ -27,7 +27,11 @@ export type FileRefusal =
   /** Renamed to a name its library has taken since the plan was made. */
   | "nameTaken"
   /** Renamed, and its old file would not go: the new one was taken away again, so nothing changed. */
-  | "notRemoved";
+  | "notRemoved"
+  /** To be renamed, and a playlist plays it now, as it did not when the plan was made: `detail` names the playlists. */
+  | "inPlaylist"
+  /** To be renamed, and the playlists could not be read just before writing, so whether one plays it cannot be told. */
+  | "playlistsUnread";
 
 export interface FileOutcome {
   path: string;

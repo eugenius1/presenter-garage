@@ -1,3 +1,4 @@
+import path from "node:path";
 import { groupBy } from "@presenter-garage/core/lib/collections";
 import type { FileOutcome } from "@presenter-garage/core/lib/outcomes";
 import { countEdits, type Edit } from "@presenter-garage/core/lib/edit";
@@ -8,6 +9,7 @@ import { databaseAt } from "./database";
 import { stageDatabaseEdits, type StagedDatabaseWrite } from "./database-write";
 import { backUpReplacements, backupFailed, openBackupDir, replaceBackedUp, sha256, type Replacement } from "./write";
 import { pathAfter } from "./path-change";
+import { playedNow, quoted } from "./renames";
 
 /**
  * Applying a plan: the only step that writes, and only the changes the
@@ -77,6 +79,32 @@ function stopIfCancelled(signal?: AbortSignal): void {
  * first half -- ProPresenter open, a database that cannot be written --
  * refuses the whole call, which is clearest while nothing has been written.
  */
+/**
+ * The replacements still to be written once every rename a playlist plays
+ * now is taken out, refused with the playlists named, as the planner refuses
+ * it: ProPresenter 7 saves its playlists when it quits, so one can come to
+ * play a song between the plan and its writing. Read again just before the
+ * backups, as the files are; where the playlists cannot be read, every
+ * rename is refused and the other changes go ahead.
+ */
+async function notPlayed(roots: readonly string[], replacements: Replacement[], files: AppliedFile[]): Promise<Replacement[]> {
+  const renamed = replacements.filter((r) => r.to !== undefined).map((r) => r.path);
+  if (renamed.length === 0) return replacements;
+  const refuse = (p: string, reason: "inPlaylist" | "playlistsUnread", detail: string) =>
+    Object.assign(files.find((file) => file.path === p)!, { reason, detail });
+  let played: Map<string, string[]>;
+  try {
+    played = await playedNow(roots, renamed);
+  } catch (e) {
+    // Its paths inside the workspace, as every answer gives them.
+    const message = roots.reduce((text, root) => text.split(root + path.sep).join(""), (e as Error).message);
+    for (const p of renamed) refuse(p, "playlistsUnread", message);
+    return replacements.filter((r) => r.to === undefined);
+  }
+  for (const [p, names] of played) refuse(p, "inPlaylist", quoted(names));
+  return replacements.filter((r) => !played.has(r.path));
+}
+
 async function applyPlanNow(
   roots: readonly string[],
   plan: Plan,
@@ -147,12 +175,13 @@ async function applyPlanNow(
       reason,
     }));
     // A file whose ticked edits rename it is written at its new path, the old one taken away once it reads back.
-    const replacements: Replacement[] = fixed
+    const written: Replacement[] = fixed
       .filter((outcome) => outcome.bytes)
       .map(({ path: p, bytes }) => {
         const to = pathAfter(p, tickedEdits(planned.get(p)!, ticked));
         return { path: p, original: originals.get(p)!, updated: bytes!, ...(to !== undefined && { to }) };
       });
+    const replacements = await notPlayed(roots, written, onDiskFiles);
     const backedUp = replacements.length > 0 ? await backUpReplacements(roots, await openBackups(), replacements) : undefined;
     /** These files' outcomes from the writer's, matched by path. */
     const record = (files: AppliedFile[], outcomes: readonly { path: string }[]) => {

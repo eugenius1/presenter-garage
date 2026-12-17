@@ -505,6 +505,9 @@ export const fr: Dictionary = {
         nameTaken: "une présentation de ce nom se trouve déjà dans sa bibliothèque, donc elle n’a pas été renommée",
         notRemoved:
           "la présentation a été écrite sous son nouveau nom, mais l’ancien fichier n’a pas pu être retiré : le nouveau a donc été retiré à sa place et rien n’a changé",
+        inPlaylist:
+          "une liste la joue désormais, et ProPresenter retrouve les chants d’une liste par leur chemin, donc elle n’a pas été renommée",
+        playlistsUnread: "les listes n’ont pas pu être lues, on ne peut donc pas savoir si l’une la joue, et elle n’a pas été renommée",
       },
       rangeRefusals: {
         malformed: "une plage de mise en forme y finit avant de commencer",

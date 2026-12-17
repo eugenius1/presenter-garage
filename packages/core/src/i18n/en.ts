@@ -495,6 +495,9 @@ export const en = {
         nameTaken: "a presentation of that name is already in its library, so it was not renamed",
         notRemoved:
           "the presentation was written under its new name, but the old file could not be taken away, so the new one was taken away instead and nothing changed",
+        inPlaylist:
+          "a playlist plays it now, and ProPresenter finds a playlist's songs by their path, so it was not renamed",
+        playlistsUnread: "the playlists could not be read, so whether one plays it cannot be told, and it was not renamed",
       },
       // Why a box's formatting cannot be moved with its text, said after `refusals.attributeRanges`.
       rangeRefusals: {
