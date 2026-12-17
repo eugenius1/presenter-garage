@@ -42,18 +42,18 @@ is there, a song saved under it meanwhile included.
   whole; the staged name is short and its own, so a name as long as the
   disk takes can be staged), reads it back and compares it byte for byte
   with what was written, flushes its folder (a flush that fails is a step
-  that fails, unless the disk cannot flush a folder at all),
-  checks the old file once more, and the copy kept when the rename marks a
-  duplicate (`keptChange()`), and only then removes the old one, flushing
-  the folder again. If any step after the new file exists fails, the new
-  file is removed again, but only while it is still the file this rename
-  made, by its disk and inode (`stillMade()`), the handle that made it held
-  open until the rename is settled so its inode cannot pass to another
-  file: one another writer put at that path meanwhile is theirs and stays,
-  and the outcome says so. The same look comes last before the old file
-  goes, with the new file's bytes read again, so it never goes for a new
-  one moved, replaced or changed in place since it was read back (one
-  changed in place holds somebody's writing, and is left beside it). The old
+  that fails, unless the disk cannot flush a folder at all), checks the
+  copy kept when the rename marks a duplicate (`keptChange()`), then the
+  new file again, its identity and its bytes, and last the old file
+  (`stillPlanned()`), with nothing awaited between that look and the old
+  file's removal; then removes it, flushing the folder again. If any step
+  after the new file exists fails, the new file is removed again, but only
+  while it is still the file this rename made, by its disk and inode
+  (`stillMade()`, the handle that made it held open until the rename is
+  settled so its inode cannot pass to another file), and still holds what
+  it wrote (`removeMade()`): one another writer put at that path meanwhile,
+  or wrote to in place, holds their writing, and is never deleted; it is
+  left beside the old file, and the outcome names it. The old
   one is left as it was; if the new one will not go, or a staged or
   half-written file will not go, the outcome names the file to delete, and
   both names are then left without a crash. Otherwise only a crash (or
@@ -140,8 +140,10 @@ while it is written can leave an incomplete file under the new name beside
 the old one, which is untouched and is the copy to keep: anyone recovering
 checks the new file against the backup before discarding the original. Nothing here locks a folder of `.pro` files against a second
 server: two writing into one workspace each check the file, and the copy
-kept, at the last moment, and only the instant between that check and the
-unlink is unguarded, as it is for every write into such a folder; nothing
+kept, at the last moment, and only the instant between the old file's last
+check (`stillPlanned()`) and its unlink is unguarded, as it is for every
+replacement into such a folder: a save by another process in that instant
+is not in the backup; nothing
 is ever deleted, since a mark is a rename and the backup exists, and a copy
 already marked cannot be kept, so a later run sees what an earlier one did;
 but two such runs at once can each mark the copy the other keeps.

@@ -282,7 +282,26 @@ describe("a file written at a new path", () => {
     expect(await run(renamed(file, "New.pro"))).toMatchObject({
       written: false,
       reason: "writeFailed",
-      detail: "New.pro has changed since it was read back, so it is left as it is beside it",
+      detail: "New.pro has changed since this rename wrote it, so it is left as it is beside it",
+    });
+    expect(fs.readFileSync(to, "utf8")).toBe("edited meanwhile");
+    expect(fs.readFileSync(file, "utf8")).toBe("before");
+  });
+
+  it("never takes away a new file written to in place, whatever refuses the rename", async () => {
+    const file = song("Old.pro", "before");
+    const kept = song("Kept.pro", "kept");
+    const to = path.join(songs, "New.pro");
+    const lstat = fsp.lstat.bind(fsp);
+    // Edited in place just as the refused rename looks to take it away again: the same inode, other bytes.
+    vi.spyOn(fsp, "lstat").mockImplementation(async (p, ...rest) => {
+      if (String(p) === to && fs.existsSync(to) && fs.readFileSync(to, "utf8") === "renamed") fs.writeFileSync(to, "edited meanwhile");
+      return lstat(p, ...(rest as [])) as never;
+    });
+    expect(await run({ ...renamed(file, "New.pro"), keep: { path: kept, sha256: sha256(bytes("other")) } })).toMatchObject({
+      written: false,
+      reason: "keptChanged",
+      detail: "Kept.pro has changed; New.pro has changed since this rename wrote it, so it is left as it is beside it",
     });
     expect(fs.readFileSync(to, "utf8")).toBe("edited meanwhile");
     expect(fs.readFileSync(file, "utf8")).toBe("before");

@@ -88,14 +88,22 @@ const leftBehind = (cause: unknown, left: readonly string[], others: readonly st
 
 /**
  * Take away `file`, which this run made as `made`, only while it is still
- * that file: "removed", "others" where another file is at its path now (left
- * as it is), or "left" where it could not be taken away or told, with why.
+ * that file and, given what was `written`, still holds exactly that:
+ * "removed", "others" where another file is at its path now, "changed"
+ * where it was written to in place since (each left as it is), or "left"
+ * where it could not be read, taken away or told, with why.
  */
-export async function removeMade(file: string, made: Made): Promise<{ kind: "removed" | "others" } | { kind: "left"; why: string }> {
+export async function removeMade(
+  file: string,
+  made: Made,
+  written?: Uint8Array
+): Promise<{ kind: "removed" | "others" | "changed" } | { kind: "left"; why: string }> {
   // Made, but which file it is could not be read: it cannot be told from another, so it is named, never taken.
   if (made.ino < 0n) return { kind: "left", why: "not identified" };
   try {
     if (!(await stillMade(file, made))) return { kind: "others" };
+    // Changed in place since, it holds somebody's writing, and keeps its disk and inode: only its bytes tell.
+    if (written && Buffer.compare(await fs.readFile(file), written) !== 0) return { kind: "changed" };
     // Windows: closed before the unlink, which an open handle may hold up there, rather than trusting libuv's share-delete
     // mode; a file ID is not handed straight to the next file made, as a Linux inode is, so the look just made still holds.
     if (process.platform === "win32") await made.handle.close().catch(() => undefined);

@@ -331,13 +331,15 @@ async function settleRename(roots: readonly string[], r: Replacement, to: string
   const dir = path.dirname(to);
   /**
    * The new file taken away again, the old one left as it was; said if even that fails, so two copies are never left unsaid.
-   * Only while the file at the new path is still the one this rename made (`removeMade()`): one put there since, by another
-   * writer, is somebody's and stays. (Between that look and the unlink is an instant nothing on such a disk can close.)
+   * Only while the file at the new path is still the one this rename made and holds what it wrote (`removeMade()`): one put
+   * there since, or written to in place, holds somebody's writing and stays beside the old one, named. (Between that look
+   * and the unlink is an instant nothing on such a disk can close.)
    */
   const undo = async (outcome: Pick<WriteOutcome, "reason" | "detail">): Promise<Pick<WriteOutcome, "written" | "reason" | "detail">> => {
     const said = (left: string) => ({ written: false, ...outcome, detail: [outcome.detail, left].filter(Boolean).join("; ") });
-    const removed = await removeMade(to, made);
+    const removed = await removeMade(to, made, r.updated);
     if (removed.kind === "others") return said(notMine(to));
+    if (removed.kind === "changed") return said(`${path.basename(to)} has changed since this rename wrote it, so it is left as it is beside it`);
     if (removed.kind === "left") return said(`${path.basename(to)} is left beside it and could not be taken away (${removed.why}): delete it`);
     await syncDir(dir).catch(() => undefined);
     return { written: false, ...outcome };
@@ -358,22 +360,21 @@ async function settleRename(roots: readonly string[], r: Replacement, to: string
     if (!NO_FOLDER_SYNC.has((e as NodeJS.ErrnoException).code ?? "")) return await undo({ reason: "writeFailed", detail: errorDetail(e) });
     unflushed = true;
   }
-  const late = await stillPlanned(roots, r);
-  if (late) return await undo(late);
-  // And the copy kept, at the last moment too: removed or marked meanwhile, this rename would leave its set no unmarked copy.
+  // The copy kept, at the last moment: removed or marked meanwhile, this rename would leave its set no unmarked copy.
   const kept = r.keep && (await keptChange(r.keep));
   if (kept) return await undo({ reason: "keptChanged", detail: kept });
-  // And the new file, last of all: moved, replaced or changed in place since it was read back, the old one would go for a
-  // copy no longer there. Its bytes as well as its identity, since a writer changing it in place keeps its disk and inode.
+  // The new file: moved, replaced or changed in place since it was read back, the old one would go for a copy no longer
+  // there. Its bytes as well as its identity, since a writer changing it in place keeps its disk and inode; `undo()` says
+  // which, and leaves it.
   try {
-    if (!(await stillMade(to, made))) return await undo({ reason: "writeFailed" });
-    // Changed in place, it holds somebody's writing now, so it is left as it is, beside the old file, and said.
-    if (!same((await readFoundFile(to)).bytes, r.updated)) {
-      return { written: false, reason: "writeFailed", detail: `${path.basename(to)} has changed since it was read back, so it is left as it is beside it` };
-    }
+    if (!(await stillMade(to, made)) || !same((await readFoundFile(to)).bytes, r.updated)) return await undo({ reason: "writeFailed" });
   } catch (e) {
     return await undo({ reason: "writeFailed", detail: errorDetail(e) });
   }
+  // And the old file, last of all, with nothing awaited between this look and its unlink: a save by ProPresenter in that
+  // instant is the one gap left, as for any replacement (docs/adr/0005-path-changes.md).
+  const late = await stillPlanned(roots, r);
+  if (late) return await undo(late);
   try {
     await fs.unlink(r.path);
   } catch (e) {
