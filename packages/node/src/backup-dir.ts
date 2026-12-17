@@ -82,16 +82,14 @@ export async function openBackupDir(dir: string, roots: readonly string[]): Prom
 /**
  * Flush a folder's entries, so a file just created or renamed in it survives
  * a power cut and not only its contents. Windows cannot open a folder for
- * this, so there it is skipped, and false says so: whether it journals the
- * entries instead is up to its disk. True once the folder is flushed.
+ * this and journals its entries anyway, so there it is skipped.
  */
-export async function syncDir(dir: string): Promise<boolean> {
-  if (process.platform === "win32") return false;
+export async function syncDir(dir: string): Promise<void> {
+  if (process.platform === "win32") return;
   const handle = await fs.open(dir, "r");
   try {
     await handle.sync();
   } finally {
     await handle.close();
   }
-  return true;
 }

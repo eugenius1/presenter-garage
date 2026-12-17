@@ -66,8 +66,8 @@ export interface Replacement {
  * - `nameTaken`: the name a file was to be renamed to is taken in its folder now.
  * - `notRemoved`: the file was made at its new path, and the old one would not go, so the new one went instead.
  * - `keptChanged`: a duplicate was to be marked, and the copy kept of its set is no longer as the set was shown.
- * - `notFlushed`: written, at its new path, but its folder not flushed (Windows, a disk that cannot, or a flush that failed
- *   after the old file went), so a power cut just after could keep both names, or neither.
+ * - `notFlushed`: written, at its new path, but its folder not flushed (a disk that cannot, or a flush that failed after
+ *   the old file went), so a power cut just after could keep both names, or neither.
  */
 export type WriteRefusal = "stale" | "moved" | "backupFailed" | "writeFailed" | "readBackFailed" | "nameTaken" | "notRemoved" | "keptChanged" | "notFlushed";
 
@@ -449,11 +449,12 @@ async function relocateOne(roots: readonly string[], r: Replacement, to: string)
   } catch (e) {
     return await undo({ reason: "writeFailed", detail: errorDetail(e) });
   }
-  // Before the old file goes, so its removal is never kept without the new entry: skipped only where the disk or system cannot
-  // flush a folder at all (Windows, exFAT, SMB), which the outcome says.
+  // Before the old file goes, so its removal is never kept without the new entry: skipped only where the disk cannot flush a
+  // folder at all (exFAT, SMB), which the outcome says. (Windows, where `syncDir()` does nothing, journals the link before
+  // the unlink: docs/adr/0005-path-changes.md.)
   let unflushed = false;
   try {
-    unflushed = !(await syncDir(dir));
+    await syncDir(dir);
   } catch (e) {
     if (!NO_FOLDER_SYNC.has((e as NodeJS.ErrnoException).code ?? "")) return await undo({ reason: "writeFailed", detail: errorDetail(e) });
     unflushed = true;
@@ -468,9 +469,13 @@ async function relocateOne(roots: readonly string[], r: Replacement, to: string)
   } catch (e) {
     return await undo({ reason: "notRemoved", detail: errorDetail(e) });
   }
-  // Both entries are already as they should be, so nothing is undone here; but a removal not flushed may not outlast a
-  // power cut, leaving both names, which the outcome says.
-  if (!(await syncDir(path.dirname(r.path)).catch(() => false))) unflushed = true;
+  // Both entries are already as they should be, so nothing is undone here; but a removal whose flush failed may not outlast
+  // a power cut, leaving both names, which the outcome says (a disk that cannot flush a folder already said so above).
+  try {
+    await syncDir(path.dirname(r.path));
+  } catch {
+    unflushed = true;
+  }
   return { written: true, renamedTo: to, ...(unflushed && { reason: "notFlushed" as const }) };
 }
 

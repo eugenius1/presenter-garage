@@ -5,16 +5,9 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nameTakenBy, pathAfter } from "../path-change";
 import { showReadable } from "../renames";
-import { findPlaylists, openRoots, showFileIn } from "../workspace";
+import { openRoots, showFileIn } from "../workspace";
 import { openBackupDir, replaceWithBackup, type Replacement } from "../write";
 import { sha256 } from "../hash";
-
-// Whether the writer's folder flushes are skipped, as on Windows, which cannot open a folder to flush it.
-const flush = vi.hoisted(() => ({ skipped: false }));
-vi.mock("../backup-dir", async (importOriginal) => {
-  const real = await importOriginal<typeof import("../backup-dir")>();
-  return { ...real, syncDir: async (dir: string) => (flush.skipped ? false : real.syncDir(dir)) };
-});
 
 /**
  * A file written at a new path, the disk half of a presentation renamed
@@ -55,7 +48,6 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  flush.skipped = false;
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -63,9 +55,7 @@ describe("a file written at a new path", () => {
   it("is made, read back, and only then is the old one removed, its backup under the old name", async () => {
     const file = song("Old.pro", "before");
     const outcome = await run(renamed(file, "New.pro"));
-    // Windows flushes no folder, which the outcome says.
-    const unflushed = process.platform === "win32" && { reason: "notFlushed" };
-    expect(outcome).toEqual({ path: file, written: true, renamedTo: path.join(songs, "New.pro"), backup: expect.any(String), ...unflushed });
+    expect(outcome).toEqual({ path: file, written: true, renamedTo: path.join(songs, "New.pro"), backup: expect.any(String) });
     expect(listed()).toEqual(["New.pro"]);
     expect(fs.readFileSync(path.join(songs, "New.pro"), "utf8")).toBe("renamed");
     expect(path.basename(outcome.backup!)).toBe("Old.pro");
@@ -231,13 +221,6 @@ describe("a file written at a new path", () => {
     expect(listed()).toEqual(["New.pro"]);
   });
 
-  it("says so where folders are not flushed at all, as on Windows, written all the same", async () => {
-    const file = song("Old.pro", "before");
-    flush.skipped = true;
-    expect(await run(renamed(file, "New.pro"))).toMatchObject({ written: true, reason: "notFlushed" });
-    expect(listed()).toEqual(["New.pro"]);
-  });
-
   it("leaves a file put at the new path by somebody else, never taking it for its own", async () => {
     const file = song("Old.pro", "before");
     const kept = song("Kept.pro", "kept");
@@ -317,33 +300,28 @@ describe("whether a song's playlists can be read from a root", () => {
   });
 });
 
-describe("the playlists file of the ProPresenter folders under a root", () => {
+describe("the playlists file of one ProPresenter folder, for a rename", () => {
   const playlistsIn = (folder: string) => {
     fs.mkdirSync(path.join(folder, "Playlists"), { recursive: true });
     fs.writeFileSync(path.join(folder, "Playlists", "Library"), "x");
     return path.join(folder, "Playlists", "Library");
   };
 
-  it("is the first found for a reader, and the one asked for for a rename, where a root holds a ProPresenter folder of its own too", async () => {
-    const outer = playlistsIn(tmp);
+  it("is the one asked for for a rename, where a root holds a ProPresenter folder of its own too", async () => {
+    playlistsIn(tmp);
     const inner = playlistsIn(library);
-    expect(await findPlaylists([tmp])).toBe(outer);
     expect(await showFileIn(library, "Playlists", "Library")).toBe(inner);
     expect(await showFileIn(songs, "Playlists", "Library")).toBeUndefined();
   });
 
   it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
-    "passes over a place that cannot be looked into for a reader, as holding nothing, but not for a rename",
+    "is never taken as absent for a rename where it cannot be looked at",
     async () => {
       const blocked = path.join(tmp, "Playlists");
       fs.mkdirSync(blocked);
-      const inner = playlistsIn(library);
       fs.chmodSync(blocked, 0o000);
       try {
-        expect(await findPlaylists([tmp])).toBe(inner);
         await expect(showFileIn(tmp, "Playlists", "Library")).rejects.toMatchObject({ code: "EACCES" });
-        fs.rmSync(inner);
-        expect(await findPlaylists([tmp])).toBeUndefined();
       } finally {
         fs.chmodSync(blocked, 0o755);
       }

@@ -34,7 +34,7 @@ export type FileRefusal =
   | "playlistsUnread"
   /** A duplicate to be marked whose copy kept has changed, gone or been renamed since its set was shown: `detail` says which. */
   | "keptChanged"
-  /** Written, renamed, but its folder not flushed (Windows, a disk that cannot, or a flush that failed): a power cut just after could keep both names or neither, the backup holding it. */
+  /** Written, renamed, but its folder not flushed (a disk that cannot, or a flush that failed after the old file went): a power cut just after could keep both names or neither, the backup holding it. */
   | "notFlushed";
 
 export interface FileOutcome {

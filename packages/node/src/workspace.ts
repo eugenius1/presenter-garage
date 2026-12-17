@@ -312,14 +312,7 @@ function showFolders(roots: readonly string[]): string[] {
   return roots.flatMap((root) => [root, path.join(root, "ProPresenter")]);
 }
 
-/**
- * A file ProPresenter keeps at a fixed place in its folder, e.g.
- * `Playlists/Media`: the first ProPresenter folder under the roots that
- * holds one, a place that cannot be looked at passed over as holding none.
- * For a reader, to which nothing found is no more than nothing shown; a
- * check that must not take what it cannot see as absent reads one show with
- * `showFileIn()`.
- */
+/** A file ProPresenter keeps at a fixed place in its folder, e.g. `Playlists/Media`. */
 async function findShowFile(roots: readonly string[], ...segments: string[]): Promise<string | undefined> {
   for (const folder of showFolders(roots)) {
     const candidate = path.join(folder, ...segments);

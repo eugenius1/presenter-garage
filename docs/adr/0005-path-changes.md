@@ -42,7 +42,7 @@ is there, a song saved under it meanwhile included.
   whole; the staged name is short and its own, so a name as long as the
   disk takes can be staged), reads it back and compares it byte for byte
   with what was written, flushes its folder (a flush that fails is a step
-  that fails, unless the disk or system cannot flush a folder at all),
+  that fails, unless the disk cannot flush a folder at all),
   checks the old file once more, and the copy kept when the rename marks a
   duplicate (`keptChange()`), and only then removes the old one, flushing
   the folder again. If any step after the new file exists fails, the new
@@ -117,15 +117,19 @@ one to another library needs a kind, a case in `pathAfter()` and its own
 refusals, not another write path.
 
 On a volume that cannot flush a folder at all (exFAT, SMB and the like,
-`NO_FOLDER_SYNC`), and on Windows, which cannot open a folder to flush it
-(`syncDir()` returns false there), the rename is still allowed, since
-otherwise nothing on it could be renamed; the order in which the new
-file's link and the old one's unlink reach the disk is then the disk's to
-keep, and a power cut right after the run could leave neither name live.
-A flush after the old file's unlink that fails is not undone either, the
-rename being made, and a power cut then could leave both. The backup is
-the recovery, and that file's outcome says so (`notFlushed`, written all
-the same). Nothing here locks a folder of `.pro` files against a second
+`NO_FOLDER_SYNC`), the rename is still allowed, since otherwise nothing on
+it could be renamed; the order in which the new file's link and the old
+one's unlink reach the disk is then the disk's to keep, and a power cut
+right after the run could leave neither name live. A flush after the old
+file's unlink that fails is not undone either, the rename being made, and
+a power cut then could leave both. The backup is the recovery, and that
+file's outcome says so (`notFlushed`, written all the same). On Windows,
+where Node cannot open a folder to flush it, `syncDir()` does nothing and
+no outcome says `notFlushed`: NTFS journals its metadata in order, the new
+link logged before the old name's removal, so a crash leaves both names,
+or one, never neither, and saying `notFlushed` on every Windows rename
+would be noise. A FAT or exFAT disk on Windows has no such journal, and is
+the gap this leaves. Nothing here locks a folder of `.pro` files against a second
 server: two writing into one workspace each check the file, and the copy
 kept, at the last moment, and only the instant between that check and the
 unlink is unguarded, as it is for every write into such a folder; nothing
