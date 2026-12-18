@@ -195,6 +195,18 @@ ProPresenter workspace** option:
 The plugin finds the workspace as above. To point it at another, start
 Claude Code there, or approve the switch when the assistant asks.
 
+The plugin also brings skills for cleaning up a workspace, which Claude uses
+when a request fits them:
+
+- **proofread-lyrics**: checks the lyrics' spelling and grammar, library by
+  library. It uses a dictionary, patterns and proofreader agents, then
+  reports the fixes by confidence and severity.
+- **write-text-fixes**: writes agreed corrections through a review page.
+  You choose each one there, Presenter Garage backs up the files and reads
+  the result back, and you check it in ProPresenter.
+- **find-misplaced-songs**: reports presentations in the wrong library,
+  copies that have drifted apart, and empty presentations.
+
 To run it from a checkout instead, or to build the extension yourself
 (`npm run mcp:pack` writes it to `packages/mcp/dist/presenter-garage.mcpb`):
 
