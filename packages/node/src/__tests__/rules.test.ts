@@ -214,6 +214,14 @@ describe("a song's library", () => {
     expect(libraryOf("/pp/Libraries/Songs", advent)).toBe("Songs");
     expect(libraryOf("/pp/Libraries/Songs/Advent", advent)).toBe("Songs");
   });
+
+  it("is Libraries for a library of that name, whichever folder is read", () => {
+    const holy = path.join("/pp", "Libraries", "Libraries", "Holy.pro");
+    expect(libraryOf("/pp", holy)).toBe("Libraries");
+    expect(libraryOf("/pp/Libraries", holy)).toBe("Libraries");
+    expect(libraryOf("/pp/Libraries/Libraries", holy)).toBe("Libraries");
+    expect(libraryOf("/pp", path.join("/pp", "Libraries", "Libraries", "Advent", "Holy.pro"))).toBe("Libraries");
+  });
 });
 
 describe("the repository's sample", () => {

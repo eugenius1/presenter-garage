@@ -304,11 +304,14 @@ export function runnableRules(set: RuleSet, styleProblems: ReadonlyMap<string, s
  * folder was read, the one directly under `Libraries`: a song in
  * `Libraries/Songs/Advent` is in Songs read from the ProPresenter folder or
  * from `Songs` itself, so rules and exceptions kept to Songs cover the same
- * songs either way. Elsewhere, as `libraryOfSong` has it.
+ * songs either way; a library itself named Libraries is the one under it, as
+ * `Libraries/Libraries/Holy.pro` is. Elsewhere, as `libraryOfSong` has it.
  */
 export function libraryOf(root: string, file: string): string | undefined {
   const parts = path.resolve(file).split(path.sep);
-  const at = parts.lastIndexOf("Libraries");
+  const last = parts.lastIndexOf("Libraries");
+  // The last `Libraries` straight under another is a library of that name, not the folder holding them.
+  const at = last > 0 && parts[last - 1] === "Libraries" ? last - 1 : last;
   if (at >= 0 && at < parts.length - 2) return parts[at + 1];
   return libraryOfSong(path.basename(root), path.relative(root, file).split(path.sep));
 }
