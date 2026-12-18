@@ -74,9 +74,13 @@ the folders this procedure writes to and check the copy:
 ```bash
 SHOW=$(defaults read com.renewedvision.propresenter applicationShowDirectory)
 SHOW=${SHOW/#\~/$HOME}
-B=~/Documents/ProPresenter-backup-$(date +%F)   # or the folder agreed in step 1
-mkdir -p "$B" && cd "$SHOW" && cp -Rp Libraries Playlists Configuration "$B"/
-for d in Libraries Playlists Configuration; do diff -rq "$d" "$B/$d"; done
+B=~/Documents/ProPresenter-backup-$(date +%F-%H%M%S)   # under the folder agreed in step 1; a new one each time
+mkdir "$B" &&           # fails if the folder exists: never reuse one
+  cd "$SHOW" &&
+  cp -Rp Libraries Playlists Configuration "$B"/ &&
+  diff -rq Libraries "$B/Libraries" &&
+  diff -rq Playlists "$B/Playlists" &&
+  diff -rq Configuration "$B/Configuration"
 ```
 
 Every later step works in `$SHOW`, not in a path assumed from these notes.
@@ -97,10 +101,11 @@ macOS holds megabytes the database file does not, and keep checksums:
 
 ```bash
 W=~/Library/Application\ Support/RenewedVision/ProPresenter/Workspaces/<uuid>/DocumentStore
-B=~/Documents/ProPresenter-backup-$(date +%F)
-mkdir -p "$B" && cp -p "$W"/workspace-v1.sqlite3* "$W"/media-projection-cache-v1.json "$B"/
-(cd "$B" && shasum -a 256 workspace-v1.sqlite3 workspace-v1.sqlite3-wal media-projection-cache-v1.json > SHA256SUMS)
-(cd "$W" && shasum -a 256 -c "$B/SHA256SUMS")
+B=~/Documents/ProPresenter-backup-$(date +%F-%H%M%S)-<uuid>   # a new folder each time
+mkdir "$B" &&           # fails if the folder exists: never reuse one
+  cp -p "$W"/workspace-v1.sqlite3* "$W"/media-projection-cache-v1.json "$B"/ &&
+  (cd "$B" && shasum -a 256 workspace-v1.sqlite3 workspace-v1.sqlite3-wal media-projection-cache-v1.json > SHA256SUMS) &&
+  (cd "$W" && shasum -a 256 -c "$B/SHA256SUMS")
 ```
 
 Do the reading and experimenting on a copy of that folder, under the
@@ -277,6 +282,22 @@ writes them when it quits. To replace them:
   corner of an empty picture. `open -a <path to the app>` brings it back.
 - **Library rows.** Clicking a row's name can start a rename. Click the row's
   icon instead, and press Escape if a text cursor appears.
+- **Switching workspace** (20.0.1 and 22.0.1, macOS): the Status button at
+  the top right, then its Workspace pop-up. A window that opens partly off
+  the screen, or an app's strip along the right edge, can hide the button:
+  drag the window left first. In 22, check the registry afterwards; two
+  workspaces can have nearly the same name. The workspace is now another
+  one, and the backup from step 3 does not cover it: read `$SHOW` again
+  (20) or the registry's open workspace (22), back that one up as in step
+  3, into a folder of its own, before changing anything, and restore it
+  from that folder in step 8. Back up a workspace only before its first
+  change: on coming back to one, keep its first backup and restore from it.
+- **Renaming and moving** (20.0.1 and 22.0.1): a library row's right-click
+  menu has Rename and Move to, the libraries in a submenu.
+- **A song changed from outside while ProPresenter runs** (20.0.1): it
+  notices a renamed `.pro` file within seconds, drops it from the editor,
+  and saves it again under a new uuid. Make changes with it closed unless
+  that is what is being checked.
 - **The library filter.** It only takes typing when it already has focus.
   The reliable way to open a song: click the filter, select all, type part
   of the name, click the first row once.
