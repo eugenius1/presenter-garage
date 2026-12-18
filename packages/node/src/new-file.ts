@@ -72,35 +72,41 @@ export const notMine = (file: string) => `${path.basename(file)} is no longer th
 export const stagedBeside = (file: string) => path.join(path.dirname(file), `.${randomBytes(6).toString("hex")}.garage-tmp`);
 
 /**
- * A file `createExclusive()` made and could not take away again: the error
- * it failed with, its `detail` naming each file left, by its name, for the
- * person to delete, or, where it could not be checked, to compare with the
- * backup first.
+ * What `createExclusive()` made and could not take away again, by kind: `left`, checked as its own, for the person to
+ * delete; `others`, files another writer put at its path; `changed`, the names of one file this call made that was
+ * written to in place since; `notChecked`, files it could not check. Only `left` is said to delete; the last two, which may
+ * hold somebody's changes, to compare with the backup first.
  */
-const leftBehind = (cause: unknown, left: readonly string[], others: readonly string[] = [], notChecked: readonly { file: string; why: string }[] = []) =>
+type Left = { left?: readonly string[]; others?: readonly string[]; changed?: readonly string[]; notChecked?: readonly { file: string; why: string }[] };
+
+/** The error a failed `createExclusive()` throws: the one it failed with, its `detail` naming each file left (`Left`), by its name. */
+const leftBehind = (cause: unknown, { left = [], others = [], changed = [], notChecked = [] }: Left) =>
   Object.assign(new Error((cause as Error).message), {
     code: (cause as NodeJS.ErrnoException).code,
     detail: [
       errorDetail(cause),
       ...(left.length ? [`${left.map((file) => path.basename(file)).join(" and ")} left beside it and could not be taken away: delete it`] : []),
       ...others.map(notMine),
+      ...(changed.length ? [changedSince(changed)] : []),
       ...notChecked.map(({ file, why }) => unchecked(file, why)),
     ].join("; "),
   });
 
 /**
  * Take away `file`, which this run made as `made`, only while it is still
- * that file and, given what was `written`, still holds exactly that:
- * "removed", "others" where another file is at its path now, "changed"
- * where it was written to in place since, "unchecked" where which file it
- * is, or what it holds, could not be read, so it may be somebody's (each
- * left as it is), or "left" where it was checked as this run's and could
- * not be taken away; the last two with why.
+ * that file and, given what was `written`, still holds exactly that, or,
+ * given `prefix`, no more than the start of it (a write that failed
+ * partway): "removed", "others" where another file is at its path now,
+ * "changed" where it was written to in place since, "unchecked" where which
+ * file it is, or what it holds, could not be read, so it may be somebody's
+ * (each left as it is), or "left" where it was checked as this run's and
+ * could not be taken away; the last two with why.
  */
 export async function removeMade(
   file: string,
   made: Made,
-  written?: Uint8Array
+  written?: Uint8Array,
+  { prefix = false }: { prefix?: boolean } = {}
 ): Promise<{ kind: "removed" | "others" | "changed" } | { kind: "unchecked" | "left"; why: string }> {
   const gone = (e: unknown) => (e as NodeJS.ErrnoException).code === "ENOENT";
   // Made, but which file it is could not be read: it cannot be told from another, so it is named, never taken.
@@ -108,7 +114,7 @@ export async function removeMade(
   try {
     if (!(await stillMade(file, made))) return { kind: "others" };
     // Changed in place since, it holds somebody's writing, and keeps its disk and inode: only its bytes tell.
-    if (written && Buffer.compare(await fs.readFile(file), written) !== 0) return { kind: "changed" };
+    if (written && !holds(await fs.readFile(file), written, prefix)) return { kind: "changed" };
   } catch (e) {
     return gone(e) ? { kind: "removed" } : { kind: "unchecked", why: errorDetail(e) };
   }
@@ -123,12 +129,23 @@ export async function removeMade(
   }
 }
 
+/** Whether `held` is exactly `written`, or, as a `prefix`, its first bytes. */
+const holds = (held: Uint8Array, written: Uint8Array, prefix: boolean) =>
+  prefix ? held.length <= written.length && Buffer.compare(held, written.subarray(0, held.length)) === 0 : Buffer.compare(held, written) === 0;
+
 /**
  * Said of a file at a path this run made that could not be checked (`removeMade()`'s "unchecked"): left, and never to be
  * deleted unseen, since it may hold somebody's changes.
  */
 export const unchecked = (file: string, why: string) =>
   `${path.basename(file)} is left beside it and could not be checked (${why}), so it may hold somebody's changes: compare it with the backup before deleting either file`;
+
+/** Said of a file this call made, by each of its names, written to in place since (`removeMade()`'s "changed"): left, as `unchecked()`'s. */
+const changedSince = (names: readonly string[]) => {
+  const named = names.map((file) => path.basename(file)).join(" and ");
+  const what = names.length > 1 ? `${named} are one file, left beside it and changed` : `${named} is left beside it and has changed`;
+  return `${what} since this rename wrote it, so it may hold somebody's changes: compare it with the backup before deleting ${names.length > 1 ? "any of them" : "either file"}`;
+};
 
 /** What `link()` fails with on a disk that has no hard links (FAT, exFAT) or will not make one here. */
 const NO_LINKS = new Set(["EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EXDEV"]);
@@ -162,17 +179,21 @@ export async function createExclusive(file: string, bytes: Uint8Array, mode: num
   } catch (e) {
     // Never a file left unsaid: the new one goes too, so the rename is not made, and what stays is named; but only while
     // it is still the file linked, one put at its path since being somebody's.
-    const left = [staged];
-    const others: string[] = [];
-    const notChecked: { file: string; why: string }[] = [];
+    const left: Left = {};
     if (linked && made) {
-      const removed = await removeMade(file, made);
-      if (removed.kind === "left") left.push(file);
-      if (removed.kind === "others") others.push(file);
-      if (removed.kind === "unchecked") notChecked.push({ file, why: removed.why });
+      // One file under two names: written to in place since, both hold somebody's changes, and neither is taken.
+      const removed = await removeMade(file, made, bytes);
+      if (removed.kind === "removed") left.left = [staged];
+      if (removed.kind === "left") left.left = [staged, file];
+      if (removed.kind === "others") Object.assign(left, { left: [staged], others: [file] });
+      if (removed.kind === "changed") left.changed = [file, staged];
+      // Which file is at the new name, or what it holds, unknown: the staged name may be the same file, as changed.
+      if (removed.kind === "unchecked") left.notChecked = [{ file, why: removed.why }, { file: staged, why: removed.why }];
+    } else {
+      left.left = [staged];
     }
     await close(made);
-    throw leftBehind(failure ?? e, left, others, notChecked);
+    throw leftBehind(failure ?? e, left);
   }
   if (failure !== undefined) {
     await close(made);
@@ -187,10 +208,13 @@ export async function createExclusive(file: string, bytes: Uint8Array, mode: num
     return await writeNewOpen(file, bytes, mode, (m) => (opened = m));
   } catch (e) {
     if (opened) {
-      const removed = await removeMade(file, opened);
+      // A write that failed partway leaves the start of what it wrote, and nothing else unless somebody wrote to it.
+      const removed = await removeMade(file, opened, bytes, { prefix: true });
       await close(opened);
-      if (removed.kind !== "removed")
-        throw leftBehind(e, removed.kind === "left" ? [file] : [], removed.kind === "others" ? [file] : [], removed.kind === "unchecked" ? [{ file, why: removed.why }] : []);
+      if (removed.kind === "left") throw leftBehind(e, { left: [file] });
+      if (removed.kind === "others") throw leftBehind(e, { others: [file] });
+      if (removed.kind === "changed") throw leftBehind(e, { changed: [file] });
+      if (removed.kind === "unchecked") throw leftBehind(e, { notChecked: [{ file, why: removed.why }] });
     }
     throw e;
   }

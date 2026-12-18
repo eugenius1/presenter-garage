@@ -118,8 +118,9 @@ export async function duplicatesMarked(
       if (copy.shown.playlists && copy.role !== "kept") inPlaylists.push({ path: inRoot(copy.file), playlists: copy.shown.playlists });
     }
     const renamed = copies.filter((copy) => copy.role === "renamed");
-    // As for a rename asked for by name: a copy whose playlists cannot be read is never taken as unplayed.
-    for (const copy of renamed) {
+    // As for a rename asked for by name: a copy whose playlists cannot be read is never taken as unplayed. A copy already
+    // marked neither, since shown with no playlists it reads as safe to delete.
+    for (const copy of copies.filter((copy) => copy.role === "renamed" || copy.role === "marked")) {
       try {
         showReadable(root, copy.file);
       } catch (e) {

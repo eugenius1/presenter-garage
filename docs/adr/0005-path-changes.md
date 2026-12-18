@@ -147,8 +147,12 @@ server: two writing into one workspace each check the file, and the copy
 kept, at the last moment, and only the instant between the old file's last
 check (`stillPlanned()`) and its unlink is unguarded, as it is for every
 replacement into such a folder: a save by another process in that instant
-is not in the backup; nothing
-is ever deleted, since a mark is a rename and the backup exists, and a copy
+is not in the backup. So is the instant between the new file's last check
+(`removeMade()`) and its unlink when a refused rename takes it away again:
+POSIX has no compare-and-unlink, so a save into the new file in that
+instant is lost, the backup holding the original (on Windows the handle is
+closed just before that unlink). Otherwise no song is ever deleted
+between two servers, since a mark is a rename and the backup exists, and a copy
 already marked cannot be kept, so a later run sees what an earlier one did;
 but two such runs at once can each mark the copy the other keeps.
 
