@@ -106,6 +106,8 @@ describe("renaming a presentation through the MCP server", () => {
 
     const { message, requestedSchema } = form(asked[0]);
     expect(message).toMatch(/^Writing to .* \(folder of \.pro files\)\. Make 1 change in 1 presentation\?/);
+    // A running ProPresenter can save a renamed song again as a new one: closing it is not enough.
+    expect(message).toContain("Quit ProPresenter first: if it is running when a presentation is renamed or moved");
     expect(Object.values(requestedSchema.properties).map((p) => [p.title, p.description.split("\n\n")[0]])).toEqual([
       ["1. Other (its name)", expect.stringMatching(/^Presentation renamed: “Other” → “Something Else”, its file in the same library\. The name it holds inside, “Other”, becomes “Something Else” too\./)],
     ]);

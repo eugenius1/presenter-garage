@@ -906,6 +906,8 @@ export const en = {
     // Said before anything is written.
     quitFirst: "Quit ProPresenter first: while it has the workspace open, nothing is written.",
     closeFirst: "If ProPresenter has one of these open, close it first: ProPresenter may save its own copy over the change.",
+    quitBeforePathChange:
+      "Quit ProPresenter first: if it is running when a presentation is renamed or moved, it may save the presentation again as a new one, or leave it open where it can't be edited.",
     // What a write goes into, said before it: a ProPresenter 22 workspace by its name, a folder of .pro files by its folder.
     writingTo: "Writing to {name} ({kind})",
     cloudWorkspace: "Cloud workspace",

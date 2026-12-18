@@ -19,13 +19,13 @@ import { librariesNamed, libraryNamed, presentationsNamed } from "../wording";
 const root = path.resolve("/Users/me/ProPresenter");
 const backupDir = path.resolve("/Users/me/Backups");
 
-/** A presentation in a library, with `changes` changes numbered on from `first`. */
-const song = (library: string, name: string, first: number, changes = 1, cloud = false): PlannedFile => ({
+/** A presentation in a library, with `changes` changes of `kind` numbered on from `first`. */
+const song = (library: string, name: string, first: number, changes = 1, cloud = false, kind = "line"): PlannedFile => ({
   path: path.join(root, "Libraries", library, `${name}.pro`),
   name,
   sha256: "",
   ...(cloud && { database: { root, documentId: new Uint8Array(), cloud: true as const } }),
-  edits: Array.from({ length: changes }, (_, k) => ({ n: first + k }) as PlannedFile["edits"][number]),
+  edits: Array.from({ length: changes }, (_, k) => ({ n: first + k, edit: { kind } }) as PlannedFile["edits"][number]),
 });
 
 function review(files: PlannedFile[], lang?: Lang): Review {
@@ -46,6 +46,19 @@ const all = (files: PlannedFile[]) => new Set(files.flatMap((f) => f.edits.map((
 const ask = (files: PlannedFile[], lang?: Lang, chosen = all(files)) => summaryRequest(review(files, lang), chosen).message;
 
 describe("the confirmation before a review is written", () => {
+  it("tells them to quit ProPresenter, not only to close the song, where a presentation is renamed or moved", () => {
+    for (const lang of ["en", "fr"] as const) {
+      const c = createI18n(lang).t.change;
+      for (const kind of ["renamePresentation", "movePresentation"]) {
+        const message = ask([song("Chants", "44", 1), song("Chants", "Abba pere", 2, 1, false, kind)], lang);
+        expect(message.endsWith(` ${c.quitBeforePathChange}`), `${lang} ${kind}: ${message}`).toBe(true);
+        expect(message).not.toContain(c.closeFirst);
+      }
+      // Text alone: closing the song is enough.
+      expect(ask([song("Chants", "44", 1, 2)], lang).endsWith(` ${c.closeFirst}`)).toBe(true);
+    }
+  });
+
   it("names one presentation, and its library", () => {
     const files = [song("Chants", "44", 1, 2)];
     expect(ask(files)).toBe(

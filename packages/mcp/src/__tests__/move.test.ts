@@ -198,6 +198,8 @@ describe("moving a presentation through the MCP server", () => {
     const result = (await call("apply_edits", { planId })).json();
     expect(result.files[0]).toMatchObject({ written: true, renamedTo: "Libraries/Archive/Third.pro" });
     expect(fs.readFileSync(at("Archive", "Third"))).toEqual(Buffer.from(own));
+    // A moved song left open in a running ProPresenter can no longer be edited there: it is to be quit.
+    expect(form(asked[0]).message).toContain("Quit ProPresenter first: if it is running when a presentation is renamed or moved");
   });
 
   it("moves several at once, into an empty library too, one tick box each", async () => {

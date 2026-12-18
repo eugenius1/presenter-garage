@@ -63,6 +63,14 @@ export interface ChosenCount {
 /** A change as one text, where nothing can be opened: its summary, then each part of its details on a line of its own. */
 export const saidAsText = ({ summary, details }: ChangeSaid): string => [summary, ...(details ?? []).map((part) => `• ${part}`)].join("\n");
 
+/**
+ * Whether a change of this kind renames or moves a presentation: what
+ * ProPresenter must be quit for, not only the song closed, since one running
+ * while a song it has open is renamed saves it again under a new uuid, and
+ * one moved is left open where it cannot be edited.
+ */
+export const changesPath = (kind: string) => kind === "renamePresentation" || kind === "movePresentation";
+
 export function changeWords(i18n: I18n) {
   const { t, f, plural, list, num } = i18n;
   const c = t.change;
@@ -313,10 +321,13 @@ export function changeWords(i18n: I18n) {
       presentations: plural(c.chosenPresentations, presentations, { chosen: num(chosenPresentations) }),
     });
 
-  /** Said before anything is written: to quit ProPresenter, or close what it has open, and a Cloud workspace's whole warning. */
-  const beforeWriting = ({ cloud, database }: { cloud: boolean; database: boolean }) => ({
+  /**
+   * Said before anything is written: to quit ProPresenter, or close what it has open, and a Cloud workspace's whole warning.
+   * `paths` when a presentation is renamed or moved (`changesPath()`), which a running ProPresenter can save again as a new one.
+   */
+  const beforeWriting = ({ cloud, database, paths }: { cloud: boolean; database: boolean; paths: boolean }) => ({
     cloud: cloud ? `${t.tools.presentations.cloudIntro} ${t.tools.presentations.cloudWrite}` : "",
-    closed: database ? c.quitFirst : c.closeFirst,
+    closed: database ? c.quitFirst : paths ? c.quitBeforePathChange : c.closeFirst,
   });
 
   return {

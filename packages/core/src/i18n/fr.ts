@@ -911,6 +911,8 @@ export const fr: Dictionary = {
     otherElement: "(autre élément {n})",
     quitFirst: "Quittez d'abord ProPresenter : tant qu'il a l'espace de travail ouvert, rien n'est écrit.",
     closeFirst: "Si ProPresenter a l'une de ces présentations ouverte, fermez-la d'abord : ProPresenter pourrait enregistrer sa propre copie par-dessus la modification.",
+    quitBeforePathChange:
+      "Quittez d'abord ProPresenter : s'il tourne quand une présentation est renommée ou déplacée, il peut l'enregistrer de nouveau comme une autre présentation, ou la laisser ouverte sans pouvoir la modifier.",
     writingTo: "Écriture dans {name} ({kind})",
     cloudWorkspace: "espace de travail Cloud",
     localWorkspace: "espace de travail local",
