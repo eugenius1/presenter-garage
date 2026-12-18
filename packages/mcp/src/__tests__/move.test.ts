@@ -61,10 +61,10 @@ afterAll(async () => {
   for (const client of clients) await client.close();
 });
 
-/** A server on the show folder whose client can be asked, or not. */
-async function server({ ask = true, reviewsDir = undefined as string | undefined } = {}) {
+/** A server on the show folder, or another, whose client can be asked, or not. */
+async function server({ ask = true, reviewsDir = undefined as string | undefined, root = show } = {}) {
   const { client, call } = await connect(
-    show,
+    root,
     { backupDir: backups, rulesDirs: [team], ...(reviewsDir && { reviewsDir, openUrl: async () => true }) },
     ask ? { elicitation: { form: {} } } : {},
     (c) =>
@@ -281,11 +281,84 @@ describe("moving a presentation through the MCP server", () => {
     expect(listed("Default")).toContain("Third.pro");
   });
 
-  it("refuses a presentation that is in no library", async () => {
+  it("refuses a presentation that is in no library, whatever the team's rule exceptions name", async () => {
+    fs.writeFileSync(
+      path.join(team, "rules.json"),
+      JSON.stringify({
+        version: 1,
+        rules: [{ id: "espaces", check: "repeated-space", tier: 3 }],
+        exceptions: [{ rule: "espaces", song: "Loose", library: "Archive", reason: "kept" }],
+      })
+    );
     const call = await server();
     const refused = await call("plan_edits", { files: [{ path: "Libraries/Loose.pro", movePresentations: [{ library: "Archive" }] }] });
     expect(refused.text).toMatch(/its library: the presentation is not straight inside a library's folder/);
+    // Given the Libraries folder itself, the song is in no library by its folder's name either.
+    const fromLibraries = await server({ root: path.join(show, "Libraries") });
+    const there = await fromLibraries("plan_edits", { files: [{ path: "Loose.pro", movePresentations: [{ library: "Archive" }] }] });
+    expect([there.isError, there.text]).toEqual([true, expect.stringMatching(/its library: the presentation is not straight inside a library's folder/)]);
+    expect(fs.existsSync(path.join(show, "Libraries", "Loose.pro"))).toBe(true);
   });
+
+  it("refuses a library outside the folder given, where that folder is a library itself", async () => {
+    const call = await server({ root: library("Default") });
+    const refused = await call("plan_edits", { files: [{ path: "Third.pro", movePresentations: [{ library: "Archive" }] }] });
+    expect([refused.isError, refused.text]).toEqual([
+      true,
+      expect.stringMatching(/Third\.pro, its library: the library “Archive” is outside the folder given; give the ProPresenter folder itself\. Nothing was planned/),
+    ]);
+    expect(listed("Default")).toContain("Third.pro");
+  });
+
+  it("refuses a library two folders read as, on a disk that tells them apart, until it is given as spelled", async ({ skip }) => {
+    try {
+      fs.mkdirSync(library("archive"));
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      skip("this disk reads “archive” as “Archive”, so it cannot hold both");
+    }
+    const call = await server();
+    const refused = await call("plan_edits", move("Third", "ARCHIVE"));
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toMatch(/Third\.pro, its library: more than one library reads as “ARCHIVE” \(.*\); give one as it is spelled\. Nothing was planned/);
+    expect(refused.text).toContain("“Archive”");
+    expect(refused.text).toContain("“archive”");
+    const spelled = await call("plan_edits", move("Third", "archive"));
+    expect(spelled.isError, spelled.text).toBe(false);
+    expect(spelled.json().files[0].changes[0].summary).toContain("“archive”");
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("refuses when its libraries cannot be listed, so the one asked for cannot be found", async () => {
+    const call = await server();
+    const libraries = path.join(show, "Libraries");
+    fs.chmodSync(libraries, 0o300);
+    try {
+      const refused = await call("plan_edits", move("Third", "Archive"));
+      expect([refused.isError, refused.text]).toEqual([true, expect.stringMatching(/Third\.pro, its library: its libraries could not be listed \(EACCES\)\. Nothing was planned/)]);
+    } finally {
+      fs.chmodSync(libraries, 0o755);
+    }
+    expect(listed("Default")).toContain("Third.pro");
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "refuses when the library it would go in cannot be listed, so whether its name is free there cannot be told",
+    async () => {
+      const call = await server();
+      fs.chmodSync(library("Archive"), 0o300);
+      try {
+        const refused = await call("plan_edits", move("Third", "Archive"));
+        expect([refused.isError, refused.text]).toEqual([
+          true,
+          expect.stringMatching(/Third\.pro, its library: the folder it would be in could not be listed \(EACCES\), so whether the name is free cannot be told\. Nothing was planned/),
+        ]);
+      } finally {
+        fs.chmodSync(library("Archive"), 0o755);
+      }
+      expect(listed("Default")).toContain("Third.pro");
+      expect(listed("Archive")).toEqual(["Old Song.pro"]);
+    }
+  );
 
   it("refuses to move a presentation a playlist plays, naming the playlists", async () => {
     writePlaylists(show, { "Sunday 5 Jan": [{ path: "Libraries/Default/Third.pro", recordedAt: show }] });
@@ -366,6 +439,31 @@ describe("moving a presentation through the MCP server", () => {
     expect(change.summary).toContain("The team's rules have an exception naming it in “Archive” (“ordre”), which will match it there.");
     // One naming no library follows it.
     expect(change.summary).not.toContain("anywhere");
+  });
+
+  it("says the rule exceptions for a move alone, planned beside another presentation's change to its slides", async () => {
+    fs.writeFileSync(
+      path.join(team, "rules.json"),
+      JSON.stringify({
+        version: 1,
+        rules: [{ id: "groupes", check: "group-names", tier: 2 }],
+        exceptions: [
+          { rule: "groupes", song: "Third", library: "Default", reason: "kept" },
+          { rule: "groupes", song: "Amazing Grace", library: "Default", reason: "kept" },
+        ],
+      })
+    );
+    const call = await server();
+    const planned = await call("plan_edits", {
+      files: [
+        { path: "Libraries/Default/Third.pro", movePresentations: [{ library: "Archive" }] },
+        { path: "Libraries/Default/Amazing Grace.pro", duplicateSlides: [{ slideIndex: 0 }] },
+      ],
+    });
+    expect(planned.isError, planned.text).toBe(false);
+    const byPath = Object.fromEntries(planned.json().files.map((f: { path: string; changes: { kind: string; summary: string }[] }) => [f.path, f.changes]));
+    expect(byPath["Libraries/Default/Third.pro"][0].summary).toContain("The team's rules have an exception naming it in “Default” (“groupes”), which will no longer match it.");
+    expect(byPath["Libraries/Default/Amazing Grace.pro"]).toEqual([{ n: expect.any(Number), kind: "duplicateSlide", slideIndex: 0, summary: expect.not.stringContaining("exception") }]);
   });
 
   it("says the same library for a song as the check does, so a move's exceptions are the ones the check applies", async () => {
