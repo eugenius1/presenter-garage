@@ -368,34 +368,34 @@ describe("moving a presentation through the MCP server", () => {
     expect(change.summary).not.toContain("anywhere");
   });
 
-  it("places a song in a library named Libraries there, for the check and for a move's exceptions alike", async () => {
+  it("says the same library for a song as the check does, so a move's exceptions are the ones the check applies", async () => {
     const spaced = { name: "Verse 1", slides: [["Two  spaces"]] };
-    writeLibrary(show, { "Libraries/Libraries/Song.pro": { name: "Song", groups: [spaced] }, "Libraries/Archive/Old Song.pro": { name: "Old Song", groups: [spaced] } });
+    writeLibrary(show, { "Libraries/Chants/Song.pro": { name: "Song", groups: [spaced] }, "Libraries/Archive/Old Song.pro": { name: "Old Song", groups: [spaced] } });
     fs.writeFileSync(
       path.join(team, "rules.json"),
       JSON.stringify({
         version: 1,
         rules: [{ id: "espaces", check: "repeated-space", tier: 3 }],
         exceptions: [
-          { rule: "espaces", song: "Song", library: "Libraries", reason: "kept" },
-          { rule: "espaces", song: "Old Song", library: "Libraries", reason: "kept" },
+          { rule: "espaces", song: "Song", library: "Chants", reason: "kept" },
+          { rule: "espaces", song: "Old Song", library: "Chants", reason: "kept" },
         ],
       })
     );
     const call = await server();
-    // The check takes Song as in Libraries, so its exception holds; Old Song, in Archive, still breaks the rule.
+    // The check takes Song as in Chants, so its exception holds; Old Song, in Archive, still breaks the rule.
     expect((await call("check_presentations")).json()).toMatchObject({ totals: { espaces: { tier: 3, breaks: 1 } }, excepted: 1 });
 
-    const out = await call("plan_edits", move("Song", "Archive", "Libraries"));
+    const out = await call("plan_edits", move("Song", "Archive", "Chants"));
     expect(out.isError, out.text).toBe(false);
     expect(out.json().files[0].changes[0].summary).toBe(
-      "Presentation moved: “Song”, from library “Libraries” to library “Archive”. Only its file moves, under the same name; nothing it holds changes. " +
-        "The team's rules have an exception naming it in “Libraries” (“espaces”), which will no longer match it."
+      "Presentation moved: “Song”, from library “Chants” to library “Archive”. Only its file moves, under the same name; nothing it holds changes. " +
+        "The team's rules have an exception naming it in “Chants” (“espaces”), which will no longer match it."
     );
 
-    const into = await call("plan_edits", move("Old Song", "Libraries", "Archive"));
+    const into = await call("plan_edits", move("Old Song", "Chants", "Archive"));
     expect(into.isError, into.text).toBe(false);
-    expect(into.json().files[0].changes[0].summary).toContain("The team's rules have an exception naming it in “Libraries” (“espaces”), which will match it there.");
+    expect(into.json().files[0].changes[0].summary).toContain("The team's rules have an exception naming it in “Chants” (“espaces”), which will match it there.");
     expect((await call("apply_edits", { planId: into.json().planId })).json().files[0]).toMatchObject({ written: true });
     // Moved in, the check agrees: both are excepted.
     expect((await call("check_presentations")).json()).toMatchObject({ totals: { espaces: { tier: 3, breaks: 0 } }, excepted: 2 });
