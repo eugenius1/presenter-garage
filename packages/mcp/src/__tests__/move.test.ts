@@ -78,9 +78,59 @@ async function server({ ask = true, reviewsDir = undefined as string | undefined
   return call;
 }
 
+/**
+ * A message's top-level fields in the reverse order: the same message, as
+ * any decoder reads it, encoded in a layout protobuf.js never writes, as a
+ * file ProPresenter wrote its own way would be.
+ */
+function reordered(bytes: Uint8Array): Uint8Array {
+  const fields: Uint8Array[] = [];
+  let at = 0;
+  const varint = () => {
+    let value = 0;
+    for (let shift = 0; ; shift += 7) {
+      const byte = bytes[at++];
+      value += (byte & 0x7f) * 2 ** shift;
+      if (byte < 0x80) return value;
+    }
+  };
+  while (at < bytes.length) {
+    const start = at;
+    const wire = varint() & 7;
+    if (wire === 0) varint();
+    else if (wire === 1) at += 8;
+    else if (wire === 5) at += 4;
+    else if (wire === 2) {
+      const length = varint();
+      at += length;
+    }
+    else throw new Error(`wire type ${wire}`);
+    fields.push(bytes.slice(start, at));
+  }
+  return new Uint8Array(Buffer.concat(fields.reverse()));
+}
+
 const move = (file: string, to: string, from = "Default") => ({ files: [{ path: `Libraries/${from}/${file}.pro`, movePresentations: [{ library: to }] }] });
 
 describe("the libraries", () => {
+  it.skipIf(process.platform === "win32")("are never listed through a link, of the Libraries folder or of a library", async () => {
+    const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-mcp-move-outside-")));
+    try {
+      writeLibrary(outside, { "Secret/Hidden Song.pro": { name: "Hidden Song", groups: [VERSE] } });
+      fs.symlinkSync(path.join(outside, "Secret"), library("Linked"));
+      const linked = path.join(dir, "Linked show");
+      fs.mkdirSync(linked);
+      fs.symlinkSync(outside, path.join(linked, "Libraries"));
+      expect((await (await server())("list_libraries")).json().libraries.map((l: { name: string }) => l.name)).toEqual(["Archive", "Chants", "Default", "Empty"]);
+      const { client, call } = await connect(linked, { backupDir: backups, rulesDirs: [team] });
+      clients.push(client);
+      const listed = (await call("list_libraries")).json();
+      expect(listed.libraries).toBeUndefined();
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
   it("are listed by name, with their folder and how many presentations each holds, an empty one included, never a hidden folder", async () => {
     fs.mkdirSync(library(".cache"));
     const call = await server();
@@ -136,6 +186,18 @@ describe("moving a presentation through the MCP server", () => {
     const { backup } = result.files[0];
     expect(path.relative(path.dirname(path.dirname(backup)), backup)).toBe(path.join("Default", "Third.pro"));
     expect(fs.readFileSync(backup)).toEqual(original);
+  });
+
+  it("writes a file encoded in a layout of its own byte for byte as it was, not re-encoded", async () => {
+    const canonical = fs.readFileSync(at("Default", "Third"));
+    const own = reordered(canonical);
+    expect(Buffer.compare(Buffer.from(own), canonical)).not.toBe(0);
+    fs.writeFileSync(at("Default", "Third"), own);
+    const call = await server();
+    const { planId } = (await call("plan_edits", move("Third", "Archive"))).json();
+    const result = (await call("apply_edits", { planId })).json();
+    expect(result.files[0]).toMatchObject({ written: true, renamedTo: "Libraries/Archive/Third.pro" });
+    expect(fs.readFileSync(at("Archive", "Third"))).toEqual(Buffer.from(own));
   });
 
   it("moves several at once, into an empty library too, one tick box each", async () => {
@@ -302,6 +364,21 @@ describe("moving a presentation through the MCP server", () => {
     expect(change.summary).toContain("The team's rules have an exception naming it in “Archive” (“ordre”), which will match it there.");
     // One naming no library follows it.
     expect(change.summary).not.toContain("anywhere");
+  });
+
+  it("tells a library named Libraries by the folder it is, for the rules' exceptions too", async () => {
+    writeLibrary(show, { "Libraries/Libraries/Song.pro": { name: "Song", groups: [VERSE] } });
+    fs.writeFileSync(
+      path.join(team, "rules.json"),
+      JSON.stringify({ version: 1, rules: [{ id: "groupes", check: "group-names", tier: 2 }], exceptions: [{ rule: "groupes", song: "Song", library: "Libraries", reason: "kept" }] })
+    );
+    const call = await server();
+    const planned = await call("plan_edits", move("Song", "Archive", "Libraries"));
+    expect(planned.isError, planned.text).toBe(false);
+    expect(planned.json().files[0].changes[0].summary).toBe(
+      "Presentation moved: “Song”, from library “Libraries” to library “Archive”. Only its file moves, under the same name; nothing it holds changes. " +
+        "The team's rules have an exception naming it in “Libraries” (“groupes”), which will no longer match it."
+    );
   });
 });
 

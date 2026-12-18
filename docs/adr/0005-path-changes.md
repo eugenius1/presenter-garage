@@ -36,7 +36,11 @@ is there, a song saved under it meanwhile included.
   the file goes under the same name from `Libraries/<before>/` to
   `Libraries/<after>/` beside it, and nothing it holds changes, the name
   inside included, so its footprint is empty and the read-back holds the
-  whole message as it was read (`sameOutside()`). `relocateOne()` already
+  whole message as it was read (`sameOutside()`); once those checks, the
+  fidelity gate and the structure have passed on the message re-encoded,
+  the bytes are written as they were read (`applyPlan()`), so a file
+  ProPresenter encoded in a layout of its own is kept byte for byte, and
+  read back against them. `relocateOne()` already
   flushes the folder the new file is in before the old file goes, and the old
   file's folder after, so the same order holds across two folders.
 - **Never zero copies, and two only after a crash, wherever folders flush.** `relocateOne()`, after the backup and

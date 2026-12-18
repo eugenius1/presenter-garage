@@ -187,7 +187,10 @@ async function applyPlanNow(
       const to = pathAfter(p, edits);
       // Checked again by the writer, just before the old file goes.
       const kept = edits.flatMap((edit) => (edit.kind === "renamePresentation" && edit.keep ? [edit.keep] : []))[0];
-      written.push({ path: p, original: originals.get(p)!, updated: bytes!, ...(to !== undefined && { to }), ...(kept && { keep: kept }) });
+      // A move alone changes nothing in the file: once every check has passed on the message re-encoded, the bytes go as they
+      // were read, so one ProPresenter encoded its own way is not re-encoded by the move. The writer reads back these.
+      const moveOnly = edits.length === 1 && edits[0].kind === "movePresentation";
+      written.push({ path: p, original: originals.get(p)!, updated: moveOnly ? originals.get(p)! : bytes!, ...(to !== undefined && { to }), ...(kept && { keep: kept }) });
     }
     const replacements = await notPlayed(roots, written, onDiskFiles);
     const backedUp = replacements.length > 0 ? await backUpReplacements(roots, await openBackups(), replacements) : undefined;

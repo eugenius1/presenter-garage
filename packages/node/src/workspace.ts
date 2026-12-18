@@ -142,7 +142,9 @@ const shown = (folders: string[]) => folders.filter((folder) => !path.basename(f
  * The libraries of the workspace at `root`, each by its folder: those under
  * its `Libraries` folder, and under its `ProPresenter` folder's, as a folder
  * holding a ProPresenter folder is read too; from the database where it has
- * one. A library whose presentations cannot be counted is still listed.
+ * one. A library whose presentations cannot be counted is still listed;
+ * one reached through a link is not, nor anything under a `Libraries` or
+ * `ProPresenter` folder that is one.
  */
 export async function librariesIn(root: string): Promise<Library[]> {
   const found: Library[] = [];
@@ -156,7 +158,10 @@ export async function librariesIn(root: string): Promise<Library[]> {
       }
       continue;
     }
+    // Never through a link, of the folder, the ProPresenter folder above it or a library: what it leads to is outside the workspace.
+    if (!(await isUnmoved(libraries))) continue;
     for (const folder of shown(await libraryFolders(libraries))) {
+      if (!(await isUnmoved(folder))) continue;
       const entries = await fs.readdir(folder, { withFileTypes: true }).catch(() => undefined);
       found.push({ folder, ...(entries && { presentations: entries.filter((entry) => entry.isFile() && isPresentationFile(entry.name)).length }) });
     }

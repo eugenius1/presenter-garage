@@ -245,7 +245,8 @@ export async function withExceptions(ctx: Pick<OperationContext, "rulesDirs">, r
       const file = await resolveInRoots([root], request.path);
       const song = path.basename(file, path.extname(file));
       if (request.kind === "movePresentation") {
-        const exceptions = exceptionsIn(set, song, libraryOf(root, file));
+        // The folder it is straight inside, as the move takes it (`moving()`), which `libraryOf()` would misread under `Libraries/Libraries/`.
+        const exceptions = exceptionsIn(set, song, path.basename(path.dirname(file)));
         const exceptionsThere = exceptionsIn(set, song, request.library);
         return { ...request, ...(exceptions.length > 0 && { exceptions }), ...(exceptionsThere.length > 0 && { exceptionsThere }) };
       }

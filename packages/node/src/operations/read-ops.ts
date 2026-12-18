@@ -72,16 +72,18 @@ export const listLibrariesOp = defineOperation({
   title: "List the libraries",
   description:
     "List the workspace's libraries: `root` once, then each library's `name` (what plan_edits' `movePresentations` " +
-    "takes), its folder's `path` relative to `root`, and how many `presentations` are in it, an empty one included.",
+    "takes), its folder's `path` relative to `root`, and how many `presentations` are in it, an empty one included; no `libraries` when there are none.",
   input: {},
   touches: "reads",
   async run(_args, ctx) {
     const root = await rootOf(ctx);
-    const libraries = await librariesIn(root);
-    return {
-      root,
-      libraries: libraries.map(({ folder, presentations }) => ({ name: path.basename(folder), path: inRoot(root, folder), ...(presentations !== undefined && { presentations }) })),
-    };
+    const libraries = (await librariesIn(root)).map(({ folder, presentations }) => ({
+      name: path.basename(folder),
+      path: inRoot(root, folder),
+      ...(presentations !== undefined && { presentations }),
+    }));
+    // None is said by leaving `libraries` out, as every answer says nothing (docs/adr/0004-mcp-payloads.md).
+    return { root, ...(libraries.length > 0 && { libraries }) };
   },
 });
 
