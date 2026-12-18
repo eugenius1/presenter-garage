@@ -75,8 +75,12 @@ the folders this procedure writes to and check the copy:
 SHOW=$(defaults read com.renewedvision.propresenter applicationShowDirectory)
 SHOW=${SHOW/#\~/$HOME}
 B=~/Documents/ProPresenter-backup-$(date +%F-%H%M%S)   # under the folder agreed in step 1; a new one each time
-mkdir "$B" && cd "$SHOW" && cp -Rp Libraries Playlists Configuration "$B"/
-for d in Libraries Playlists Configuration; do diff -rq "$d" "$B/$d"; done
+mkdir "$B" &&           # fails if the folder exists: never reuse one
+  cd "$SHOW" &&
+  cp -Rp Libraries Playlists Configuration "$B"/ &&
+  diff -rq Libraries "$B/Libraries" &&
+  diff -rq Playlists "$B/Playlists" &&
+  diff -rq Configuration "$B/Configuration"
 ```
 
 Every later step works in `$SHOW`, not in a path assumed from these notes.
@@ -98,9 +102,10 @@ macOS holds megabytes the database file does not, and keep checksums:
 ```bash
 W=~/Library/Application\ Support/RenewedVision/ProPresenter/Workspaces/<uuid>/DocumentStore
 B=~/Documents/ProPresenter-backup-$(date +%F-%H%M%S)-<uuid>   # a new folder each time
-mkdir "$B" && cp -p "$W"/workspace-v1.sqlite3* "$W"/media-projection-cache-v1.json "$B"/
-(cd "$B" && shasum -a 256 workspace-v1.sqlite3 workspace-v1.sqlite3-wal media-projection-cache-v1.json > SHA256SUMS)
-(cd "$W" && shasum -a 256 -c "$B/SHA256SUMS")
+mkdir "$B" &&           # fails if the folder exists: never reuse one
+  cp -p "$W"/workspace-v1.sqlite3* "$W"/media-projection-cache-v1.json "$B"/ &&
+  (cd "$B" && shasum -a 256 workspace-v1.sqlite3 workspace-v1.sqlite3-wal media-projection-cache-v1.json > SHA256SUMS) &&
+  (cd "$W" && shasum -a 256 -c "$B/SHA256SUMS")
 ```
 
 Do the reading and experimenting on a copy of that folder, under the
