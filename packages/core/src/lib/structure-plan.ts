@@ -1,5 +1,5 @@
 import type { RawDoc } from "./decode";
-import { kinds, type ResolveContext } from "./edit";
+import { kinds, type PresentationFile, type ResolveContext } from "./edit";
 import { readPresentation, type PresentationDoc } from "./presentation";
 import {
   groupSlides,
@@ -64,11 +64,15 @@ function placedOnce(structure: PresentationStructure): boolean {
  * one change at most, and no change places a slide beside one another
  * moves or removes. A group is dropped only if the plan's other changes
  * leave it empty, and from every arrangement too.
+ *
+ * A presentation is renamed alone, with no other change to it, and only
+ * where the planner says what its `file` is called now.
  */
 export function planStructure(
   raw: RawDoc,
   requests: readonly StructureRequest[],
-  config: StructureConfiguration
+  config: StructureConfiguration,
+  file?: PresentationFile
 ): StructureChange[] {
   const structure = readStructure(raw);
   const seen = new Set<string>();
@@ -130,6 +134,7 @@ export function planStructure(
     raw,
     structure,
     config,
+    ...(file && { file }),
     presentation: () => (presentation ??= readPresentation(raw)),
     cueOf,
     once,
@@ -182,6 +187,9 @@ export function planStructure(
   // A restyle is made alone: it replaces the boxes the others' words and checks are addressed by.
   const restyles = requests.filter((r) => r.kind === "applyStyle").length;
   if (restyles > 0 && restyles < requests.length) throw new StructureError("restyleAlone", requests.find((r) => r.kind !== "applyStyle")!);
+  // So is a rename: its file is written anew under its new name, and the write is that and nothing else.
+  const rename = requests.find((r) => r.kind === "renamePresentation");
+  if (rename && requests.length > 1) throw new StructureError("renameAlone", rename);
 
   // A group dropped must be left empty by the rest; planned against the structure they leave.
   const rest = planned.filter((c): c is StructureChange => c !== undefined);

@@ -323,6 +323,26 @@ async function findShowFile(roots: readonly string[], ...segments: string[]): Pr
   return undefined;
 }
 
+/**
+ * The file at `segments` in one ProPresenter folder, or undefined where it
+ * holds none: for a check that must read a song's own show and no other.
+ * Throws where that cannot be told.
+ */
+export async function showFileIn(folder: string, ...segments: string[]): Promise<string | undefined> {
+  const candidate = path.join(folder, ...segments);
+  return (await isShowFile(candidate)) ? candidate : undefined;
+}
+
+/** Whether a file, or a database's document, is at `candidate`; throws where that cannot be told. */
+async function isShowFile(candidate: string): Promise<boolean> {
+  if (await documentAt(candidate)) return true;
+  const stat = await fs.stat(candidate).catch((e: NodeJS.ErrnoException) => {
+    if (e.code === "ENOENT" || e.code === "ENOTDIR") return undefined;
+    throw e;
+  });
+  return stat?.isFile() === true;
+}
+
 /** The media bin, `Playlists/Media` inside the ProPresenter folder. */
 export function findMediaBin(roots: readonly string[]): Promise<string | undefined> {
   return findShowFile(roots, "Playlists", "Media");

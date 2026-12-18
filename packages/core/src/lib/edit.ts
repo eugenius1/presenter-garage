@@ -23,7 +23,8 @@ import { duplicateSlide } from "./edit-kinds/duplicate-slide";
 import { addSlide } from "./edit-kinds/add-slide";
 import { removeSlide } from "./edit-kinds/remove-slide";
 import { dropGroup } from "./edit-kinds/drop-group";
-import { applyStyle } from "./edit-kinds/apply-style";
+import { applyStyle, restyledAlone } from "./edit-kinds/apply-style";
+import { renamedAlone, renamePresentation } from "./edit-kinds/rename-presentation";
 import { line } from "./edit-kinds/line";
 
 /**
@@ -58,6 +59,12 @@ export function countEdits(edits: readonly Edit[]): { lines: number; structural:
   return { lines, structural: edits.length - lines };
 }
 
+/** Refuses a file's edits holding a kind that is written on its own, a restyle or a rename, beside any other (`FixError`). */
+export function writtenAlone(edits: readonly Edit[]): void {
+  restyledAlone(edits);
+  renamedAlone(edits);
+}
+
 /** A plan's edits as the writers take them: the lines, and the structural changes, each in the order given. */
 export function split(edits: readonly Edit[]): { lines: LineFix[]; changes: StructureChange[] } {
   return { lines: edits.filter(isLine), changes: edits.filter(isStructural) };
@@ -68,6 +75,8 @@ export interface ResolveContext {
   raw: RawDoc;
   structure: PresentationStructure;
   config: StructureConfiguration;
+  /** The file's name now, without its extension, and its extension, where the planner knows them: what a rename starts from. */
+  file?: PresentationFile;
   /** The presentation read, once, for a kind that needs its text. */
   presentation(): PresentationDoc;
   /** The cue with this uuid, as the message holds it. */
@@ -86,6 +95,12 @@ export interface ResolveContext {
     slide: StructureSlide & { cueUuid: string },
     slideIndex: number
   ): SlidePlace;
+}
+
+/** A presentation's file, by its name without its extension, and the extension (`.pro`, as the file spells it). */
+export interface PresentationFile {
+  name: string;
+  extension: string;
 }
 
 /** What a kind's Loro adapter may ask for: the document, the message it converts to, and a box as edits leave it. */
@@ -157,7 +172,7 @@ let registry: Kinds | undefined;
  * an object built on load could meet a kind module still loading.
  */
 export function kinds(): Kinds {
-  return (registry ??= { renameGroup, swapMacro, addMacro, removeMacro, moveSlide, duplicateSlide, addSlide, removeSlide, dropGroup, applyStyle });
+  return (registry ??= { renameGroup, swapMacro, addMacro, removeMacro, moveSlide, duplicateSlide, addSlide, removeSlide, dropGroup, applyStyle, renamePresentation });
 }
 
 /** A structural change's kind. */

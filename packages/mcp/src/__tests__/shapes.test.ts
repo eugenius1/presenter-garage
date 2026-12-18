@@ -18,9 +18,12 @@ import { connect, heldToShape } from "./connect";
  * The tool list as JSON, the server's instructions, and plan_edits alone,
  * rounded up to the next thousand characters from their size once trimmed
  * (#153). A change that needs more raises the budget here, in the same PR,
- * saying why.
+ * saying why. Renaming presentations (#149) added two ways to ask for it,
+ * a new name to a file and every copy of a song but the one kept marked,
+ * and the sentence saying what refuses a rename: tools from 39,000, and
+ * plan_edits from 12,000.
  */
-const BUDGET = { tools: 39_000, instructions: 3_000, planEdits: 12_000 };
+const BUDGET = { tools: 41_000, instructions: 3_000, planEdits: 13_000 };
 
 /** Said word for word where the model is told to plan, so no rewording can drop the person from it. */
 const NEXT_FORM = "Then call apply_edits with the planId: the person is asked there, by their app, to confirm.";
@@ -95,7 +98,7 @@ describe("plan_edits' schema", () => {
   const perFile = () => schema().properties!.files.items!.properties!;
 
   it("takes every change under its file in `files`, beside only what spans files or says how to ask", () => {
-    expect(Object.keys(schema().properties!).sort()).toEqual(["contextSlides", "files", "lang", "renameGroupsNamed", "review"]);
+    expect(Object.keys(schema().properties!).sort()).toEqual(["contextSlides", "files", "lang", "markDuplicates", "renameGroupsNamed", "review"]);
   });
 
   it("gives no change a `path` of its own: the file's is said once", () => {

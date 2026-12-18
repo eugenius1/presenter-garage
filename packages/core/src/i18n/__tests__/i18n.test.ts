@@ -40,6 +40,8 @@ describe("dictionaries", () => {
       "app.title", "app.copyright", "app.licence", "app.footnoteLink", "tools.mediaBin.appOn",
       "mediaBin.image", "mediaBin.audio", "kinds.image", "kinds.audio",
       "errors.playlistType.audio", "playback.none",
+      // "macros" is French too.
+      "change.markedSet.layout.macros",
       // Platform names, not words.
       "tools.mediaBin.whereWindows", "tools.mediaBin.whereMac",
       // A product name.

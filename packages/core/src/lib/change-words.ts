@@ -6,6 +6,7 @@ import { lookPropertyName } from "../i18n/rules";
 import type { OrderName } from "./style-look";
 import { NO_CODE } from "./look-fields";
 import { diffText, lineDiff, sharesWords, visibleParts } from "./word-diff";
+import { markedSetWords } from "./marked-set-words";
 
 /**
  * How a planned change is said to whoever reads it, in their language:
@@ -62,9 +63,11 @@ export interface ChosenCount {
 /** A change as one text, where nothing can be opened: its summary, then each part of its details on a line of its own. */
 export const saidAsText = ({ summary, details }: ChangeSaid): string => [summary, ...(details ?? []).map((part) => `• ${part}`)].join("\n");
 
-export function changeWords({ t, f, plural, list, num }: I18n) {
+export function changeWords(i18n: I18n) {
+  const { t, f, plural, list, num } = i18n;
   const c = t.change;
   const q = (text: string) => `${c.quoteOpen}${text}${c.quoteClose}`;
+  const marked = markedSetWords(i18n, q);
   const slide = (i: number) => f(c.slide, { n: i + 1 });
   const slides = (indexes: readonly number[]) =>
     indexes.length === 0 ? c.noSlides : indexes.length === 1 ? slide(indexes[0]) : f(c.slides, { list: indexes.map((i) => i + 1).join(", ") });
@@ -120,11 +123,18 @@ export function changeWords({ t, f, plural, list, num }: I18n) {
       case "duplicateSlide":
       case "applyStyle":
         return on(change.slideIndex, change.group);
+      case "renamePresentation":
+        return c.fileNameAt;
     }
   };
 
   /** A structural change as it is and as it would be, every part of it that changes said. */
-  const describeChange = (change: PlannedChange): ChangeSaid => (change.kind === "applyStyle" ? restyleSaid(change) : { summary: inALine(change) });
+  const describeChange = (change: PlannedChange): ChangeSaid => {
+    if (change.kind === "applyStyle") return restyleSaid(change);
+    // A marked copy's set, every copy of it, for whoever opens it.
+    if (change.kind === "renamePresentation" && change.set) return { summary: inALine(change), details: marked.details(change.set) };
+    return { summary: inALine(change) };
+  };
 
   /** A look's code as said: each of its codes in words, or none where a value holds none, "—" where the element is not there. */
   const codesSaid = (codes: readonly string[] | null) =>
@@ -170,6 +180,13 @@ export function changeWords({ t, f, plural, list, num }: I18n) {
   /** Every other structural change, all of it said in a line. */
   const inALine = (change: Exclude<PlannedChange, { kind: "applyStyle" }>): string => {
     switch (change.kind) {
+      case "renamePresentation":
+        return [
+          f(c.presentationRenamed, { before: q(change.before), after: q(change.after) }),
+          change.inner !== undefined ? f(c.innerNameToo, { inner: q(change.inner), after: q(change.after) }) : c.noInnerName,
+          ...(change.set ? [marked.summary(change.set)].filter((said) => said !== undefined) : []),
+          ...(change.exceptions?.length ? [f(c.exceptionsName, { rules: list(change.exceptions.map(q)) })] : []),
+        ].join(" ");
       case "addMacro":
         return [
           f(c.macroAdded, { name: q(change.macro) }),

@@ -1,0 +1,169 @@
+# 5. Change a presentation's path through the same guarded write
+
+Date: 2026-12-17
+
+## Context
+
+Every write so far changed a presentation's bytes and left its path alone:
+`replaceOne()` in `packages/node/src/write.ts` stages the new bytes beside
+the file and renames them over it. Renaming a presentation (issue #149), and
+one day moving it to another library (#163), changes the path itself.
+
+The path is what everything else holds on to. A plan keys each file by its
+path and hash, a review folder's runs by the plan's paths, a backup is laid
+out by the path within its root so a restore is a copy back, and a
+ProPresenter playlist finds its songs by their paths, so a playlist entry
+naming a renamed song names nothing.
+
+And the disks ProPresenter runs on read names without regard to case, and
+macOS's to how accents are composed: `Grace.pro` and `grace.pro` are one
+file there, though not on every disk. An exclusive create of `grace.pro`
+beside `Grace.pro` succeeds on a disk that tells them apart and makes two
+songs of one name; a `rename()` over a name already taken replaces whatever
+is there, a song saved under it meanwhile included.
+
+## Decision
+
+- **One mechanism, a kind of edit for each way a path changes.** A rename
+  is an edit kind (`renamePresentation`, ADR 0002) that changes only the
+  name the file holds inside (`rv.data.Presentation.name`, where it holds
+  one: footprint `["name"]`, ADR 0003), and a function, `pathAfter()` in
+  `packages/node/src/path-change.ts`, says the path a file's edits give it.
+  `applyPlan()` gives that path to the write as `Replacement.to`, and
+  `replaceOne()` hands such a replacement to `relocateOne()`. A move is one
+  more kind and one more case of `pathAfter()`, and the same write.
+- **Never zero copies, and two only after a crash, wherever folders flush.** `relocateOne()`, after the backup and
+  `stillPlanned()` as any write: checks the new name free as a disk ignoring
+  case and composition reads it (`nameTakenBy()`), makes the new file
+  without ever replacing anything at its path (`createExclusive()`: staged
+  under a hidden name and hard-linked into place, which refuses a taken
+  name in one step and is never seen half-written; on a disk with no hard
+  links, made in place with `O_EXCL` and taken away if it cannot be written
+  whole; the staged name is short and its own, so a name as long as the
+  disk takes can be staged), reads it back and compares it byte for byte
+  with what was written, flushes its folder (a flush that fails is a step
+  that fails, unless the disk cannot flush a folder at all), checks the
+  copy kept when the rename marks a duplicate (`keptChange()`), then the
+  new file again, its identity and its bytes, and last the old file
+  (`stillPlanned()`), with nothing awaited between that look and the old
+  file's removal; then removes it, flushing the folder again. If any step
+  after the new file exists fails, the new file is removed again, but only
+  while it is still the file this rename made, by its disk and inode
+  (`stillMade()`, the handle that made it held open until the rename is
+  settled so its inode cannot pass to another file), and still holds what
+  it wrote (`removeMade()`): one another writer put at that path meanwhile,
+  or wrote to in place, holds their writing, and is never deleted; it is
+  left beside the old file, and the outcome names it. So is one that
+  could not be checked (unreadable, say), which the outcome says to
+  compare with the backup before deleting either file, never to delete
+  outright. The old
+  one is left as it was; if the new one, checked as this rename's, will
+  not go, or a staged or
+  half-written file will not go, the outcome names the file to delete, and
+  both names are then left without a crash. Otherwise only a crash (or
+  power lost) between the new file's link and the old one's unlink can
+  leave both copies, the old name and the new, for the person to delete
+  one; and where a folder was not flushed, a power cut just after can keep
+  both or neither (`notFlushed`, below).
+- **Everything else keeps the old path.** A plan, its review folder and the
+  run records are keyed by the path the file had when planned, so a review
+  applied again finds the renamed file's change already written; the backup
+  is of the old file under its old path; the outcome says where the file is
+  now (`renamedTo`).
+- **Refused before anybody is asked** (`renaming()` and `checkRenames()` in
+  `packages/node/src/renames.ts`, and the kind's own `resolve()`): a name no
+  Mac or Windows would give a file (`isFileName()`), a change of case or
+  composition alone (ProPresenter itself does that), a name the library
+  holds however cased or composed, two renames to one name, a rename beside
+  any other change to the same presentation (`writtenAlone()`), a song a
+  playlist plays, naming the playlists (its own show's, the ProPresenter
+  folder of its library, `playlistUsesByShow()`, never the first found, so
+  where the folder given holds playlists of its own as well the nested
+  show's are still the ones read), a
+  song whose playlists cannot be
+  read (`showReadable()`: in a library whose ProPresenter folder is not the
+  folder given or the `ProPresenter` folder in it, as when the folder given
+  is the library itself; or a playlists folder that cannot be looked into,
+  which is never taken as empty), and any rename in a ProPresenter 22
+  workspace, whose presentations have no files.
+- **Duplicates are marked, not chosen.** `markDuplicates` takes the copy the
+  person keeps of each song; the server finds the sets again as
+  `find_duplicates` does and plans a rename, with the prefix or suffix
+  given, for every other copy, each its own tick box saying which copy is
+  kept. The model names the copy kept; it never picks one. Beside each
+  rename the whole set is shown (`MarkedSet`, said by
+  `markedSetWords()`): every copy, the kept one first, by library, and how
+  it compares with the kept copy as `find_duplicates` compares copies
+  (`againstKept()`, which runs its `copyOf()` with the kept copy as the
+  reference), so the person sees what they would lose before ticking it;
+  the lines only a copy has go behind the "?", never into what the model is
+  told. A copy a playlist plays is shown in its set as not renamed, naming
+  the playlists, and the set's other copies are still offered; a set left
+  with nothing to rename is dropped, and counted (`setsLeft`). A copy
+  already marked that a playlist plays is listed with its playlists too, so
+  it is not deleted unaware. Each rename carries the copy kept as its set
+  was shown, its path and the SHA-256 of the bytes it was compared from
+  (`keep`, never said), and is written only while that copy is still there
+  unchanged (`keptStill()` before the backups, and `keptChange()` again
+  just before the old file goes; refused as `keptChanged`): a stale
+  comparison never leaves a set with no unmarked copy, nor do two reviews
+  each keeping the other's copy, one after the other. Two servers writing
+  them at once can each pass that last check before either removes its old
+  file, and leave the set with no unmarked copy, every copy still on disk
+  and in the backup (the accepted risk under Consequences). A plan that also renames or edits the copy
+  kept is refused, and so is keeping a copy whose name carries the mark
+  already, and a copy changed since the bytes it was compared from (`seen`). The lines only a copy has are
+  never in what the model reads, `read_review` included. A rename
+  asked for by name of a song a playlist plays is still refused.
+
+## Consequences
+
+A presentation can be renamed under the same four guards as any other
+change, and, where its folder flushes, the disk is never left with the
+song missing, nor doubled but by a crash at the one moment both copies
+exist or a new file that would not go again, which the outcome names. Moving
+one to another library needs a kind, a case in `pathAfter()` and its own
+refusals, not another write path.
+
+On a volume that cannot flush a folder at all (exFAT, SMB and the like,
+`NO_FOLDER_SYNC`), the rename is still allowed, since otherwise nothing on
+it could be renamed; the order in which the new file's link and the old
+one's unlink reach the disk is then the disk's to keep, and a power cut
+right after the run could leave neither name live. A flush after the old
+file's unlink that fails is not undone either, the rename being made, and
+a power cut then could leave both. The backup is the recovery, and that
+file's outcome says so (`notFlushed`, written all the same). On Windows,
+where Node cannot open a folder to flush it, `syncDir()` does nothing and
+no outcome says `notFlushed`: NTFS journals its metadata in order, the new
+link logged before the old name's removal, so a crash leaves both names,
+or one, never neither, and saying `notFlushed` on every Windows rename
+would be noise. A FAT or exFAT disk on Windows has no such journal, and
+Node cannot cheaply tell one from NTFS, so there that risk goes unreported.
+On a disk with no hard links the new file is written in place, so a crash
+while it is written can leave an incomplete file under the new name beside
+the old one, which is untouched and is the copy to keep: anyone recovering
+checks the new file against the backup before discarding the original. Nothing here locks a folder of `.pro` files against a second
+server: two writing into one workspace each check the file, and the copy
+kept, at the last moment, and only the instant between the old file's last
+check (`stillPlanned()`) and its unlink is unguarded, as it is for every
+replacement into such a folder: a save by another process in that instant
+is not in the backup. So is the instant between the new file's last check
+(`removeMade()`) and its unlink when a refused rename takes it away again:
+POSIX has no compare-and-unlink, so a save into the new file in that
+instant is lost, the backup holding the original (on Windows the handle is
+closed just before that unlink). Otherwise no song is ever deleted
+between two servers, since a mark is a rename and the backup exists, and a copy
+already marked cannot be kept, so a later run sees what an earlier one did;
+but two such runs at once can each mark the copy the other keeps.
+
+The new file is a new file: it keeps the old one's permissions, but not its
+creation date, extended attributes (a Finder tag, say) or other hard links,
+which a `rename()` would have kept.
+
+ProPresenter is not told: a running ProPresenter may keep showing the old
+name until it rescans its libraries, so the confirmation keeps asking the
+person to close it. A playlist that plays a song blocks its rename for now,
+checked when the plan is made and again just before the backups, since
+ProPresenter 7 saves its playlists when it quits (`playedNow()`; refused
+then as `inPlaylist`, or `playlistsUnread`); renaming the playlist entries
+with the song is left to a later change.

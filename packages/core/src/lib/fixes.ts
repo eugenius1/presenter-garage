@@ -36,9 +36,9 @@ import { groupBy } from "./collections";
 import type { RawDoc } from "./decode";
 import { AttributeRangeError, rangesAfter, type LineStyling, type WorkspaceKind } from "./ranges";
 import { readStructure, sameStructure, type SlideAdd } from "./structure";
-import { countEdits, split, type Edit } from "./edit";
+import { countEdits, split, writtenAlone, type Edit } from "./edit";
 import { asRead, readsBackWhole } from "./read-back";
-import { restyledAlone, restyledBoxes } from "./edit-kinds/apply-style";
+import { restyledBoxes } from "./edit-kinds/apply-style";
 import { addedBoxes, applyStructure, boxSources, expectStructure, reordered, structural } from "./structure-apply";
 import { newSlideWords, writeNewSlides } from "./new-slide";
 
@@ -460,7 +460,9 @@ export type FixRefusal =
   | "unsynced"
   | "needsChange"
   /** A slide restyled with another edit in the same file: a restyle is written on its own (`applyStyle` in `edit-kinds/`). */
-  | "restyleAlone";
+  | "restyleAlone"
+  /** A presentation renamed with another edit to it, or in a ProPresenter 22 workspace (`renamePresentation` in `edit-kinds/`). */
+  | ("renameAlone" | "renameInDatabase");
 
 export class FixError extends Error {
   readonly reason: FixRefusal;
@@ -501,7 +503,7 @@ export class FixError extends Error {
  */
 export function applyFixes(bytes: Uint8Array, edits: readonly Edit[]): Uint8Array {
   if (edits.length === 0) throw new FixError("unchanged");
-  restyledAlone(edits);
+  writtenAlone(edits);
   const { lines: fixes, changes } = split(edits);
 
   let doc;

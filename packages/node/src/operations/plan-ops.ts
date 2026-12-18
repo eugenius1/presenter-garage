@@ -30,6 +30,7 @@ import { restylesOf } from "../style-source";
 import { APPLY_STYLE, APPLY_STYLES_SAID } from "./styles";
 import { bySlide, groupsNamed, inFiles, RENAME_GROUPS_NAMED, SLIDES } from "./plan-requests";
 import { inRoot } from "./lean";
+import { duplicatesMarked, MARK_DUPLICATES, withExceptions } from "./mark-duplicates";
 
 /**
  * Planning slide edits, and the review folders a person chooses them in.
@@ -149,6 +150,9 @@ const ENTRY = {
   removeSlides: z.object({ slideIndex: index }),
   dropGroups: z.object({ groupIndex: index.describe("A group the plan's other changes leave empty, or one that is empty.") }),
   applyStyles: APPLY_STYLE,
+  renamePresentations: z.object({
+    name: z.string().describe("The new name, without .pro."),
+  }),
 };
 
 /** A list of one kind of entry, as long as a plan may be. */
@@ -169,6 +173,7 @@ const FILES = z
       removeSlides: listOf(ENTRY.removeSlides),
       dropGroups: listOf(ENTRY.dropGroups),
       applyStyles: listOf(ENTRY.applyStyles),
+      renamePresentations: listOf(ENTRY.renamePresentations),
     })
   )
   .max(MAX_REVIEW_LINES)
@@ -182,7 +187,8 @@ export const planEdits = defineOperation({
     "Plan changes to slides, writing nothing. `files` gives each presentation's `path` and its changes: line text " +
     "(`edits`); groups renamed (`renameGroups`) or, left empty, dropped (`dropGroups`); macros swapped, added or " +
     "taken off (`swapMacros`, `addMacros`, `removeMacros`); slides moved, copied, added or removed (`moveSlides`, " +
-    "`duplicateSlides`, `addSlides`, `removeSlides`); slides restyled (`applyStyles`). Every index names what read_presentation (or a `text` search) reads " +
+    "`duplicateSlides`, `addSlides`, `removeSlides`); slides restyled (`applyStyles`); the presentation renamed " +
+    "(`renamePresentations`). Every index names what read_presentation (or a `text` search) reads " +
     "now, before any change. " +
     "An edit gives a line's whole new text, or null to remove it; only what differs is touched, so other formatting " +
     "is kept. With `insert`, `text` is a new line before or after that one, formatted as ProPresenter would; several " +
@@ -197,6 +203,10 @@ export const planEdits = defineOperation({
     "first of its text boxes with words reading `lines`. A group is dropped only when the plan leaves it empty, and " +
     "from every arrangement too. " +
     APPLY_STYLES_SAID +
+    "A rename, alone in its file, renames the file in its library and the name inside; refused for a name taken (case " +
+    "aside), one macOS or Windows refuses, a case change alone, a song a playlist plays, or ProPresenter 22. " +
+    "`markDuplicates` renames every other copy of each duplicate set (find_duplicates, run again) a `keep` file is in, " +
+    "with `prefix` (e.g. `zz delete - `) or `suffix`, but a copy a playlist plays; the person picks the copies kept, never you. " +
     "Each entry is one change and one tick box, as is each slide of `slides` and each group `renameGroupsNamed` " +
     "finds. No change may need a slide another moves or removes; " +
     "if any cannot be made, nothing is planned and the error says which. " +
@@ -211,6 +221,7 @@ export const planEdits = defineOperation({
     renameGroupsNamed: RENAME_GROUPS_NAMED.describe(
       "Every group of one name renamed, across the workspace or the presentations listed, each its own change."
     ),
+    markDuplicates: MARK_DUPLICATES.describe("Each copy of a song but the one kept, renamed with a mark."),
     review: REVIEW,
     contextSlides: CONTEXT_SLIDES,
     lang: LANG,
@@ -222,7 +233,7 @@ export const planEdits = defineOperation({
     const open = await editable(ctx);
     const { shown, radius } = showing({ contextSlides, lang });
     const max = review !== undefined ? MAX_REVIEW_LINES : MAX_PLAN_LINES;
-    if (!files?.length && !args.renameGroupsNamed?.length) {
+    if (!files?.length && !args.renameGroupsNamed?.length && !args.markDuplicates) {
       throw new UserError("No edits given: list them under `files`, each presentation's `path` beside the changes to it.");
     }
     for (const entry of files ?? []) {
@@ -248,7 +259,10 @@ export const planEdits = defineOperation({
       ...inFiles(files, "addSlides").map((r) => ({ kind: "addSlide" as const, ...r })),
       ...inFiles(files, "removeSlides").map((r) => ({ kind: "removeSlide" as const, ...r })),
       ...inFiles(files, "dropGroups").map((r) => ({ kind: "dropGroup" as const, ...r })),
+      ...inFiles(files, "renamePresentations").map((r) => ({ kind: "renamePresentation" as const, ...r })),
     ];
+    const marked = args.markDuplicates ? await duplicatesMarked(ctx, open.root, args.markDuplicates) : undefined;
+    if (marked) structural.push(...marked.requests);
     // Each presentation's restyles, a change a slide, and the slides left alone, said beside the plan.
     const restyles = [];
     for (const request of inFiles(files, "applyStyles")) {
@@ -262,13 +276,19 @@ export const planEdits = defineOperation({
       presentations,
       ...(unreadable.length > 0 && { unreadable: unreadable.map((file) => inRoot(open.root, file)) }),
     }));
-    const said = { ...(restyles.length > 0 && { restyles }), ...(renamedByName.length > 0 && { renamedByName }) };
+    const said = {
+      ...(restyles.length > 0 && { restyles }),
+      ...(renamedByName.length > 0 && { renamedByName }),
+      ...(marked && { markedDuplicates: marked.report }),
+    };
+    // The team's rules whose exceptions name a renamed song, which the person is told of.
+    const requested = await withExceptions(ctx, open.root, structural);
     if (review !== undefined) {
       // The root the reports' paths are relative to, said beside them: a review's answer says none of its own.
       const beside = { ...(Object.keys(said).length > 0 && { root: open.root }), ...said };
-      return { ...(await reviewed(ctx, open, await planFiles([open.root], edits, structural, MAX_REVIEW_LINES, radius), review, shown)), ...beside };
+      return { ...(await reviewed(ctx, open, await planFiles([open.root], edits, requested, MAX_REVIEW_LINES, radius), review, shown)), ...beside };
     }
-    const made = ctx.session.keep(open, await planFiles([open.root], edits, structural, MAX_PLAN_LINES, radius), shown);
+    const made = ctx.session.keep(open, await planFiles([open.root], edits, requested, MAX_PLAN_LINES, radius), shown);
     return { planId: made.id, root: open.root, files: planView(made, open.root, "asked"), ...said };
   },
 });

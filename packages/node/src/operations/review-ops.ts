@@ -18,7 +18,7 @@ import { inRoot, lean } from "./lean";
  * sentence, the system's words after it, and with `root`, each file's path
  * relative to the workspace written, which is said once beside them.
  */
-export function sayRefusals<R extends { files: (Pick<AppliedFile, "reason" | "detail"> & { path?: string })[] }>(
+export function sayRefusals<R extends { files: (Pick<AppliedFile, "reason" | "detail" | "renamedTo"> & { path?: string })[] }>(
   run: R,
   root?: string
 ): R & { root?: string } {
@@ -29,6 +29,7 @@ export function sayRefusals<R extends { files: (Pick<AppliedFile, "reason" | "de
     files: run.files.map((file) => ({
       ...file,
       ...(root !== undefined && file.path !== undefined && { path: inRoot(root, file.path) }),
+      ...(root !== undefined && file.renamedTo !== undefined && { renamedTo: inRoot(root, file.renamedTo) }),
       ...(file.reason && { detail: [refusals[file.reason], file.detail].filter(Boolean).join(": ") }),
     })),
   };

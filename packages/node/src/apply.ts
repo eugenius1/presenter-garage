@@ -1,3 +1,4 @@
+import path from "node:path";
 import { groupBy } from "@presenter-garage/core/lib/collections";
 import type { FileOutcome } from "@presenter-garage/core/lib/outcomes";
 import { countEdits, type Edit } from "@presenter-garage/core/lib/edit";
@@ -7,6 +8,8 @@ import { tickedEdits, type Plan } from "./plans";
 import { databaseAt } from "./database";
 import { stageDatabaseEdits, type StagedDatabaseWrite } from "./database-write";
 import { backUpReplacements, backupFailed, openBackupDir, replaceBackedUp, sha256, type Replacement } from "./write";
+import { pathAfter } from "./path-change";
+import { keptStill, playedNow, quoted } from "./renames";
 
 /**
  * Applying a plan: the only step that writes, and only the changes the
@@ -60,6 +63,32 @@ export function applyPlan(
 /** The client gave up on the call; nothing may be written behind its back. */
 function stopIfCancelled(signal?: AbortSignal): void {
   if (signal?.aborted) throw new UserError("The call was cancelled before anything was written, so nothing was.");
+}
+
+/**
+ * The replacements still to be written once every rename a playlist plays
+ * now is taken out, refused with the playlists named, as the planner refuses
+ * it: ProPresenter 7 saves its playlists when it quits, so one can come to
+ * play a song between the plan and its writing. Read again just before the
+ * backups, as the files are; where the playlists cannot be read, every
+ * rename is refused and the other changes go ahead.
+ */
+async function notPlayed(roots: readonly string[], replacements: Replacement[], files: AppliedFile[]): Promise<Replacement[]> {
+  const renamed = replacements.filter((r) => r.to !== undefined).map((r) => r.path);
+  if (renamed.length === 0) return replacements;
+  const refuse = (p: string, reason: "inPlaylist" | "playlistsUnread", detail: string) =>
+    Object.assign(files.find((file) => file.path === p)!, { reason, detail });
+  let played: Map<string, string[]>;
+  try {
+    played = await playedNow(roots, renamed);
+  } catch (e) {
+    // Its paths inside the workspace, as every answer gives them.
+    const message = roots.reduce((text, root) => text.split(root + path.sep).join(""), (e as Error).message);
+    for (const p of renamed) refuse(p, "playlistsUnread", message);
+    return replacements.filter((r) => r.to === undefined);
+  }
+  for (const [p, names] of played) refuse(p, "inPlaylist", quoted(names));
+  return replacements.filter((r) => !played.has(r.path));
 }
 
 /**
@@ -145,9 +174,22 @@ async function applyPlanNow(
       written: false,
       reason,
     }));
-    const replacements: Replacement[] = fixed
-      .filter((outcome) => outcome.bytes)
-      .map(({ path: p, bytes }) => ({ path: p, original: originals.get(p)!, updated: bytes! }));
+    // A file whose ticked edits rename it is written at its new path, the old one taken away once it reads back.
+    const written: Replacement[] = [];
+    for (const { path: p, bytes } of fixed.filter((outcome) => outcome.bytes)) {
+      const edits = tickedEdits(planned.get(p)!, ticked);
+      // A duplicate marked only while the copy kept is as its set was shown, so a set is never left with no unmarked copy.
+      const gone = await keptStill(edits);
+      if (gone !== undefined) {
+        Object.assign(onDiskFiles.find((file) => file.path === p)!, { reason: "keptChanged", detail: gone });
+        continue;
+      }
+      const to = pathAfter(p, edits);
+      // Checked again by the writer, just before the old file goes.
+      const kept = edits.flatMap((edit) => (edit.kind === "renamePresentation" && edit.keep ? [edit.keep] : []))[0];
+      written.push({ path: p, original: originals.get(p)!, updated: bytes!, ...(to !== undefined && { to }), ...(kept && { keep: kept }) });
+    }
+    const replacements = await notPlayed(roots, written, onDiskFiles);
     const backedUp = replacements.length > 0 ? await backUpReplacements(roots, await openBackups(), replacements) : undefined;
     /** These files' outcomes from the writer's, matched by path. */
     const record = (files: AppliedFile[], outcomes: readonly { path: string }[]) => {
