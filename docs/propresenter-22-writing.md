@@ -932,10 +932,11 @@ Windows.
   entry name the song by path too, and ProPresenter does not follow a row
   changed alone (*A presentation's path* in
   [propresenter-22-workspaces.md](propresenter-22-workspaces.md)). So such a
-  write changes two columns and two more documents besides the
-  presentation's, under the same lock and the same four guards, and a Cloud
-  workspace's other computers have still to be seen learning of it
-  ([#171](https://github.com/eugenius1/presenter-garage/issues/171)).
+  write, under the same lock and the same four guards, changes the row's
+  two path columns and two other documents, `LibraryData` and
+  `PlaylistLibrary`, and leaves the presentation's own snapshot as it is. A
+  Cloud workspace's other computers have still to be seen learning of it
+  ([#177](https://github.com/eugenius1/presenter-garage/issues/177)).
 - Restore from a backup on request. Putting a row back is a write, and wants
   the same lock and the same person choosing it.
 - Write from the web app, which cannot read a ProPresenter 22 workspace yet

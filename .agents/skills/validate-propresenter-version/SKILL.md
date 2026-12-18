@@ -281,7 +281,10 @@ writes them when it quits. To replace them:
   the top right, then its Workspace pop-up. A window that opens partly off
   the screen, or an app's strip along the right edge, can hide the button:
   drag the window left first. In 22, check the registry afterwards; two
-  workspaces can have nearly the same name.
+  workspaces can have nearly the same name. The workspace is now another
+  one, and the backup from step 3 does not cover it: read `$SHOW` again
+  (20) or the registry's open workspace (22), back that one up as in step
+  3 before changing anything, and restore it from that backup in step 8.
 - **Renaming and moving** (20.0.1 and 22.0.1): a library row's right-click
   menu has Rename and Move to, the libraries in a submenu.
 - **A song changed from outside while ProPresenter runs** (20.0.1): it
