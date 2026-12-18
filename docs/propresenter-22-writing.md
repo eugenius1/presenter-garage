@@ -927,6 +927,15 @@ Windows.
 - Anything but a presentation's text, its groups' names, colours and ties,
   the order of its slides, which slides and groups it has, the macros on
   its slides, and their look: playlists, the media bin.
+- Rename a presentation or move it to another library. A path is the row's
+  `core_path` and `core_path_key`, but the library list and every playlist
+  entry name the song by path too, and ProPresenter does not follow a row
+  changed alone (*A presentation's path* in
+  [propresenter-22-workspaces.md](propresenter-22-workspaces.md)). So such a
+  write changes two columns and two more documents besides the
+  presentation's, under the same lock and the same four guards, and a Cloud
+  workspace's other computers have still to be seen learning of it
+  ([#171](https://github.com/eugenius1/presenter-garage/issues/171)).
 - Restore from a backup on request. Putting a row back is a write, and wants
   the same lock and the same person choosing it.
 - Write from the web app, which cannot read a ProPresenter 22 workspace yet

@@ -171,6 +171,48 @@ change its documents. What differs:
 - on a computer that has everything synced, every row has its snapshot.
   A row with `availability = 1` and no snapshot has still not been seen.
 
+### A presentation's path
+
+A presentation's name and library are its path, `<library>/<name>` in
+`core_path` (and in lower case in `core_path_key`), not anything inside its
+document. Two other documents name it by path as well, in the old form
+`Libraries/<library>/<name>.pro` (`root` 10, the show folder):
+
+- **`LibraryData`**, the library list: one item per presentation under its
+  library's `libraryItems.items`, each a `url` whose
+  `RelativeFilePath.local.path` is that path;
+- **`PlaylistLibrary`**: every playlist entry playing it, an `item` node
+  whose `ItemType.presentation.document_path` is that path. ProPresenter 22,
+  like 20, finds a playlist's songs by path, never by uuid.
+
+What ProPresenter 22.0.1 does when it renames a presentation, or moves it to
+another library, itself (its library's Rename and Move to), read from the
+store before and after on a Mac in a test Cloud workspace
+([#171](https://github.com/eugenius1/presenter-garage/issues/171)):
+
+| What | Changed |
+| --- | --- |
+| `core_path` and `core_path_key` of the presentation's row, and its `updated_at_ms` | yes; nothing else in the row, its snapshot included |
+| The presentation's document, the name it holds inside (`name`) included | no, even where that name is the old one |
+| `LibraryData` | the item's path; for a move, the item taken out of the old library's `items` and put in the new one's |
+| `PlaylistLibrary` | every entry's `document_path`; the entry's own `name` stays as it was, and ProPresenter shows the path's name |
+| `workspace_operation_receipts` | one `patch` each for `LibraryData` and `PlaylistLibrary`; none for the presentation |
+| `imprint.cloud` | the path, rewritten whole |
+| `presentation_search` | its `path` and `name`, which come from the path (seen after a restart) |
+
+Change only `core_path` and `core_path_key`, with ProPresenter closed, and
+it does not follow: the library still lists the song under its old name,
+and opening it, from the library or a playlist, shows "Presentation is
+being downloaded from Cloud" and nothing else, at every launch. It does
+rewrite `imprint.cloud` and `presentation_search` from the row at the next
+launch. So a rename or move made from outside must change the row, the
+library item and every playlist entry together, and can leave the
+document, `imprint.cloud` and the search index to ProPresenter.
+
+Not yet seen: how another computer of a Cloud workspace learns of a rename,
+since `core_path` is a column and not part of any synced document, and a
+local (not Cloud) workspace's rename, which was not tried.
+
 ### The helpers
 
 Two helper processes outlive ProPresenter on both systems: *ProPresenter

@@ -277,6 +277,17 @@ writes them when it quits. To replace them:
   corner of an empty picture. `open -a <path to the app>` brings it back.
 - **Library rows.** Clicking a row's name can start a rename. Click the row's
   icon instead, and press Escape if a text cursor appears.
+- **Switching workspace** (20.0.1 and 22.0.1, macOS): the Status button at
+  the top right, then its Workspace pop-up. A window that opens partly off
+  the screen, or an app's strip along the right edge, can hide the button:
+  drag the window left first. In 22, check the registry afterwards; two
+  workspaces can have nearly the same name.
+- **Renaming and moving** (20.0.1 and 22.0.1): a library row's right-click
+  menu has Rename and Move to, the libraries in a submenu.
+- **A song changed from outside while ProPresenter runs** (20.0.1): it
+  notices a renamed `.pro` file within seconds, drops it from the editor,
+  and saves it again under a new uuid. Make changes with it closed unless
+  that is what is being checked.
 - **The library filter.** It only takes typing when it already has focus.
   The reliable way to open a song: click the filter, select all, type part
   of the name, click the first row once.
