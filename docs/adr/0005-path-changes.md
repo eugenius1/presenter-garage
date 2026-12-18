@@ -53,8 +53,12 @@ is there, a song saved under it meanwhile included.
   settled so its inode cannot pass to another file), and still holds what
   it wrote (`removeMade()`): one another writer put at that path meanwhile,
   or wrote to in place, holds their writing, and is never deleted; it is
-  left beside the old file, and the outcome names it. The old
-  one is left as it was; if the new one will not go, or a staged or
+  left beside the old file, and the outcome names it. So is one that
+  could not be checked (unreadable, say), which the outcome says to
+  compare with the backup before deleting either file, never to delete
+  outright. The old
+  one is left as it was; if the new one, checked as this rename's, will
+  not go, or a staged or
   half-written file will not go, the outcome names the file to delete, and
   both names are then left without a crash. Otherwise only a crash (or
   power lost) between the new file's link and the old one's unlink can

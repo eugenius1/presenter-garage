@@ -5,7 +5,7 @@ import { isInDatabase, DATABASE_READ_ONLY } from "./database";
 import { PRIVATE_DIR, syncDir } from "./backup-dir";
 import { nameTakenBy } from "./path-change";
 import { sha256 } from "./hash";
-import { createExclusive, errorDetail, type Made, notMine, removeMade, stagedBeside, stillMade, writeNew } from "./new-file";
+import { createExclusive, errorDetail, type Made, notMine, removeMade, stagedBeside, stillMade, unchecked, writeNew } from "./new-file";
 
 // Kept here for the write path's callers; an operation imports them from their own modules, never this one.
 export { sha256 } from "./hash";
@@ -340,6 +340,7 @@ async function settleRename(roots: readonly string[], r: Replacement, to: string
     const removed = await removeMade(to, made, r.updated);
     if (removed.kind === "others") return said(notMine(to));
     if (removed.kind === "changed") return said(`${path.basename(to)} has changed since this rename wrote it, so it is left as it is beside it`);
+    if (removed.kind === "unchecked") return said(unchecked(to, removed.why));
     if (removed.kind === "left") return said(`${path.basename(to)} is left beside it and could not be taken away (${removed.why}): delete it`);
     await syncDir(dir).catch(() => undefined);
     return { written: false, ...outcome };

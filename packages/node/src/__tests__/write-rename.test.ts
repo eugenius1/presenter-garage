@@ -307,6 +307,34 @@ describe("a file written at a new path", () => {
     expect(fs.readFileSync(file, "utf8")).toBe("before");
   });
 
+  it("never says to delete a new file it could not check, and names it to compare with the backup instead", async () => {
+    const file = song("Old.pro", "before");
+    const kept = song("Kept.pro", "kept");
+    const to = path.join(songs, "New.pro");
+    const lstat = fsp.lstat.bind(fsp);
+    const readFile = fsp.readFile.bind(fsp);
+    // Its identity read as the refused rename looks to take it away again, but not what it holds: it may be somebody's now.
+    let looked = false;
+    vi.spyOn(fsp, "lstat").mockImplementation(async (p, ...rest) => {
+      if (String(p) === to && fs.existsSync(to)) looked = true;
+      return lstat(p, ...(rest as [])) as never;
+    });
+    vi.spyOn(fsp, "readFile").mockImplementation(async (p, ...rest) => {
+      if (looked && String(p) === to) throw Object.assign(new Error("denied"), { code: "EACCES" });
+      return readFile(p, ...(rest as [])) as never;
+    });
+    const outcome = await run({ ...renamed(file, "New.pro"), keep: { path: kept, sha256: sha256(bytes("other")) } });
+    expect(outcome).toMatchObject({
+      written: false,
+      reason: "keptChanged",
+      detail:
+        "Kept.pro has changed; New.pro is left beside it and could not be checked (EACCES), so it may hold somebody's changes: compare it with the backup before deleting either file",
+    });
+    expect(outcome.detail).not.toContain("delete it");
+    expect(fs.readFileSync(to, "utf8")).toBe("renamed");
+    expect(fs.readFileSync(file, "utf8")).toBe("before");
+  });
+
   it("leaves a file put at the new path by somebody else on a disk with no hard links, when its own write fails", async () => {
     const file = song("Old.pro", "before");
     const to = path.join(songs, "New.pro");

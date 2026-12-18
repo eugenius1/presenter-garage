@@ -55,7 +55,8 @@ export interface MarkedDuplicates {
  * the lot; a set no kept file is in is left alone. A copy whose name already
  * carries the mark is left, and so is one a playlist plays (a rename asked
  * for by name is refused for it instead, `checkRenames()`); a set with no
- * copy left to rename is dropped, and counted. Each rename carries its set
+ * copy left to rename is dropped, and counted, and with none left in any the
+ * lot is refused, naming each copy a playlist plays. Each rename carries its set
  * (`MarkedSet`): every copy, by name and library, against the kept one as
  * find_duplicates compares copies (`againstKept()`), for the person to see.
  */
@@ -139,7 +140,17 @@ export async function duplicatesMarked(
     }
   }
   if (requests.length === 0) {
-    throw new UserError("Every other copy of those sets already carries the mark or is played by a playlist, so there is nothing to rename. Nothing was planned.");
+    // With no plan, no report goes beside it: the copies a playlist plays are named here instead, the marked ones above all,
+    // so the person does not delete them in ProPresenter unaware.
+    const played = inPlaylists.map(
+      (use) => `${use.path} (${use.playlists.map((p) => `“${p}”`).join(", ")})${alreadyMarked.includes(use.path) ? ", already marked" : ""}`
+    );
+    throw new UserError(
+      "Every other copy of those sets already carries the mark or is played by a playlist, so there is nothing to rename." +
+        (played.length === 1 ? ` Don't delete this copy while a playlist plays it: ${played[0]}.` : "") +
+        (played.length > 1 ? ` Don't delete these copies while a playlist plays them: ${played.join("; ")}.` : "") +
+        " Nothing was planned."
+    );
   }
   return {
     requests,

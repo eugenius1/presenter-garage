@@ -74,15 +74,17 @@ export const stagedBeside = (file: string) => path.join(path.dirname(file), `.${
 /**
  * A file `createExclusive()` made and could not take away again: the error
  * it failed with, its `detail` naming each file left, by its name, for the
- * person to delete.
+ * person to delete, or, where it could not be checked, to compare with the
+ * backup first.
  */
-const leftBehind = (cause: unknown, left: readonly string[], others: readonly string[] = []) =>
+const leftBehind = (cause: unknown, left: readonly string[], others: readonly string[] = [], notChecked: readonly { file: string; why: string }[] = []) =>
   Object.assign(new Error((cause as Error).message), {
     code: (cause as NodeJS.ErrnoException).code,
     detail: [
       errorDetail(cause),
       ...(left.length ? [`${left.map((file) => path.basename(file)).join(" and ")} left beside it and could not be taken away: delete it`] : []),
       ...others.map(notMine),
+      ...notChecked.map(({ file, why }) => unchecked(file, why)),
     ].join("; "),
   });
 
@@ -90,29 +92,43 @@ const leftBehind = (cause: unknown, left: readonly string[], others: readonly st
  * Take away `file`, which this run made as `made`, only while it is still
  * that file and, given what was `written`, still holds exactly that:
  * "removed", "others" where another file is at its path now, "changed"
- * where it was written to in place since (each left as it is), or "left"
- * where it could not be read, taken away or told, with why.
+ * where it was written to in place since, "unchecked" where which file it
+ * is, or what it holds, could not be read, so it may be somebody's (each
+ * left as it is), or "left" where it was checked as this run's and could
+ * not be taken away; the last two with why.
  */
 export async function removeMade(
   file: string,
   made: Made,
   written?: Uint8Array
-): Promise<{ kind: "removed" | "others" | "changed" } | { kind: "left"; why: string }> {
+): Promise<{ kind: "removed" | "others" | "changed" } | { kind: "unchecked" | "left"; why: string }> {
+  const gone = (e: unknown) => (e as NodeJS.ErrnoException).code === "ENOENT";
   // Made, but which file it is could not be read: it cannot be told from another, so it is named, never taken.
-  if (made.ino < 0n) return { kind: "left", why: "not identified" };
+  if (made.ino < 0n) return { kind: "unchecked", why: "not identified" };
   try {
     if (!(await stillMade(file, made))) return { kind: "others" };
     // Changed in place since, it holds somebody's writing, and keeps its disk and inode: only its bytes tell.
     if (written && Buffer.compare(await fs.readFile(file), written) !== 0) return { kind: "changed" };
+  } catch (e) {
+    return gone(e) ? { kind: "removed" } : { kind: "unchecked", why: errorDetail(e) };
+  }
+  try {
     // Windows: closed before the unlink, which an open handle may hold up there, rather than trusting libuv's share-delete
     // mode; a file ID is not handed straight to the next file made, as a Linux inode is, so the look just made still holds.
     if (process.platform === "win32") await made.handle.close().catch(() => undefined);
     await fs.unlink(file);
     return { kind: "removed" };
   } catch (e) {
-    return (e as NodeJS.ErrnoException).code === "ENOENT" ? { kind: "removed" } : { kind: "left", why: errorDetail(e) };
+    return gone(e) ? { kind: "removed" } : { kind: "left", why: errorDetail(e) };
   }
 }
+
+/**
+ * Said of a file at a path this run made that could not be checked (`removeMade()`'s "unchecked"): left, and never to be
+ * deleted unseen, since it may hold somebody's changes.
+ */
+export const unchecked = (file: string, why: string) =>
+  `${path.basename(file)} is left beside it and could not be checked (${why}), so it may hold somebody's changes: compare it with the backup before deleting either file`;
 
 /** What `link()` fails with on a disk that has no hard links (FAT, exFAT) or will not make one here. */
 const NO_LINKS = new Set(["EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EXDEV"]);
@@ -148,13 +164,15 @@ export async function createExclusive(file: string, bytes: Uint8Array, mode: num
     // it is still the file linked, one put at its path since being somebody's.
     const left = [staged];
     const others: string[] = [];
+    const notChecked: { file: string; why: string }[] = [];
     if (linked && made) {
-      const { kind } = await removeMade(file, made);
-      if (kind === "left") left.push(file);
-      if (kind === "others") others.push(file);
+      const removed = await removeMade(file, made);
+      if (removed.kind === "left") left.push(file);
+      if (removed.kind === "others") others.push(file);
+      if (removed.kind === "unchecked") notChecked.push({ file, why: removed.why });
     }
     await close(made);
-    throw leftBehind(failure ?? e, left, others);
+    throw leftBehind(failure ?? e, left, others, notChecked);
   }
   if (failure !== undefined) {
     await close(made);
@@ -169,9 +187,10 @@ export async function createExclusive(file: string, bytes: Uint8Array, mode: num
     return await writeNewOpen(file, bytes, mode, (m) => (opened = m));
   } catch (e) {
     if (opened) {
-      const { kind } = await removeMade(file, opened);
+      const removed = await removeMade(file, opened);
       await close(opened);
-      if (kind !== "removed") throw leftBehind(e, kind === "left" ? [file] : [], kind === "others" ? [file] : []);
+      if (removed.kind !== "removed")
+        throw leftBehind(e, removed.kind === "left" ? [file] : [], removed.kind === "others" ? [file] : [], removed.kind === "unchecked" ? [{ file, why: removed.why }] : []);
     }
     throw e;
   }

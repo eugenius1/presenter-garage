@@ -336,7 +336,9 @@ describe("marking duplicates through the MCP server", () => {
     const planned = (await call("plan_edits", both)).json();
     expect(planned.markedDuplicates).toEqual({ sets: 1, renamed: 2, inPlaylists: [{ path: "Libraries/Default/Other 2.pro", playlists: ["Sunday"] }], setsLeft: 1 });
     const none = await call("plan_edits", { markDuplicates: { keep: ["Libraries/Default/Other.pro"], prefix: "zz delete - " } });
-    expect(none.text).toMatch(/already carries the mark or is played by a playlist, so there is nothing to rename\. Nothing was planned/);
+    expect(none.text).toContain(
+      "already carries the mark or is played by a playlist, so there is nothing to rename. Don't delete this copy while a playlist plays it: Libraries/Default/Other 2.pro (“Sunday”). Nothing was planned."
+    );
   });
 
   it("plans no marks when the playlists cannot be read, since no copy can be told unplayed", async () => {
@@ -393,6 +395,18 @@ describe("marking duplicates through the MCP server", () => {
     await call("apply_edits", { planId: planned.planId });
     const [box] = Object.values(form(asked[0]).requestedSchema.properties);
     expect(box.description).toContain("already carries the mark, so not renamed again, but a playlist uses it (“Sunday”): don't delete it until it doesn't.");
+  });
+
+  it("names a copy already marked that a playlist plays even when there is nothing left to rename", async () => {
+    fs.renameSync(at("Grace copy"), at("zz delete - Grace copy"));
+    fs.renameSync(at("Amazing Grace 2"), at("zz delete - Amazing Grace 2"));
+    writePlaylists(show, { Sunday: [{ path: "Libraries/Default/zz delete - Grace copy.pro", recordedAt: show }] });
+    const call = await server();
+    const none = await call("plan_edits", MARK);
+    expect(none.isError).toBe(true);
+    expect(none.text).toContain(
+      "so there is nothing to rename. Don't delete this copy while a playlist plays it: Libraries/Default/zz delete - Grace copy.pro (“Sunday”), already marked. Nothing was planned."
+    );
   });
 
   it("refuses keeping a copy that already carries the mark, which would leave none unmarked", async () => {
