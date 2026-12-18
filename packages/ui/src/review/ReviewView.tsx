@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { MAX_NOTE, type Choice, type ReviewData, type ViewChange, type ViewFile } from "@presenter-garage/core/lib/review-data";
-import { wordsFor, type ChangeWords } from "@presenter-garage/core/lib/change-words";
+import { changesPath, wordsFor, type ChangeWords } from "@presenter-garage/core/lib/change-words";
 import { shownGroupName } from "@presenter-garage/core/lib/slide-context";
 import { useI18n } from "../i18n";
 import { ContextLine, LineChange, SlideBlock } from "../slides";
@@ -51,7 +51,8 @@ export function ReviewView(props: ReviewViewProps) {
   const r = t.review;
   const words = useChangeWords();
   const title = data.files.length === 1 ? f(r.pageTitle, { name: data.files[0].name }) : plural(r.pageTitleMany, data.files.length, { n: data.files.length });
-  const before = words.beforeWriting(data.writing);
+  // Told from the changes themselves, as the form tells it from the plan's.
+  const before = words.beforeWriting({ ...data.writing, paths: data.files.some((file) => file.changes.some((change) => changesPath(change.kind))) });
   const warning = [before.cloud, before.closed].filter(Boolean).join(" ");
   const refusals = t.tools.presentations.refusals;
 

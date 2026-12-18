@@ -4,8 +4,8 @@ import type { Edit } from "@presenter-garage/core/lib/edit";
 import { fileNameKey } from "@presenter-garage/core/lib/edit-kinds/rename-presentation";
 
 /**
- * A presentation's path changing: renamed in its library, and one day moved
- * to another. Which path a file's edits give it, and whether that path's
+ * A presentation's path changing: renamed in its library, or moved to
+ * another library of the same ProPresenter folder. Which path a file's edits give it, and whether that path's
  * name is free, are worked out here, once, for the planner that refuses a
  * taken name before anybody is asked and for the writer that checks it again
  * just before it makes the file (`relocateOne()` in `write.ts`). A kind of
@@ -13,11 +13,22 @@ import { fileNameKey } from "@presenter-garage/core/lib/edit-kinds/rename-presen
  * is the same. docs/adr/0005-path-changes.md says how, and why in that order.
  */
 
-/** The path `file` would have once `edits` are made, or undefined when they leave it where it is. */
+/**
+ * The path `file` would have once `edits` are made, or undefined when they
+ * leave it where it is: renamed, beside itself; moved, under the same name in
+ * the library folder beside its own. Throws for a move of a file no longer in
+ * the library it was planned from, which no plan holds.
+ */
 export function pathAfter(file: string, edits: readonly Edit[]): string | undefined {
-  const rename = edits.find((edit) => edit.kind === "renamePresentation");
-  if (!rename) return undefined;
-  return path.join(path.dirname(file), `${rename.after}${path.extname(file)}`);
+  for (const edit of edits) {
+    if (edit.kind === "renamePresentation") return path.join(path.dirname(file), `${edit.after}${path.extname(file)}`);
+    if (edit.kind === "movePresentation") {
+      const library = path.dirname(file);
+      if (fileNameKey(path.basename(library)) !== fileNameKey(edit.before)) throw new Error(`${file} is not in the library ${edit.before} it was planned to move from`);
+      return path.join(path.dirname(library), edit.after, path.basename(file));
+    }
+  }
+  return undefined;
 }
 
 /**

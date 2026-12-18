@@ -112,6 +112,20 @@ describe("where the page draws each change", () => {
     expect(said(change)).toContain("→ group “Bridge”, at its end; it holds no slides now.");
   });
 
+  it("shows a presentation moved to another library on its own, under its file, with no slide", () => {
+    const move = { kind: "movePresentation" as const, name: "Song", before: "Default", after: "Archive", exceptions: ["groupes"] };
+    const data = reviewData(review({ edits: [{ n: 1, edit: move }], context: [slide(0, ["a"])] }));
+    expect(data.files[0].stray).toEqual([1]);
+    expect(data.files[0].runs.flat().every((s) => !s.holds && s.marks.length === 0)).toBe(true);
+    const [change] = data.files[0].changes;
+    expect(where(change)).toBe("its library");
+    expect(change.kind === "line" ? undefined : en.describeChange(change)).toEqual({
+      summary:
+        "Presentation moved: “Song”, from library “Default” to library “Archive”. Only its file moves, under the same name; nothing it holds changes. " +
+        "The team's rules have an exception naming it in “Default” (“groupes”), which will no longer match it.",
+    });
+  });
+
   it("shows a presentation renamed on its own, under its file, with no slide", () => {
     const set = {
       copies: [

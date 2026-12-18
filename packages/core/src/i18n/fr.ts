@@ -502,12 +502,15 @@ export const fr: Dictionary = {
           "une diapositive qui prend l’apparence d’un style est modifiée seule, sans autre modification de la même présentation, donc rien n’a été écrit",
         renameAlone: "une présentation est renommée seule, sans autre modification, donc rien n’a été écrit",
         renameInDatabase: "une présentation d’un espace de travail ProPresenter 22 ne peut pas encore être renommée ici ; renommez-la dans ProPresenter",
-        nameTaken: "une présentation de ce nom se trouve déjà dans sa bibliothèque, donc elle n’a pas été renommée",
+        moveAlone: "une présentation est déplacée seule, sans autre modification, donc rien n’a été écrit",
+        moveInDatabase:
+          "une présentation d’un espace de travail ProPresenter 22 ne peut pas encore être déplacée dans une autre bibliothèque ici ; déplacez-la dans ProPresenter",
+        nameTaken: "une présentation de ce nom se trouve déjà dans la bibliothèque où elle irait, donc elle a été laissée telle quelle",
         notRemoved:
-          "la présentation a été écrite sous son nouveau nom, mais l’ancien fichier n’a pas pu être retiré : le nouveau a donc été retiré à sa place et rien n’a changé",
+          "la présentation a été écrite à son nouveau chemin, mais l’ancien fichier n’a pas pu être retiré : le nouveau a donc été retiré à sa place et rien n’a changé",
         inPlaylist:
-          "une liste la joue désormais, et ProPresenter retrouve les chants d’une liste par leur chemin, donc elle n’a pas été renommée",
-        playlistsUnread: "les listes n’ont pas pu être lues, on ne peut donc pas savoir si l’une la joue, et elle n’a pas été renommée",
+          "une liste la joue désormais, et ProPresenter retrouve les chants d’une liste par leur chemin, donc elle a été laissée telle quelle",
+        playlistsUnread: "les listes n’ont pas pu être lues, on ne peut donc pas savoir si l’une la joue, et elle a été laissée telle quelle",
         keptChanged: "la copie du même chant gardée telle quelle n’est plus comme son ensemble l’a montrée, donc celle-ci n’a pas été marquée ; marquez-les à nouveau",
         notFlushed: "son dossier n’a pas pu être écrit sur le disque, donc une coupure de courant à cet instant pourrait le laisser sous les deux noms, ou sous aucun ; la sauvegarde le garde",
       },
@@ -574,7 +577,12 @@ export const fr: Dictionary = {
           "ce nom ne peut pas être celui d’un fichier à la fois sur macOS et sur Windows : il lui faut du texte, aucun des caractères / \\ : < > \" | ? * ni caractère de contrôle, aucune espace au début ni à la fin, aucun point au début ni à la fin, pas de .pro à lui (l’extension est gardée), aucun nom que Windows réserve à un périphérique (CON, NUL, COM1…), et au plus 255 octets avec son extension",
         caseOnly: "le nouveau nom ne diffère que par des majuscules ou par l’encodage de ses accents, que la plupart des disques lisent comme le même nom ; renommez-la dans ProPresenter",
         renameAlone: "une présentation est renommée seule : ne planifiez aucune autre modification de cette présentation avec le changement de nom",
-        noFile: "le nom du fichier de la présentation n’est pas connu, donc elle ne peut pas être renommée",
+        noFile: "le nom du fichier de la présentation n’est pas connu, donc elle ne peut être ni renommée ni déplacée",
+        moveAlone: "une présentation est déplacée seule : ne planifiez aucune autre modification de cette présentation avec le déplacement",
+        noLibrary:
+          "la présentation n’est pas directement dans le dossier d’une bibliothèque (Libraries/<bibliothèque>/), donc elle n’a pas de bibliothèque d’où la déplacer",
+        badLibrary: "ce n’est pas le nom d’une bibliothèque : donnez-en un que list_libraries nomme, sans / ni \\",
+        sameLibrary: "la présentation est déjà dans cette bibliothèque",
       },
     },
     mediaBin: {
@@ -751,6 +759,7 @@ export const fr: Dictionary = {
     moveAt: "diapositive {n}, {from} → {to}",
     newSlideAt: "nouvelle diapositive dans {group}",
     fileNameAt: "son nom",
+    libraryAt: "sa bibliothèque",
     lineChanged: "{before} → {after}",
     lineRemoved: "ligne supprimée",
     addedBefore: "Ajoutée avant {beside} : {after}",
@@ -809,6 +818,11 @@ export const fr: Dictionary = {
     presentationRenamed: "Présentation renommée : {before} → {after}, son fichier dans la même bibliothèque.",
     innerNameToo: "Le nom qu’elle porte à l’intérieur, {inner}, devient {after} lui aussi.",
     noInnerName: "Elle ne porte aucun nom à l’intérieur : seul son fichier est renommé.",
+    presentationMoved: "Présentation déplacée : {name}, de la bibliothèque {before} vers la bibliothèque {after}.",
+    movedAsItIs: "Seul son fichier change de place, sous le même nom ; rien de ce qu’elle contient ne change.",
+    exceptionsLeft:
+      "Les règles de l’équipe ont une exception qui la désigne dans {library} ({rules}), et qui ne la reconnaîtra plus.",
+    exceptionsThere: "Les règles de l’équipe ont une exception qui la désigne dans {library} ({rules}), et qui la reconnaîtra là-bas.",
     markedSet: {
       copy: "{name} dans {library}",
       keptSummary: "La copie gardée est {copy}\u202f; par rapport à elle, celle-ci est {difference}.",
@@ -897,6 +911,8 @@ export const fr: Dictionary = {
     otherElement: "(autre élément {n})",
     quitFirst: "Quittez d'abord ProPresenter : tant qu'il a l'espace de travail ouvert, rien n'est écrit.",
     closeFirst: "Si ProPresenter a l'une de ces présentations ouverte, fermez-la d'abord : ProPresenter pourrait enregistrer sa propre copie par-dessus la modification.",
+    quitBeforePathChange:
+      "Quittez d'abord ProPresenter : s'il tourne quand une présentation est renommée ou déplacée, il peut l'enregistrer de nouveau comme une autre présentation, ou la laisser ouverte sans pouvoir la modifier.",
     writingTo: "Écriture dans {name} ({kind})",
     cloudWorkspace: "espace de travail Cloud",
     localWorkspace: "espace de travail local",

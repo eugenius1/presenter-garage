@@ -24,17 +24,17 @@ export type FileRefusal =
   | "rolledBack"
   /** In a browser, not in the last backup the page handed over, or changed since it was taken (guard 2). */
   | "notBackedUp"
-  /** Renamed to a name its library has taken since the plan was made. */
+  /** Renamed or moved to a name the library it would be in has taken since the plan was made. */
   | "nameTaken"
-  /** Renamed, and its old file would not go: the new one was taken away again, so nothing changed. */
+  /** Renamed or moved, and its old file would not go: the new one was taken away again, so nothing changed. */
   | "notRemoved"
-  /** To be renamed, and a playlist plays it now, as it did not when the plan was made: `detail` names the playlists. */
+  /** To be renamed or moved, and a playlist plays it now, as it did not when the plan was made: `detail` names the playlists. */
   | "inPlaylist"
-  /** To be renamed, and the playlists could not be read just before writing, so whether one plays it cannot be told. */
+  /** To be renamed or moved, and the playlists could not be read just before writing, so whether one plays it cannot be told. */
   | "playlistsUnread"
   /** A duplicate to be marked whose copy kept has changed, gone or been renamed since its set was shown: `detail` says which. */
   | "keptChanged"
-  /** Written, renamed, but its folder not flushed (a disk that cannot, or a flush that failed after the old file went): a power cut just after could keep both names or neither, the backup holding it. */
+  /** Written, renamed or moved, but its folder not flushed (a disk that cannot, or a flush that failed after the old file went): a power cut just after could keep both names or neither, the backup holding it. */
   | "notFlushed";
 
 export interface FileOutcome {
@@ -46,7 +46,7 @@ export interface FileOutcome {
   written: boolean;
   /** Where its copy from before the change is, once it was made. */
   backup?: string;
-  /** Where it is now, once a rename moved it there. */
+  /** Where it is now, once a rename or a move to another library put it there. */
   renamedTo?: string;
   reason?: FileRefusal;
   /** For `attributeRanges`, why the formatting could not be moved. */

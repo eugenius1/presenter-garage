@@ -32,7 +32,8 @@ plan made in one is never applied in another.
 **Library**
 ProPresenter's own: one named folder of presentations under `Libraries/`,
 such as `Default`. A workspace holds several. A song is in one library, and a
-rule can be kept to some.
+rule can be kept to some. A song can be moved into another library already
+there (`list_libraries`); none is ever made.
 
 **Media bin**
 A workspace's media: its playlists of images, video and audio. Never called

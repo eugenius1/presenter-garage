@@ -153,6 +153,9 @@ const ENTRY = {
   renamePresentations: z.object({
     name: z.string().describe("The new name, without .pro."),
   }),
+  movePresentations: z.object({
+    library: z.string().describe("The library to move it into, by the name list_libraries gives."),
+  }),
 };
 
 /** A list of one kind of entry, as long as a plan may be. */
@@ -174,6 +177,7 @@ const FILES = z
       dropGroups: listOf(ENTRY.dropGroups),
       applyStyles: listOf(ENTRY.applyStyles),
       renamePresentations: listOf(ENTRY.renamePresentations),
+      movePresentations: listOf(ENTRY.movePresentations),
     })
   )
   .max(MAX_REVIEW_LINES)
@@ -188,7 +192,7 @@ export const planEdits = defineOperation({
     "(`edits`); groups renamed (`renameGroups`) or, left empty, dropped (`dropGroups`); macros swapped, added or " +
     "taken off (`swapMacros`, `addMacros`, `removeMacros`); slides moved, copied, added or removed (`moveSlides`, " +
     "`duplicateSlides`, `addSlides`, `removeSlides`); slides restyled (`applyStyles`); the presentation renamed " +
-    "(`renamePresentations`). Every index names what read_presentation (or a `text` search) reads " +
+    "(`renamePresentations`) or moved to another library (`movePresentations`). Every index names what read_presentation (or a `text` search) reads " +
     "now, before any change. " +
     "An edit gives a line's whole new text, or null to remove it; only what differs is touched, so other formatting " +
     "is kept. With `insert`, `text` is a new line before or after that one, formatted as ProPresenter would; several " +
@@ -205,6 +209,8 @@ export const planEdits = defineOperation({
     APPLY_STYLES_SAID +
     "A rename, alone in its file, renames the file in its library and the name inside; refused for a name taken (case " +
     "aside), one macOS or Windows refuses, a case change alone, a song a playlist plays, or ProPresenter 22. " +
+    "A move, alone in its file too, takes the file under the same name into a library list_libraries gives beside its " +
+    "own, changing nothing in it; refused alike, and for a library not there (none is ever made). " +
     "`markDuplicates` renames every other copy of each duplicate set (find_duplicates, run again) a `keep` file is in, " +
     "with `prefix` (e.g. `zz delete - `) or `suffix`, but a copy a playlist plays; the person picks the copies kept, never you. " +
     "Each entry is one change and one tick box, as is each slide of `slides` and each group `renameGroupsNamed` " +
@@ -260,6 +266,7 @@ export const planEdits = defineOperation({
       ...inFiles(files, "removeSlides").map((r) => ({ kind: "removeSlide" as const, ...r })),
       ...inFiles(files, "dropGroups").map((r) => ({ kind: "dropGroup" as const, ...r })),
       ...inFiles(files, "renamePresentations").map((r) => ({ kind: "renamePresentation" as const, ...r })),
+      ...inFiles(files, "movePresentations").map((r) => ({ kind: "movePresentation" as const, ...r })),
     ];
     const marked = args.markDuplicates ? await duplicatesMarked(ctx, open.root, args.markDuplicates) : undefined;
     if (marked) structural.push(...marked.requests);
@@ -281,7 +288,7 @@ export const planEdits = defineOperation({
       ...(renamedByName.length > 0 && { renamedByName }),
       ...(marked && { markedDuplicates: marked.report }),
     };
-    // The team's rules whose exceptions name a renamed song, which the person is told of.
+    // The team's rules whose exceptions name a renamed or moved song, which the person is told of.
     const requested = await withExceptions(ctx, open.root, structural);
     if (review !== undefined) {
       // The root the reports' paths are relative to, said beside them: a review's answer says none of its own.

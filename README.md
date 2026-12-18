@@ -38,6 +38,7 @@ one ProPresenter has open; the assistant opens another once you approve.
   - `compare_workspaces`: compare the workspace with another, once you approve, into a side-by-side report.
 - **Presentations:**
   - `list_presentations`: list presentations by name or by when they were last shown, or find a phrase in their text.
+  - `list_libraries`: list the libraries, and how many presentations each holds.
   - `read_presentation`: read a presentation's slides line by line, with groups, macros, dates, notes and arrangements, or its revisions.
   - `read_configuration`: read ProPresenter's configured groups and macros, names exactly as stored.
   - `list_themes`: list the themes and the slide styles each offers.

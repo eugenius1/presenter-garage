@@ -7,7 +7,7 @@ Date: 2026-12-17
 Every write so far changed a presentation's bytes and left its path alone:
 `replaceOne()` in `packages/node/src/write.ts` stages the new bytes beside
 the file and renames them over it. Renaming a presentation (issue #149), and
-one day moving it to another library (#163), changes the path itself.
+moving it to another library (#163), changes the path itself.
 
 The path is what everything else holds on to. A plan keys each file by its
 path and hash, a review folder's runs by the plan's paths, a backup is laid
@@ -31,7 +31,18 @@ is there, a song saved under it meanwhile included.
   `packages/node/src/path-change.ts`, says the path a file's edits give it.
   `applyPlan()` gives that path to the write as `Replacement.to`, and
   `replaceOne()` hands such a replacement to `relocateOne()`. A move is one
-  more kind and one more case of `pathAfter()`, and the same write.
+  more kind and one more case of `pathAfter()`, and the same write
+  (`movePresentation`, `packages/core/src/lib/edit-kinds/move-presentation.ts`):
+  the file goes under the same name from `Libraries/<before>/` to
+  `Libraries/<after>/` beside it, and nothing it holds changes, the name
+  inside included, so its footprint is empty and the read-back holds the
+  whole message as it was read (`sameOutside()`); once those checks, the
+  fidelity gate and the structure have passed on the message re-encoded,
+  the bytes are written as they were read (`applyPlan()`), so a file
+  ProPresenter encoded in a layout of its own is kept byte for byte, and
+  read back against them. `relocateOne()` already
+  flushes the folder the new file is in before the old file goes, and the old
+  file's folder after, so the same order holds across two folders.
 - **Never zero copies, and two only after a crash, wherever folders flush.** `relocateOne()`, after the backup and
   `stillPlanned()` as any write: checks the new name free as a disk ignoring
   case and composition reads it (`nameTakenBy()`), makes the new file
@@ -86,6 +97,24 @@ is there, a song saved under it meanwhile included.
   is the library itself; or a playlists folder that cannot be looked into,
   which is never taken as empty), and any rename in a ProPresenter 22
   workspace, whose presentations have no files.
+- **A move is refused alike, and for its library** (`moving()` and
+  `checkRenames()` in `renames.ts`, and the kind's `resolve()`): only into a
+  library already beside the one it is in, a folder of the same `Libraries`
+  folder inside the roots, named as `list_libraries` lists them (asked for in
+  another case, the one folder a disk ignoring case reads it as is taken, as
+  it is spelled; a library is never made, so the person makes one in
+  ProPresenter first); never into the library it is in, however cased; never
+  a file not straight inside a library folder; never beside any other change
+  to the same presentation, a rename included, nor twice; never to a name
+  the library it would go to holds however cased or composed, nor two to one
+  name, checked when planned and again by the writer (`nameTakenBy()`); never
+  a song a playlist plays, nor one whose playlists cannot be read, as for a
+  rename, since a playlist finds it by its path, the library included; and
+  never in a ProPresenter 22 workspace (`moveInDatabase`), whose library is a
+  column of its own that nothing writes yet. The team's rules' exceptions name
+  a song by its name and, maybe, its library, so beside each move the person
+  is told of those naming it in the library it leaves, which stop matching,
+  and in the one it goes to, which start; one naming no library follows it.
 - **Duplicates are marked, not chosen.** `markDuplicates` takes the copy the
   person keeps of each song; the server finds the sets again as
   `find_duplicates` does and plans a rename, with the prefix or suffix
@@ -122,8 +151,9 @@ A presentation can be renamed under the same four guards as any other
 change, and, where its folder flushes, the disk is never left with the
 song missing, nor doubled but by a crash at the one moment both copies
 exist or a new file that would not go again, which the outcome names. Moving
-one to another library needs a kind, a case in `pathAfter()` and its own
-refusals, not another write path.
+one to another library took a kind, a case in `pathAfter()` and its own
+refusals, and no other write path; the outcome says where a moved file is
+now as it does for a renamed one (`renamedTo`).
 
 On a volume that cannot flush a folder at all (exFAT, SMB and the like,
 `NO_FOLDER_SYNC`), the rename is still allowed, since otherwise nothing on
@@ -161,9 +191,16 @@ creation date, extended attributes (a Finder tag, say) or other hard links,
 which a `rename()` would have kept.
 
 ProPresenter is not told: a running ProPresenter may keep showing the old
-name until it rescans its libraries, so the confirmation keeps asking the
-person to close it. A playlist that plays a song blocks its rename for now,
+name, or the old library, until it rescans its libraries, so the
+confirmation keeps asking the person to close it. A move adds no rule that
+ProPresenter be closed for a folder of `.pro` files, as a rename adds none:
+the old file is checked against the bytes planned from just before it goes
+(`stillPlanned()`), so a save ProPresenter made meanwhile refuses the move,
+and what a ProPresenter still open does at its next save is for
+ProPresenter itself to show.
+
+A playlist that plays a song blocks its rename or move for now,
 checked when the plan is made and again just before the backups, since
 ProPresenter 7 saves its playlists when it quits (`playedNow()`; refused
-then as `inPlaylist`, or `playlistsUnread`); renaming the playlist entries
-with the song is left to a later change.
+then as `inPlaylist`, or `playlistsUnread`); changing the playlist entries
+with the song's path is left to a later change.

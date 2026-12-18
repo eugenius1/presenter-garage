@@ -446,6 +446,23 @@ describe("a file written at a new path", () => {
     expect(listed()).toEqual(["Kept.pro", "New.pro"]);
   });
 
+  it.skipIf(process.platform === "win32")("writes nothing where the file's own folder becomes a link after the file was last checked", async () => {
+    const file = song("Old.pro", "before");
+    const real = path.join(library, "Libraries", "Elsewhere");
+    const realpath = fsp.realpath.bind(fsp);
+    // The folder looked at on its own only once the file in it passed its last check, just before the new name is made.
+    vi.spyOn(fsp, "realpath").mockImplementation(async (p, ...rest) => {
+      if (p === songs && !fs.existsSync(real)) {
+        fs.renameSync(songs, real);
+        fs.symlinkSync(real, songs);
+      }
+      return realpath(p, ...rest);
+    });
+    expect(await run(renamed(file, "New.pro"))).toMatchObject({ written: false, reason: "moved" });
+    expect(fs.readdirSync(real)).toEqual(["Old.pro"]);
+    expect(fs.readFileSync(path.join(real, "Old.pro"), "utf8")).toBe("before");
+  });
+
   it("refuses a new path outside the roots", async () => {
     const file = song("Old.pro", "before");
     const outside = { ...renamed(file, "New.pro"), to: path.join(tmp, "New.pro") };
@@ -459,6 +476,13 @@ describe("a path after a rename", () => {
     const edit = { kind: "renamePresentation", before: "Old", after: "New" } as const;
     expect(pathAfter(path.join(songs, "Old.pro"), [edit])).toBe(path.join(songs, "New.pro"));
     expect(pathAfter(path.join(songs, "Old.pro"), [])).toBeUndefined();
+  });
+
+  it("is the library folder beside its own under the same name, for a move, its library however cased, and never one planned from another library", () => {
+    const edit = { kind: "movePresentation", name: "Old", before: "default", after: "Archive" } as const;
+    expect(pathAfter(path.join(songs, "Old.pro"), [edit])).toBe(path.join(library, "Libraries", "Archive", "Old.pro"));
+    const elsewhere = path.join(library, "Libraries", "Chants", "Old.pro");
+    expect(() => pathAfter(elsewhere, [edit])).toThrow(`${elsewhere} is not in the library default it was planned to move from`);
   });
 
   it("is taken by a name however cased or composed, and by nothing in a folder that holds none", async () => {

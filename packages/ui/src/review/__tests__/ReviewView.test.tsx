@@ -473,6 +473,42 @@ describe("folding presentations away", () => {
   });
 });
 
+describe("what is said before a write", () => {
+  const pathChanged = (change: ReviewData["files"][number]["changes"][number]): ReviewData =>
+    data({ files: [{ name: "Song", changes: [change], runs: [], stray: [1] }], choices: { 1: { ticked: true } } });
+
+  it("is to quit ProPresenter for a presentation renamed or moved, and to close the song for anything else", () => {
+    for (const change of [
+      { n: 1, kind: "renamePresentation", before: "Song", after: "Song (copy)" },
+      { n: 1, kind: "movePresentation", name: "Song", before: "Default", after: "Archive" },
+    ] as const) {
+      const { unmount } = render(
+        <I18nProvider lang="en">
+          <ReviewView data={pathChanged(change)} connection={connection} />
+        </I18nProvider>
+      );
+      expect(screen.getByText(/^Quit ProPresenter first: if it is running when a presentation is renamed or moved/)).toBeInTheDocument();
+      expect(screen.queryByText(/close it first/)).not.toBeInTheDocument();
+      unmount();
+    }
+    render(
+      <I18nProvider lang="fr">
+        <ReviewView data={pathChanged({ n: 1, kind: "movePresentation", name: "Song", before: "Default", after: "Archive" })} connection={connection} />
+      </I18nProvider>
+    );
+    expect(screen.getByText(/^Quittez d'abord ProPresenter : s'il tourne quand une présentation est renommée ou déplacée/)).toBeInTheDocument();
+  });
+
+  it("is to close the song where only its words and groups change", () => {
+    render(
+      <I18nProvider lang="en">
+        <ReviewView data={data()} connection={connection} />
+      </I18nProvider>
+    );
+    expect(screen.getByText(/^If ProPresenter has one of these open, close it first/)).toBeInTheDocument();
+  });
+});
+
 describe("in French", () => {
   it("says every change, its place and what is said before a write in the page's language", () => {
     render(

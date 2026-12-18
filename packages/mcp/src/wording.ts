@@ -1,7 +1,7 @@
 import path from "node:path";
 import { detectLanguage, type Lang } from "@presenter-garage/core/i18n/core";
 import { editSlides, isLine } from "@presenter-garage/core/lib/edit";
-import { wordsFor, type Destination } from "@presenter-garage/core/lib/change-words";
+import { changesPath, wordsFor, type Destination } from "@presenter-garage/core/lib/change-words";
 import type { ChangeOnSlides, LineChange } from "@presenter-garage/core/lib/change-view";
 import { plannedChange, type PlannedFile } from "@presenter-garage/node/edits";
 import { inRoot } from "@presenter-garage/node/operations/lean";
@@ -150,14 +150,15 @@ export function destinations(files: readonly PlannedFile[], made: PlannedIn, { p
 /**
  * What a person is told before anything in these files is written, in
  * `lang`: what it goes into, a Cloud workspace's warning, and to close
- * ProPresenter. The warning without its opening sentence, which says only
+ * ProPresenter, or to quit it where a presentation is renamed or moved. The warning without its opening sentence, which says only
  * that the workspace is a Cloud one: the heading before it, "Writing to …
  * (Cloud workspace)", already has.
  */
 export function beforeWriting(files: readonly PlannedFile[], made: PlannedIn, lang: Lang = "en"): { to: string; cloud: string; closed: string } {
   const words = wordsFor(lang);
   const { cloud, database } = writingTo(files);
-  const { closed } = words.beforeWriting({ cloud, database });
+  const paths = files.some((file) => file.edits.some(({ edit }) => changesPath(edit.kind)));
+  const { closed } = words.beforeWriting({ cloud, database, paths });
   // A sentence each, in a message of sentences.
   const to = destinations(files, made).map((d) => `${words.writingTo(d)}. `).join("");
   return { to, cloud: cloud ? `${words.t.tools.presentations.cloudWrite} ` : "", closed };

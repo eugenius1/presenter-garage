@@ -492,12 +492,14 @@ export const en = {
           "a slide given a style's look is restyled on its own, with no other change to the same presentation, so nothing was written",
         renameAlone: "a presentation is renamed on its own, with no other change to it, so nothing was written",
         renameInDatabase: "a presentation of a ProPresenter 22 workspace cannot be renamed here yet; rename it in ProPresenter",
-        nameTaken: "a presentation of that name is already in its library, so it was not renamed",
+        moveAlone: "a presentation is moved on its own, with no other change to it, so nothing was written",
+        moveInDatabase: "a presentation of a ProPresenter 22 workspace cannot be moved to another library here yet; move it in ProPresenter",
+        nameTaken: "a presentation of that name is already in the library it would be in, so it was left as it was",
         notRemoved:
-          "the presentation was written under its new name, but the old file could not be taken away, so the new one was taken away instead and nothing changed",
+          "the presentation was written at its new path, but the old file could not be taken away, so the new one was taken away instead and nothing changed",
         inPlaylist:
-          "a playlist plays it now, and ProPresenter finds a playlist's songs by their path, so it was not renamed",
-        playlistsUnread: "the playlists could not be read, so whether one plays it cannot be told, and it was not renamed",
+          "a playlist plays it now, and ProPresenter finds a playlist's songs by their path, so it was left as it was",
+        playlistsUnread: "the playlists could not be read, so whether one plays it cannot be told, and it was left as it was",
         keptChanged: "the copy of the same song kept as it is is no longer as its set was shown, so this one was not marked; mark them again",
         notFlushed: "its folder could not be flushed to disk, so a power cut just now could leave it under both names, or neither; the backup holds it",
       },
@@ -563,7 +565,11 @@ export const en = {
           "that cannot be a file's name on both macOS and Windows: it needs some text, none of / \\ : < > \" | ? * or a control character, no space at either end, no dot at its start or end, no .pro of its own (the extension is kept), no name Windows keeps for a device (CON, NUL, COM1...), and at most 255 bytes with its extension",
         caseOnly: "the new name differs only in capitals or in how its accents are encoded, which most disks read as the same name; rename it in ProPresenter",
         renameAlone: "a presentation is renamed on its own: plan no other change to it with the rename",
-        noFile: "the presentation's file name is not known, so it cannot be renamed",
+        noFile: "the presentation's file name is not known, so it cannot be renamed or moved",
+        moveAlone: "a presentation is moved on its own: plan no other change to it with the move",
+        noLibrary: "the presentation is not straight inside a library's folder (Libraries/<library>/), so it has no library to move it from",
+        badLibrary: "that is not a library's name: give one list_libraries names, without any / or \\",
+        sameLibrary: "the presentation is in that library already",
       },
     },
     mediaBin: {
@@ -737,6 +743,7 @@ export const en = {
     moveAt: "slide {n}, {from} → {to}",
     newSlideAt: "new slide in {group}",
     fileNameAt: "its name",
+    libraryAt: "its library",
     // A line as it is and as it would read.
     lineChanged: "{before} → {after}",
     lineRemoved: "line removed",
@@ -800,6 +807,12 @@ export const en = {
     presentationRenamed: "Presentation renamed: {before} → {after}, its file in the same library.",
     innerNameToo: "The name it holds inside, {inner}, becomes {after} too.",
     noInnerName: "It holds no name inside, so only its file is renamed.",
+    // A presentation moved into another library.
+    presentationMoved: "Presentation moved: {name}, from library {before} to library {after}.",
+    movedAsItIs: "Only its file moves, under the same name; nothing it holds changes.",
+    exceptionsLeft:
+      "The team's rules have an exception naming it in {library} ({rules}), which will no longer match it.",
+    exceptionsThere: "The team's rules have an exception naming it in {library} ({rules}), which will match it there.",
     // A marked copy's duplicate set, each copy against the one kept (`marked-set-words.ts`).
     markedSet: {
       copy: "{name} in {library}",
@@ -893,6 +906,8 @@ export const en = {
     // Said before anything is written.
     quitFirst: "Quit ProPresenter first: while it has the workspace open, nothing is written.",
     closeFirst: "If ProPresenter has one of these open, close it first: ProPresenter may save its own copy over the change.",
+    quitBeforePathChange:
+      "Quit ProPresenter first: if it is running when a presentation is renamed or moved, it may save the presentation again as a new one, or leave it open where it can't be edited.",
     // What a write goes into, said before it: a ProPresenter 22 workspace by its name, a folder of .pro files by its folder.
     writingTo: "Writing to {name} ({kind})",
     cloudWorkspace: "Cloud workspace",

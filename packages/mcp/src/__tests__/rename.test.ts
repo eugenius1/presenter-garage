@@ -106,6 +106,8 @@ describe("renaming a presentation through the MCP server", () => {
 
     const { message, requestedSchema } = form(asked[0]);
     expect(message).toMatch(/^Writing to .* \(folder of \.pro files\)\. Make 1 change in 1 presentation\?/);
+    // A running ProPresenter can save a renamed song again as a new one: closing it is not enough.
+    expect(message).toContain("Quit ProPresenter first: if it is running when a presentation is renamed or moved");
     expect(Object.values(requestedSchema.properties).map((p) => [p.title, p.description.split("\n\n")[0]])).toEqual([
       ["1. Other (its name)", expect.stringMatching(/^Presentation renamed: “Other” → “Something Else”, its file in the same library\. The name it holds inside, “Other”, becomes “Something Else” too\./)],
     ]);
@@ -141,7 +143,7 @@ describe("renaming a presentation through the MCP server", () => {
   it("refuses at plan time a name that is taken, however cased or composed, or that differs only in case", async () => {
     const call = await server();
     const taken = await call("plan_edits", rename("Other", "AMAZING GRACE"));
-    expect([taken.isError, taken.text]).toEqual([true, expect.stringMatching(/Amazing Grace\.pro is already in its library, however it is cased or composed\. Nothing was planned/)]);
+    expect([taken.isError, taken.text]).toEqual([true, expect.stringMatching(/Amazing Grace\.pro is already in the library it would be in, however it is cased or composed\. Nothing was planned/)]);
     const cased = await call("plan_edits", rename("Other", "other"));
     expect(cased.text).toMatch(/differs only in capitals .*; rename it in ProPresenter\. Nothing was planned/);
     expect(listed()).toContain("Other.pro");
@@ -168,7 +170,7 @@ describe("renaming a presentation through the MCP server", () => {
         { path: "Libraries/Default/Grace copy.pro", renamePresentations: [{ name: "same" }] },
       ],
     });
-    expect(same.text).toMatch(/would be renamed to the same name\. Nothing was planned/);
+    expect(same.text).toMatch(/would be given the same name in the same library\. Nothing was planned/);
     const twice = await call("plan_edits", { files: [{ path: "Libraries/Default/Other.pro", renamePresentations: [{ name: "A" }, { name: "B" }] }] });
     expect(twice.text).toMatch(/its name: a presentation is renamed once in a plan, to one name\. Nothing was planned/);
   });
