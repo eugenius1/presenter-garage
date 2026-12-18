@@ -138,6 +138,13 @@ suite("a ProPresenter 22 workspace through the server", () => {
     expect(detailed.folders[0].presentations[0].sizeBytes).toBeGreaterThan(0);
   });
 
+  it("lists its libraries from the database, with how many presentations each holds", async () => {
+    expect((await call("list_libraries")).json().libraries).toEqual([
+      { name: "Chants", path: "Libraries/Chants", presentations: 1 },
+      { name: "Default", path: "Libraries/Default", presentations: 1 },
+    ]);
+  });
+
   it("reads a presentation's slides, and says it cannot be written back", async () => {
     const read = (await call("read_presentation", { path: "Libraries/Default/Amazing Grace.pro" })).json();
     expect(read.name).toBe("Amazing Grace");
@@ -364,6 +371,13 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
     }));
     expect(refused.isError).toBe(true);
     expect(refused.text).toMatch(/box 4 line 0: a text box has formatting that cannot be moved .*: a line would be added where it takes formatting ProPresenter was not seen carrying over/);
+    expect(asked.length).toBe(before);
+  });
+
+  it("refuses before anybody is asked to move a presentation to another library, which a database holds no file of", async () => {
+    const before = asked.length;
+    const refused = await edit("plan_edits", { files: [{ path: "Libraries/Default/Song.pro", movePresentations: [{ library: "Chants" }] }] });
+    expect([refused.isError, refused.text]).toEqual([true, expect.stringMatching(/its library: .*ProPresenter 22.*Nothing was planned/)]);
     expect(asked.length).toBe(before);
   });
 

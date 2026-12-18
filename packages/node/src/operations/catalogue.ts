@@ -2,6 +2,7 @@ import type { AnyOperation } from "./operation";
 import { findWorkspaces, openApp, readWorkspace, switchWorkspace } from "./workspace-ops";
 import {
   checkMediaBinOp,
+  listLibrariesOp,
   listPresentationsOp,
   listThemesOp,
   readConfigurationOp,
@@ -27,6 +28,7 @@ export const CATALOGUE: readonly AnyOperation[] = [
   switchWorkspace,
   findWorkspaces,
   listPresentationsOp,
+  listLibrariesOp,
   readPresentationOp,
   readConfigurationOp,
   listThemesOp,

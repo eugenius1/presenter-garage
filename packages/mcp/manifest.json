@@ -49,6 +49,7 @@
     { "name": "switch_workspace", "description": "Open another ProPresenter workspace in place of this one, once you approve the switch." },
     { "name": "find_workspaces", "description": "Find the ProPresenter workspaces on this computer." },
     { "name": "list_presentations", "description": "List presentation files, by name or by when they were last shown, or find a phrase in their slide text." },
+    { "name": "list_libraries", "description": "List the libraries, and how many presentations each holds." },
     { "name": "read_presentation", "description": "Read a presentation's slides line by line, with each slide's group and macros, and its dates, notes, CCLI details and arrangements; or a ProPresenter 22 presentation's revisions." },
     { "name": "read_configuration", "description": "Read ProPresenter's configured groups and macros, with names exactly as stored." },
     { "name": "list_themes", "description": "List the themes and the slide styles each offers." },

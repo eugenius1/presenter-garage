@@ -124,6 +124,7 @@ const READING_TOOLS = [
   "check_media_bin",
   "check_presentations",
   "find_workspaces",
+  "list_libraries",
   "list_presentations",
   "list_themes",
   "open_app",

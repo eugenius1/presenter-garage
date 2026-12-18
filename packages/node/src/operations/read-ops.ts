@@ -1,5 +1,7 @@
+import path from "node:path";
 import { z } from "zod";
-import { UserError, resolveInRoots } from "../workspace";
+import { UserError, librariesIn, resolveInRoots } from "../workspace";
+import { inRoot } from "./lean";
 import { thisComputerPeer } from "../database-peer";
 import { revisionHistory } from "../database-revisions";
 import { defineOperation, type OperationContext } from "./operation";
@@ -62,6 +64,24 @@ export const listPresentationsOp = defineOperation({
       throw new UserError("`text` searches the slides' words: give it without `query`, `details`, `notUsedSince`, `usedSince` or `sort`.");
     }
     return searchText(root, { query: text, folder });
+  },
+});
+
+export const listLibrariesOp = defineOperation({
+  name: "list_libraries",
+  title: "List the libraries",
+  description:
+    "List the workspace's libraries: `root` once, then each library's `name` (what plan_edits' `movePresentations` " +
+    "takes), its folder's `path` relative to `root`, and how many `presentations` are in it, an empty one included.",
+  input: {},
+  touches: "reads",
+  async run(_args, ctx) {
+    const root = await rootOf(ctx);
+    const libraries = await librariesIn(root);
+    return {
+      root,
+      libraries: libraries.map(({ folder, presentations }) => ({ name: path.basename(folder), path: inRoot(root, folder), ...(presentations !== undefined && { presentations }) })),
+    };
   },
 });
 

@@ -140,6 +140,18 @@ export type PlannedChange =
       set?: MarkedSet;
       /** The team's rules with an exception naming it by the name it has now. */
       exceptions?: string[];
+    }
+  | {
+      n: number;
+      kind: "movePresentation";
+      /** The file's name, without its extension, which it keeps. */
+      name: string;
+      /** The library it is in, and the one it goes to. */
+      before: string;
+      after: string;
+      /** The team's rules with an exception naming it in the library it leaves, and in the one it goes to. */
+      exceptions?: string[];
+      exceptionsThere?: string[];
     };
 
 /** `configured` names the configured group a tie with no name of its own is to. */

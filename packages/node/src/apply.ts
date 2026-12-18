@@ -66,8 +66,8 @@ function stopIfCancelled(signal?: AbortSignal): void {
 }
 
 /**
- * The replacements still to be written once every rename a playlist plays
- * now is taken out, refused with the playlists named, as the planner refuses
+ * The replacements still to be written once every rename or move of a song
+ * a playlist plays now is taken out, refused with the playlists named, as the planner refuses
  * it: ProPresenter 7 saves its playlists when it quits, so one can come to
  * play a song between the plan and its writing. Read again just before the
  * backups, as the files are; where the playlists cannot be read, every
@@ -174,7 +174,7 @@ async function applyPlanNow(
       written: false,
       reason,
     }));
-    // A file whose ticked edits rename it is written at its new path, the old one taken away once it reads back.
+    // A file whose ticked edits rename or move it is written at its new path, the old one taken away once it reads back.
     const written: Replacement[] = [];
     for (const { path: p, bytes } of fixed.filter((outcome) => outcome.bytes)) {
       const edits = tickedEdits(planned.get(p)!, ticked);

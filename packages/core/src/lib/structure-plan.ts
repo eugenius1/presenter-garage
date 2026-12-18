@@ -190,6 +190,9 @@ export function planStructure(
   // So is a rename: its file is written anew under its new name, and the write is that and nothing else.
   const rename = requests.find((r) => r.kind === "renamePresentation");
   if (rename && requests.length > 1) throw new StructureError("renameAlone", rename);
+  // And a move, which writes the file anew in another library.
+  const move = requests.find((r) => r.kind === "movePresentation");
+  if (move && requests.length > 1) throw new StructureError("moveAlone", move);
 
   // A group dropped must be left empty by the rest; planned against the structure they leave.
   const rest = planned.filter((c): c is StructureChange => c !== undefined);

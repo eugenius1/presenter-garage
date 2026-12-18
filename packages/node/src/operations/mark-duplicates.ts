@@ -217,21 +217,39 @@ export function exceptionsNaming(set: RuleSet, song: string, library: string | u
   return [...new Set(named.map((e) => e.rule))];
 }
 
+/** The rules whose exceptions name a song in one library by name, each once: those a move into or out of it starts or stops matching. */
+export function exceptionsIn(set: RuleSet, song: string, library: string | undefined): string[] {
+  if (library === undefined) return [];
+  const named = set.exceptions.filter(
+    (e) => e.song !== undefined && e.library !== undefined && looseName(e.song) === looseName(song) && looseName(e.library) === looseName(library)
+  );
+  return [...new Set(named.map((e) => e.rule))];
+}
+
 /**
  * Each rename given the team's rules whose exceptions name its song by the
  * name it has now (`exceptionsNaming()`), for the person to be told: a
- * rename leaves such an exception matching nothing. The rules are read once,
- * and only for a plan renaming.
+ * rename leaves such an exception matching nothing. Each move given those
+ * naming it in the library it leaves, which stop matching it, and in the
+ * one it goes to, which start (`exceptionsIn()`): an exception naming no
+ * library follows it. The rules are read once, and only for a plan renaming
+ * or moving.
  */
 export async function withExceptions(ctx: Pick<OperationContext, "rulesDirs">, root: string, requests: RequestedChange[]): Promise<RequestedChange[]> {
-  if (!requests.some((r) => r.kind === "renamePresentation")) return requests;
+  if (!requests.some((r) => r.kind === "renamePresentation" || r.kind === "movePresentation")) return requests;
   const { set } = await loadRules(await findRules(undefined, ctx.rulesDirs));
   if (set.exceptions.length === 0) return requests;
   return Promise.all(
     requests.map(async (request) => {
-      if (request.kind !== "renamePresentation") return request;
+      if (request.kind !== "renamePresentation" && request.kind !== "movePresentation") return request;
       const file = await resolveInRoots([root], request.path);
-      const exceptions = exceptionsNaming(set, path.basename(file, path.extname(file)), libraryOf(root, file));
+      const song = path.basename(file, path.extname(file));
+      if (request.kind === "movePresentation") {
+        const exceptions = exceptionsIn(set, song, libraryOf(root, file));
+        const exceptionsThere = exceptionsIn(set, song, request.library);
+        return { ...request, ...(exceptions.length > 0 && { exceptions }), ...(exceptionsThere.length > 0 && { exceptionsThere }) };
+      }
+      const exceptions = exceptionsNaming(set, song, libraryOf(root, file));
       return exceptions.length > 0 ? { ...request, exceptions } : request;
     })
   );

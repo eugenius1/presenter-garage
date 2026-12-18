@@ -129,6 +129,41 @@ async function resolveInLibraries(roots: readonly string[], p: string): Promise<
   );
 }
 
+/** A library of a workspace: its folder, and how many presentations are straight inside it, where it could be read. */
+export interface Library {
+  folder: string;
+  presentations?: number;
+}
+
+/** Folders a listing shows, as ProPresenter does: never a hidden one, which a move is never made into either. */
+const shown = (folders: string[]) => folders.filter((folder) => !path.basename(folder).startsWith("."));
+
+/**
+ * The libraries of the workspace at `root`, each by its folder: those under
+ * its `Libraries` folder, and under its `ProPresenter` folder's, as a folder
+ * holding a ProPresenter folder is read too; from the database where it has
+ * one. A library whose presentations cannot be counted is still listed.
+ */
+export async function librariesIn(root: string): Promise<Library[]> {
+  const found: Library[] = [];
+  for (const show of [root, path.join(root, "ProPresenter")]) {
+    const libraries = path.join(show, "Libraries");
+    const database = await databaseOf(libraries);
+    if (database) {
+      const parts = (await database.list("Presentation", libraries)).map((file) => path.relative(libraries, file).split(path.sep));
+      for (const folder of shown(await libraryFolders(libraries))) {
+        found.push({ folder, presentations: parts.filter((p) => p.length === 2 && p[0] === path.basename(folder)).length });
+      }
+      continue;
+    }
+    for (const folder of shown(await libraryFolders(libraries))) {
+      const entries = await fs.readdir(folder, { withFileTypes: true }).catch(() => undefined);
+      found.push({ folder, ...(entries && { presentations: entries.filter((entry) => entry.isFile() && isPresentationFile(entry.name)).length }) });
+    }
+  }
+  return found.sort((a, b) => a.folder.localeCompare(b.folder));
+}
+
 /** The libraries under a workspace's `Libraries` folder, from its database where it has one. */
 async function libraryFolders(libraries: string): Promise<string[]> {
   const database = await databaseOf(libraries);

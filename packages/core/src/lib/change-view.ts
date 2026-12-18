@@ -164,6 +164,7 @@ function marksOn(at: number, change: PlannedChange): SlideMark[] {
       return change.slideIndex === at ? [{ n, kind: "restyled", style: change.style }] : [];
     // On no slide: shown on its own.
     case "renamePresentation":
+    case "movePresentation":
       return [];
   }
 }

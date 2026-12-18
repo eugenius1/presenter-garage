@@ -1,0 +1,338 @@
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ElicitRequestSchema, type ElicitRequest, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
+import { proFile, writeLibrary, writePlaylists } from "@presenter-garage/node/__tests__/songs";
+import { connect } from "./connect";
+
+/**
+ * Moving presentations into another library through the MCP server, end to
+ * end (docs/adr/0005-path-changes.md): listed libraries to name, one tick
+ * box a move, and written through the same path change as a rename, the
+ * new file made in the other library, read back, and the old one removed
+ * only then, nothing in it changed.
+ */
+
+const VERSE = { name: "Verse 1", slides: [["Amazing grace how sweet the sound", "That saved a wretch like me"]] };
+const OTHER = { name: "Other", groups: [{ name: "Verse", slides: [["Nothing like the others at all here"]] }] };
+
+let dir: string;
+let show: string;
+let backups: string;
+let team: string;
+let asked: ElicitRequest[];
+let reply: (request: ElicitRequest) => ElicitResult;
+const clients: { close(): Promise<void> }[] = [];
+
+type Form = { message: string; requestedSchema: { properties: Record<string, { title: string; description: string }> } };
+const form = (request: ElicitRequest) => request.params as unknown as Form;
+const tickAll = (request: ElicitRequest): ElicitResult => ({
+  action: "accept",
+  content: Object.fromEntries(Object.keys(form(request).requestedSchema.properties).map((k) => [k, true])),
+});
+const library = (name: string) => path.join(show, "Libraries", name);
+const at = (lib: string, name: string) => path.join(library(lib), `${name}.pro`);
+const listed = (lib: string) => fs.readdirSync(library(lib)).sort();
+
+beforeEach(() => {
+  dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-mcp-move-")));
+  show = path.join(dir, "ProPresenter");
+  writeLibrary(show, {
+    "Libraries/Default/Amazing Grace.pro": { name: "Amazing Grace", groups: [VERSE] },
+    "Libraries/Default/Other.pro": OTHER,
+    "Libraries/Default/Third.pro": { name: "Third", groups: [VERSE] },
+    "Libraries/Archive/Old Song.pro": { name: "Old Song", groups: [VERSE] },
+    "Libraries/Chants/Other.pro": OTHER,
+    "Libraries/Loose.pro": { name: "Loose", groups: [VERSE] },
+  });
+  fs.mkdirSync(library("Empty"));
+  backups = path.join(dir, "Backups");
+  team = path.join(dir, "team");
+  fs.mkdirSync(team);
+  asked = [];
+  reply = tickAll;
+});
+
+afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+afterAll(async () => {
+  for (const client of clients) await client.close();
+});
+
+/** A server on the show folder whose client can be asked, or not. */
+async function server({ ask = true, reviewsDir = undefined as string | undefined } = {}) {
+  const { client, call } = await connect(
+    show,
+    { backupDir: backups, rulesDirs: [team], ...(reviewsDir && { reviewsDir, openUrl: async () => true }) },
+    ask ? { elicitation: { form: {} } } : {},
+    (c) =>
+      ask &&
+      c.setRequestHandler(ElicitRequestSchema, (request) => {
+        asked.push(request);
+        return reply(request);
+      })
+  );
+  clients.push(client);
+  return call;
+}
+
+const move = (file: string, to: string, from = "Default") => ({ files: [{ path: `Libraries/${from}/${file}.pro`, movePresentations: [{ library: to }] }] });
+
+describe("the libraries", () => {
+  it("are listed by name, with their folder and how many presentations each holds, an empty one included, never a hidden folder", async () => {
+    fs.mkdirSync(library(".cache"));
+    const call = await server();
+    expect((await call("list_libraries")).json()).toEqual({
+      root: show,
+      libraries: [
+        { name: "Archive", path: "Libraries/Archive", presentations: 1 },
+        { name: "Chants", path: "Libraries/Chants", presentations: 1 },
+        { name: "Default", path: "Libraries/Default", presentations: 3 },
+        { name: "Empty", path: "Libraries/Empty", presentations: 0 },
+      ],
+    });
+  });
+});
+
+describe("moving a presentation through the MCP server", () => {
+  it("plans it as one change, writing nothing", async () => {
+    const call = await server();
+    const planned = (await call("plan_edits", move("Third", "Archive"))).json();
+    expect(planned.files).toEqual([
+      {
+        path: "Libraries/Default/Third.pro",
+        changes: [
+          {
+            n: 1,
+            kind: "movePresentation",
+            summary: "Presentation moved: “Third”, from library “Default” to library “Archive”. Only its file moves, under the same name; nothing it holds changes.",
+          },
+        ],
+      },
+    ]);
+    expect(listed("Archive")).toEqual(["Old Song.pro"]);
+  });
+
+  it("asks with one tick box, then writes the file into the other library unchanged, removes the old one, and keeps a backup of it", async () => {
+    const call = await server();
+    const original = fs.readFileSync(at("Default", "Third"));
+    const { planId } = (await call("plan_edits", move("Third", "archive"))).json();
+    const result = (await call("apply_edits", { planId })).json();
+
+    const { message, requestedSchema } = form(asked[0]);
+    expect(message).toMatch(/^Writing to .* \(folder of \.pro files\)\. Make 1 change in 1 presentation\?/);
+    expect(Object.values(requestedSchema.properties).map((p) => [p.title, p.description.split("\n\n")[0]])).toEqual([
+      ["1. Third (its library)", expect.stringMatching(/^Presentation moved: “Third”, from library “Default” to library “Archive”\./)],
+    ]);
+
+    // Named as the folder is spelled, whatever case it was asked in.
+    expect(result).toMatchObject({ answer: "accept", files: [{ path: "Libraries/Default/Third.pro", written: true, renamedTo: "Libraries/Archive/Third.pro" }] });
+    expect(listed("Default")).toEqual(["Amazing Grace.pro", "Other.pro"]);
+    expect(listed("Archive")).toEqual(["Old Song.pro", "Third.pro"]);
+    // Nothing in it changes: the same bytes, at the new path.
+    expect(fs.readFileSync(at("Archive", "Third"))).toEqual(original);
+    const { backup } = result.files[0];
+    expect(path.relative(path.dirname(path.dirname(backup)), backup)).toBe(path.join("Default", "Third.pro"));
+    expect(fs.readFileSync(backup)).toEqual(original);
+  });
+
+  it("moves several at once, into an empty library too, one tick box each", async () => {
+    const call = await server();
+    const { planId } = (
+      await call("plan_edits", {
+        files: [
+          { path: "Libraries/Default/Third.pro", movePresentations: [{ library: "Empty" }] },
+          { path: "Libraries/Default/Amazing Grace.pro", movePresentations: [{ library: "Empty" }] },
+        ],
+      })
+    ).json();
+    reply = (request) => ({ action: "accept", content: { ...tickAll(request).content, change2: false } });
+    const result = (await call("apply_edits", { planId })).json();
+    expect(Object.keys(form(asked[0]).requestedSchema.properties)).toHaveLength(2);
+    // Only what was left ticked.
+    expect(result.files.filter((f: { written: boolean }) => f.written).map((f: { path: string }) => f.path)).toEqual(["Libraries/Default/Third.pro"]);
+    expect(listed("Empty")).toEqual(["Third.pro"]);
+    expect(listed("Default")).toEqual(["Amazing Grace.pro", "Other.pro"]);
+  });
+
+  it("writes nothing when the person leaves it unticked, or for a client that cannot ask", async () => {
+    const call = await server();
+    reply = () => ({ action: "accept", content: { change1: false } });
+    const { planId } = (await call("plan_edits", move("Third", "Archive"))).json();
+    await call("apply_edits", { planId });
+    expect(listed("Default")).toContain("Third.pro");
+
+    const cannot = await server({ ask: false });
+    const again = (await cannot("plan_edits", move("Third", "Archive"))).json();
+    expect((await cannot("apply_edits", { planId: again.planId })).text).toMatch(/review/);
+    expect(listed("Archive")).toEqual(["Old Song.pro"]);
+  });
+
+  it("refuses a library that is not there, naming those that are, and never makes one", async () => {
+    const call = await server();
+    const refused = await call("plan_edits", move("Third", "Hymns"));
+    expect([refused.isError, refused.text]).toEqual([
+      true,
+      expect.stringMatching(/its library: no library beside its own is named “Hymns” \(there are “Archive”, “Chants”, “Empty”\), and a library is never made here.*Nothing was planned/),
+    ]);
+    expect(fs.existsSync(library("Hymns"))).toBe(false);
+    const outward = await call("plan_edits", move("Third", "../Archive"));
+    expect(outward.text).toMatch(/no library beside its own is named “\.\.\/Archive”/);
+  });
+
+  it("refuses the library it is in, however cased", async () => {
+    const call = await server();
+    const refused = await call("plan_edits", move("Third", "DEFAULT"));
+    expect(refused.text).toMatch(/Third\.pro, its library: the presentation is in that library already\. Nothing was planned/);
+  });
+
+  it("refuses at plan time a name the library holds, however cased, and two going to one name", async () => {
+    fs.writeFileSync(at("Archive", "THIRD"), proFile({ name: "THIRD", groups: [VERSE] }));
+    const call = await server();
+    const taken = await call("plan_edits", move("Third", "Archive"));
+    expect(taken.text).toMatch(/Third\.pro, its library: .*THIRD\.pro is already in the library it would be in, however it is cased or composed\. Nothing was planned/);
+    const both = await call("plan_edits", {
+      files: [
+        { path: "Libraries/Default/Other.pro", movePresentations: [{ library: "Empty" }] },
+        { path: "Libraries/Chants/Other.pro", movePresentations: [{ library: "Empty" }] },
+      ],
+    });
+    expect(both.text).toMatch(/would be given the same name in the same library\. Nothing was planned/);
+  });
+
+  it("refuses a move beside any other change to it, a rename included, and two moves of one presentation", async () => {
+    const call = await server();
+    const alongside = await call("plan_edits", {
+      files: [{ path: "Libraries/Default/Third.pro", movePresentations: [{ library: "Archive" }], edits: [{ boxIndex: 0, lineIndex: 0, text: "Changed" }] }],
+    });
+    expect(alongside.text).toMatch(/its library: a presentation is moved on its own: plan no other change to it with the move\. Nothing was planned/);
+    const renamed = await call("plan_edits", {
+      files: [{ path: "Libraries/Default/Third.pro", movePresentations: [{ library: "Archive" }], renamePresentations: [{ name: "Fourth" }] }],
+    });
+    expect([renamed.isError, renamed.text]).toEqual([true, expect.stringMatching(/on its own.*Nothing was planned/)]);
+    const twice = await call("plan_edits", { files: [{ path: "Libraries/Default/Third.pro", movePresentations: [{ library: "Archive" }, { library: "Empty" }] }] });
+    expect(twice.text).toMatch(/its library: a presentation is moved once in a plan, to one library\. Nothing was planned/);
+    expect(listed("Default")).toContain("Third.pro");
+  });
+
+  it("refuses a presentation that is in no library", async () => {
+    const call = await server();
+    const refused = await call("plan_edits", { files: [{ path: "Libraries/Loose.pro", movePresentations: [{ library: "Archive" }] }] });
+    expect(refused.text).toMatch(/its library: the presentation is not straight inside a library's folder/);
+  });
+
+  it("refuses to move a presentation a playlist plays, naming the playlists", async () => {
+    writePlaylists(show, { "Sunday 5 Jan": [{ path: "Libraries/Default/Third.pro", recordedAt: show }] });
+    const call = await server();
+    const refused = await call("plan_edits", move("Third", "Archive"));
+    expect([refused.isError, refused.text]).toEqual([
+      true,
+      expect.stringMatching(/its library: a playlist plays it \(“Sunday 5 Jan”\).*so moving it would leave those entries naming nothing.*Nothing was planned/),
+    ]);
+    const unplayed = await call("plan_edits", move("Amazing Grace", "Archive"));
+    expect(unplayed.isError, unplayed.text).toBe(false);
+  });
+
+  it("writes nothing over a name the library took after the plan was made, and leaves the old file as it was", async () => {
+    const call = await server();
+    const before = fs.readFileSync(at("Default", "Third"));
+    const { planId } = (await call("plan_edits", move("Third", "Archive"))).json();
+    fs.writeFileSync(at("Archive", "third"), proFile({ name: "third", groups: [VERSE] }));
+    const squatter = fs.readFileSync(at("Archive", "third"));
+    const result = (await call("apply_edits", { planId })).json();
+    expect(result.files[0]).toMatchObject({ written: false, reason: "nameTaken" });
+    expect(fs.readFileSync(at("Default", "Third"))).toEqual(before);
+    expect(fs.readFileSync(at("Archive", "third"))).toEqual(squatter);
+  });
+
+  it("refuses, just before writing, a move a playlist has come to play since the plan, and writes the plan's other moves", async () => {
+    const call = await server();
+    const third = fs.readFileSync(at("Default", "Third"));
+    const { planId } = (
+      await call("plan_edits", {
+        files: [
+          { path: "Libraries/Default/Third.pro", movePresentations: [{ library: "Archive" }] },
+          { path: "Libraries/Default/Amazing Grace.pro", movePresentations: [{ library: "Archive" }] },
+        ],
+      })
+    ).json();
+    writePlaylists(show, { "Sunday 5 Jan": [{ path: "Libraries/Default/Third.pro", recordedAt: show }] });
+    const result = (await call("apply_edits", { planId })).json();
+    const byPath = Object.fromEntries(result.files.map((f: { path: string }) => [f.path, f]));
+    expect(byPath["Libraries/Default/Third.pro"]).toMatchObject({ written: false, reason: "inPlaylist", detail: expect.stringMatching(/a playlist plays it now.*“Sunday 5 Jan”/) });
+    expect(byPath["Libraries/Default/Amazing Grace.pro"]).toMatchObject({ written: true, renamedTo: "Libraries/Archive/Amazing Grace.pro" });
+    expect(fs.readFileSync(at("Default", "Third"))).toEqual(third);
+    expect(listed("Archive")).toEqual(["Amazing Grace.pro", "Old Song.pro"]);
+  });
+
+  it("moves nothing once the library it would go to is gone", async () => {
+    const call = await server();
+    const { planId } = (await call("plan_edits", move("Third", "Empty"))).json();
+    fs.rmdirSync(library("Empty"));
+    const result = (await call("apply_edits", { planId })).json();
+    expect(result.files[0]).toMatchObject({ written: false, reason: "writeFailed", detail: expect.stringMatching(/the library it would go in, Empty, is no longer there as planned$/) });
+    expect(listed("Default")).toContain("Third.pro");
+    expect(fs.existsSync(library("Empty"))).toBe(false);
+  });
+
+  it("says the team's rule exceptions naming it in the library it leaves, and in the one it goes to", async () => {
+    fs.writeFileSync(
+      path.join(team, "rules.json"),
+      JSON.stringify({
+        version: 1,
+        rules: [
+          { id: "groupes", check: "group-names", tier: 2 },
+          { id: "ordre", check: "blank-line", tier: 2 },
+          { id: "anywhere", check: "repeated-space", tier: 3 },
+        ],
+        exceptions: [
+          { rule: "groupes", song: "Third", library: "Default", reason: "kept" },
+          { rule: "ordre", song: "Third", library: "Archive", reason: "kept" },
+          { rule: "anywhere", song: "Third", reason: "kept wherever it is" },
+        ],
+      })
+    );
+    const call = await server();
+    const planned = await call("plan_edits", move("Third", "Archive"));
+    expect(planned.isError, planned.text).toBe(false);
+    const [change] = planned.json().files[0].changes;
+    expect(change.summary).toContain("The team's rules have an exception naming it in “Default” (“groupes”), which will no longer match it.");
+    expect(change.summary).toContain("The team's rules have an exception naming it in “Archive” (“ordre”), which will match it there.");
+    // One naming no library follows it.
+    expect(change.summary).not.toContain("anywhere");
+  });
+});
+
+describe("moving from a review page", () => {
+  /** A GET to the page's server. */
+  function request(url: string) {
+    const { hostname, port, pathname } = new URL(url);
+    return new Promise<{ status: number; body: string }>((resolve, reject) => {
+      const req = http.request({ hostname, port, path: pathname }, (res) => {
+        let body = "";
+        res.on("data", (chunk) => (body += chunk));
+        res.on("end", () => resolve({ status: res.statusCode!, body }));
+      });
+      req.on("error", reject);
+      req.end();
+    });
+  }
+
+  it("shows the move, writes it as chosen, and never twice", async () => {
+    const call = await server({ ask: false, reviewsDir: path.join(dir, "Reviews") });
+    const planned = (await call("plan_edits", { ...move("Third", "Archive"), review: path.join(dir, "out") })).json();
+    const page = await request(`${planned.url}review.json`);
+    expect(page.status).toBe(200);
+    expect(page.body).toContain("movePresentation");
+
+    const result = (await call("apply_edits", { review: planned.review })).json();
+    expect(result.files).toEqual([expect.objectContaining({ path: "Libraries/Default/Third.pro", written: true, renamedTo: "Libraries/Archive/Third.pro" })]);
+    expect(listed("Archive")).toEqual(["Old Song.pro", "Third.pro"]);
+
+    const again = (await call("apply_edits", { review: planned.review })).json();
+    expect(again).toMatchObject({ answer: "nothingChosen" });
+    expect(listed("Archive")).toEqual(["Old Song.pro", "Third.pro"]);
+  });
+});

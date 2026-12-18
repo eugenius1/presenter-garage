@@ -21,9 +21,11 @@ import { connect, heldToShape } from "./connect";
  * saying why. Renaming presentations (#149) added two ways to ask for it,
  * a new name to a file and every copy of a song but the one kept marked,
  * and the sentence saying what refuses a rename: tools from 39,000, and
- * plan_edits from 12,000.
+ * plan_edits from 12,000. Moving presentations to another library (#163)
+ * added list_libraries, for a library that exists to be named, and a
+ * sentence and an entry in plan_edits: tools from 41,000.
  */
-const BUDGET = { tools: 41_000, instructions: 3_000, planEdits: 13_000 };
+const BUDGET = { tools: 42_000, instructions: 3_000, planEdits: 13_000 };
 
 /** Said word for word where the model is told to plan, so no rewording can drop the person from it. */
 const NEXT_FORM = "Then call apply_edits with the planId: the person is asked there, by their app, to confirm.";

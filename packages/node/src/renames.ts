@@ -1,3 +1,4 @@
+import fs from "node:fs/promises";
 import path from "node:path";
 import { createI18n } from "@presenter-garage/core/i18n/core";
 import type { Edit, PresentationFile } from "@presenter-garage/core/lib/edit";
@@ -11,12 +12,14 @@ import { keptChange } from "./write";
 import { isInside, showFileIn, UserError } from "./workspace";
 
 /**
- * What a plan renaming presentations is refused for, beyond what the kind
- * itself refuses (`renamePresentation` in core's `edit-kinds/`): only in a
- * folder of `.pro` files, never beside another change to the same song, never
- * to a name its library holds or another rename of the plan gives, and never
- * a song a playlist plays, since ProPresenter finds a playlist's songs by
- * their path. Each refuses the whole plan before anybody is asked.
+ * What a plan renaming presentations, or moving them to another library, is
+ * refused for, beyond what the kinds themselves refuse (`renamePresentation`
+ * and `movePresentation` in core's `edit-kinds/`): only in a folder of `.pro`
+ * files, never beside another change to the same song, a move only into a
+ * library already beside its own, never to a name the library it would be in
+ * holds or another change of the plan gives, and never a song a playlist
+ * plays, since ProPresenter finds a playlist's songs by their path. Each
+ * refuses the whole plan before anybody is asked.
  */
 
 const { t } = createI18n("en");
@@ -39,18 +42,78 @@ export function renaming(real: string, wanted: { lines: readonly LineChange[]; s
 }
 
 /**
- * Refuses a plan that would rename a presentation to a name its folder
- * holds now (as a disk ignoring case and composition reads it), give two of
- * them one name, or rename one a playlist plays, naming the playlists
- * (`playedNow()`). The playlists are read only for a plan renaming.
+ * The file a move starts from, its library included where it is straight
+ * inside one, and the move as asked with the library named as its folder is
+ * spelled, where the requests for `real` move it; undefined where they do
+ * not. Refuses a move in a ProPresenter 22 workspace, one asked for with any
+ * other change to the same file, and one into a library that is not already
+ * a folder beside its own inside the roots: a library is never made here.
+ * One it is not straight inside a library folder of is left to the kind to
+ * refuse (`noLibrary`).
+ */
+export async function moving(
+  roots: readonly string[],
+  real: string,
+  wanted: { lines: readonly LineChange[]; structure: readonly StructureRequest[] },
+  inDatabase: boolean
+): Promise<{ file: PresentationFile; request: StructureRequest } | undefined> {
+  const moves = wanted.structure.filter((request) => request.kind === "movePresentation");
+  if (moves.length === 0) return undefined;
+  const site = `${real}, its library`;
+  if (inDatabase) throw new UserError(`${site}: ${t.tools.presentations.refusals.moveInDatabase}. Nothing was planned.`);
+  if (wanted.lines.length === 0 && moves.length === wanted.structure.length && moves.length > 1) {
+    throw new UserError(`${site}: a presentation is moved once in a plan, to one library. Nothing was planned.`);
+  }
+  if (wanted.lines.length > 0 || wanted.structure.length > 1) throw new UserError(`${site}: ${structureRefusals.moveAlone}. Nothing was planned.`);
+  const [request] = moves;
+  const extension = path.extname(real);
+  const file: PresentationFile = { name: path.basename(real, extension), extension };
+  const own = path.dirname(real);
+  const libraries = path.dirname(own);
+  if (path.basename(libraries).toLowerCase() !== "libraries") return { file, request };
+
+  let entries;
+  try {
+    entries = await fs.readdir(libraries, { withFileTypes: true });
+  } catch (e) {
+    throw new UserError(`${site}: its libraries could not be listed (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}). Nothing was planned.`);
+  }
+  // Folders only, never a link to one, which the writer would refuse to write through.
+  const folders = entries.filter((entry) => entry.isDirectory() && !entry.name.startsWith(".")).map((entry) => entry.name);
+  const named = folders.filter((name) => fileNameKey(name) === fileNameKey(request.library));
+  // As spelled, or the one folder a disk ignoring case and composition reads it as.
+  const library = named.includes(request.library) ? request.library : named.length === 1 ? named[0] : undefined;
+  if (library === undefined && named.length > 1) {
+    throw new UserError(`${site}: more than one library reads as “${request.library}” (${quoted(named)}); give one as it is spelled. Nothing was planned.`);
+  }
+  if (library === undefined) {
+    const others = folders.filter((name) => name !== path.basename(own)).sort((a, b) => a.localeCompare(b));
+    throw new UserError(
+      `${site}: no library beside its own is named “${request.library}” (${others.length > 0 ? `there are ${quoted(others)}` : "there is no other"}), ` +
+        "and a library is never made here: make it in ProPresenter first. Nothing was planned."
+    );
+  }
+  if (!roots.some((root) => isInside(root, path.join(libraries, library)))) {
+    throw new UserError(`${site}: the library “${library}” is outside the folder given; give the ProPresenter folder itself. Nothing was planned.`);
+  }
+  return { file: { ...file, library: path.basename(own) }, request: { ...request, library } };
+}
+
+/** Where a path changes: a rename's new name, or a move's library, as a refusal names it. */
+const changing = (edits: readonly Edit[]) => (edits.some((edit) => edit.kind === "movePresentation") ? { site: "its library", doing: "moving" } : { site: "its name", doing: "renaming" });
+
+/**
+ * Refuses a plan that would rename or move a presentation to a name the
+ * folder it would be in holds now (as a disk ignoring case and composition
+ * reads it), give two of them one path, or rename or move one a playlist
+ * plays, naming the playlists (`playedNow()`). The playlists are read only
+ * for a plan changing a path.
  */
 export async function checkRenames(roots: readonly string[], files: readonly PlannedFile[]): Promise<void> {
   const renamed = files.flatMap((file) => {
-    const to = pathAfter(
-      file.path,
-      file.edits.map(({ edit }) => edit)
-    );
-    return to === undefined ? [] : [{ file: file.path, to }];
+    const edits = file.edits.map(({ edit }) => edit);
+    const to = pathAfter(file.path, edits);
+    return to === undefined ? [] : [{ file: file.path, to, ...changing(edits) }];
   });
   if (renamed.length === 0) return;
 
@@ -64,19 +127,21 @@ export async function checkRenames(roots: readonly string[], files: readonly Pla
   }
 
   const targets = new Map<string, string>();
-  for (const { file, to } of renamed) {
+  for (const { file, to, site } of renamed) {
     const key = fileNameKey(to);
     const other = targets.get(key);
-    if (other !== undefined) throw new UserError(`${file}, its name: ${other} would be renamed to the same name. Nothing was planned.`);
+    if (other !== undefined) throw new UserError(`${file}, ${site}: ${other} would be given the same name in the same library. Nothing was planned.`);
     targets.set(key, file);
     let taken;
     try {
       taken = await nameTakenBy(to);
     } catch (e) {
-      throw new UserError(`${file}, its name: its folder could not be listed (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}), so whether the name is free cannot be told. Nothing was planned.`);
+      throw new UserError(
+        `${file}, ${site}: the folder it would be in could not be listed (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}), so whether the name is free cannot be told. Nothing was planned.`
+      );
     }
     if (taken !== undefined) {
-      throw new UserError(`${file}, its name: ${taken} is already in its library, however it is cased or composed. Nothing was planned.`);
+      throw new UserError(`${file}, ${site}: ${taken} is already in the library it would be in, however it is cased or composed. Nothing was planned.`);
     }
   }
 
@@ -85,15 +150,15 @@ export async function checkRenames(roots: readonly string[], files: readonly Pla
     playing = await playedNow(roots, renamed.map(({ file }) => file));
   } catch (e) {
     throw new UserError(
-      `${renamed[0].file}, its name: the playlists could not be read (${(e as Error).message}), so whether one plays it cannot be told. Nothing was planned.`
+      `${renamed[0].file}, ${renamed[0].site}: the playlists could not be read (${(e as Error).message}), so whether one plays it cannot be told. Nothing was planned.`
     );
   }
-  for (const { file } of renamed) {
+  for (const { file, site, doing } of renamed) {
     const names = playing.get(file);
     if (!names) continue;
     throw new UserError(
-      `${file}, its name: ${names.length === 1 ? "a playlist plays" : "playlists play"} it (${quoted(names)}), and ProPresenter finds a playlist's ` +
-        "songs by their path, so renaming it would leave those entries naming nothing; it is not renamed while a playlist plays it. Nothing was planned."
+      `${file}, ${site}: ${names.length === 1 ? "a playlist plays" : "playlists play"} it (${quoted(names)}), and ProPresenter finds a playlist's ` +
+        `songs by their path, so ${doing} it would leave those entries naming nothing; its path is not changed while a playlist plays it. Nothing was planned.`
     );
   }
 }

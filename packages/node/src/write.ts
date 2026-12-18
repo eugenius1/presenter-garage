@@ -33,7 +33,7 @@ export { appDataDir, defaultBackupDir, openBackupDir } from "./backup-dir";
  *   saves -- so a crash or a full disk leaves the old file or the new one,
  *   never half of either.
  * - **Read back from disk** once replaced, and compared with what was meant.
- * - **A file whose path changes** (a presentation renamed) is made anew at
+ * - **A file whose path changes** (a presentation renamed or moved) is made anew at
  *   its new path, never over anything there, read back, and only then is
  *   the old one taken away; any step that fails takes the new one away
  *   again (`relocateOne()`). There is never a moment with no copy, and
@@ -48,7 +48,7 @@ export interface Replacement {
   /** The file as the change was planned against it, just read and checked by the caller. This is what is backed up. */
   original: Uint8Array;
   updated: Uint8Array;
-  /** Where the file goes instead, when its path changes (`pathAfter()`): inside the roots, a name its folder does not hold. */
+  /** Where the file goes instead, when its path changes (`pathAfter()`), renamed or moved: inside the roots, a name its folder does not hold. */
   to?: string;
   /** For a rename marking a duplicate: the copy kept, as its set was shown, checked again just before the old file goes (`keptChange()`). */
   keep?: { path: string; sha256: string };
@@ -63,7 +63,7 @@ export interface Replacement {
  * - `backupFailed`: a backup could not be made and checked, so nothing was written.
  * - `writeFailed`: the folder would not take the new file; the original is untouched.
  * - `readBackFailed`: the file on disk does not hold what was written. The backup has the original.
- * - `nameTaken`: the name a file was to be renamed to is taken in its folder now.
+ * - `nameTaken`: the name a file was to be renamed or moved to is taken in the folder it would go in now.
  * - `notRemoved`: the file was made at its new path, and the old one would not go, so the new one went instead.
  * - `keptChanged`: a duplicate was to be marked, and the copy kept of its set is no longer as the set was shown.
  * - `notFlushed`: written, at its new path, but its folder not flushed (a disk that cannot, or a flush that failed after
@@ -76,7 +76,7 @@ export interface WriteOutcome {
   written: boolean;
   /** Where this file's backup is, when one was made. */
   backup?: string;
-  /** Where the file is now, when its path changed. */
+  /** Where the file is now, when its path changed: renamed, or moved to another library. */
   renamedTo?: string;
   reason?: WriteRefusal;
   detail?: string;
@@ -282,7 +282,8 @@ async function replaceOne(roots: readonly string[], r: Replacement): Promise<Pic
 
 /**
  * Write a file at a new path and take the old one away: a presentation
- * renamed. The old file has just been checked (`stillPlanned`).
+ * renamed, or moved into another library. The old file has just been
+ * checked (`stillPlanned`).
  *
  * In this order, so that no step leaves the presentation with no copy, and
  * no failure caught leaves it with two (a crash between the link and the
@@ -300,8 +301,13 @@ async function replaceOne(roots: readonly string[], r: Replacement): Promise<Pic
  */
 async function relocateOne(roots: readonly string[], r: Replacement, to: string): Promise<Pick<WriteOutcome, "written" | "renamedTo" | "reason" | "detail">> {
   const dir = path.dirname(to);
-  if (!roots.some((root) => isInside(root, to)) || !(await isUnmoved(dir))) return { written: false, reason: "moved" };
-  // Details name files by their name alone: each is in the old file's folder, and the answer says paths inside the workspace relative to it.
+  if (!roots.some((root) => isInside(root, to))) return { written: false, reason: "moved" };
+  if (!(await isUnmoved(dir))) {
+    // A move's library, not the file's own folder: the file is where it was, and the library it would go in is not.
+    if (dir !== path.dirname(r.path)) return { written: false, reason: "writeFailed", detail: `the library it would go in, ${path.basename(dir)}, is no longer there as planned` };
+    return { written: false, reason: "moved" };
+  }
+  // Details name files by their name alone: each is in the folder the file goes to, and the answer says paths inside the workspace relative to it.
   try {
     const taken = await nameTakenBy(to);
     if (taken !== undefined) return { written: false, reason: "nameTaken", detail: path.basename(taken) };

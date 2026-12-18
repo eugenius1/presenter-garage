@@ -141,7 +141,7 @@ describe("renaming a presentation through the MCP server", () => {
   it("refuses at plan time a name that is taken, however cased or composed, or that differs only in case", async () => {
     const call = await server();
     const taken = await call("plan_edits", rename("Other", "AMAZING GRACE"));
-    expect([taken.isError, taken.text]).toEqual([true, expect.stringMatching(/Amazing Grace\.pro is already in its library, however it is cased or composed\. Nothing was planned/)]);
+    expect([taken.isError, taken.text]).toEqual([true, expect.stringMatching(/Amazing Grace\.pro is already in the library it would be in, however it is cased or composed\. Nothing was planned/)]);
     const cased = await call("plan_edits", rename("Other", "other"));
     expect(cased.text).toMatch(/differs only in capitals .*; rename it in ProPresenter\. Nothing was planned/);
     expect(listed()).toContain("Other.pro");
@@ -168,7 +168,7 @@ describe("renaming a presentation through the MCP server", () => {
         { path: "Libraries/Default/Grace copy.pro", renamePresentations: [{ name: "same" }] },
       ],
     });
-    expect(same.text).toMatch(/would be renamed to the same name\. Nothing was planned/);
+    expect(same.text).toMatch(/would be given the same name in the same library\. Nothing was planned/);
     const twice = await call("plan_edits", { files: [{ path: "Libraries/Default/Other.pro", renamePresentations: [{ name: "A" }, { name: "B" }] }] });
     expect(twice.text).toMatch(/its name: a presentation is renamed once in a plan, to one name\. Nothing was planned/);
   });

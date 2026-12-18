@@ -125,6 +125,8 @@ export function changeWords(i18n: I18n) {
         return on(change.slideIndex, change.group);
       case "renamePresentation":
         return c.fileNameAt;
+      case "movePresentation":
+        return c.libraryAt;
     }
   };
 
@@ -186,6 +188,13 @@ export function changeWords(i18n: I18n) {
           change.inner !== undefined ? f(c.innerNameToo, { inner: q(change.inner), after: q(change.after) }) : c.noInnerName,
           ...(change.set ? [marked.summary(change.set)].filter((said) => said !== undefined) : []),
           ...(change.exceptions?.length ? [f(c.exceptionsName, { rules: list(change.exceptions.map(q)) })] : []),
+        ].join(" ");
+      case "movePresentation":
+        return [
+          f(c.presentationMoved, { name: q(change.name), before: q(change.before), after: q(change.after) }),
+          c.movedAsItIs,
+          ...(change.exceptions?.length ? [f(c.exceptionsLeft, { library: q(change.before), rules: list(change.exceptions.map(q)) })] : []),
+          ...(change.exceptionsThere?.length ? [f(c.exceptionsThere, { library: q(change.after), rules: list(change.exceptionsThere.map(q)) })] : []),
         ].join(" ");
       case "addMacro":
         return [

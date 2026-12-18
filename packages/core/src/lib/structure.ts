@@ -406,6 +406,28 @@ export interface PresentationRename {
   keep?: KeptCopy;
 }
 
+/**
+ * A presentation moved into another library of the same ProPresenter
+ * folder: its file taken from `Libraries/<before>/` to `Libraries/<after>/`
+ * under the same name, and nothing it holds changed, the name inside
+ * included. The file's new path is the writer's to work out from it
+ * (`pathAfter()` in `packages/node/src/path-change.ts`), and that the
+ * library is there, the planner's. Written alone, never with another change
+ * to the same presentation, and only in a folder of `.pro` files.
+ */
+export interface PresentationMove {
+  kind: "movePresentation";
+  /** The file's name, without its extension, which it keeps. */
+  name: string;
+  /** The library it is in, and the one it goes to, each as its folder is spelled. */
+  before: string;
+  after: string;
+  /** The team's rules with an exception naming it in the library it leaves, which will no longer match it: said, never written. */
+  exceptions?: string[];
+  /** The team's rules with an exception naming it in the library it goes to, which will match it there: said, never written. */
+  exceptionsThere?: string[];
+}
+
 /** A copy kept, as a marked duplicate's set was shown: where it is, and its bytes' SHA-256. */
 export interface KeptCopy {
   path: string;
@@ -424,7 +446,8 @@ export type StructureChange =
   | SlideRemoval
   | GroupDrop
   | StyleApply
-  | PresentationRename;
+  | PresentationRename
+  | PresentationMove;
 
 /** A structural change as asked for, by a model or a person, before it is planned. */
 export type StructureRequest =
@@ -468,7 +491,13 @@ export type StructureRequest =
    * `keep` and `seen`, its notes (the copy kept, and this file's SHA-256 as
    * its set was compared), never said.
    */
-  | { kind: "renamePresentation"; name: string; set?: MarkedSet; exceptions?: string[]; keep?: KeptCopy; seen?: string };
+  | { kind: "renamePresentation"; name: string; set?: MarkedSet; exceptions?: string[]; keep?: KeptCopy; seen?: string }
+  /**
+   * The presentation's file moved into the library `library`, which the
+   * planner has found beside the one it is in, as that folder is spelled.
+   * `exceptions` and `exceptionsThere` are the planner's, said beside it.
+   */
+  | { kind: "movePresentation"; library: string; exceptions?: string[]; exceptionsThere?: string[] };
 
 /**
  * Why a structural change could not be planned.
@@ -500,7 +529,11 @@ export type StructureRequest =
  * - `badFileName`: the new name cannot be a file's name on both macOS and Windows (`isFileName()`).
  * - `caseOnly`: the new name differs from the old only in case or in how its accents are composed.
  * - `renameAlone`: a presentation renamed with another change to it, which a rename is never planned with.
- * - `noFile`: the presentation has no file to rename: whoever planned it gave no name it has now.
+ * - `noFile`: the presentation has no file to rename or move: whoever planned it gave no name it has now.
+ * - `moveAlone`: a presentation moved with another change to it, which a move is never planned with.
+ * - `noLibrary`: the presentation is not straight inside a library folder (`Libraries/<library>/`), so there is no library to move it from.
+ * - `badLibrary`: the library named is not one folder's name.
+ * - `sameLibrary`: the library named is the one it is in already, however cased or composed.
  */
 export type StructureRefusal =
   | "noSuchGroup"
@@ -537,7 +570,11 @@ export type StructureRefusal =
   | "badFileName"
   | "caseOnly"
   | "renameAlone"
-  | "noFile";
+  | "noFile"
+  | "moveAlone"
+  | "noLibrary"
+  | "badLibrary"
+  | "sameLibrary";
 
 export class StructureError extends Error {
   readonly reason: StructureRefusal;
