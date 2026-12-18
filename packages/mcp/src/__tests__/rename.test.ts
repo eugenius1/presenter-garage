@@ -405,7 +405,7 @@ describe("marking duplicates through the MCP server", () => {
     const call = await server();
     const refused = await call("plan_edits", MARK);
     expect(refused.isError).toBe(true);
-    expect(refused.text).toMatch(/The playlists could not be read \(Elsewhere\/Libraries\/Default\/zz delete - Grace copy\.pro is in a library whose ProPresenter folder.*Nothing was planned/);
+    expect(refused.text).toMatch(/The playlists could not be read \(Elsewhere[\\/]Libraries[\\/]Default[\\/]zz delete - Grace copy\.pro is in a library whose ProPresenter folder.*Nothing was planned/);
   });
 
   it("names a copy already marked that a playlist plays even when there is nothing left to rename", async () => {

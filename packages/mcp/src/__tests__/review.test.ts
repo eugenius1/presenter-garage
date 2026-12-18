@@ -413,9 +413,9 @@ describe("reading and applying a review", () => {
     const before = fs.readFileSync(song);
     const { call } = await server();
     const { review } = await planReview(call);
-    // As the last version wrote one: the same plan, under version 1.
+    // As the last version wrote one: the same plan, under version 4.
     const planFile = path.join(review, "plan.json");
-    const older = JSON.stringify({ ...JSON.parse(fs.readFileSync(planFile, "utf8")), version: 1 }, null, 1);
+    const older = JSON.stringify({ ...JSON.parse(fs.readFileSync(planFile, "utf8")), version: 4 }, null, 1);
     fs.writeFileSync(planFile, older);
     const hash = createHash("sha256").update(older).digest("hex");
     fs.writeFileSync(path.join(reviewsDir, hash), JSON.stringify({ folder: fs.realpathSync(review) }));
