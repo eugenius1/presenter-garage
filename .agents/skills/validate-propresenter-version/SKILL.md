@@ -75,7 +75,7 @@ the folders this procedure writes to and check the copy:
 SHOW=$(defaults read com.renewedvision.propresenter applicationShowDirectory)
 SHOW=${SHOW/#\~/$HOME}
 B=~/Documents/ProPresenter-backup-$(date +%F-%H%M%S)   # under the folder agreed in step 1; a new one each time
-mkdir -p "$B" && cd "$SHOW" && cp -Rp Libraries Playlists Configuration "$B"/
+mkdir "$B" && cd "$SHOW" && cp -Rp Libraries Playlists Configuration "$B"/
 for d in Libraries Playlists Configuration; do diff -rq "$d" "$B/$d"; done
 ```
 
@@ -97,8 +97,8 @@ macOS holds megabytes the database file does not, and keep checksums:
 
 ```bash
 W=~/Library/Application\ Support/RenewedVision/ProPresenter/Workspaces/<uuid>/DocumentStore
-B=~/Documents/ProPresenter-backup-$(date +%F)-<uuid>   # one folder per workspace
-mkdir -p "$B" && cp -p "$W"/workspace-v1.sqlite3* "$W"/media-projection-cache-v1.json "$B"/
+B=~/Documents/ProPresenter-backup-$(date +%F-%H%M%S)-<uuid>   # a new folder each time
+mkdir "$B" && cp -p "$W"/workspace-v1.sqlite3* "$W"/media-projection-cache-v1.json "$B"/
 (cd "$B" && shasum -a 256 workspace-v1.sqlite3 workspace-v1.sqlite3-wal media-projection-cache-v1.json > SHA256SUMS)
 (cd "$W" && shasum -a 256 -c "$B/SHA256SUMS")
 ```
@@ -285,7 +285,8 @@ writes them when it quits. To replace them:
   one, and the backup from step 3 does not cover it: read `$SHOW` again
   (20) or the registry's open workspace (22), back that one up as in step
   3, into a folder of its own, before changing anything, and restore it
-  from that folder in step 8.
+  from that folder in step 8. Back up a workspace only before its first
+  change: on coming back to one, keep its first backup and restore from it.
 - **Renaming and moving** (20.0.1 and 22.0.1): a library row's right-click
   menu has Rename and Move to, the libraries in a submenu.
 - **A song changed from outside while ProPresenter runs** (20.0.1): it
