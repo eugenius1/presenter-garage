@@ -61,6 +61,14 @@ describe("playlist changes in a .pro workspace", () => {
     expect(names(doc, SUNDAY)).toEqual(["Be Thou My Vision"]);
   });
 
+  it("finds an entry by its name in either Unicode form", () => {
+    const decomposed = "Prie\u0300re";
+    const once = written(document(), [{ kind: "addEntry", playlist: "Services / Sunday", source: { header: decomposed } }]);
+    const bytes = encodeDocument(once);
+    const doc = written(bytes, [{ kind: "removeEntry", playlist: "Services / Sunday", at: 2, name: "Pri\u00e8re" }]);
+    expect(names(doc, SUNDAY)).toEqual(["Welcome", "Be Thou My Vision"]);
+  });
+
   it("refuses what cannot be planned", () => {
     const refusal = (requests: PlaylistRequest[]) => {
       try {

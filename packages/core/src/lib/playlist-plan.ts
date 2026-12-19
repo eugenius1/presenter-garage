@@ -32,6 +32,13 @@ export function entryNames(item: any): string[] {
   return [item?.name, item?.cue?.name, action?.name, file].filter((n): n is string => typeof n === "string" && n !== "");
 }
 
+/**
+ * Whether an entry goes by `name`, as a person or a model would type it: a
+ * Mac writes a name in the file name's decomposed form (`e` and an accent),
+ * which reads the same as, and is rarely echoed back as, the composed one.
+ */
+export const entryNamed = (item: any, name: string): boolean => entryNames(item).some((n) => n.normalize("NFC") === name.normalize("NFC"));
+
 /** A name with its URL escapes undone, or as it is where they do not parse: a local path may hold a plain `%`. */
 function decoded(name: string): string {
   try {
@@ -83,7 +90,7 @@ export function planPlaylistChanges(doc: RawDoc, requests: readonly PlaylistRequ
       const items = rawItems(rawNode(doc, playlist.uuid));
       if (!Number.isInteger(at) || at < 0 || at >= items.length) throw new PlaylistError("noEntry", request);
       const item = items[at];
-      if (!entryNames(item).includes(name) && !(name === "" && entryNames(item).length === 0)) throw new PlaylistError("entryChanged", request);
+      if (!entryNamed(item, name) && !(name === "" && entryNames(item).length === 0)) throw new PlaylistError("entryChanged", request);
       const uuid = up(String(item.uuid?.string ?? ""));
       if (uuid === "" || changed.has(uuid) || anchors.has(uuid)) throw new PlaylistError("twice", request);
       // Still where it was in the plan so far: not taken out by an earlier request.

@@ -6,7 +6,7 @@ import { decodeMediaDocument, rawChildren, rawItems } from "@presenter-garage/co
 import { decodePresentation } from "@presenter-garage/core/lib/presentation";
 import { PlaylistError, type PlaylistRequest, type SongRef } from "@presenter-garage/core/lib/playlist-change";
 import { playlistModel } from "@presenter-garage/core/lib/playlist-model";
-import { entryNames, planPlaylistChanges, playlistNeeds, seenOf } from "@presenter-garage/core/lib/playlist-plan";
+import { entryNamed, planPlaylistChanges, playlistNeeds, seenOf } from "@presenter-garage/core/lib/playlist-plan";
 import { viewPlaylistChanges } from "@presenter-garage/core/lib/playlist-view";
 import { playlistWords } from "@presenter-garage/core/lib/playlist-words";
 import type { ShowLocation } from "@presenter-garage/core/lib/playlists";
@@ -79,7 +79,7 @@ async function mediaAt(roots: readonly string[], ask: MediaAsk): Promise<unknown
   const doc: any = decodeMediaDocument(bytes);
   const found = playlistsWithEntries(doc).find(({ path: p }) => p === ask.playlist);
   const item = found?.node && rawItems(found.node)[ask.at];
-  if (!item || !entryNames(item).includes(ask.name)) {
+  if (!item || !entryNamed(item, ask.name)) {
     throw new UserError(`Media bin ${ask.playlist}, entry ${ask.at}: no entry ${JSON.stringify(ask.name)} there. Nothing was planned.`);
   }
   return item;
