@@ -242,9 +242,10 @@ export function putPresentation(
     versionVector,
     lastShared = null,
     absenceReason = lastShared === null ? 2 : null,
-  }: { versionVector?: Uint8Array; lastShared?: Uint8Array | "synced" | null; absenceReason?: number | null } = {}
+    library = "Default",
+  }: { versionVector?: Uint8Array; lastShared?: Uint8Array | "synced" | null; absenceReason?: number | null; library?: string } = {}
 ): Uint8Array {
-  return putStream(root, "Presentation", `Default/${name}`, json, { versionVector, lastShared, absenceReason });
+  return putStream(root, "Presentation", `${library}/${name}`, json, { versionVector, lastShared, absenceReason });
 }
 
 /** Store a configuration document -- `Groups`, `Macros` -- as ProPresenter keeps one: no path of its own. Returns its id. */

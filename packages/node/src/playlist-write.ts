@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { FixError } from "@presenter-garage/core/lib/fixes";
 import { applyPlaylistChanges } from "@presenter-garage/core/lib/playlist-plan";
 import { decodeEntry, type PlaylistChange } from "@presenter-garage/core/lib/playlist-change";
@@ -8,8 +10,9 @@ import { sha256 } from "./hash";
 import type { PlannedPlaylists } from "./plans";
 import { propresenterRunning } from "./propresenter-running";
 import type { Replacement } from "./write";
-import { readFoundFile } from "./workspace";
+import { isInside, readFoundFile } from "./workspace";
 import { documentAt } from "./database";
+import { absent, fileToFind, playlistEntry } from "./playlists";
 
 /**
  * Writing a plan's playlist changes: the ones left ticked, but for any that
@@ -61,6 +64,39 @@ export function songsPlayed(changes: readonly PlaylistChange[]): { at: string; a
 export const stillPlays = (presentation: RawDoc, arrangement: string | undefined): boolean =>
   arrangement === undefined || ((presentation as any).arrangements ?? []).some((a: any) => String(a.uuid?.string ?? "").toUpperCase() === arrangement.toUpperCase());
 
+/** Whether a file is there as `read_playlists` tells: anything but a folder saying there is no such file counts. */
+function onDisk(file: string): boolean {
+  try {
+    fs.lstatSync(file);
+    return true;
+  } catch (e) {
+    return !absent(e as NodeJS.ErrnoException);
+  }
+}
+
+/**
+ * The song an entry the changes repoint names, where that song is there
+ * again: each entry as planned, which `stillSeen()` holds the document's to,
+ * read as `read_playlists` reads one (`markMissing()`) under `root`, the
+ * workspace. Repointing is planned only for an entry whose song is missing,
+ * and the person chose the substitute for that reason, so one restored since
+ * makes the run `stale`. `held` says whether a ProPresenter 22 store holds a
+ * document at a path; a folder of `.pro` files holds none.
+ */
+export function restoredSince(changes: readonly PlaylistChange[], root: string, show: string, held: (file: string) => boolean = () => false): string | undefined {
+  for (const change of changes) {
+    if (change.kind !== "pointEntry") continue;
+    const entry = playlistEntry(decodeEntry(change.before), show);
+    if (entry.missing) continue;
+    const file = fileToFind(root, entry);
+    if (!file || held(file) || onDisk(file)) return entry.file ?? entry.name ?? "";
+  }
+  return undefined;
+}
+
+/** ProPresenter's own folder, the one holding `Playlists/Library`, which an entry's song is found from. */
+export const showFolderOf = (planned: Pick<PlannedPlaylists, "path">) => path.dirname(path.dirname(planned.path));
+
 /** In a ProPresenter 22 workspace, the document of each song the changes play, found now and read inside the store's lock; none for one gone. */
 export async function songDocuments(changes: readonly PlaylistChange[]): Promise<SongDocument[]> {
   return Promise.all(songsPlayed(changes).map(async (song) => ({ ...song, id: (await documentAt(song.at))?.document.id })));
@@ -92,7 +128,12 @@ export const playlistOutcome = (planned: PlannedPlaylists, chosen: number): Appl
  * be told; a file has no lock, so the person is told to keep it closed until
  * the run finishes.
  */
-export async function playlistReplacement(planned: PlannedPlaylists, changes: readonly PlaylistChange[], outcome: AppliedFile): Promise<Replacement | undefined> {
+export async function playlistReplacement(
+  roots: readonly string[],
+  planned: PlannedPlaylists,
+  changes: readonly PlaylistChange[],
+  outcome: AppliedFile
+): Promise<Replacement | undefined> {
   let running: boolean;
   try {
     running = await propresenterRunning();
@@ -116,6 +157,13 @@ export async function playlistReplacement(planned: PlannedPlaylists, changes: re
       Object.assign(outcome, { reason: "stale", detail: `${at}: ${song ? "the arrangement planned is no longer in it" : "no longer there to read"}` });
       return undefined;
     }
+  }
+  // The workspace the plan read the playlists in, as markMissing() bounds a missing song to it.
+  const show = showFolderOf(planned);
+  const restored = restoredSince(changes, roots.find((root) => isInside(root, planned.path)) ?? show, show);
+  if (restored !== undefined) {
+    Object.assign(outcome, { reason: "stale", detail: `${restored}: no longer missing, so its entry is not pointed at another song` });
+    return undefined;
   }
   let original: Uint8Array;
   try {

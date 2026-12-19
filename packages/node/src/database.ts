@@ -105,6 +105,28 @@ function legacyPath(kind: string, corePath: string | null): string | undefined {
   return undefined;
 }
 
+/**
+ * Whether the store open as `db` holds a document at an old-layout path, of
+ * any kind and availability, as `find()` would: for a write to ask on its
+ * own connection, inside its lock, where `find()` would open another. The
+ * store is read once, at the first question.
+ */
+export function documentsHeld(db: Sqlite, root: string): (file: string) => boolean {
+  let held: Set<string> | undefined;
+  return (file) => {
+    held ??= new Set(
+      db
+        .prepare("SELECT kind, core_path FROM workspace_streams WHERE scope = 0")
+        .all()
+        .flatMap((row) => {
+          const relative = legacyPath(String(row.kind), row.core_path as string | null);
+          return relative === undefined ? [] : [keyOf(path.join(root, relative))];
+        })
+    );
+    return held.has(keyOf(file));
+  };
+}
+
 const CONVERT: Record<string, (root: unknown) => Converted> = {
   Presentation: presentationFromDatabase,
   Theme: themeFromDatabase,

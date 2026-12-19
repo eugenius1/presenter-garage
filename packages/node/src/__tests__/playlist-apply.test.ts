@@ -162,6 +162,22 @@ describe("playlist changes in a folder of .pro files", () => {
     expect(fs.readFileSync(path.join(dir, "Playlists", "Library"))).toEqual(before);
   });
 
+  it("refuses as stale an entry repointed from a missing song that is back since the plan, writing it otherwise", async () => {
+    const dir = path.join(tmp, "ProPresenter");
+    writeLibrary(dir, { "Libraries/Default/Amazing Grace.pro": SONG });
+    writePlaylists(dir, { Sunday: [{ path: "Libraries/Default/Gone.pro" }] });
+    const point = { point: [{ playlist: "Sunday", at: 0, name: "Gone", song: "Libraries/Default/Amazing Grace.pro" }] };
+    const before = fs.readFileSync(path.join(dir, "Playlists", "Library"));
+    const restored = await planChangeApply(dir, point, () => writeLibrary(dir, { "Libraries/Default/Gone.pro": { ...SONG, name: "Gone" } }));
+    expect(restored.files).toEqual([expect.objectContaining({ written: false, reason: "stale", detail: expect.stringMatching(/Gone\.pro: no longer missing/) })]);
+    expect(fs.readFileSync(path.join(dir, "Playlists", "Library"))).toEqual(before);
+
+    fs.rmSync(path.join(dir, "Libraries", "Default", "Gone.pro"));
+    const { run } = await planAndApply(dir, point);
+    expect(run.files).toEqual([expect.objectContaining({ written: true })]);
+    expect(rawItems(read(dir).root_node.playlists.playlists[0]).map((item: any) => item.name)).toEqual(["Amazing Grace"]);
+  });
+
   it("leaves out a rename taking a name a rename left unticked would free, and every change that needs it", async () => {
     const dir = path.join(tmp, "ProPresenter");
     writeLibrary(dir, { "Libraries/Default/Amazing Grace.pro": SONG });
@@ -219,6 +235,21 @@ describe.skipIf(!sqlite)("playlist changes in a ProPresenter 22 workspace", () =
     });
     expect(run.files).toEqual([expect.objectContaining({ name: "Playlists", written: false, reason: "stale" })]);
     expect(names(stored(root), LATER)).toEqual([]);
+  });
+
+  it("refuses as stale, inside the store's lock, an entry repointed from a missing song whose document is back, writing it otherwise", async () => {
+    const root = workspace();
+    const point = { point: [{ playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", song: "Libraries/Default/Amazing Grace.pro" }] };
+    const restored = await planChangeApply(root, point, () => putPresentation(root, "Be Thou My Vision", workspacePresentation(proFile(SONG)), { library: "Songs" }));
+    expect(restored.files).toEqual([expect.objectContaining({ name: "Playlists", written: false, reason: "stale" })]);
+    expect(names(stored(root), SUNDAY)).toEqual(["Welcome", "Be Thou My Vision"]);
+
+    const db = new sqlite!.DatabaseSync(storeOf(root));
+    db.prepare("DELETE FROM workspace_streams WHERE core_path = 'Songs/Be Thou My Vision'").run();
+    db.close();
+    const { run } = await planAndApply(root, point);
+    expect(run.files).toEqual([expect.objectContaining({ name: "Playlists", written: true })]);
+    expect(names(stored(root), SUNDAY)).toEqual(["Welcome", "Amazing Grace"]);
   });
 
   const media = { playlist: "Backgrounds", at: 0, name: "Dawn 01" };

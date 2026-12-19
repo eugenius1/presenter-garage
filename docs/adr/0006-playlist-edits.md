@@ -84,7 +84,12 @@ locked, and so only while it is closed, as for presentations.
   Every song an entry is to play is read again too, a `.pro` file inside
   the run and a ProPresenter 22 document's row inside the store's lock
   (`songsPlayed()`, `stillPlays()`), and the run refused as `stale` when
-  it is gone or no longer holds the arrangement planned.
+  it is gone or no longer holds the arrangement planned. An entry pointed
+  at another song is planned only while its own is missing, and the
+  person chose the substitute for that: the song it names is looked for
+  again as `read_playlists` looks (`restoredSince()`), on disk inside the
+  run or in the store inside its lock, and the run refused as `stale` if
+  it is there again.
 - **ProPresenter 7 refused if it is running when the run starts**
   (`propresenterRunning()`, a look at the process list), and the person
   told, before they confirm, to quit it and keep it closed until the run

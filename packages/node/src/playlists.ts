@@ -65,7 +65,7 @@ function absolutePathOf(url: any): string | undefined {
  * relative to Documents, say, would otherwise be looked up under the workspace
  * folders and miss, or find another file of the same name.
  */
-function playlistEntry(item: any, showFolder: string | undefined): PlaylistEntry {
+export function playlistEntry(item: any, showFolder: string | undefined): PlaylistEntry {
   const name: string = item.name ?? "";
   const fileOf = (url: any): string | undefined => {
     const local = url?.local;
@@ -155,6 +155,24 @@ export async function readPresentationPlaylists(root: string, file?: string) {
 }
 
 /**
+ * Gone only when the folder says there is no such file: a check that fails
+ * for another reason, such as a folder it may not look in, says nothing
+ * either way, and the entry is left as it is.
+ */
+export const absent = (e: NodeJS.ErrnoException) => e.code === "ENOENT" || e.code === "ENOTDIR";
+
+/**
+ * The file whose absence makes a presentation entry missing: one inside the
+ * workspace, by an absolute path. A path as stored rather than absolute --
+ * another computer's, or one the entry gives only relative to a root --
+ * would be resolved against wherever this runs, and says nothing about this
+ * workspace, nor does one outside it.
+ */
+export function fileToFind(root: string, entry: PlaylistEntry): string | undefined {
+  return entry.kind === "presentation" && entry.file && path.isAbsolute(entry.file) && isInside(root, entry.file) ? entry.file : undefined;
+}
+
+/**
  * Mark each presentation entry whose file should be inside the workspace and
  * is not. An entry outside it is left alone: a copy of a playlists file from
  * another computer names that computer's paths, and those say nothing about
@@ -162,14 +180,11 @@ export async function readPresentationPlaylists(root: string, file?: string) {
  */
 async function markMissing(root: string, playlists: Playlist[]): Promise<void> {
   const known = new Map<string, Promise<boolean>>();
-  // Gone only when the folder says there is no such file: a check that
-  // fails for another reason, such as a folder it may not look in, says
-  // nothing either way, and the entry is left as it is.
   const gone = async (file: string) => {
     if (await documentAt(file)) return false;
     return fs.lstat(file).then(
       () => false,
-      (e: NodeJS.ErrnoException) => e.code === "ENOENT" || e.code === "ENOTDIR"
+      (e: NodeJS.ErrnoException) => absent(e)
     );
   };
   const exists = (file: string) => {
@@ -180,11 +195,9 @@ async function markMissing(root: string, playlists: Playlist[]): Promise<void> {
   for (const playlist of playlists) {
     playlist.items = await Promise.all(
       playlist.items.map(async (entry) => {
-        // A path as stored rather than absolute -- another computer's, or one
-        // the entry gives only relative to a root -- would be resolved against
-        // wherever this runs, and say nothing about this workspace either.
-        if (entry.kind !== "presentation" || !entry.file || !path.isAbsolute(entry.file) || !isInside(root, entry.file)) return entry;
-        if (await exists(entry.file)) return entry;
+        const file = fileToFind(root, entry);
+        if (!file) return entry;
+        if (await exists(file)) return entry;
         const { name, ...rest } = entry;
         return { ...rest, missing: true as const, lastKnownName: name || undefined };
       })

@@ -227,7 +227,7 @@ async function applyPlanNow(
     }
     // A folder of `.pro` files' playlists: one more file of the run, checked now and backed up with the rest.
     if (playlists && !playlists.database && !playlistFile!.reason) {
-      const replacement = await playlistReplacement(playlists, playlistChanges!.changes, playlistFile!);
+      const replacement = await playlistReplacement(roots, playlists, playlistChanges!.changes, playlistFile!);
       onDiskFiles.push(playlistFile!);
       if (replacement) written.push(replacement);
     }
