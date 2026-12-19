@@ -41,6 +41,12 @@ export interface ValueEdit {
    * another (`keepsKind()` refuses any other).
    */
   clears?: true;
+  /**
+   * Every number in the value is a double, as its field is: a colour's
+   * channels. Said where the document may hold nothing to take the kind
+   * from, as a group with no colour holds null.
+   */
+  doubles?: true;
 }
 
 export const CHANNELS = ["red", "green", "blue", "alpha"] as const;

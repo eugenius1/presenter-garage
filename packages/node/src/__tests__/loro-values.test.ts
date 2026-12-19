@@ -75,3 +75,19 @@ describe("a value set over one of the document's", () => {
     expect(refusal(() => checkValues(doc, values.slice(1)))).toBeUndefined();
   });
 });
+
+describe("a value whose field holds doubles", () => {
+  it("is written as doubles where the document held nothing to take the kind from: a colour given to a group with none", () => {
+    const doc = groupDoc({ color: null });
+    const values: ValueEdit[] = [{ path: ["group"], key: "color", value: { red: 1, green: 0.27, blue: 0, alpha: 1 }, doubles: true }];
+    editDocument(doc, edited(values));
+    expect(groupKinds(doc).color.value).toEqual({ red: d(1), green: 0.27, blue: d(0), alpha: d(1) });
+    expect(refusal(() => checkValues(doc, values))).toBeUndefined();
+
+    // Written through Loro's JavaScript API, its whole channels integers: refused on reading back.
+    const plain = groupDoc({ color: null });
+    (plain.getMap("root").get("group") as LoroMap).set("color", { red: 1, green: 0.27, blue: 0, alpha: 1 });
+    plain.commit();
+    expect(refusal(() => checkValues(plain, values))).toBe("verifyFailed");
+  });
+});

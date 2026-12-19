@@ -98,7 +98,7 @@ export const renameGroup: StructureKind<GroupRename> = {
       if (!holds) throw new FixError("documentShape");
       const after = change.after.color;
       // A colour taken away is null, as ProPresenter keeps a group with none: real ProPresenter 22 workspaces hold groups so.
-      values.push(after ? { path: group, key: "color", value: { red: after.red, green: after.green, blue: after.blue, alpha: after.alpha } } : { path: group, key: "color", value: null, clears: true });
+      values.push(after ? { path: group, key: "color", value: { red: after.red, green: after.green, blue: after.blue, alpha: after.alpha }, doubles: true } : { path: group, key: "color", value: null, clears: true });
     }
     if (change.before.link || change.after.link) {
       set(group, "application_group_identifier", change.before.link?.uuid, change.after.link?.uuid ?? null);

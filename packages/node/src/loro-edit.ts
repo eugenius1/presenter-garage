@@ -10,7 +10,7 @@ import { checkDatabaseEdit, type CopySet, type LoroKey, type StructureOp, type V
 import { keepsKind, kindsLike, namesUuid, plainOf, renamed, setsKeepKinds } from "@presenter-garage/core/lib/database-structure";
 import { ownedInMap, uuidsIn } from "@presenter-garage/core/lib/playlists";
 import { sameUuid } from "@presenter-garage/core/lib/structure";
-import { holdsWhole, jsonText, readKinds, readValues, scoped, track, typedSpelling, unmarked, type TypedNode } from "./loro-kinds";
+import { allDoubles, holdsWhole, jsonText, readKinds, readValues, scoped, track, typedSpelling, unmarked, type TypedNode } from "./loro-kinds";
 
 /**
  * An edit made on a ProPresenter 22 presentation's Loro document itself,
@@ -96,7 +96,7 @@ function withKindsKept(doc: LoroDoc, edit: LoroEdit): LoroEdit {
   const maps = numeric.map(({ path }) => containerAt(doc, path));
   const at = maps.map((map, i) => (map instanceof LoroMap && !isContainer(track(map.get(numeric[i].key))) ? { map, key: numeric[i].key } : fail("documentShape")));
   const was = readValues(doc, at);
-  const puts = numeric.map((v, i): StructureOp => ({ op: "put", path: v.path, key: v.key, node: { type: "Value", value: kindsLike(was[i], v.value) } }));
+  const puts = numeric.map((v, i): StructureOp => ({ op: "put", path: v.path, key: v.key, node: { type: "Value", value: v.doubles ? allDoubles(v.value) : kindsLike(was[i], v.value) } }));
   return { ...edit, values: edit.values.filter((v) => !numeric.includes(v)), ops: [...puts, ...edit.ops] };
 }
 
@@ -359,19 +359,23 @@ export function checkValues(doc: LoroDoc, values: readonly ValueEdit[]): void {
   if (values.length === 0) return;
   const was = values.some(({ path }) => containerAt(doc, path) instanceof LoroMap) ? track(beforeEdit(doc)) : undefined;
   const pairs: [{ map: LoroMap; key: string }, { map: LoroMap; key: string }][] = [];
-  for (const { path, key, value, clears } of values) {
+  const doubles: { map: LoroMap; key: string }[] = [];
+  for (const { path, key, value, clears, doubles: allDouble } of values) {
     const map = containerAt(doc, path);
     if (map instanceof LoroMap && isContainer(track(map.get(key)))) throw new FixError("verifyFailed");
     const prior = was && containerAt(was, path);
     const held = prior instanceof LoroMap ? track(prior.get(key)) : undefined;
-    if (clears && value === null) continue;
-    if (map instanceof LoroMap && prior instanceof LoroMap && held !== undefined && !isContainer(held)) pairs.push([{ map, key }, { map: prior, key }]);
+    if ((clears && value === null) || !(map instanceof LoroMap)) continue;
+    if (allDouble) doubles.push({ map, key });
+    if (prior instanceof LoroMap && held !== undefined && !isContainer(held)) pairs.push([{ map, key }, { map: prior, key }]);
   }
-  if (pairs.length === 0) return;
+  if (pairs.length === 0 && doubles.length === 0) return;
   try {
     const now = readValues(doc, pairs.map(([a]) => a));
-    const then = readValues(was!, pairs.map(([, b]) => b));
+    const then = was ? readValues(was, pairs.map(([, b]) => b)) : [];
     if (now.some((value, i) => !keepsKind(then[i], value))) throw new FixError("verifyFailed");
+    // Every number of a value its field holds as doubles one, whatever was there before: a colour given to a group with none.
+    if (readValues(doc, doubles).some((value) => JSON.stringify(value) !== JSON.stringify(allDoubles(unmarked(value))))) throw new FixError("verifyFailed");
   } catch (e) {
     // A value holding both kinds of number, which no value ProPresenter writes does.
     throw e instanceof FixError ? new FixError("verifyFailed") : e;

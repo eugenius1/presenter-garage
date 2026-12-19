@@ -62,7 +62,7 @@ export const holdsWhole = (v: unknown): boolean =>
   typeof v === "number" ? Number.isInteger(v) : Array.isArray(v) ? v.some(holdsWhole) : isObject(v) ? Object.values(v).some(holdsWhole) : false;
 
 /** A value with every whole number in it marked a double. */
-const allDoubles = (v: Json): Json =>
+export const allDoubles = (v: Json): Json =>
   typeof v === "number" && Number.isInteger(v) ? { [DOUBLE]: v } : Array.isArray(v) ? v.map(allDoubles) : isObject(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, allDoubles(x)])) : v;
 
 export { unmarked };
