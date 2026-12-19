@@ -102,13 +102,5 @@ export function songEntry(song: SongRef, arrangement: string | undefined, locati
   return { item, arrangement: chosen.name };
 }
 
-/** What an entry plays, for a person: a song, a header, or media. */
-export function entryKind(item: any): PlannedEntry["kind"] | undefined {
-  if (item?.presentation) return "presentation";
-  if (item?.header) return "header";
-  if (item?.cue) return "media";
-  return undefined;
-}
-
 /** Where a new or moved node goes in the document's tree: before the node of an entry, or at its playlist's end. */
 export const beforeNode = (at: PlaylistLoroContext, before: string | undefined): string | undefined => (before === undefined ? undefined : loroNode(at, before).id);

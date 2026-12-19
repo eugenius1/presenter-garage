@@ -20,7 +20,6 @@ export const moveEntry: PlaylistKind<EntryMove, Request> = {
     const entry: string = item.uuid.string;
     const to = playlistOnly(ctx.playlist(request.to, request), ctx.now, request);
     const before = ctx.before(to, request.toAt, request);
-    if (before !== undefined && up(before) === up(entry)) throw new PlaylistError("unchanged", request);
     if (to.uuid === from.uuid) {
       const items = (from.items ?? []).map((i) => i.uuid);
       const at = items.indexOf(up(entry));

@@ -22,8 +22,14 @@ import { proFile, writeLibrary, writePlaylists, type SongSpec } from "./songs";
  * store's lock beside its presentations. Synthetic files only.
  */
 
-const running = vi.hoisted(() => ({ now: false }));
-vi.mock("../propresenter-running", () => ({ propresenterRunning: async () => running.now, isProPresenter: () => false }));
+const running = vi.hoisted(() => ({ now: false as boolean | "unknown" }));
+vi.mock("../propresenter-running", () => ({
+  propresenterRunning: async () => {
+    if (running.now === "unknown") throw new Error("no process list");
+    return running.now;
+  },
+  isProPresenter: () => false,
+}));
 
 const SONG: SongSpec = { name: "Amazing Grace", groups: [{ name: "Verse 1", slides: [["Amazing grace"]] }] };
 
@@ -76,6 +82,20 @@ describe("playlist changes in a folder of .pro files", () => {
     const { run } = await planAndApply(dir, { add: [{ playlist: "Later", header: "Welcome" }] });
     expect(run.files).toEqual([expect.objectContaining({ written: false, reason: "propresenterRunning" })]);
     expect(fs.readFileSync(path.join(dir, "Playlists", "Library"))).toEqual(before);
+    running.now = "unknown";
+    const unknown = await planAndApply(dir, { add: [{ playlist: "Later", header: "Welcome" }] });
+    expect(unknown.run.files).toEqual([expect.objectContaining({ written: false, reason: "propresenterRunning", detail: expect.stringMatching(/could not be told: no process list/) })]);
+  });
+
+  it("refuses a playlist document gone since the plan", async () => {
+    const dir = show();
+    const [real] = await openRoots([dir]);
+    const playlists = await planPlaylists([real], real, { add: [{ playlist: "Later", header: "Welcome" }] }, 1);
+    fs.rmSync(path.join(dir, "Playlists", "Library"));
+    const backups = path.join(tmp, "backups");
+    fs.mkdirSync(backups);
+    const run = await applyPlan([real], newPlan([], undefined, Date.now(), playlists), new Set([1]), backups);
+    expect(run.files).toEqual([expect.objectContaining({ written: false, reason: "unreadable" })]);
   });
 
   it("refuses a change whose playlist the person no longer has as they saw it", async () => {

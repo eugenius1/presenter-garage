@@ -77,6 +77,21 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
     expect(names(pointed.message, SUNDAY)).toEqual(["Welcome", "Amazing Grace"]);
   });
 
+  it("moves an entry before another as a tree move, and adds one before another", () => {
+    const { message } = edited([
+      { kind: "moveEntry", playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", to: "Services / Sunday", toAt: 0 },
+      { kind: "addEntry", playlist: "Later", source: { header: "Notes" } },
+    ]);
+    expect(names(message, SUNDAY)).toEqual(["Be Thou My Vision", "Welcome"]);
+    expect(names(message, LATER)).toEqual(["Notes"]);
+  });
+
+  it("gives an arrangement to an entry that played the song's own, as plain values in its node", () => {
+    const song = { ...AMAZING, path: "Libraries/Songs/Be Thou My Vision.pro", file: "Libraries/Songs/Be Thou My Vision.pro", name: "Be Thou My Vision" };
+    const { message } = edited([{ kind: "setArrangement", playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", arrangement: "Long", song }]);
+    expect(rawItems(rawNode(message, SUNDAY))[1].presentation.arrangement_name).toBe("Long");
+  });
+
   it("refuses a read-back that finds anything but the plan", () => {
     const { doc } = library();
     const before = rootOf(doc);
