@@ -116,8 +116,12 @@ describe("lockFile", () => {
     const file = song("Song.pro", "x");
     // The first removal is of the file it linked the lock from, once linked.
     const rm = vi.spyOn(fs.promises, "rm").mockRejectedValueOnce(Object.assign(new Error("EIO"), { code: "EIO" }));
-    const lock = await lockFile(file);
-    rm.mockRestore();
+    let lock;
+    try {
+      lock = await lockFile(file);
+    } finally {
+      rm.mockRestore();
+    }
     expect("release" in lock).toBe(true);
     expect(await lockFile(file)).toMatchObject({ heldBy: { pid: process.pid } });
     await (lock as { release: () => Promise<void> }).release();
@@ -133,6 +137,33 @@ describe("lockFile", () => {
     const over = await lockFile(file);
     expect("release" in over).toBe(true);
     await (over as { release: () => Promise<void> }).release();
+  });
+
+  it("takes a dead holder's lock though its own takeover lock will not go, and takes that one away at its next takeover", async () => {
+    const file = song("Song.pro", "x");
+    const guard = `${lockOf(file)}.breaking`;
+    heldBy(file, deadPid());
+    const real = fs.promises.rm;
+    const rm = vi.spyOn(fs.promises, "rm").mockImplementation(async (target, options) => {
+      if (String(target) === guard) throw Object.assign(new Error("EIO"), { code: "EIO" });
+      return real(target, options);
+    });
+    let first;
+    try {
+      first = await lockFile(file);
+    } finally {
+      rm.mockRestore();
+    }
+    expect("release" in first).toBe(true);
+    await (first as { release: () => Promise<void> }).release();
+    // Left behind under this process's pid, and held by none of it.
+    expect(fs.readFileSync(guard, "utf8")).toMatch(new RegExp(`^${process.pid} `));
+
+    heldBy(file, deadPid());
+    const next = await lockFile(file);
+    expect("release" in next).toBe(true);
+    expect(fs.existsSync(guard)).toBe(false);
+    await (next as { release: () => Promise<void> }).release();
   });
 
   it("leaves a dead holder's lock while another takes it over, and says what to delete when that takeover died", async () => {

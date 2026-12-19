@@ -565,8 +565,12 @@ describe("reading and applying a review", () => {
       };
       return handle;
     });
-    const failed = await call("apply_edits", { review });
-    spy.mockRestore();
+    let failed;
+    try {
+      failed = await call("apply_edits", { review });
+    } finally {
+      spy.mockRestore();
+    }
     expect([failed.isError, failed.text]).toEqual([true, expect.stringMatching(/no space left on the disk/)]);
     expect(fs.existsSync(path.join(review, ".apply.lock"))).toBe(false);
     expect([fs.readFileSync(song), fs.readFileSync(other)]).toEqual(before);

@@ -485,7 +485,8 @@ async function makeApplyLock(lock: string): Promise<void> {
   let ino: bigint | undefined;
   try {
     try {
-      ino = (await handle.stat({ bigint: true })).ino;
+      // By path where the handle cannot say: made exclusively a moment ago, it is still this one but for a hand deleting it.
+      ino = (await handle.stat({ bigint: true }).catch(() => fs.stat(lock, { bigint: true }))).ino;
       await handle.writeFile(`${process.pid} ${new Date().toISOString()}\n`);
     } finally {
       await handle.close();

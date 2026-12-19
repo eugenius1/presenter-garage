@@ -44,7 +44,8 @@ import { UserError } from "./workspace";
  *   a lock but its holder, so two processes can never both take one. A
  *   process that dies holding `.breaking`, for the instant it holds it,
  *   leaves the file locked for good rather than risk that, said with the
- *   file to delete.
+ *   file to delete; one this process left, its removal failing, it takes
+ *   away itself at its next takeover.
  * - **One key a file.** A lock is named by the file's real path, or, for a
  *   file not there yet, its folder's and its name (`lockKey()`): so a file
  *   not there yet is locked all the same, and a file or folder reached
@@ -266,7 +267,15 @@ export async function lockFile(file: string): Promise<FileLock> {
  */
 async function breakDead(name: string, seen: { holder: LockHolder; text: string; ino: bigint }): Promise<true | { heldBy: LockHolder; detail: string }> {
   const guard = `${name}.breaking`;
-  const held = await linkOwn(guard);
+  let held = await linkOwn(guard);
+  if (held === "taken") {
+    // One of this process's own that a failed removal left: no one else holds it or ever removes it, so it goes, and once more.
+    const left = await readLock(guard);
+    if (left && left.holder.pid === process.pid && gone(left.holder, guard)) {
+      await unlinkIf(guard, left.ino).catch(() => undefined);
+      held = await linkOwn(guard);
+    }
+  }
   if (held === "taken") {
     const breaker = await readLock(guard);
     if (breaker && gone(breaker.holder, guard)) {
@@ -281,6 +290,7 @@ async function breakDead(name: string, seen: { holder: LockHolder; text: string;
     return true;
   } finally {
     leave(guard);
-    await unlinkIf(guard, held.ino);
+    // Best effort: what the takeover found stands either way, and a guard of its own left here is taken away by its next one.
+    await unlinkIf(guard, held.ino).catch(() => undefined);
   }
 }
