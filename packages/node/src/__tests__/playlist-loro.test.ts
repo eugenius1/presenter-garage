@@ -207,6 +207,19 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
       expect(() => edited(add(entry))).toThrow(expect.objectContaining({ reason: "stale" }));
     });
 
+    it("hashes an entry by every key it holds, one named cid too", () => {
+      const hash = (cid: string) => {
+        const json: any = mediaBin();
+        json.playlists[0].children[0].children[0].meta.cid = cid;
+        const doc = documentOf(json);
+        const snapshot = doc.export({ mode: "snapshot" });
+        doc.free();
+        return mediaBinEntries(snapshot, [DAWN.uuid]).get(DAWN.uuid)!.hash;
+      };
+      expect(hash("a")).not.toBe(hash("b"));
+      expect(hash("a")).toBe(hash("a"));
+    });
+
     it("refuses as stale a bin entry whose file changed since the plan, though the conversion reads it the same", () => {
       const { snapshot, entry } = bin();
       const { doc } = library();

@@ -183,10 +183,20 @@ function readKindsNow(doc: LoroDoc, containers: readonly Container[]): TypedNode
   return trees;
 }
 
-/** A typed node in one spelling, its containers' ids left out: two that read the same hold the same values, of the same kinds, in containers of the same kinds. */
+const NODE_TYPES = new Set(["Map", "List", "MovableList", "Value"]);
+
+/** Whether `holder` is a typed node, not a map's nodes by key (whose `type` would be a node) nor a value. */
+const isTypedNode = (holder: any): boolean => isObject(holder) && NODE_TYPES.has(holder.type as string) && "value" in holder;
+
+/**
+ * A typed node in one spelling, its containers' ids left out: two that read
+ * the same hold the same values, of the same kinds, in containers of the
+ * same kinds. Only a typed node's own `cid` is its container's id; a map's
+ * key named `cid` holds a node, and a value's is a value, both spelled.
+ */
 export function typedSpelling(node: TypedNode): string {
-  return JSON.stringify(node, (key, v) => {
-    if (key === "cid") return undefined;
+  return JSON.stringify(node, function (this: any, key, v) {
+    if (key === "cid" && isTypedNode(this)) return undefined;
     if (ArrayBuffer.isView(v)) return `bytes:${Buffer.from(v.buffer, v.byteOffset, v.byteLength).toString("hex")}`;
     if (typeof v === "number") return Number.isInteger(v) ? `int:${v}` : `double:${v}`;
     if (isDouble(v)) return `double:${Object.is(v[DOUBLE], -0) ? "-0" : v[DOUBLE]}`;
