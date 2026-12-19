@@ -33,6 +33,20 @@ vi.mock("../propresenter-running", () => ({
   isProPresenter: () => false,
 }));
 
+/** Something to do once `documentAt()` has answered for a path, as the store changes between a read and the lock. */
+const found = vi.hoisted(() => ({ then: undefined as ((p: string) => void) | undefined }));
+vi.mock("../database", async (original) => {
+  const actual = await original<typeof import("../database")>();
+  return {
+    ...actual,
+    documentAt: async (p: string) => {
+      const answer = await actual.documentAt(p);
+      found.then?.(p);
+      return answer;
+    },
+  };
+});
+
 const SONG: SongSpec = { name: "Amazing Grace", groups: [{ name: "Verse 1", slides: [["Amazing grace"]] }] };
 
 let tmp: string;
@@ -40,7 +54,10 @@ beforeEach(() => {
   tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "playlist-apply-")));
   running.now = false;
 });
-afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+afterEach(() => {
+  found.then = undefined;
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
 
 /** Plan `asks` in `root` and apply every change of it, as a person who left every box ticked. */
 async function planAndApply(root: string, asks: PlaylistAsks, ticked?: (n: number[]) => number[]) {
@@ -250,6 +267,38 @@ describe.skipIf(!sqlite)("playlist changes in a ProPresenter 22 workspace", () =
     const { run } = await planAndApply(root, point);
     expect(run.files).toEqual([expect.objectContaining({ name: "Playlists", written: true })]);
     expect(names(stored(root), SUNDAY)).toEqual(["Welcome", "Amazing Grace"]);
+  });
+
+  /**
+   * Rename a song in the store, as ProPresenter does -- its row's path
+   * changes, its id does not -- just after the run has found its document
+   * by path, before the store's lock is taken.
+   */
+  const renameOnceFound = (root: string, from: string, to: string) => () => {
+    found.then = (p) => {
+      if (!p.endsWith(`${from}.pro`)) return;
+      found.then = undefined;
+      const db = new sqlite!.DatabaseSync(storeOf(root));
+      db.prepare("UPDATE workspace_streams SET core_path = ? WHERE core_path = ?").run(to, from);
+      db.close();
+    };
+  };
+
+  it.each([
+    ["an added entry's song", { add: [{ playlist: "Later", song: "Libraries/Default/Amazing Grace.pro" }] }, "Default/Amazing Grace"],
+    ["a repointed entry's new song", { point: [{ playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", song: "Libraries/Default/Amazing Grace.pro" }] }, "Default/Amazing Grace"],
+    ["a rearranged entry's song", { arrange: [{ playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", arrangement: "Short" }] }, "Songs/Be Thou My Vision"],
+  ] as [string, PlaylistAsks, string][])("refuses as stale, inside the store's lock, %s renamed once the run has found it", async (_, asks, song) => {
+    const root = workspace();
+    if (asks.arrange) {
+      const arranged: any = decodePresentation(proFile(SONG));
+      arranged.arrangements = [{ uuid: { string: "EEEEEEEE-0000-4000-8000-000000000001" }, name: "Short" }];
+      putPresentation(root, "Be Thou My Vision", workspacePresentation(encodePresentation(arranged)), { library: "Songs" });
+    }
+    const before = stored(root);
+    const run = await planChangeApply(root, asks, renameOnceFound(root, song, `${song} (old)`));
+    expect(run.files).toEqual([expect.objectContaining({ name: "Playlists", written: false, reason: "stale" })]);
+    expect(stored(root)).toEqual(before);
   });
 
   const media = { playlist: "Backgrounds", at: 0, name: "Dawn 01" };

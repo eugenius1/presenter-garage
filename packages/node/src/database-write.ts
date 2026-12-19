@@ -28,7 +28,7 @@ import { checkPlaylistWrite, editPlaylists, mediaBinEntries, mediaWanted, rehear
 import { hashed, restoredSince, showFolderOf, stillPlays, type SongDocument } from "./playlist-write";
 import { UserError, LossyFile, UnsyncedDocument, DatabaseRefused } from "./paths";
 import { backupPath, errorDetail, runFolder, same, sha256, writeBackups, type WriteOutcome } from "./write";
-import { documentsHeld, hex, isOwnPath, openDatabase, type StoredDocument, type Database } from "./database";
+import { documentIdAt, hex, isOwnPath, openDatabase, type StoredDocument, type Database } from "./database";
 import { checkWritableDatabase, unverified, VERIFIED_USER_VERSION } from "./database-check";
 import { historyOf, isEdit, NOT_EDITS } from "./database-history";
 
@@ -597,14 +597,19 @@ function prepare(db: Sqlite, workspace: string, index: number, replacement: Data
   if (replacement.playlists) {
     const { changes, seen } = replacement.playlists;
     if (!stillSeen(playlistModel(playlistDocumentFromDatabase(root).message), changes, seen, hashed)) throw new FixError("stale");
-    // Each song an entry is to play, as the store holds it now: gone, or without the arrangement planned, the run is stale.
+    const idAt = documentIdAt(db, workspace);
+    // Each song an entry is to play, as the store holds it now: gone, at another path, or without the arrangement planned, the run is stale.
     for (const song of replacement.playlists.songs ?? []) {
-      const found = song.id && (db.prepare(SELECT_ROW).get(song.id) as Row | undefined);
+      if (!song.id) throw new FixError("stale");
+      const found = db.prepare(SELECT_ROW).get(song.id) as Row | undefined;
       if (!found?.snapshot || found.kind !== "Presentation" || Number(found.availability) !== 0) throw new FixError("stale");
+      // The entry plays it by path: renamed, or another document put in its place, that path no longer plays it.
+      const named = idAt(song.at);
+      if (!named || hex(named) !== hex(song.id)) throw new FixError("stale");
       if (!stillPlays(presentationFromDatabase(gate(found).root).message, song.arrangement)) throw new FixError("stale");
     }
     // An entry repointed from a missing song whose document is back, in the store as it is now, is stale too.
-    if (restoredSince(changes, workspace, showFolderOf(replacement), documentsHeld(db, workspace)) !== undefined) throw new FixError("stale");
+    if (restoredSince(changes, workspace, showFolderOf(replacement), (file) => idAt(file) !== undefined) !== undefined) throw new FixError("stale");
     const media = mediaBinOf(db, replacement.playlists);
     rehearsePlaylists(row.snapshot, root, changes, media);
     return { index, replacement, row, root, version, media };

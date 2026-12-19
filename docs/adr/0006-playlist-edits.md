@@ -84,7 +84,12 @@ locked, and so only while it is closed, as for presentations.
   Every song an entry is to play is read again too, a `.pro` file inside
   the run and a ProPresenter 22 document's row inside the store's lock
   (`songsPlayed()`, `stillPlays()`), and the run refused as `stale` when
-  it is gone or no longer holds the arrangement planned. An entry pointed
+  it is gone or no longer holds the arrangement planned. An entry plays a
+  song by its path, so in a ProPresenter 22 workspace the path is read
+  again inside the lock too, on the write's own connection
+  (`documentIdAt()`), and the run refused as `stale` unless it still names
+  the document found: a song renamed, or another put at its path, after
+  the run found it and before the lock was taken. An entry pointed
   at another song is planned only while its own is missing, and the
   person chose the substitute for that: the song it names is looked for
   again as `read_playlists` looks (`restoredSince()`), on disk inside the
