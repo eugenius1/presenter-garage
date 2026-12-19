@@ -140,8 +140,8 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
 
   describe("a media entry, from the workspace's own media bin", () => {
     /** A media bin as its `PlaylistMedia` snapshot holds it, and its one entry as the conversion reads it: what a plan is made from. */
-    function bin(name = "Dawn 01") {
-      const root = mediaBin(name);
+    function bin(name = "Dawn 01", uuids: Parameters<typeof mediaBin>[1] = {}) {
+      const root = mediaBin(name, uuids);
       const doc = documentOf(root);
       const snapshot = doc.export({ mode: "snapshot" });
       doc.free();
@@ -161,6 +161,19 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
       expect(element(meta).provider).toEqual({ name: "ProContent", identifier: "dawn-01" });
       const cue = meta.Kind.item.ItemType.cue;
       expect(new Set([meta.uuid, cue.uuid, cue.actions[0].uuid, DAWN.uuid, DAWN.cue, DAWN.action].map((u: string) => u.toUpperCase())).size).toBe(6);
+    });
+
+    it("gives each uuid the entry owns its own new one, where the bin's lacks one or shares one", () => {
+      for (const uuids of [{ action: null }, { cue: DAWN.uuid }]) {
+        const { snapshot, entry } = bin("Dawn 01", uuids);
+        const { doc, changes } = edited(add(entry), { bin: snapshot });
+        const uuid = changes[0].kind === "addEntry" ? changes[0].uuid : "";
+        const meta = treeOf(rootOf(doc)).byUuid.get(uuid.toUpperCase())!.meta;
+        const cue = meta.Kind.item.ItemType.cue;
+        const owned = [meta.uuid, cue.uuid, cue.actions[0].uuid].map((u: string) => String(u).toUpperCase());
+        expect(new Set([...owned, DAWN.uuid, DAWN.cue, DAWN.action]).size).toBe(6);
+        expect(element(meta).TypeProperties.video.source.SourceType.file.url.absolute_string).toBe(DAWN.url);
+      }
     });
 
     it("refuses a put read back without its file", () => {

@@ -112,9 +112,11 @@ export type StructureOp =
    * after the last, holding `node` with every string naming an old uuid of
    * `renames` naming the new one: a map read from another document of the
    * same workspace (a media bin's entry, put in a playlist), put in as a
-   * `put` is, every number of the kind the node says.
+   * `put` is, every number of the kind the node says, then `sets` made in it
+   * as a copy's are. Only ever in a playlist tree, which `checkPlaylistDocument()`
+   * reads back, never a presentation's, so `applyOps()` has no case for it.
    */
-  | { op: "putNode"; tree?: string; parent: string; before?: string; node: TypedNode; renames: [string, string][] };
+  | { op: "putNode"; tree?: string; parent: string; before?: string; node: TypedNode; renames: [string, string][]; sets?: CopySet[] };
 
 /** How a double is held where it has to be told from an integer: `{ [DOUBLE]: n }`. A key ProPresenter never writes. */
 export const DOUBLE = "\u0000double";
@@ -363,13 +365,11 @@ export function applyOps(root: Json, ops: readonly StructureOp[]): void {
         else into[op.key] = plainOf(op.node);
         break;
       }
-      case "copyNode":
-      case "putNode": {
-        const meta = renamed(op.op === "copyNode" ? treeNode(tree, op.node).meta : plainOf(op.node), op.renames);
+      case "copyNode": {
+        const meta = renamed(treeNode(tree, op.node).meta, op.renames);
         const into = childrenOf(tree, op.parent);
-        const after = op.op === "copyNode" ? op.after : undefined;
-        const anchor = into.findIndex((n: Json) => n.id === (op.before ?? after));
-        const at = op.before !== undefined ? anchor : after !== undefined ? anchor + 1 : into.length;
+        const anchor = into.findIndex((n: Json) => n.id === (op.before ?? op.after));
+        const at = op.before !== undefined ? anchor : op.after !== undefined ? anchor + 1 : into.length;
         into.splice(at, 0, { parent: op.parent, index: at, meta, id: newNodeId(meta), fractional_index: null, children: [] });
         touched.add(op.parent);
         break;
@@ -389,7 +389,7 @@ function touchedParents(before: Json, ops: readonly StructureOp[]): Set<string |
   const tree = placements(before);
   const out = new Set<string | null>();
   for (const op of ops) {
-    if (op.op === "moveNode" || op.op === "copyNode" || op.op === "putNode") out.add(op.parent);
+    if (op.op === "moveNode" || op.op === "copyNode") out.add(op.parent);
     if (op.op === "moveNode" || op.op === "deleteNode") out.add(treeNode(tree, op.node)?.parent ?? null);
   }
   return out;
@@ -406,7 +406,7 @@ const allNodes = (nodes: Json): Json[] => (Array.isArray(nodes) ? nodes.flatMap(
  * `FixError("verifyFailed")` if the indexes do not agree.
  */
 export function comparable(before: Json, after: Json, ops: readonly StructureOp[]): Json {
-  if (!ops.some((op) => op.op === "moveNode" || op.op === "deleteNode" || op.op === "copyNode" || op.op === "putNode")) return after;
+  if (!ops.some((op) => op.op === "moveNode" || op.op === "deleteNode" || op.op === "copyNode")) return after;
   const copy = structuredClone(after);
   const tree = placements(copy);
   const was = new Set(allNodes(placements(before)).map((n) => n?.id));

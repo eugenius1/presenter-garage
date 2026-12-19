@@ -1,4 +1,4 @@
-import { canonicalObject, messageType, type RawDoc } from "./decode";
+import { canonicalObject, messageType, wireCopy, type RawDoc } from "./decode";
 import { rawChildren, rawItems } from "./model";
 import { ROOT } from "./playlist-change";
 
@@ -62,7 +62,12 @@ export function ownFields(node: unknown): string {
   });
 }
 
-export const entryJson = (item: unknown) => canonicalObject(Item, item);
+/**
+ * An entry as its wire form says it: put through its bytes first, so an entry
+ * read from a ProPresenter 22 document, whose `float` fields are Loro doubles,
+ * compares equal to the same entry once encoded, which rounds each to 32 bits.
+ */
+export const entryJson = (item: unknown) => canonicalObject(Item, wireCopy(Item, item));
 
 /**
  * A playlist node's uuid as a model keys it: its own, upper-cased, since a

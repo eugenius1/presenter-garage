@@ -493,7 +493,7 @@ export const fr: Dictionary = {
         newContainer:
           "la modification copierait dans ce document de ProPresenter 22 quelque chose qui ne peut pas être copié exactement tel quel, comme une valeur mêlant des nombres entiers de deux sortes : il a donc été laissé tel quel",
         noTemplate:
-          "cette bibliothèque de listes de lecture de ProPresenter 22 ne contient aucune entrée ni liste de lecture de ce type à copier pour en créer une : ajoutez-en une dans ProPresenter, puis planifiez à nouveau",
+          "cette bibliothèque de listes de lecture de ProPresenter 22 ne contient aucune entrée ni liste de lecture de ce type à copier pour en créer une, hormis celles que ce plan supprime ou modifie : ajoutez-en une dans ProPresenter, ou planifiez cette modification seule, puis planifiez à nouveau",
         documentShape:
           "ce document de ProPresenter 22 ne contient pas ce que la modification change à l’endroit ou sous la forme où il a été lu : il a donc été laissé tel quel",
         unsynced:

@@ -210,7 +210,7 @@ export function setsToHold(typed: TypedNode, want: Json, path: LoroKey[] = [], o
  * A node of the same kind to copy, and the values that make its copy hold
  * `want`, its own uuid left for the copy's renaming: the first in the tree
  * that will do, none the plan removes or replaces. Refused as
- * `noTemplate` where the document holds none of that kind, and as
+ * `noTemplate` where the document holds none of that kind the plan leaves alone, and as
  * `newContainer` where it holds some but none will do.
  */
 export function copiedFrom(at: PlaylistLoroContext, like: (meta: Json) => boolean, want: (meta: Json) => Json): { node: TreeJson; sets: CopySet[] } {

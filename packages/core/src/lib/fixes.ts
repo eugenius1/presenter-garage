@@ -454,7 +454,7 @@ export type FixRefusal =
   | "stale"
   | "attributeRanges"
   | "newContainer"
-  /** A ProPresenter 22 playlist library holds nothing of the kind a new playlist or entry, only ever a copy, is to be. */
+  /** A ProPresenter 22 playlist library holds nothing the plan leaves alone of the kind a new playlist or entry, only ever a copy, is to be. */
   | "noTemplate"
   | "documentShape"
   | "unsynced"

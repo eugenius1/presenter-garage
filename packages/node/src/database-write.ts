@@ -195,7 +195,9 @@ export async function readForPlanning(
  */
 export async function readRowForPlanning(
   database: Database,
-  document: StoredDocument
+  document: StoredDocument,
+  /** A row only read, never written (the media bin a media entry is taken from): Cloud need not have confirmed it. */
+  { onlyRead = false } = {}
 ): Promise<{ sha256: string; root: unknown; snapshot: Uint8Array; cloud: boolean }> {
   const { cloud } = await checkWritableDatabase(database);
   if (!(await isOwnPath(database.store))) {
@@ -225,7 +227,7 @@ export async function readRowForPlanning(
         "so it is not written to. Nothing was planned."
     );
   }
-  if (cloud) {
+  if (cloud && !onlyRead) {
     try {
       syncedWithCloud(row, version);
     } catch {
@@ -621,7 +623,12 @@ function mediaBinOf(db: Sqlite, playlists: NonNullable<DatabaseReplacement["play
   if (wanted.length === 0) return undefined;
   const row = playlists.media && (db.prepare(SELECT_ROW).get(playlists.media) as Row | undefined);
   if (!row?.snapshot || row.kind !== "PlaylistMedia" || Number(row.availability) !== 0) throw new FixError("stale");
-  gate(row);
+  // It passed at plan time: one that no longer does has changed since, and is no reason to call the playlists lossy.
+  try {
+    gate(row);
+  } catch {
+    throw new FixError("stale");
+  }
   return mediaBinEntries(row.snapshot, wanted);
 }
 

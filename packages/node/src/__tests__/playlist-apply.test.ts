@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodePlaylistsDocument } from "@presenter-garage/core/lib/playlists";
+import { encodeDocument } from "@presenter-garage/core/lib/decode";
 import { rawItems } from "@presenter-garage/core/lib/model";
 import { rawNode } from "@presenter-garage/core/lib/playlist-kinds/shared";
 import { playlistDocumentFromDatabase } from "@presenter-garage/core/lib/database";
@@ -246,5 +247,37 @@ describe.skipIf(!sqlite)("playlist changes in a ProPresenter 22 workspace", () =
       store.close();
     });
     expect(gone.files).toEqual([expect.objectContaining({ name: "Playlists", written: false, reason: "stale" })]);
+  });
+
+  it("refuses as stale a media bin row that no longer passes the gate, or a plan naming no media bin", async () => {
+    const root = workspace();
+    putMediaBin(root, mediaBin());
+    const corrupt = await planChangeApply(root, { add: [{ playlist: "Later", media }] }, () => {
+      const store = new sqlite!.DatabaseSync(storeOf(root));
+      store.prepare("UPDATE workspace_streams SET sha256 = zeroblob(32) WHERE kind = 'PlaylistMedia'").run();
+      store.close();
+    });
+    expect(corrupt.files).toEqual([expect.objectContaining({ name: "Playlists", written: false, reason: "stale" })]);
+  });
+
+  it("refuses at apply time a plan whose media entry names no media bin", async () => {
+    const root = workspace();
+    putMediaBin(root, mediaBin());
+    const [real] = await openRoots([root]);
+    const playlists = await planPlaylists([real], real, { add: [{ playlist: "Later", media }] }, 1);
+    delete playlists.database!.media;
+    const backups = path.join(tmp, "backups");
+    fs.mkdirSync(backups, { recursive: true });
+    const run = await applyPlan([real], newPlan([], undefined, Date.now(), playlists), new Set([1]), backups);
+    expect(run.files).toEqual([expect.objectContaining({ name: "Playlists", written: false, reason: "stale" })]);
+  });
+
+  it("refuses to plan a media entry from a media bin that is not the workspace's own document", async () => {
+    const root = workspace();
+    // A media bin file where the workspace keeps none in its store.
+    fs.mkdirSync(path.join(root, "Playlists"), { recursive: true });
+    fs.writeFileSync(path.join(root, "Playlists", "Media"), encodeDocument(playlistDocumentFromDatabase(mediaBin()).message));
+    const [real] = await openRoots([root]);
+    await expect(planPlaylists([real], real, { add: [{ playlist: "Later", media }] }, 1)).rejects.toThrow(/same workspace's media bin/);
   });
 });

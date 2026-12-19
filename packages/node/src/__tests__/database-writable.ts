@@ -274,17 +274,19 @@ export const DAWN = { uuid: "EEEEEEEE-0000-4000-8000-000000000001", cue: "EEEEEE
  * A media bin as a ProPresenter 22 `PlaylistMedia` snapshot holds one: a
  * playlist "Backgrounds" with one video, its file where ProPresenter 22 keeps
  * it, under `source`, beside a `provider`, which the conversion to the old
- * message drops; `name` the entry's.
+ * message drops; `name` the entry's, and its cue's and action's uuids as
+ * given, an action's none where `null`.
  */
-export function mediaBin(name = "Dawn 01"): Json {
+export function mediaBin(name = "Dawn 01", { cue = DAWN.cue, action = DAWN.action as string | null } = {}): Json {
   const node = (id: string, parent: string | null, meta: Json, children: Json[] = []) => ({ id, parent, index: 0, fractional_index: "80", meta, children });
   const element = {
     uuid: "EEEEEEEE-0000-4000-8000-000000000004",
     TypeProperties: { __tag: "video", video: { source: { SourceType: { __tag: "file", file: { url: { absolute_string: DAWN.url } } } }, frame_rate: 29.97 } },
     provider: { name: "ProContent", identifier: "dawn-01" },
   };
-  const action = { uuid: DAWN.action, name, type: 2, ActionTypeData: { __tag: "media", media: { element } } };
-  const entry = { uuid: DAWN.uuid, name, Kind: { __tag: "item", item: { ItemType: { __tag: "cue", cue: { uuid: DAWN.cue, name, actions: [action] } } } } };
+  // A label colour no 32-bit float holds exactly, as a Loro double holds it.
+  const act = { ...(action !== null && { uuid: action }), name, type: 2, label: { text: "Dawn", color: { red: 0.2, green: 0.4, blue: 0.6, alpha: 1 } }, ActionTypeData: { __tag: "media", media: { element } } };
+  const entry = { uuid: DAWN.uuid, name, Kind: { __tag: "item", item: { ItemType: { __tag: "cue", cue: { uuid: cue, name, actions: [act] } } } } };
   return {
     type: 2,
     playlists: [

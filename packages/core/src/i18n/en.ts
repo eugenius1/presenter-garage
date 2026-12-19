@@ -483,7 +483,7 @@ export const en = {
         newContainer:
           "the change would copy something in this ProPresenter 22 document that cannot be copied exactly as it is, such as a value holding whole numbers of two kinds, so it was left alone",
         noTemplate:
-          "this ProPresenter 22 playlist library holds no entry or playlist of that kind to copy a new one from: add one in ProPresenter first, then plan again",
+          "this ProPresenter 22 playlist library holds no entry or playlist of that kind to copy a new one from, besides any this plan removes or changes: add one in ProPresenter first, or plan this change on its own, then plan again",
         documentShape:
           "this ProPresenter 22 document does not hold what the change edits where or as it was read, so it was left alone",
         unsynced:

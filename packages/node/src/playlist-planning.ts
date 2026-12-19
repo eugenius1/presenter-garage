@@ -134,7 +134,7 @@ async function mediaBinFor(roots: readonly string[], workspace: string, changes:
   if (!stored || stored.database.root !== workspace || stored.document.kind !== "PlaylistMedia") {
     throw new UserError("A media entry is added to a ProPresenter 22 playlist only from the same workspace's media bin, and none was found. Nothing was planned.");
   }
-  const row = await readRowForPlanning(stored.database, stored.document);
+  const row = await readRowForPlanning(stored.database, stored.document, { onlyRead: true });
   return { documentId: stored.document.id, entries: mediaBinEntries(row.snapshot, mediaWanted(changes)) };
 }
 

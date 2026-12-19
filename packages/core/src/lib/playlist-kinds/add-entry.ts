@@ -35,13 +35,20 @@ function fromMediaBin(change: EntryAdd, at: PlaylistLoroContext): StructureOp {
   const planned = decodeEntry(change.entry) as any;
   const from = ownedUuids(bin);
   const to = ownedUuids(planned);
-  if (from.length !== to.length || from.includes("") || to.includes("")) throw new FixError("stale");
+  if (from.length !== to.length || from[0] === "" || to.includes("")) throw new FixError("stale");
   // The bin's entry as the plan was made from it, with the plan's uuids: anything else changed since is stale.
   const again = mediaEntryWith(bin, to);
   if (entryJson(again) !== entryJson(planned)) throw new FixError("stale");
   const before = beforeNode(at, change.before);
-  return { op: "putNode", tree: TREE, parent: loroNode(at, change.playlist).id, ...(before ? { before } : {}), node: found.typed, renames: from.map((uuid, i) => [uuid, to[i].toLowerCase()]) };
+  // Each uuid renamed wherever the entry names it; one it lacks, or shares with another it owns, also set where it belongs.
+  const once = (uuid: string) => uuid !== "" && from.filter((u) => up(u) === up(uuid)).length === 1;
+  const renames = from.flatMap((uuid, i): [string, string][] => (once(uuid) ? [[uuid, to[i].toLowerCase()]] : []));
+  const sets = from.flatMap((uuid, i) => (!once(uuid) ? [{ path: ownedPath(i), key: "uuid", value: to[i].toLowerCase() }] : []));
+  return { op: "putNode", tree: TREE, parent: loroNode(at, change.playlist).id, ...(before ? { before } : {}), node: found.typed, renames, ...(sets.length > 0 && { sets }) };
 }
+
+/** Where the `i`th uuid of `ownedUuids()` is in an entry's node: its own, its cue's, or an action's. */
+const ownedPath = (i: number): (string | number)[] => (i === 0 ? [] : ["Kind", "item", "ItemType", "cue", ...(i === 1 ? [] : ["actions", i - 2])]);
 
 /** A media bin entry, decoded, with the uuids it owns set to `uuids`, in `ownedUuids()`' order. */
 function mediaEntryWith(bin: any, uuids: string[]): any {

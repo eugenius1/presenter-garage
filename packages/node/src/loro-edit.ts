@@ -109,7 +109,7 @@ function makeEdit(doc: LoroDoc, { boxes, values, ops }: LoroEdit, copying?: Copy
   for (const op of ops) {
     if (isCopy(op)) copyOp(doc, op as CopyOp, copying!);
     else if (op.op === "put") putOp(doc, op, copying!);
-    else if (op.op === "putNode") fill(newNode(doc, op), prepared(op.node, op.renames), copying!);
+    else if (op.op === "putNode") fill(newNode(doc, op), prepared(op.node, op.renames, op.sets), copying!);
     else structureOp(doc, op);
   }
 }
@@ -401,7 +401,7 @@ function checkNodePuts(doc: LoroDoc, ops: readonly StructureOp[]): void {
   const puts = ops.filter((op): op is Extract<StructureOp, { op: "putNode" }> => op.op === "putNode");
   if (puts.length === 0) return;
   const read = puts.map((op) => {
-    const want = prepared(op.node, op.renames);
+    const want = prepared(op.node, op.renames, op.sets);
     const uuid = want.type === "Map" ? (want.value as Record<string, TypedNode>).uuid?.value : undefined;
     const tree = containerAt(doc, [op.tree ?? PLACEMENTS]);
     if (typeof uuid !== "string" || !(tree instanceof LoroTree)) throw new FixError("verifyFailed");
