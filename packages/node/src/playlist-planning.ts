@@ -6,7 +6,7 @@ import { decodeMediaDocument, rawChildren, rawItems, stripImportPrefix } from "@
 import { decodePresentation } from "@presenter-garage/core/lib/presentation";
 import { PlaylistError, type PlaylistRequest, type SongRef } from "@presenter-garage/core/lib/playlist-change";
 import { playlistModel } from "@presenter-garage/core/lib/playlist-model";
-import { entryNames, findPlaylist, planPlaylistChanges, playlistNeeds, seenOf } from "@presenter-garage/core/lib/playlist-plan";
+import { entryNamed, entryNames, findPlaylist, planPlaylistChanges, playlistNeeds, seenOf } from "@presenter-garage/core/lib/playlist-plan";
 import { viewPlaylistChanges } from "@presenter-garage/core/lib/playlist-view";
 import { playlistWords } from "@presenter-garage/core/lib/playlist-words";
 import type { ShowLocation } from "@presenter-garage/core/lib/playlists";
@@ -79,9 +79,9 @@ async function mediaAt(roots: readonly string[], ask: MediaAsk): Promise<unknown
   const doc: any = decodeMediaDocument(bytes);
   const found = playlistsWithEntries(doc).find(({ path: p }) => p === ask.playlist);
   const item = found?.node && rawItems(found.node)[ask.at];
-  // A media bin labels a file without the prefix ProPresenter gives an imported one, as read_media shows it: either is taken.
-  const names = item ? entryNames(item) : [];
-  if (!item || !names.some((name) => name === ask.name || stripImportPrefix(name) === ask.name)) {
+  // A media bin labels a file without the prefix ProPresenter gives an imported one, as read_media shows it: either is taken, in either Unicode form.
+  const unprefixed = (name: string) => entryNames(item).some((n) => stripImportPrefix(n).normalize("NFC") === name.normalize("NFC"));
+  if (!item || !(entryNamed(item, ask.name) || unprefixed(ask.name))) {
     throw new UserError(`Media bin ${ask.playlist}, entry ${ask.at}: no entry ${JSON.stringify(ask.name)} there. Nothing was planned.`);
   }
   return item;
