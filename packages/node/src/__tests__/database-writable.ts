@@ -277,7 +277,16 @@ export function replaceMediaBin(root: string, json: Json): void {
 }
 
 /** The media bin entry `mediaBin()` holds, by uuid, and the file it plays. */
-export const DAWN = { uuid: "EEEEEEEE-0000-4000-8000-000000000001", cue: "EEEEEEEE-0000-4000-8000-000000000002", action: "EEEEEEEE-0000-4000-8000-000000000003", url: "file:///Users/me/Movies/Dawn%2001.mov" };
+export const DAWN = {
+  uuid: "EEEEEEEE-0000-4000-8000-000000000001",
+  cue: "EEEEEEEE-0000-4000-8000-000000000002",
+  action: "EEEEEEEE-0000-4000-8000-000000000003",
+  element: "EEEEEEEE-0000-4000-8000-000000000004",
+  url: "file:///Users/me/Movies/Dawn%2001.mov",
+};
+
+/** The one entry of a `mediaBin()`'s playlist, its map as the document holds it. */
+export const mediaEntryOf = (root: Json): Json => root.playlists[0].children[0].children[0].meta;
 
 /**
  * A media bin as a ProPresenter 22 `PlaylistMedia` snapshot holds one: a
@@ -289,7 +298,9 @@ export const DAWN = { uuid: "EEEEEEEE-0000-4000-8000-000000000001", cue: "EEEEEE
 export function mediaBin(name = "Dawn 01", { cue = DAWN.cue, action = DAWN.action as string | null, url = DAWN.url } = {}): Json {
   const node = (id: string, parent: string | null, meta: Json, children: Json[] = []) => ({ id, parent, index: 0, fractional_index: "80", meta, children });
   const element = {
-    uuid: "EEEEEEEE-0000-4000-8000-000000000004",
+    uuid: DAWN.element,
+    // Names the file in ProPresenter 22's media store, as every entry holding it does: a copy names it too.
+    asset_id: "EEEEEEEE-0000-5000-8000-000000000005",
     TypeProperties: { __tag: "video", video: { source: { SourceType: { __tag: "file", file: { url: { absolute_string: url } } } }, frame_rate: 29.97 } },
     provider: { name: "ProContent", identifier: "dawn-01" },
   };

@@ -1,7 +1,7 @@
 import type protobuf from "protobufjs";
 import { messageType, type RawDoc } from "./decode";
 import { isObject, playlistDocumentFromDatabase, playlistNodeMessage } from "./database";
-import { DOUBLE, plainOf, unmarked, type CopySet, type LoroKey, type StructureOp, type TypedNode, type ValueEdit } from "./database-structure";
+import { defaultLike, DOUBLE, kindsLike, plainOf, unmarked, type CopySet, type LoroKey, type StructureOp, type TypedNode, type ValueEdit } from "./database-structure";
 import { stableJson } from "./database-edit";
 import { FixError } from "./fixes";
 import { cloneModel, entryJson, foldUuids, modelDifference, ownFields, playlistModel, type PlaylistModel } from "./playlist-model";
@@ -63,6 +63,8 @@ export interface MediaBinEntry {
   meta: Json;
   typed: TypedNode;
   hash: string;
+  /** Every uuid the media bin's document holds, in lower case (`uuidsIn()`): none of which a copy may be given. */
+  uuids?: ReadonlySet<string>;
 }
 
 /** One change in the document's terms. */
@@ -156,15 +158,6 @@ function alike(a: Json, b: Json, key?: string): boolean {
   return stableJson(foldUuids(unmarked(a ?? null), key)) === stableJson(foldUuids(unmarked(b ?? null), key));
 }
 
-/** A value to set over `was`, every number of the kind `was` holds it where it holds one. */
-function kindsLike(was: Json, value: Json): Json {
-  if (typeof value === "number" && isObject(was) && DOUBLE in was) return { [DOUBLE]: value };
-  if (isObject(value) && !(DOUBLE in value) && isObject(was) && !(DOUBLE in was)) {
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, kindsLike(was[k], v)]));
-  }
-  return value;
-}
-
 /**
  * The values to set in a map as the document holds it (`typed`) for it to
  * hold `want`, each a plain value set over a plain value or nothing; or
@@ -185,7 +178,8 @@ export function setsToHold(typed: TypedNode, want: Json, path: LoroKey[] = [], o
     }
     if (has.type === "Value") {
       if (alike(has.value, w, key) || (w === undefined && empty(unmarked(has.value)))) continue;
-      out.push({ path, key, value: w === undefined ? null : kindsLike(has.value, w) });
+      // What the plan leaves out is the field's default, of the kind the document holds it: never null over a number.
+      out.push({ path, key, value: w === undefined ? defaultLike(has.value) : kindsLike(has.value, w) });
       continue;
     }
     if (has.type === "Map") {

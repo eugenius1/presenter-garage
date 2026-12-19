@@ -12,7 +12,7 @@ import { applyPlaylistChanges, planPlaylistChanges, seenOf, type PlaylistPlanInp
 import { viewPlaylistChanges } from "../playlist-view";
 import { playlistWords } from "../playlist-words";
 import { workspacePlaylists } from "./database-fixtures";
-import { AMAZING, document, FOLDER, LATER, MAC, SUNDAY } from "./playlist-fixtures";
+import { AMAZING, document, FOLDER, LATER, MAC, SUNDAY, TIMER, TIMER_ACTION } from "./playlist-fixtures";
 
 /**
  * Each playlist kind's refusals, each change said in both languages, and
@@ -196,6 +196,30 @@ describe("a playlist change as a person reads it", () => {
       const words = playlistWords(lang);
       for (const reason of Object.keys(createI18n("en").t.playlistChange.refusals) as PlaylistRefusal[]) expect(words.refusal(reason)).toMatch(/\S/);
     }
+  });
+});
+
+describe("a header added", () => {
+  it("is a copy of one the document holds, its whole colour and its timer's action under uuids of its own, in a .pro library too", () => {
+    const color = { red: 1, green: 0.25, blue: 0.5, alpha: 1 };
+    const doc = decoded(document({ headerColor: color, headerTimer: true }));
+    const changes = planPlaylistChanges(doc, [{ kind: "addEntry", playlist: "Later", source: { header: "Notes" } }], input());
+    expect(changes[0]).toMatchObject({ kind: "addEntry", template: rawItems(rawNode(doc, SUNDAY))[0].uuid.string });
+    const written = decodeDocument(applyPlaylistChanges(encodeDocument(doc), changes, {}, hash), "presentation");
+    const [header] = rawItems(rawNode(written, LATER)) as any[];
+    expect(header.name).toBe("Notes");
+    expect(header.header.color).toMatchObject(color);
+    expect(header.header.actions).toHaveLength(1);
+    expect(header.header.actions[0].uuid.string.toUpperCase()).not.toBe(TIMER_ACTION);
+    expect(header.header.actions[0].timer.timer_identification.parameter_uuid.string.toUpperCase()).toBe(TIMER);
+  });
+
+  it("is a new one, opaque black, only where the document holds none", () => {
+    const changes = planPlaylistChanges(decoded(), [{ kind: "addEntry", playlist: "Later", source: { header: "Notes" } }], input());
+    expect(changes[0]).toMatchObject({ template: expect.any(String) });
+    const none = decoded();
+    rawItems(rawNode(none, SUNDAY)).splice(0, 1);
+    expect(planPlaylistChanges(none, [{ kind: "addEntry", playlist: "Later", source: { header: "Notes" } }], input())[0]).not.toHaveProperty("template");
   });
 });
 

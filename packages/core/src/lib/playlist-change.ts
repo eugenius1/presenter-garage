@@ -62,6 +62,13 @@ export interface EntryAdd {
    * one planned.
    */
   media?: { uuid: string; name: string; hash?: string };
+  /**
+   * For a header: the header of the document it is a copy of, by its uuid,
+   * where the document holds one. The copy keeps its whole colour and its
+   * actions, under new uuids; in ProPresenter 22 it is that very node
+   * copied, which must still hold what the plan read.
+   */
+  template?: string;
 }
 
 export interface EntryRemove {

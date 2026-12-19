@@ -1,3 +1,4 @@
+import { messageType, wireCopy } from "../decode";
 import { FixError } from "../fixes";
 import { applyOperationsInPlace } from "../operations";
 import { decodeEntry, PlaylistError, type EntryAdd, type PlaylistRequest } from "../playlist-change";
@@ -5,7 +6,8 @@ import { copiedFrom, entryJson, entryMeta, itemType, kindTag, TREE, type Playlis
 import { playlistNodeMessage } from "../database";
 import type { StructureOp } from "../database-structure";
 import type { PlaylistKind } from "../playlist-kinds";
-import { headerEntry, mediaEntry } from "../playlists";
+import { entryOwners, headerEntry, headerLike, mediaEntry, ownedInMap } from "../playlists";
+import { rawItems, walkNodes } from "../model";
 import { beforeNode, checkName, insertInModel, loroNode, modelNode, placeIn, plannedEntry, playlistOnly, rawNode, songEntry, up } from "./shared";
 
 /**
@@ -17,8 +19,8 @@ import { beforeNode, checkName, insertInModel, loroNode, modelNode, placeIn, pla
 
 type Request = Extract<PlaylistRequest, { kind: "addEntry" }>;
 
-/** The uuids a media entry owns, in order: its own, its cue's, and each action's. What `mediaEntry()` gives new ones. */
-const ownedUuids = (item: any): string[] => [item?.uuid?.string, item?.cue?.uuid?.string, ...(item?.cue?.actions ?? []).map((a: any) => a?.uuid?.string)].map((u) => String(u ?? ""));
+/** The uuids an entry owns, in the order met, at every depth: what `mediaEntry()` and `headerLike()` give new ones (`entryOwners()`). */
+const ownedUuids = (item: unknown): string[] => entryOwners(item).map((owner) => owner.uuid.string);
 
 /**
  * A ProPresenter 22 media entry: the media bin's entry as the workspace's own
@@ -27,36 +29,75 @@ const ownedUuids = (item: any): string[] => [item?.uuid?.string, item?.cue?.uuid
  * must still be the one planned, by the hash of the whole entry as the plan
  * read it, its file's url included, and its name and everything the
  * conversion reads of it unchanged (`stale` otherwise), and it is put in
- * whole, the uuids it owns given the plan's new ones.
+ * whole, the uuids it owns given the plan's new ones, none of which the
+ * media bin holds anywhere.
  */
 function fromMediaBin(change: EntryAdd, at: PlaylistLoroContext): StructureOp {
   const found = at.media?.(change.media!.uuid);
   if (!found || !change.media!.hash || found.hash !== change.media!.hash || String(found.meta?.name ?? "") !== change.media!.name || kindTag(found.meta) !== "item" || itemType(found.meta) !== TAG.media) throw new FixError("stale");
-  const bin = playlistNodeMessage(found.meta) as any;
-  const planned = decodeEntry(change.entry) as any;
-  const from = ownedUuids(bin);
-  const to = ownedUuids(planned);
-  if (from.length !== to.length || from[0] === "" || to.includes("")) throw new FixError("stale");
-  // The bin's entry as the plan was made from it, with the plan's uuids: anything else changed since is stale.
-  const again = mediaEntryWith(bin, to);
-  if (entryJson(again) !== entryJson(planned)) throw new FixError("stale");
+  const renames = ownRenames(playlistNodeMessage(found.meta), found.meta, decodeEntry(change.entry));
+  if (renames.some(([, now]) => found.uuids?.has(now))) throw new FixError("stale");
   const before = beforeNode(at, change.before);
-  // Each uuid renamed wherever the entry names it; one it lacks, or shares with another it owns, also set where it belongs.
-  const once = (uuid: string) => uuid !== "" && from.filter((u) => up(u) === up(uuid)).length === 1;
-  const renames = from.flatMap((uuid, i): [string, string][] => (once(uuid) ? [[uuid, to[i].toLowerCase()]] : []));
-  const sets = from.flatMap((uuid, i) => (!once(uuid) ? [{ path: ownedPath(i), key: "uuid", value: to[i].toLowerCase() }] : []));
-  return { op: "putNode", tree: TREE, parent: loroNode(at, change.playlist).id, ...(before ? { before } : {}), node: found.typed, renames, ...(sets.length > 0 && { sets }) };
+  return { op: "putNode", tree: TREE, parent: loroNode(at, change.playlist).id, ...(before ? { before } : {}), node: found.typed, renames };
 }
 
-/** Where the `i`th uuid of `ownedUuids()` is in an entry's node: its own, its cue's, or an action's. */
-const ownedPath = (i: number): (string | number)[] => (i === 0 ? [] : ["Kind", "item", "ItemType", "cue", ...(i === 1 ? [] : ["actions", i - 2])]);
+/**
+ * A ProPresenter 22 header: the header the plan copied, that very node of
+ * the document, put in whole under the plan's new uuids and name, as a media
+ * entry is. It must still be a header holding what the plan read
+ * (`stale`), and one no other change of the plan takes away or changes.
+ */
+function fromTemplate(change: EntryAdd, at: PlaylistLoroContext): StructureOp {
+  const node = at.node(change.template!);
+  if (!node || kindTag(node.meta) !== "item" || itemType(node.meta) !== TAG.header) throw new FixError("stale");
+  if (at.avoid.has(up(change.template!))) throw new FixError("newContainer");
+  const planned = decodeEntry(change.entry) as any;
+  const renames = ownRenames(playlistNodeMessage(node.meta), node.meta, planned);
+  // The template's own name, as the document holds it, made the plan's: nothing else is set.
+  const sets = node.meta?.name === planned.name ? [] : [{ path: [], key: "name", value: String(planned.name ?? "") }];
+  const before = beforeNode(at, change.before);
+  const typed = at.typed(node.id) ?? fail("stale");
+  return { op: "putNode", tree: TREE, parent: loroNode(at, change.playlist).id, ...(before ? { before } : {}), node: typed, renames, ...(sets.length > 0 && { sets }) };
+}
 
-/** A media bin entry, decoded, with the uuids it owns set to `uuids`, in `ownedUuids()`' order. */
-function mediaEntryWith(bin: any, uuids: string[]): any {
-  const copy = structuredClone(bin);
-  copy.uuid = { string: uuids[0] };
-  copy.cue.uuid = { string: uuids[1] };
-  (copy.cue.actions ?? []).forEach((action: any, i: number) => (action.uuid = { string: uuids[2 + i] }));
+/**
+ * The renames that give a copy of `source`, an entry decoded from the map
+ * `meta`, the uuids `planned` owns: one new uuid for each old one, as
+ * `mediaEntry()` and `headerLike()` give them, so two that held the same
+ * hold the same new one. `stale` unless `planned` is `source` with those
+ * uuids and its own name and nothing else; `lossy` where `meta` holds a uuid
+ * the entry neither owns nor names something by (`ENTRY_REFERENCES`), or
+ * names by such a field one it owns, which the renaming would change.
+ */
+function ownRenames(source: unknown, meta: unknown, planned: any): [string, string][] {
+  const from = ownedUuids(source);
+  const to = ownedUuids(planned);
+  if (from.length !== to.length || from.length === 0) throw new FixError("stale");
+  const renamed = new Map<string, string>();
+  for (const [i, uuid] of from.entries()) {
+    const was = renamed.get(up(uuid));
+    if (was !== undefined && up(was) !== up(to[i])) throw new FixError("stale");
+    renamed.set(up(uuid), to[i].toLowerCase());
+  }
+  if (new Set([...renamed.values()].map(up)).size !== renamed.size || [...renamed.values()].some((u) => renamed.has(up(u)))) throw new FixError("stale");
+  // The entry as the plan was made from it, with the plan's uuids and name: anything else changed since is stale.
+  if (entryJson(entryWith(source, to, String(planned.name ?? ""))) !== entryJson(planned)) throw new FixError("stale");
+  const references = new Set<string>();
+  for (const uuid of ownedInMap(meta, new Set(), references)) if (!renamed.has(up(uuid))) throw new FixError("lossy");
+  for (const uuid of references) if (renamed.has(up(uuid))) throw new FixError("lossy");
+  return [...renamed.entries()].map(([was, now]): [string, string] => [was.toLowerCase(), now]);
+}
+
+const fail = (reason: "stale"): never => {
+  throw new FixError(reason);
+};
+
+/** An entry, decoded, with the uuids it owns set to `uuids`, in `ownedUuids()`' order, and named `name`. */
+function entryWith(source: unknown, uuids: string[], name: string): unknown {
+  // Copied through the wire, so each message keeps the type `entryOwners()` knows it by.
+  const copy = wireCopy(messageType("rv.data.PlaylistItem"), source);
+  entryOwners(copy).forEach((owner, i) => (owner.uuid = { string: uuids[i] }));
+  copy.name = name;
   return copy;
 }
 
@@ -70,12 +111,15 @@ export const addEntry: PlaylistKind<EntryAdd, Request> = {
     const source = request.source;
     let entry;
     let media: EntryAdd["media"];
+    let template: any;
     if ("song" in source) {
       const { item, arrangement } = songEntry(source.song, source.arrangement, ctx.location, request);
       entry = plannedEntry(item, "presentation", source.song, arrangement);
     } else if ("header" in source) {
       checkName(source.header, request);
-      entry = plannedEntry(headerEntry(source.header), "header");
+      // A copy of a header the document holds, its colour and actions whole, as ProPresenter keeps them; a new one only where it holds none.
+      template = walkNodes(ctx.doc.root_node).flatMap(rawItems).find((item: any) => item?.header && item.uuid?.string);
+      entry = plannedEntry(template ? headerLike(template, source.header) : headerEntry(source.header), "header");
     } else {
       let item;
       try {
@@ -87,7 +131,7 @@ export const addEntry: PlaylistKind<EntryAdd, Request> = {
       const bin = source.media as any;
       media = { uuid: String(bin?.uuid?.string ?? ""), name: String(bin?.name ?? "") };
     }
-    return { kind: "addEntry", playlist: node.id, ...(before !== undefined ? { before } : {}), entry, uuid: decodeEntry(entry).uuid.string, ...(media && { media }) };
+    return { kind: "addEntry", playlist: node.id, ...(before !== undefined ? { before } : {}), entry, uuid: decodeEntry(entry).uuid.string, ...(media && { media }), ...(template && { template: String(template.uuid.string) }) };
   },
 
   touches: (change) => [change.playlist],
@@ -106,6 +150,7 @@ export const addEntry: PlaylistKind<EntryAdd, Request> = {
 
   toLoro(change, at) {
     if (change.entry.kind === "media" && change.media) return { values: [], ops: [fromMediaBin(change, at)] };
+    if (change.entry.kind === "header" && change.template) return { values: [], ops: [fromTemplate(change, at)] };
     const item = decodeEntry(change.entry);
     const tag = TAG[change.entry.kind];
     const { node, sets } = copiedFrom(

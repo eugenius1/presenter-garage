@@ -3,6 +3,7 @@ import { LoroDoc } from "loro-crdt/base64";
 import { ROOT, type PlaylistChange } from "@presenter-garage/core/lib/playlist-change";
 import { playlistKind, type Made } from "@presenter-garage/core/lib/playlist-kinds";
 import { checkPlaylistDocument, TREE, treeOf as nodesOf, type LoroStage, type MediaBinEntry, type PlaylistLoroContext } from "@presenter-garage/core/lib/playlist-database";
+import { uuidsIn } from "@presenter-garage/core/lib/playlists";
 import { checkCopies, checkValues, editDocument, treeOf, type CommitOptions } from "./loro-edit";
 import { readKinds, scoped, track, typedSpelling, type TypedNode } from "./loro-kinds";
 
@@ -40,13 +41,15 @@ export function mediaBinEntries(snapshot: Uint8Array, uuids: readonly string[]):
   const doc = new LoroDoc();
   try {
     doc.import(snapshot);
-    const { byUuid } = nodesOf((doc.toJSON() as { root?: unknown }).root);
+    const root = (doc.toJSON() as { root?: unknown }).root;
+    const { byUuid } = nodesOf(root);
+    const held = uuidsIn(root);
     const out = new Map<string, MediaBinEntry>();
     for (const uuid of uuids) {
       const node = uuid.toUpperCase() === ROOT ? undefined : byUuid.get(up(uuid));
       if (!node) continue;
       const typed = scoped(() => readKinds(doc, [track(treeOf(doc, TREE).node(node.id).data)])[0]);
-      out.set(up(uuid), { meta: node.meta, typed, hash: createHash("sha256").update(typedSpelling(typed)).digest("hex") });
+      out.set(up(uuid), { meta: node.meta, typed, hash: createHash("sha256").update(typedSpelling(typed)).digest("hex"), uuids: held });
     }
     return out;
   } finally {

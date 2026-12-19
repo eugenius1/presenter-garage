@@ -8,9 +8,12 @@ import { kindTag, TREE, treeOf } from "@presenter-garage/core/lib/playlist-datab
 import { rawNode } from "@presenter-garage/core/lib/playlist-kinds/shared";
 import { planPlaylistChanges } from "@presenter-garage/core/lib/playlist-plan";
 import { workspacePlaylists } from "@presenter-garage/core/lib/__tests__/database-fixtures";
-import { AMAZING, document, LATER, MAC, SUNDAY } from "@presenter-garage/core/lib/__tests__/playlist-fixtures";
+import { AMAZING, document, LATER, MAC, SUNDAY, TIMER, TIMER_ACTION } from "@presenter-garage/core/lib/__tests__/playlist-fixtures";
 import { checkPlaylistWrite, editPlaylists, mediaBinEntries, mediaWanted, withMediaHashes } from "../playlist-loro";
-import { DAWN, documentOf, mediaBin } from "./database-writable";
+import { DAWN, documentOf, mediaBin, mediaEntryOf } from "./database-writable";
+import { ownedInMap } from "@presenter-garage/core/lib/playlists";
+import { plainOf } from "@presenter-garage/core/lib/database-structure";
+import { DOUBLE, readKinds } from "../loro-kinds";
 
 /** The library as a ProPresenter 22 snapshot holds it, and that snapshot as a document to edit. */
 function library() {
@@ -88,6 +91,25 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
     expect(names(message, LATER)).toEqual(["Notes"]);
   });
 
+  it("adds a header as a copy of one the document holds: its whole colour and its timer's action, under uuids of its own", () => {
+    // A header as ProPresenter 22 holds one: all four parts of its colour, each a double, and a countdown timer's action.
+    const read = document({ headerColor: { red: 1, green: 0.2705882489681244, blue: 0.5, alpha: 1 }, headerTimer: true });
+    const { doc, changes } = edited([{ kind: "addEntry", playlist: "Later", source: { header: "Notes" } }], { doc: documentOf(workspacePlaylists(read)) });
+    const uuid = changes[0].kind === "addEntry" ? changes[0].uuid.toUpperCase() : "";
+    const tree = doc.getMap("root").get("playlists") as any;
+    const node = tree.getNodes().find((n: any) => String(n.data.get("uuid")).toUpperCase() === uuid);
+    const typed = readKinds(doc, [node.data.get("Kind").get("item").get("ItemType").get("header")])[0];
+    const header = plainOf(typed);
+    // The template's colour whole, never part of it, each part of the kind it holds it.
+    expect(typed.value.color.value).toEqual({ red: { [DOUBLE]: 1 }, green: 0.2705882489681244, blue: 0.5, alpha: { [DOUBLE]: 1 } });
+    // Its timer's action: a uuid of its own, the timer it starts the template's.
+    expect(header.actions).toHaveLength(1);
+    expect(header.actions[0].uuid.toUpperCase()).not.toBe(TIMER_ACTION);
+    expect(JSON.stringify(rootOf(doc)).split(header.actions[0].uuid)).toHaveLength(2);
+    expect(header.actions[0].ActionTypeData.timer.timer_identification.parameter_uuid.toUpperCase()).toBe(TIMER);
+    expect(node.data.get("name")).toBe("Notes");
+  });
+
   it("gives an arrangement to an entry that played the song's own, as plain values in its node", () => {
     const song = { ...AMAZING, path: "Libraries/Songs/Be Thou My Vision.pro", file: "Libraries/Songs/Be Thou My Vision.pro", name: "Be Thou My Vision" };
     const { message } = edited([{ kind: "setArrangement", playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", arrangement: "Long", song }]);
@@ -162,20 +184,63 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
       expect(element(meta).TypeProperties.video.source.SourceType.file.url.absolute_string).toBe(DAWN.url);
       expect(element(meta).provider).toEqual({ name: "ProContent", identifier: "dawn-01" });
       const cue = meta.Kind.item.ItemType.cue;
-      expect(new Set([meta.uuid, cue.uuid, cue.actions[0].uuid, DAWN.uuid, DAWN.cue, DAWN.action].map((u: string) => u.toUpperCase())).size).toBe(6);
+      // The entry, its cue, its action and its media, the media's too: none the bin's.
+      const owned = [meta.uuid, cue.uuid, cue.actions[0].uuid, element(meta).uuid];
+      expect(new Set([...owned, DAWN.uuid, DAWN.cue, DAWN.action, DAWN.element].map((u: string) => u.toUpperCase())).size).toBe(8);
+      for (const uuid of ownedInMap(meta)) expect(ownedInMap(mediaEntryOf(mediaBin()))).not.toContain(uuid);
     });
 
-    it("gives each uuid the entry owns its own new one, where the bin's lacks one or shares one", () => {
+    it("gives the entry new uuids as the bin's holds them: none where it holds none, one where two share one", () => {
       for (const uuids of [{ action: null }, { cue: DAWN.uuid }]) {
         const { snapshot, entry } = bin("Dawn 01", uuids);
         const { doc, changes } = edited(add(entry), { bin: snapshot });
         const uuid = changes[0].kind === "addEntry" ? changes[0].uuid : "";
         const meta = treeOf(rootOf(doc)).byUuid.get(uuid.toUpperCase())!.meta;
         const cue = meta.Kind.item.ItemType.cue;
-        const owned = [meta.uuid, cue.uuid, cue.actions[0].uuid].map((u: string) => String(u).toUpperCase());
-        expect(new Set([...owned, DAWN.uuid, DAWN.cue, DAWN.action]).size).toBe(6);
+        // As ProPresenter 22 gives a media entry its cue's uuid: the copy's two share their new one.
+        if (uuids.cue) expect(cue.uuid.toUpperCase()).toBe(meta.uuid.toUpperCase());
+        else expect(cue.actions[0].uuid).toBeUndefined();
+        for (const uuid of ownedInMap(meta)) expect(ownedInMap(mediaEntryOf(mediaBin("Dawn 01", uuids)))).not.toContain(uuid);
         expect(element(meta).TypeProperties.video.source.SourceType.file.url.absolute_string).toBe(DAWN.url);
       }
+    });
+
+    it("refuses a bin entry holding a uuid it neither owns nor names something by, and a put read back sharing one", () => {
+      // A uuid in a field the conversion leaves out: nobody can say whether the copy should own it.
+      const root = mediaBin();
+      mediaEntryOf(root).Kind.item.ItemType.cue.actions[0].ActionTypeData.media.element.unknown_link = "EEEEEEEE-0000-4000-8000-0000000000AA";
+      const doc = documentOf(root);
+      const odd = doc.export({ mode: "snapshot" });
+      doc.free();
+      const read = rawItems(rawChildren(playlistDocumentFromDatabase(root).message.root_node)[0])[0];
+      expect(() => edited(add(read), { bin: odd })).toThrow(expect.objectContaining({ reason: "lossy" }));
+
+      // A reference that is also a uuid the entry owns: renaming it would leave the copy naming nothing.
+      const looped = mediaBin();
+      const loopedMedia = mediaEntryOf(looped).Kind.item.ItemType.cue.actions[0].ActionTypeData.media.element;
+      loopedMedia.asset_id = loopedMedia.uuid;
+      const loopedDoc = documentOf(looped);
+      const loopedBin = loopedDoc.export({ mode: "snapshot" });
+      loopedDoc.free();
+      const loopedRead = rawItems(rawChildren(playlistDocumentFromDatabase(looped).message.root_node)[0])[0];
+      expect(() => edited(add(loopedRead), { bin: loopedBin })).toThrow(expect.objectContaining({ reason: "lossy" }));
+
+      // Written with the bin's media uuid kept, as the entry ProPresenter 22 could not open held it: refused on reading back.
+      const { snapshot, entry } = bin();
+      const library0 = library().doc;
+      const before = rootOf(library0);
+      const planned = planPlaylistChanges(playlistDocumentFromDatabase(before).message, add(entry), { location: MAC, missing: new Set() });
+      const media = mediaBinEntries(snapshot, mediaWanted(planned));
+      const changes = withMediaHashes(planned, media);
+      library0.setPeerId(42n);
+      const made = editPlaylists(library0, changes, {}, media);
+      const uuid = changes[0].kind === "addEntry" ? changes[0].uuid.toUpperCase() : "";
+      const tree = library0.getMap("root").get("playlists") as any;
+      const node = tree.getNodes().find((n: any) => String(n.data.get("uuid")).toUpperCase() === uuid);
+      const at = (map: any, ...keys: (string | number)[]) => keys.reduce((m, k) => m.get(k), map);
+      at(node.data, "Kind", "item", "ItemType", "cue", "actions", 0, "ActionTypeData", "media", "element").set("uuid", DAWN.element);
+      library0.commit();
+      expect(() => checkPlaylistWrite(library0, before, changes, made)).toThrow(expect.objectContaining({ reason: "verifyFailed" }));
     });
 
     it("refuses a put read back without its file", () => {

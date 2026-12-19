@@ -136,6 +136,56 @@ export interface TypedNode {
 
 const isDouble = (v: unknown): v is Record<string, number> => isObject(v) && Object.keys(v).length === 1 && typeof v[DOUBLE] === "number";
 
+/** What kind of plain value a document holds: a number told integer or double, as `readKinds()` marks them. */
+const valueKind = (v: Json): string =>
+  isDouble(v) ? "double" : typeof v === "number" ? (Number.isInteger(v) ? "integer" : "double") : v === null || v === undefined ? "none" : Array.isArray(v) ? "list" : ArrayBuffer.isView(v) ? "bytes" : typeof v;
+
+/**
+ * Whether `value`, set over `was`, keeps the kind of value it held: a number
+ * the same kind of number, a boolean a boolean, and an object every key it
+ * held, each kept so. ProPresenter 22 holds every number and boolean it
+ * writes as one, never as null, and a colour with all four of its parts; a
+ * set that made a double an integer or null, or left a part out, would read
+ * back through the conversion as the same message while ProPresenter reads
+ * a value it does not expect.
+ */
+export function keepsKind(was: Json, value: Json): boolean {
+  const kind = valueKind(was);
+  if (kind === "object" && valueKind(value) === "object") return Object.keys(was).every((k) => k in value && keepsKind(was[k], value[k]));
+  return !["integer", "double", "boolean"].includes(kind) || kind === valueKind(value);
+}
+
+/** A value to set over `was`, every number of the kind `was` holds it where it holds one: a double marked, whole or not. */
+export function kindsLike(was: Json, value: Json): Json {
+  if (typeof value === "number" && ((isObject(was) && DOUBLE in was) || (typeof was === "number" && !Number.isInteger(was)))) return { [DOUBLE]: value };
+  if (isObject(value) && !(DOUBLE in value) && isObject(was) && !(DOUBLE in was)) {
+    // Every key the document held kept, the default of its kind where the plan leaves it out: a colour with all four parts.
+    const keys = new Set([...Object.keys(was), ...Object.keys(value)]);
+    return Object.fromEntries([...keys].map((k) => [k, k in value ? kindsLike(was[k], value[k]) : defaultLike(was[k])]));
+  }
+  return value;
+}
+
+/** The default of a field the document holds `was` in, of the same kind: 0 for a number, false for a boolean, null otherwise. */
+export const defaultLike = (was: Json): Json => (typeof unmarked(was) === "number" ? kindsLike(was, 0) : typeof was === "boolean" ? false : null);
+
+/**
+ * Whether every value `sets` set in `copy` keeps the kind of the value at the
+ * same place in `original`, as `keepsKind()` says: the copy read back
+ * against its original, not against the plan.
+ */
+export function setsKeepKinds(original: TypedNode, copy: TypedNode, sets: readonly { path: LoroKey[]; key: string }[]): boolean {
+  const at = (node: TypedNode | undefined, steps: LoroKey[]): TypedNode | undefined => {
+    for (const step of steps) node = node?.type === "Map" ? (node.value as Record<string, TypedNode>)[String(step)] : node?.type === "List" || node?.type === "MovableList" ? (node.value as TypedNode[])[Number(step)] : undefined;
+    return node;
+  };
+  return sets.every(({ path, key }) => {
+    const was = at(original, [...path, key]);
+    const now = at(copy, [...path, key]);
+    return was?.type !== "Value" || (now?.type === "Value" && keepsKind(was.value, now.value));
+  });
+}
+
 /** A value with its doubles unmarked, as JavaScript gives Loro one. */
 export const unmarked = (v: Json): Json =>
   isDouble(v) ? v[DOUBLE] : Array.isArray(v) ? v.map(unmarked) : isObject(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, unmarked(x)])) : v;

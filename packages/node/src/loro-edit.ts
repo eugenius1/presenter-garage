@@ -1,11 +1,16 @@
+// Kept whole: one job, an edit made on a ProPresenter 22 document and read
+// back. Each kind of op is written here and checked here, side by side, so
+// that what is made and what is verified cannot drift apart; split, the
+// read-back of an op would live away from the write it checks.
 import { isContainer, LoroDoc, LoroList, LoroMap, LoroMovableList, LoroTree, type Container, type LoroTreeNode, type TreeID } from "loro-crdt/base64";
 import { FixError } from "@presenter-garage/core/lib/fixes";
 import type { Edit } from "@presenter-garage/core/lib/edit";
 import { isObject } from "@presenter-garage/core/lib/database";
 import { checkDatabaseEdit, type CopySet, type LoroKey, type StructureOp, type ValueEdit, type DatabaseEdit } from "@presenter-garage/core/lib/database-edit";
-import { namesUuid, renamed } from "@presenter-garage/core/lib/database-structure";
+import { keepsKind, kindsLike, namesUuid, plainOf, renamed, setsKeepKinds } from "@presenter-garage/core/lib/database-structure";
+import { ownedInMap, uuidsIn } from "@presenter-garage/core/lib/playlists";
 import { sameUuid } from "@presenter-garage/core/lib/structure";
-import { jsonText, readKinds, scoped, track, typedSpelling, unmarked, type TypedNode } from "./loro-kinds";
+import { holdsWhole, jsonText, readKinds, readValues, scoped, track, typedSpelling, unmarked, type TypedNode } from "./loro-kinds";
 
 /**
  * An edit made on a ProPresenter 22 presentation's Loro document itself,
@@ -71,8 +76,28 @@ const throughJson = (op: StructureOp) => isCopy(op) || op.op === "put" || op.op 
  */
 export function editDocument(doc: LoroDoc, edit: LoroEdit, commit: CommitOptions = {}): void {
   doc.setRecordTimestamp(commit.timestamp ?? false);
-  scoped(() => (edit.ops.some(throughJson) ? copyThroughJson(doc, edit, commit) : makeEdit(doc, edit)));
+  scoped(() => {
+    const kept = withKindsKept(doc, edit);
+    return kept.ops.some(throughJson) ? copyThroughJson(doc, kept, commit) : makeEdit(doc, kept);
+  });
   doc.commit({ message: commit.message });
+}
+
+/**
+ * The edit with every value holding a whole number set as a `put`, through
+ * Loro's JSON form, each number of the kind of the value it replaces
+ * (`kindsLike()`): Loro's JavaScript API writes a whole double, a group
+ * colour's 0 or 1, as an integer, which ProPresenter never holds there.
+ * What the edit makes is the same JSON; only the kinds differ.
+ */
+function withKindsKept(doc: LoroDoc, edit: LoroEdit): LoroEdit {
+  const numeric = edit.values.filter(({ value }) => holdsWhole(value));
+  if (numeric.length === 0) return edit;
+  const maps = numeric.map(({ path }) => containerAt(doc, path));
+  const at = maps.map((map, i) => (map instanceof LoroMap && !isContainer(track(map.get(numeric[i].key))) ? { map, key: numeric[i].key } : fail("documentShape")));
+  const was = readValues(doc, at);
+  const puts = numeric.map((v, i): StructureOp => ({ op: "put", path: v.path, key: v.key, node: { type: "Value", value: kindsLike(was[i], v.value) } }));
+  return { ...edit, values: edit.values.filter((v) => !numeric.includes(v)), ops: [...puts, ...edit.ops] };
 }
 
 /** What copies copy, and what they make, in an edit made through JSON. */
@@ -177,7 +202,7 @@ function prepared(node: TypedNode, renames: readonly [string, string][], sets: r
       map = map?.type === "Map" ? map.value[String(step)] : map?.type === "List" || map?.type === "MovableList" ? map.value[Number(step)] : undefined;
     }
     const now = map?.type === "Map" ? (map.value as Record<string, TypedNode>)[key] : undefined;
-    if (map?.type !== "Map" || (now && now.type !== "Value")) throw new FixError("documentShape");
+    if (map?.type !== "Map" || (now && (now.type !== "Value" || !keepsKind(now.value, value)))) throw new FixError("documentShape");
     (map.value as Record<string, TypedNode>)[key] = { type: "Value", value };
   }
   return out;
@@ -324,14 +349,38 @@ function setValue(map: Container | undefined, key: string, value: unknown): void
 /**
  * Guard 4's half that the JSON cannot see: every value an edit set is a
  * plain value in the document read back, not a container, which `toJSON()`
- * would give the same. Throws `FixError("verifyFailed")` otherwise. Where
- * the value is, and what it holds, is `checkDatabaseEdit()`'s to compare.
+ * would give the same, and of the kind the value it replaced was in the
+ * document as it was before the edit (`keepsKind()`): a number the same
+ * kind of number, never null, an object every key it held. Throws
+ * `FixError("verifyFailed")` otherwise. Where the value is, and what it
+ * holds, is `checkDatabaseEdit()`'s to compare.
  */
 export function checkValues(doc: LoroDoc, values: readonly ValueEdit[]): void {
+  if (values.length === 0) return;
+  const was = values.some(({ path }) => containerAt(doc, path) instanceof LoroMap) ? track(beforeEdit(doc)) : undefined;
+  const pairs: [{ map: LoroMap; key: string }, { map: LoroMap; key: string }][] = [];
   for (const { path, key } of values) {
     const map = containerAt(doc, path);
     if (map instanceof LoroMap && isContainer(track(map.get(key)))) throw new FixError("verifyFailed");
+    const prior = was && containerAt(was, path);
+    const held = prior instanceof LoroMap ? track(prior.get(key)) : undefined;
+    if (map instanceof LoroMap && prior instanceof LoroMap && held !== undefined && !isContainer(held)) pairs.push([{ map, key }, { map: prior, key }]);
   }
+  try {
+    const now = readValues(doc, pairs.map(([a]) => a));
+    const then = readValues(was!, pairs.map(([, b]) => b));
+    if (pairs.length > 0 && now.some((value, i) => !keepsKind(then[i], value))) throw new FixError("verifyFailed");
+  } catch (e) {
+    // A value holding both kinds of number, which no value ProPresenter writes does.
+    throw e instanceof FixError ? new FixError("verifyFailed") : e;
+  }
+}
+
+/** The document as it was before the edit it was read back with: the edit's one new peer's first change's dependencies. */
+function beforeEdit(doc: LoroDoc): LoroDoc {
+  const head = doc.frontiers();
+  if (head.length !== 1) throw new FixError("verifyFailed");
+  return doc.forkAt(doc.getChangeAt({ peer: head[0].peer, counter: 0 }).deps);
 }
 
 /**
@@ -363,6 +412,8 @@ export function checkCopies(doc: LoroDoc, ops: readonly StructureOp[]): void {
   const kinds = readKinds(doc, pairs.flat());
   for (const [i, op] of copies.entries()) {
     const sets = op.sets ?? [];
+    // Every value set of the kind its original's was, read back against the original rather than the plan.
+    if (!setsKeepKinds(kinds[2 * i + 1], kinds[2 * i], sets)) throw new FixError("verifyFailed");
     if (typedSpelling(kinds[2 * i]) !== typedSpelling(prepared(kinds[2 * i + 1], op.renames, sets))) throw new FixError("verifyFailed");
   }
 }
@@ -395,7 +446,9 @@ function checkPuts(doc: LoroDoc, ops: readonly StructureOp[]): void {
 /**
  * Guard 4's half for a node put in from another document, which the JSON cannot
  * see: the one node holding the uuid it was given holds exactly the map put in,
- * renamed, every container and number of the same kind. Throws `verifyFailed`.
+ * renamed, every container and number of the same kind, sharing no uuid with
+ * it but those naming something else (`ownedInMap()`), and none of its own
+ * anywhere else in the document (`uuidsIn()`). Throws `verifyFailed`.
  */
 function checkNodePuts(doc: LoroDoc, ops: readonly StructureOp[]): void {
   const puts = ops.filter((op): op is Extract<StructureOp, { op: "putNode" }> => op.op === "putNode");
@@ -405,14 +458,16 @@ function checkNodePuts(doc: LoroDoc, ops: readonly StructureOp[]): void {
     const uuid = want.type === "Map" ? (want.value as Record<string, TypedNode>).uuid?.value : undefined;
     const tree = containerAt(doc, [op.tree ?? PLACEMENTS]);
     if (typeof uuid !== "string" || !(tree instanceof LoroTree)) throw new FixError("verifyFailed");
-    const found = tree
-      .getNodes()
-      .map(track)
-      .filter((n) => !tree.isNodeDeleted(n.id) && track(n.data).get("uuid") === uuid);
-    return { want, map: found.length === 1 ? track(found[0].data) : fail("verifyFailed") };
+    const found = tree.getNodes().map(track).filter((n) => !tree.isNodeDeleted(n.id) && track(n.data).get("uuid") === uuid);
+    return { op, uuid, want, map: found.length === 1 ? track(found[0].data) : fail("verifyFailed"), source: ownedInMap(plainOf(op.node)) };
   });
   const kinds = readKinds(doc, read.map(({ map }) => map));
-  for (const [i, { want }] of read.entries()) if (typedSpelling(kinds[i]) !== typedSpelling(want)) throw new FixError("verifyFailed");
+  const root = (doc.toJSON() as { root?: unknown }).root;
+  for (const [i, { op, uuid, want, source }] of read.entries()) {
+    const elsewhere = uuidsIn(root, uuid);
+    if (!setsKeepKinds(op.node, kinds[i], op.sets ?? []) || typedSpelling(kinds[i]) !== typedSpelling(want)) throw new FixError("verifyFailed");
+    if ([...ownedInMap(plainOf(kinds[i]))].some((u) => source.has(u) || elsewhere.has(u))) throw new FixError("verifyFailed");
+  }
 }
 
 /**

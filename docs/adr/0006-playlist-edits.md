@@ -123,10 +123,49 @@ locked, and so only while it is closed, as for presentations.
   only what the conversion reads would let a file changed since, its url
   or `provider`, be written in without anybody being asked again. It is
   put in whole through Loro's JSON form
-  (a `putNode` op), the uuids it owns (its own, its cue's, each action's)
-  given new ones as `mediaEntry()` gives them, and read back container by
-  container and number by number. Never from a `.pro` file, nor from a
-  media bin of another workspace.
+  (a `putNode` op), the uuids it owns given new ones as `mediaEntry()`
+  gives them, and read back container by container and number by number.
+  Never from a `.pro` file, nor from a media bin of another workspace.
+- **A media entry owns its uuids at every depth.** A media entry's copy
+  first kept the uuids of its media and of their effects, renewing only
+  its own, its cue's and its actions'. ProPresenter 22 could not open the
+  test workspace that entry was put into. In a real workspace each of those
+  uuids is held by one entry alone (the 495 media bin entries, and the media
+  of 1227 presentations' slides), even where two hold the same file. So
+  every message of the entry that owns its uuid is given a new one (the
+  entry, its cue, each action, the media, each effect: `entryOwners()`).
+  Two that held the same uuid hold the same new one, as a media entry and
+  its cue do in every media bin seen, ProPresenter 7's and 22's. The fields
+  that name something else are copied as they are (`ENTRY_REFERENCES`:
+  `asset_id`, `render_id` and the like, each held alike by many entries).
+  An entry holding a uuid that is neither is refused (`lossy`), as is one
+  naming by such a field a uuid it also owns, which the renaming would
+  change, and one
+  read back sharing a uuid with the media bin's entry, but those, is not
+  written (`ownedInMap()`).
+- **A header is a copy of one the document holds.** A header copied from
+  another was given the colour the plan said, `{ alpha: 1 }`, as one plain
+  value over the template's four parts, which dropped red, green and blue,
+  and none of its actions, though every header of a real ProPresenter 22
+  workspace holds a countdown timer's action. The conversion read that
+  colour back as black, so the read-back passed, but ProPresenter 22 did
+  not show the header. A header added is now planned as a copy of the
+  first header the document holds (`headerLike()`, `EntryAdd.template`):
+  its whole colour, never part of it, and its actions, under new uuids at
+  every depth, as a media entry's; in ProPresenter 22 that very node is
+  put in whole, as a media entry is, and must still hold what the plan
+  read. Only a document holding no header gets a new one, opaque black,
+  which ProPresenter 22 refuses as `noTemplate` anyway.
+- **A value keeps its kind.** A value set over another keeps the kind of
+  the one it replaces (`keepsKind()`): a number the same kind of number,
+  never null; a boolean a boolean; an object every key it held, the
+  default of its kind where the plan leaves one out. A value holding a
+  whole number is written through Loro's JSON form, each number of the
+  kind of the value it replaces (`kindsLike()`): the JavaScript API
+  writes a whole double as an integer, which is how a group colour's 0
+  and 1 channels were written. The read-back compares each value set with
+  the value it replaced, in the document as it was before the edit, not
+  with the plan (`checkValues()`, `setsKeepKinds()`).
 - **A song entry only for a song in the workspace's libraries**, written as
   ProPresenter writes one: its path inside the ProPresenter folder and the
   absolute path, the folder worked out from where its playlists were found;

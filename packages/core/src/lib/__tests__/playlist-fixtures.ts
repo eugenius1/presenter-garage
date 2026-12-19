@@ -21,9 +21,27 @@ export const AMAZING: SongRef = {
   ],
 };
 
-export function document(): Uint8Array {
+export const TIMER_ACTION = "AAAAAAAA-0000-4000-8000-0000000000A1";
+export const TIMER = "AAAAAAAA-0000-4000-8000-0000000000A2";
+
+/**
+ * The document, its header "Welcome" of `headerColor` where one is given,
+ * holding a countdown timer's action where `headerTimer` is set, as every
+ * header of a real ProPresenter 22 workspace does.
+ */
+export function document({ headerColor, headerTimer }: { headerColor?: Parameters<typeof headerEntry>[1]; headerTimer?: boolean } = {}): Uint8Array {
   const song = presentationEntry({ path: "Libraries/Songs/Be Thou My Vision.pro", location: MAC });
-  const header = headerEntry("Welcome");
+  const header = headerEntry("Welcome", headerColor) as any;
+  if (headerTimer) {
+    header.header.actions = [
+      messageType("rv.data.Action").fromObject({
+        uuid: { string: TIMER_ACTION },
+        name: "Countdown",
+        type: "ACTION_TYPE_TIMER",
+        timer: { timer_identification: { parameter_uuid: { string: TIMER }, parameter_name: "Service" }, increment_amount: 1 },
+      }),
+    ];
+  }
   const doc = Document.fromObject({
     type: "TYPE_PRESENTATION",
     root_node: {

@@ -2,7 +2,7 @@ import { LoroDoc, LoroList, LoroMap, LoroMovableList, LoroText, LoroTree, type T
 import { describe, expect, it } from "vitest";
 import { FixError } from "@presenter-garage/core/lib/fixes";
 import type { StructureOp, DatabaseEdit } from "@presenter-garage/core/lib/database-edit";
-import { checkCopies, editDocument } from "../loro-edit";
+import { checkCopies, checkValues, editDocument } from "../loro-edit";
 import { DOUBLE, jsonText, readKinds, typedSpelling, unmarked } from "../loro-kinds";
 import type { TypedNode } from "@presenter-garage/core/lib/database-structure";
 
@@ -93,7 +93,7 @@ describe("a copy made through Loro's JSON form", () => {
   it("sets plain values in a copy, in a map it holds too, and never over a container", () => {
     const { doc } = cueDoc({ a: 1 });
     const op = (sets: { path: (string | number)[]; key: string; value: Json }[]): StructureOp => ({ op: "copyMap", from: ["cue"], to: ["cues"], key: "c", renames: [], sets });
-    editDocument(doc, copies([op([{ path: ["nested"], key: "deep", value: "set" }, { path: [], key: "a", value: "b" }])]));
+    editDocument(doc, copies([op([{ path: ["nested"], key: "deep", value: "set" }, { path: [], key: "a", value: 2 }])]));
     const copy = (doc.getMap("root").get("cues") as LoroMap).get("c") as LoroMap;
     expect((copy.get("nested") as LoroMap).get("deep")).toBe("set");
     // Through a list too, as a new slide's ranges are set on its attributes.
@@ -101,10 +101,36 @@ describe("a copy made through Loro's JSON form", () => {
     editDocument(listed, copies([op([{ path: ["elements", 0], key: "name", value: "listed" }])]));
     const item = (((listed.getMap("root").get("cues") as LoroMap).get("c") as LoroMap).get("elements") as LoroMovableList).get(0) as LoroMap;
     expect(item.get("name")).toBe("listed");
-    expect(copy.get("a")).toBe("b");
+    expect(copy.get("a")).toBe(2);
     const again = cueDoc({ a: 1 }).doc;
+    // Never a number made null, a string, or a double: ProPresenter reads a value of the kind it wrote.
+    for (const value of [null, "1", 1.5]) expect(refusal(() => editDocument(again, copies([op([{ path: [], key: "a", value }])])))).toBe("documentShape");
     expect(refusal(() => editDocument(again, copies([op([{ path: [], key: "nested", value: "x" }])])))).toBe("documentShape");
     expect(refusal(() => editDocument(again, copies([op([{ path: ["missing"], key: "a", value: "x" }])])))).toBe("documentShape");
+  });
+
+  it("reads back a node put in from another document as refused when it shares a uuid with it, but one naming something else", () => {
+    const uuid = (n: number) => `EEEEEEEE-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    const node: TypedNode = {
+      type: "Map",
+      value: {
+        uuid: { type: "Value", value: uuid(1) },
+        // A file in the media store, which every copy names alike.
+        asset_id: { type: "Value", value: uuid(3) },
+        element: { type: "Map", value: { uuid: { type: "Value", value: uuid(2) } } },
+      },
+    };
+    const put = (renames: [string, string][]): StructureOp => ({ op: "putNode", parent: "", node, renames });
+    for (const [renames, reason] of [
+      [[[uuid(1), uuid(11)], [uuid(2), uuid(12)]], undefined],
+      // The element's own uuid kept, as the entry ProPresenter 22 could not open held it.
+      [[[uuid(1), uuid(11)]], "verifyFailed"],
+    ] as [[string, string][], string | undefined][]) {
+      const { doc, group } = cueDoc({ a: 1 });
+      const op = { ...put(renames), parent: group };
+      editDocument(doc, copies([op]));
+      expect(refusal(() => checkCopies(doc, [op]))).toBe(reason);
+    }
   });
 
   it("refuses to copy a container no copy makes: a tree, a text", () => {
@@ -189,5 +215,30 @@ describe("a style put in through Loro's JSON form", () => {
     expect(put(["cue", "names"], 1, v(new Uint8Array([1])))).toBe("newContainer");
     expect(refusal(() => editDocument(cueDoc({ a: 1 }).doc, copies([{ op: "emptyList", path: ["cue"], key: "names", count: 2 }])))).toBe("documentShape");
     expect(refusal(() => editDocument(cueDoc({ a: 1 }).doc, copies([{ op: "emptyList", path: ["cue"], key: "a", count: 1 }])))).toBe("documentShape");
+  });
+});
+
+describe("a value set over one of the document's", () => {
+  it("keeps the kind of every number it replaces: a group colour's whole channels doubles, as ProPresenter holds them", () => {
+    const doc = new LoroDoc();
+    doc.setPeerId(1);
+    doc.getMap("root").setContainer("group", new LoroMap()).set("color", { red: 0.5, green: 0.25, blue: 0.75, alpha: 0.5 });
+    doc.commit();
+    doc.setPeerId(2);
+    const values = [{ path: ["group"], key: "color", value: { red: 1, green: 0.27, blue: 0, alpha: 1 } }];
+    editDocument(doc, { boxes: [], values, ops: [] } as unknown as DatabaseEdit);
+    const group = readKinds(doc, [doc.getMap("root").get("group") as LoroMap])[0] as Json;
+    expect(group.value.color.value).toEqual({ red: d(1), green: 0.27, blue: d(0), alpha: d(1) });
+    expect(() => checkValues(doc, values as never)).not.toThrow();
+
+    // Read back against the value it replaced: an integer written over a double is refused.
+    const plain = new LoroDoc();
+    plain.setPeerId(1);
+    plain.getMap("root").setContainer("group", new LoroMap()).set("color", { red: 0.5, green: 0.25, blue: 0.75, alpha: 0.5 });
+    plain.commit();
+    plain.setPeerId(2);
+    (plain.getMap("root").get("group") as LoroMap).set("color", { red: 0.5, green: 0.25, blue: 0.75, alpha: 1 });
+    plain.commit();
+    expect(refusal(() => checkValues(plain, [{ path: ["group"], key: "color", value: { red: 0.5, green: 0.25, blue: 0.75, alpha: 1 } }]))).toBe("verifyFailed");
   });
 });
