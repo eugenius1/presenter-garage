@@ -21,7 +21,7 @@ export interface PlaylistChangeView {
   from?: string;
   /** The entry's name, as it is, or as added. */
   entry?: string;
-  /** Its place in its playlist, from 1, as it is when the change is made: what tells apart two entries of one name. */
+  /** Its place in its playlist, from 1, as read: the place the request named, which tells apart two entries of one name whatever is left ticked before it. */
   place?: number;
   /** What the entry plays, as is and as it would be: an arrangement's name, a song's path. */
   was?: string;
@@ -58,9 +58,9 @@ export function viewPlaylistChanges(read: PlaylistModel, changes: readonly Playl
     const into = change.kind === "moveEntry" && change.to.toUpperCase() !== change.playlist.toUpperCase() ? at(model, change.to) : undefined;
     const toBefore = into ? listed(model, into) : undefined;
     const facts: Partial<PlaylistChangeView> = {};
-    // An entry already there, by its place as the changes before this one leave its playlist.
+    // An entry already there, by its place as read, as the request named it: an earlier change left unticked must not renumber it.
     if (change.kind === "removeEntry" || change.kind === "moveEntry" || change.kind === "setArrangement" || change.kind === "pointEntry") {
-      const i = (target?.items ?? []).findIndex((item) => item.uuid === change.entry.toUpperCase());
+      const i = (at(read, change.playlist)?.items ?? []).findIndex((item) => item.uuid === change.entry.toUpperCase());
       if (i >= 0) facts.place = i + 1;
     }
     switch (change.kind) {

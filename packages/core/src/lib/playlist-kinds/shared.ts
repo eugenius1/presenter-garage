@@ -79,9 +79,13 @@ export function plannedEntry(item: any, kind: PlannedEntry["kind"], song?: SongR
   return { kind, name: String(item.name ?? ""), ...(song ? { song: song.file } : {}), ...(song?.at !== undefined && { songAt: song.at }), ...(arrangement !== undefined ? { arrangement } : {}), bytes: encodeEntry(item) };
 }
 
-/** The name of the arrangement an entry plays, "" for one with none; nothing where it plays the song's own. */
+/**
+ * The name of the arrangement an entry plays, "" for one with no name; nothing
+ * where it plays the song's own, which only an arrangement uuid tells: an
+ * empty `arrangement` message is none, whatever name is beside it.
+ */
 export const playingArrangement = (item: any): string | undefined =>
-  item.presentation?.arrangement ? String(item.presentation.arrangement_name ?? "") : item.presentation?.arrangement_name || undefined;
+  item.presentation?.arrangement?.string ? String(item.presentation.arrangement_name ?? "") : undefined;
 
 /** A song's arrangement by name, exactly, else alike as a person reads it; refused when the song has none of that name. */
 export function arrangementOf(song: SongRef, name: string, request: PlaylistRequest): { uuid: string; name: string } {

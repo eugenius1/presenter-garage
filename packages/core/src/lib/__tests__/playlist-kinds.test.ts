@@ -6,7 +6,7 @@ import { rawItems } from "../model";
 import { PlaylistError, ROOT, type PlaylistRefusal, type PlaylistRequest } from "../playlist-change";
 import { checkPlaylistDocument, copiedFrom, expectPlaylists, setsToHold, treeOf, TREE, withSets } from "../playlist-database";
 import { DOUBLE } from "../database-structure";
-import { insertInModel, loroNode, modelNode, plannedEntry, rawNode, takeFromModel } from "../playlist-kinds/shared";
+import { insertInModel, loroNode, modelNode, plannedEntry, playingArrangement, rawNode, takeFromModel } from "../playlist-kinds/shared";
 import { cloneModel, fingerprint, foldUuids, linkedAbove, modelDifference, playlistModel } from "../playlist-model";
 import { applyPlaylistChanges, planPlaylistChanges, seenOf, type PlaylistPlanInput } from "../playlist-plan";
 import { viewPlaylistChanges } from "../playlist-view";
@@ -397,5 +397,29 @@ describe("an entry said by its place", () => {
     expect(playlistWords("en").said(added).summary).toBe("Add “Amazing Grace” to “Later”, playing “(no name)”");
     const unnamed = { ...removal, kind: "setArrangement" as const, was: "", becomes: undefined };
     expect(playlistWords("en").said(unnamed).summary).toBe("“Welcome” (entry 3) in “Services / Sunday” plays the song's own arrangement instead of “(no name)”");
+  });
+});
+
+describe("an entry's place and arrangement as said", () => {
+  it("says the place as read, whatever an earlier change does, and tells the song's own arrangement by its uuid", () => {
+    const doc = decoded();
+    const items = rawItems(rawNode(doc, SUNDAY));
+    items.push({ ...structuredClone(items[1]), uuid: { string: "DDDDDDDD-0000-4000-8000-000000000003" } });
+    const changes = planPlaylistChanges(
+      doc,
+      [
+        { kind: "removeEntry", playlist: "Services / Sunday", at: 0, name: "Welcome" },
+        { kind: "setArrangement", playlist: "Services / Sunday", at: 2, name: "Be Thou My Vision", arrangement: "Long", song: { ...AMAZING, name: "Be Thou My Vision" } },
+      ],
+      input()
+    );
+    const [removal, arranged] = viewPlaylistChanges(playlistModel(doc), changes, 1);
+    expect([removal.place, arranged.place]).toEqual([1, 3]);
+    expect(playlistWords("en").said(arranged).summary).toContain("(entry 3)");
+
+    expect(playingArrangement({ presentation: { arrangement: {}, arrangement_name: "" } })).toBeUndefined();
+    expect(playingArrangement({ presentation: { arrangement: {}, arrangement_name: "Stale" } })).toBeUndefined();
+    expect(playingArrangement({ presentation: { arrangement: { string: "EEEEEEEE-0000-4000-8000-000000000001" }, arrangement_name: "" } })).toBe("");
+    expect(playingArrangement({ presentation: { arrangement: { string: "EEEEEEEE-0000-4000-8000-000000000001" }, arrangement_name: "Long" } })).toBe("Long");
   });
 });
