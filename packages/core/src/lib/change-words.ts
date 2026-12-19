@@ -328,7 +328,7 @@ export function changeWords(i18n: I18n) {
    */
   const beforeWriting = ({ cloud, database, paths, playlists = false }: { cloud: boolean; database: boolean; paths: boolean; playlists?: boolean }) => ({
     cloud: cloud ? `${t.tools.presentations.cloudIntro} ${t.tools.presentations.cloudWrite}` : "",
-    // ProPresenter's playlists, in a folder of `.pro` files, are refused while it runs: it saves them over the change when it quits.
+    // ProPresenter's playlists, in a folder of `.pro` files, are refused if it runs as the run starts, and it must stay closed until the run ends: it saves them over the change when it quits.
     closed: database ? c.quitFirst : playlists ? t.playlistChange.quitFirst : paths ? c.quitBeforePathChange : c.closeFirst,
   });
 

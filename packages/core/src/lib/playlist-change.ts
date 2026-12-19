@@ -150,6 +150,7 @@ export type PlaylistRefusal =
   | "notAMedia"
   | "notMissing"
   | "noArrangement"
+  | "ambiguousArrangement"
   | "noLocation"
   | "twice"
   | "createdHere";

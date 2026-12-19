@@ -88,7 +88,9 @@ export const playlistOutcome = (planned: PlannedPlaylists, chosen: number): Appl
  * A folder of `.pro` files' playlist document, with the ticked changes
  * written into it and checked (`applyPlaylistChanges()`), as a replacement
  * for the run to back up and write; or the outcome saying why not.
- * Refused while ProPresenter runs, or when that cannot be told.
+ * Refused if ProPresenter is running as the run starts, or when that cannot
+ * be told; a file has no lock, so the person is told to keep it closed until
+ * the run finishes.
  */
 export async function playlistReplacement(planned: PlannedPlaylists, changes: readonly PlaylistChange[], outcome: AppliedFile): Promise<Replacement | undefined> {
   let running: boolean;

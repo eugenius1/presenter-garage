@@ -85,10 +85,14 @@ locked, and so only while it is closed, as for presentations.
   the run and a ProPresenter 22 document's row inside the store's lock
   (`songsPlayed()`, `stillPlays()`), and the run refused as `stale` when
   it is gone or no longer holds the arrangement planned.
-- **ProPresenter 7 refused while it runs** (`propresenterRunning()`, a look
-  at the process list), and the person told to quit it; its file's bytes
-  read again just before the write, as for any file. ProPresenter 22 only
-  under the store's exclusive lock, never a process check.
+- **ProPresenter 7 refused if it is running when the run starts**
+  (`propresenterRunning()`, a look at the process list), and the person
+  told, before they confirm, to quit it and keep it closed until the run
+  finishes: a library file has no lock, so nothing keeps ProPresenter out
+  once the look is made, and no mechanism is added for that window. Its
+  file's bytes are read again just before the write, as for any file.
+  ProPresenter 22 only under the store's exclusive lock, never a process
+  check.
 - **In ProPresenter 22, nothing new from nothing.** A new playlist or entry
   is a copy of a node of its kind the document already holds, every uuid it
   owns renewed, its own fields set, through Loro's JSON form; refused, as

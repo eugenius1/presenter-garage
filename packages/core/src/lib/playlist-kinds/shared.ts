@@ -87,11 +87,19 @@ export function plannedEntry(item: any, kind: PlannedEntry["kind"], song?: SongR
 export const playingArrangement = (item: any): string | undefined =>
   item.presentation?.arrangement?.string ? String(item.presentation.arrangement_name ?? "") : undefined;
 
-/** A song's arrangement by name, exactly, else alike as a person reads it; refused when the song has none of that name. */
+/**
+ * A song's arrangement by name: the one named exactly; else the one alike as
+ * a person reads it, in any case or Unicode form (`sameName`), when exactly
+ * one is. Refused when none is, and when several are alike but none exact
+ * ("Long" and "LONG" asked for as "long"): which was meant is not a guess to make.
+ */
 export function arrangementOf(song: SongRef, name: string, request: PlaylistRequest): { uuid: string; name: string } {
-  const found = song.arrangements.find((a) => a.name === name) ?? song.arrangements.find((a) => sameName(a.name, name));
-  if (!found) throw new PlaylistError("noArrangement", request);
-  return found;
+  const exact = song.arrangements.find((a) => a.name === name);
+  if (exact) return exact;
+  const alike = song.arrangements.filter((a) => sameName(a.name, name));
+  if (alike.length > 1) throw new PlaylistError("ambiguousArrangement", request);
+  if (alike.length === 0) throw new PlaylistError("noArrangement", request);
+  return alike[0];
 }
 
 /**

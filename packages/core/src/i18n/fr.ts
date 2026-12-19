@@ -996,7 +996,7 @@ export const fr: Dictionary = {
     at: "Liste de lecture {where}",
     atTop: "Listes de lecture",
     quitFirst:
-      "Quittez d'abord ProPresenter : il garde ses listes de lecture ouvertes et les enregistre en quittant, par-dessus ces modifications. Rien n'est écrit tant qu'il tourne.",
+      "Quittez d'abord ProPresenter, et gardez-le fermé jusqu'à ce que les modifications soient écrites : il garde ses listes de lecture ouvertes et les enregistre en quittant, par-dessus ces modifications. L'opération est refusée si ProPresenter est ouvert quand elle commence, mais rien ne l'empêche d'être ouvert pendant qu'elle s'exécute.",
     refusals: {
       noPlaylist: "aucune liste de lecture ni aucun dossier n'a cet uuid ou ce chemin ; read_playlists les liste",
       twoPlaylists: "deux listes de lecture ou dossiers ont ce chemin ; désignez-le par son uuid tiré de read_playlists",
@@ -1012,6 +1012,7 @@ export const fr: Dictionary = {
       notAMedia: "ce n'est pas une entrée média du chutier",
       notMissing: "le chant de cette entrée ne manque pas",
       noArrangement: "le chant n'a aucun arrangement de ce nom",
+      ambiguousArrangement: "le chant a plusieurs arrangements de ce nom écrits avec d'autres majuscules, et aucun écrit exactement ainsi : donnez le nom tel que le chant l'écrit",
       noLocation: "l'emplacement du dossier de ProPresenter n'a pas pu être déterminé, donc l'entrée d'un chant ne pointerait nulle part",
       twice: "une autre modification du même plan change déjà cette entrée, ou en place une avant elle",
       createdHere: "cette liste de lecture est créée par ce plan, et n'a pas encore d'entrées",

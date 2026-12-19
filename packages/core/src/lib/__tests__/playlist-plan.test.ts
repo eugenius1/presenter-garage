@@ -92,6 +92,10 @@ describe("playlist changes in a .pro workspace", () => {
       ])
     ).toBe("twice");
     expect(refusal([{ kind: "addEntry", playlist: "Later", source: { song: AMAZING, arrangement: "Medium" } }])).toBe("noArrangement");
+    // Two alike but neither exact is no guess to make; one exact among them is taken.
+    const cased = { ...AMAZING, arrangements: [...AMAZING.arrangements, { uuid: "BBBBBBBB-0000-4000-8000-000000000003", name: "LONG" }] };
+    expect(refusal([{ kind: "addEntry", playlist: "Later", source: { song: cased, arrangement: "long" } }])).toBe("ambiguousArrangement");
+    expect(refusal([{ kind: "addEntry", playlist: "Later", source: { song: cased, arrangement: "LONG" } }])).toBeUndefined();
     expect(refusal([{ kind: "moveEntry", playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", to: "Services / Sunday" }])).toBe("unchanged");
     expect(refusal([{ kind: "addEntry", playlist: "Later", source: { header: "two\nlines" } }])).toBe("badName");
   });

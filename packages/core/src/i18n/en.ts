@@ -1001,7 +1001,7 @@ export const en = {
     at: "Playlist {where}",
     atTop: "Playlists",
     quitFirst:
-      "Quit ProPresenter first: it keeps its playlists open and saves them when it quits, over these changes. Nothing is written while it runs.",
+      "Quit ProPresenter first, and keep it closed until the changes are written: it keeps its playlists open and saves them when it quits, over these changes. The run is refused if ProPresenter is running when it starts, but nothing stops it being opened during the run.",
     // Why a playlist change could not be planned.
     refusals: {
       noPlaylist: "no playlist or folder has that uuid or path; read_playlists lists them",
@@ -1018,6 +1018,7 @@ export const en = {
       notAMedia: "that is no media entry of the media bin",
       notMissing: "that entry's song is not missing",
       noArrangement: "the song has no arrangement of that name",
+      ambiguousArrangement: "the song has several arrangements of that name in different cases, and none written exactly so: give the name as the song writes it",
       noLocation: "where ProPresenter's own folder is could not be worked out, so a song's entry would point nowhere",
       twice: "another change in the same plan already changes that entry, or puts one before it",
       createdHere: "that playlist is made by this plan, and has no entries yet",

@@ -19,8 +19,8 @@ import { proFile, writeLibrary, writePlaylists, type SongSpec } from "./songs";
 
 /**
  * Playlist changes written through `applyPlan()`, the one write path: a
- * folder of `.pro` files' `Playlists/Library`, refused while ProPresenter
- * runs, and a ProPresenter 22 workspace's playlist library, inside the
+ * folder of `.pro` files' `Playlists/Library`, refused if ProPresenter
+ * runs as the run starts, and a ProPresenter 22 workspace's playlist library, inside the
  * store's lock beside its presentations. Synthetic files only.
  */
 
