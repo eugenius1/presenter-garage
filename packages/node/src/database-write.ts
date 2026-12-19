@@ -26,9 +26,6 @@ import {
 import { checkEdited, COMMIT, editDocument } from "./loro-edit";
 import { checkPlaylistWrite, editPlaylists, rehearsePlaylists, type PlaylistEdited } from "./playlist-loro";
 import { hashed } from "./playlist-write";
-
-/** A playlist change's commit, as a slide edit's says whose it is. */
-const PLAYLIST_COMMIT = { ...COMMIT, message: "Presenter Garage: playlist edits" };
 import { UserError, LossyFile, UnsyncedDocument, DatabaseRefused } from "./paths";
 import { backupPath, errorDetail, runFolder, same, sha256, writeBackups, type WriteOutcome } from "./write";
 import { hex, isOwnPath, openDatabase, type StoredDocument, type Database } from "./database";
@@ -59,6 +56,9 @@ import { historyOf, isEdit, NOT_EDITS } from "./database-history";
  */
 
 const refusals = createI18n("en").t.tools.presentations.refusals;
+
+/** A playlist change's commit, as a slide edit's says whose it is. */
+const PLAYLIST_COMMIT = { ...COMMIT, message: "Presenter Garage: playlist edits" };
 
 export const PROPRESENTER_OPEN =
   "ProPresenter has this workspace open, so nothing in it was written: a change made under it is lost the next " +

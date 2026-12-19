@@ -47,12 +47,12 @@ export const writtenFiles = (plan: Pick<Plan, "files" | "playlists">): PlannedFi
 ];
 
 /** What a plan's changes come to, in the reader's words: in its presentations, and to the playlists. */
-export function changesAsked(plan: Pick<Plan, "files" | "playlists">, lang: Lang, chosen?: { files: number; changes: number; playlists: number }): string {
+export function changesAsked(plan: Pick<Plan, "files" | "playlists">, lang: Lang): string {
   const words = wordsFor(lang);
   const p = words.t.playlistChange;
-  const fileChanges = chosen?.changes ?? plan.files.reduce((sum, f) => sum + f.edits.length, 0);
-  const playlistChanges = chosen?.playlists ?? plan.playlists?.changes.length ?? 0;
-  const inFiles = words.changesIn(fileChanges, chosen?.files ?? plan.files.length);
+  const fileChanges = plan.files.reduce((sum, f) => sum + f.edits.length, 0);
+  const playlistChanges = plan.playlists?.changes.length ?? 0;
+  const inFiles = words.changesIn(fileChanges, plan.files.length);
   const toPlaylists = words.plural(p.playlistChanges, playlistChanges);
   if (playlistChanges === 0) return inFiles;
   return fileChanges === 0 ? toPlaylists : words.f(p.withPlaylists, { changes: inFiles, playlists: toPlaylists });

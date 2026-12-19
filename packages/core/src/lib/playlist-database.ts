@@ -75,8 +75,9 @@ export function treeOf(root: Json): { nodes: TreeJson[]; byUuid: Map<string, Tre
   walk(root?.[TREE]);
   const byUuid = new Map<string, TreeJson>();
   for (const node of nodes) if (typeof node.meta?.uuid === "string") byUuid.set(up(node.meta.uuid), node);
-  const top = Array.isArray(root?.[TREE]) && root[TREE].length === 1 ? root[TREE][0] : undefined;
-  if (top) byUuid.set(ROOT, top);
+  // The top as `playlistDocumentFromDatabase()` takes it: one group alone, its playlists and groups counted, else no node at all.
+  const tops = (Array.isArray(root?.[TREE]) ? root[TREE] : []).filter((node: TreeJson) => ["group", "playlist"].includes(kindTag(node.meta) ?? ""));
+  if (tops.length === 1 && kindTag(tops[0].meta) === "group") byUuid.set(ROOT, tops[0]);
   return { nodes, byUuid };
 }
 

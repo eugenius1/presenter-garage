@@ -1,5 +1,5 @@
 import { applyOperationsInPlace } from "../operations";
-import { PlaylistError, type PlaylistRename, type PlaylistRequest } from "../playlist-change";
+import { PlaylistError, ROOT, type PlaylistRename, type PlaylistRequest } from "../playlist-change";
 import { nodePath } from "../playlist-database";
 import type { PlaylistKind } from "../playlist-kinds";
 import { checkName, loroNode, modelNode, playlistOnly, sameName, withName } from "./shared";
@@ -18,10 +18,11 @@ export const renamePlaylist: PlaylistKind<PlaylistRename, Request> = {
     if (request.name === node.name) throw new PlaylistError("unchanged", request);
     const siblings = (node.parent !== undefined ? ctx.now.nodes.get(node.parent)?.children : undefined) ?? [];
     if (siblings.some((uuid) => uuid !== node.uuid && sameName(ctx.now.nodes.get(uuid)?.name ?? "", request.name))) throw new PlaylistError("nameTaken", request);
-    return { kind: "renamePlaylist", playlist: node.id, from: node.name, to: request.name };
+    return { kind: "renamePlaylist", playlist: node.id, folder: node.parent ?? ROOT, from: node.name, to: request.name };
   },
 
-  touches: (change) => [change.playlist],
+  // Its folder too: the name is checked against the playlists beside it only at plan time.
+  touches: (change) => [change.playlist, change.folder],
   owns: (change) => [change.playlist],
 
   toMessage(doc, change) {

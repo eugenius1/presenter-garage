@@ -72,7 +72,8 @@ locked, and so only while it is closed, as for presentations.
   time every change is planned again on the document as it is now, and
   refused, as `stale`, if a playlist it touches no longer reads as the
   person saw it (`stillSeen()`): a change elsewhere in the document since
-  the plan is kept, not refused.
+  the plan is kept, not refused. A playlist made or renamed touches its
+  folder too, whose names its own was checked against.
 - **ProPresenter 7 refused while it runs** (`propresenterRunning()`, a look
   at the process list), and the person told to quit it; its file's bytes
   read again just before the write, as for any file. ProPresenter 22 only

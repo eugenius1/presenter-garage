@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { playlistDocumentFromDatabase } from "@presenter-garage/core/lib/database";
 import { FixError } from "@presenter-garage/core/lib/fixes";
 import { rawItems } from "@presenter-garage/core/lib/model";
-import type { PlaylistRequest } from "@presenter-garage/core/lib/playlist-change";
+import { ROOT, type PlaylistRequest } from "@presenter-garage/core/lib/playlist-change";
+import { kindTag, TREE, treeOf } from "@presenter-garage/core/lib/playlist-database";
 import { rawNode } from "@presenter-garage/core/lib/playlist-kinds/shared";
 import { planPlaylistChanges } from "@presenter-garage/core/lib/playlist-plan";
 import { workspacePlaylists } from "@presenter-garage/core/lib/__tests__/database-fixtures";
@@ -19,11 +20,12 @@ function library() {
 
 const rootOf = (doc: LoroDoc) => (doc.toJSON() as { root?: unknown }).root;
 
-function edited(requests: PlaylistRequest[]) {
-  const { doc } = library();
+/** The requests planned on `doc`, the library to start, written by a new peer and read back; `missing` the entries whose song is gone. */
+function edited(requests: PlaylistRequest[], { doc = library().doc, peer = 42n, missing = (_: any) => new Set<string>() } = {}) {
   const before = rootOf(doc);
-  const changes = planPlaylistChanges(playlistDocumentFromDatabase(before).message, requests, { location: MAC, missing: new Set() });
-  doc.setPeerId(42n);
+  const read = playlistDocumentFromDatabase(before).message;
+  const changes = planPlaylistChanges(read, requests, { location: MAC, missing: missing(read) });
+  doc.setPeerId(peer);
   const made = editPlaylists(doc, changes, {});
   // Read back from a fresh import, as the write path reads it.
   const again = new LoroDoc();
@@ -58,6 +60,23 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
     expect(rawNode(message, LATER).name).toBe("Next week");
   });
 
+  it("changes an entry's arrangement, and points a missing song's entry at another, keeping each entry's node", () => {
+    const first = edited([{ kind: "addEntry", playlist: "Later", source: { song: AMAZING, arrangement: "Short" } }]);
+    const { message } = edited([{ kind: "setArrangement", playlist: "Later", at: 0, name: "Amazing Grace", arrangement: "Long", song: AMAZING }], {
+      doc: first.doc,
+      peer: 43n,
+    });
+    const entry = rawItems(rawNode(message, LATER))[0];
+    expect(entry.presentation.arrangement_name).toBe("Long");
+    expect(entry.uuid.string).toBe(rawItems(rawNode(first.message, LATER))[0].uuid.string);
+
+    const gone = (read: any) => new Set([String(rawItems(rawNode(read, SUNDAY))[1].uuid.string).toUpperCase()]);
+    const pointed = edited([{ kind: "pointEntry", playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", song: AMAZING }], { missing: gone });
+    const now = rawItems(rawNode(pointed.message, SUNDAY))[1];
+    expect(now.presentation.document_path.local.path).toBe(AMAZING.path);
+    expect(names(pointed.message, SUNDAY)).toEqual(["Welcome", "Amazing Grace"]);
+  });
+
   it("refuses a read-back that finds anything but the plan", () => {
     const { doc } = library();
     const before = rootOf(doc);
@@ -73,5 +92,13 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
     later.data.set("name", "Changed");
     doc.commit();
     expect(() => checkPlaylistWrite(doc, before, changes, made)).toThrow(FixError);
+  });
+
+  it("takes the top as the conversion does: one group alone, never a lone playlist", () => {
+    const { root } = library();
+    const { nodes, byUuid } = treeOf(root);
+    expect(kindTag(byUuid.get(ROOT)?.meta)).toBe("group");
+    const playlist = nodes.find((node) => kindTag(node.meta) === "playlist")!;
+    expect(treeOf({ [TREE]: [playlist] }).byUuid.has(ROOT)).toBe(false);
   });
 });

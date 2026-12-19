@@ -969,6 +969,7 @@ export const fr: Dictionary = {
   playlistChange: {
     playlistChanges: ["{n} modification des listes de lecture", "{n} modifications des listes de lecture"],
     withPlaylists: "{changes}, et {playlists}",
+    write: "Écrire {what} ?",
     created: "Nouvelle liste de lecture {name} dans {where}",
     createdTop: "Nouvelle liste de lecture {name} au premier niveau",
     renamed: "Renommer la liste de lecture {where} en {name}",

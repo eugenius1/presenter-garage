@@ -72,7 +72,9 @@ export function summaryRequest(review: Review, chosen: ReadonlySet<number>) {
   const what = playlistsChosen === 0 ? counted : touched.length === 0 ? toPlaylists : f(t.playlistChange.withPlaylists, { changes: counted, playlists: toPlaylists });
   const where = libraries.length > 0 ? f(c.inLibraries, { libraries: words.list(libraries) }) : "";
   const write =
-    named.length > 2
+    named.length === 0
+      ? f(t.playlistChange.write, { what })
+      : named.length > 2
       ? f(c.writeChosenSome, { what, libraries: where, first: named[0], last: named[named.length - 1] })
       : f(c.writeChosen, { what, libraries: where, names: words.list(named) });
   return {

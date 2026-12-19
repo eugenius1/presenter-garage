@@ -4,7 +4,7 @@ import { FixError } from "../fixes";
 import { rawItems } from "../model";
 import { PlaylistError, type PlaylistRequest } from "../playlist-change";
 import { fingerprint, playlistModel } from "../playlist-model";
-import { applyPlaylistChanges, planPlaylistChanges, playlistNeeds, seenOf } from "../playlist-plan";
+import { applyPlaylistChanges, entryNames, planPlaylistChanges, playlistNeeds, seenOf } from "../playlist-plan";
 import { rawNode } from "../playlist-kinds/shared";
 import { AMAZING, document, FOLDER, LATER, MAC, SUNDAY } from "./playlist-fixtures";
 
@@ -103,5 +103,20 @@ describe("playlist changes in a .pro workspace", () => {
     expect(names(doc, LATER)).toEqual(["Notes"]);
     expect(names(doc, SUNDAY)).toEqual(["Welcome"]);
     expect(fingerprint(playlistModel(doc), FOLDER)).toBe(fingerprint(playlistModel(elsewhere), FOLDER));
+  });
+
+  it("refuses a rename once a playlist beside it took the name", () => {
+    const bytes = document();
+    const changes = plan(bytes, [{ kind: "renamePlaylist", playlist: "Later", name: "Next week" }]);
+    const seen = seenOf(playlistModel(decodeDocument(bytes, "presentation")), changes, hash);
+    const meanwhile = decodeDocument(bytes, "presentation");
+    rawNode(meanwhile, FOLDER).name = "Next week";
+    expect(() => applyPlaylistChanges(encodeDocument(meanwhile), changes, seen, hash)).toThrow(FixError);
+  });
+
+  it("names a media entry by a file name holding a plain %", () => {
+    const item = { cue: { actions: [{ media: { element: { url: { local: { path: "Movies/50% off.mov" } } } } }] } };
+    expect(entryNames(item)).toEqual(["50% off.mov"]);
+    expect(entryNames({ cue: { actions: [{ media: { element: { url: { absolute_string: "file:///Movies/Hymne%20%231.mov" } } } }] } })).toEqual(["Hymne #1.mov"]);
   });
 });

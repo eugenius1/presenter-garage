@@ -28,8 +28,17 @@ export interface PlaylistPlanInput {
 export function entryNames(item: any): string[] {
   const action = item?.cue?.actions?.[0];
   const url: string = action?.media?.element?.url?.absolute_string ?? action?.media?.element?.url?.local?.path ?? "";
-  const file = url ? decodeURIComponent(url.split(/[\\/]/).pop() ?? "") : "";
+  const file = decoded(url.split(/[\\/]/).pop() ?? "");
   return [item?.name, item?.cue?.name, action?.name, file].filter((n): n is string => typeof n === "string" && n !== "");
+}
+
+/** A name with its URL escapes undone, or as it is where they do not parse: a local path may hold a plain `%`. */
+function decoded(name: string): string {
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
 }
 
 /** Every node's ` / ` path, the top node's own name left out, as `read_playlists` gives it. */

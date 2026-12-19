@@ -39,10 +39,10 @@ export interface CommitOptions {
   timestamp?: boolean;
 }
 
-/** The commit the write path makes, at plan time as when it writes. */
 /** What `editDocument()` makes: a presentation's whole edit, or a playlist change's values and ops alone. */
 export type LoroEdit = Pick<DatabaseEdit, "boxes" | "values" | "ops">;
 
+/** The commit the write path makes, at plan time as when it writes. */
 export const COMMIT: CommitOptions = { message: "Presenter Garage: slide edits", timestamp: true };
 
 const isCopy = (op: StructureOp) => op.op === "copyMap" || op.op === "copyNode";

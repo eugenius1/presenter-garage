@@ -969,6 +969,8 @@ export const en = {
   playlistChange: {
     playlistChanges: ["{n} change to the playlists", "{n} changes to the playlists"],
     withPlaylists: "{changes}, and {playlists}",
+    // The review's confirmation when only the playlists are written: no presentation to name.
+    write: "Write {what}?",
     created: "New playlist {name} in {where}",
     createdTop: "New playlist {name} at the top level",
     renamed: "Rename playlist {where} to {name}",

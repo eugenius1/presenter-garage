@@ -37,6 +37,8 @@ export interface PlaylistCreate {
 export interface PlaylistRename {
   kind: "renamePlaylist";
   playlist: string;
+  /** The folder holding it, by uuid, or `ROOT`: touched too, so a playlist named the same there since makes the change stale. */
+  folder: string;
   from: string;
   to: string;
 }
