@@ -4,7 +4,7 @@ import { lineMarks } from "@presenter-garage/core/lib/word-diff";
 import { PAGE_CONTEXT_SLIDES, type PlannedFile } from "@presenter-garage/node/edits";
 import { needNewPlan, writtenIn, type Review } from "@presenter-garage/node/review";
 import type { ReviewData, ViewChange, ViewFile } from "@presenter-garage/core/lib/review-data";
-import { destinations, shownChanges, writingTo } from "./wording";
+import { destinations, shownChanges, writingTo, writtenFiles } from "./wording";
 
 /**
  * A review as its page draws it: every change, each among the slides around
@@ -46,8 +46,13 @@ export function reviewData(review: Review, { portable = false } = {}): ReviewDat
   const radius = review.plan.shown?.contextSlides ?? PAGE_CONTEXT_SLIDES;
   return {
     files: review.plan.files.map((file) => viewFile(file, radius)),
+    ...(review.plan.playlists && { playlists: { changes: review.plan.playlists.changes.map(({ view }) => view) } }),
     // Said on the page as in the form: where the client cannot ask, the page is all the person sees before a write.
-    writing: { to: destinations(review.plan.files, review, { portable }), ...writingTo(review.plan.files) },
+    writing: {
+      to: destinations(writtenFiles(review.plan), review, { portable }),
+      ...writingTo(writtenFiles(review.plan)),
+      ...(review.plan.playlists && { playlists: true }),
+    },
     choices: review.choices.changes,
     written: [...writtenIn(review)],
     needNewPlan: needNewPlan(review),

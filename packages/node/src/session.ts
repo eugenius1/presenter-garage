@@ -7,7 +7,7 @@ import { databaseAt, defaultWorkspace, folderWorkspaces, realRoots, registeredAt
 import { defaultBackupDir, openBackupDir } from "./write";
 import { olderActive, type RecordedWorkspace } from "./recorded-workspaces";
 import { describeFolder, type OpenFolder } from "./folder-reads";
-import { PlanStore, type Plan, type PlannedFile, type PlanShown } from "./plans";
+import { PlanStore, type Plan, type PlannedFile, type PlannedPlaylists, type PlanShown } from "./plans";
 import { planChosenFixes } from "./planning";
 import { applyPlan, counted, type AppliedFile } from "./apply";
 
@@ -449,8 +449,8 @@ export class WorkspaceSession {
   }
 
   /** Keep a plan made in `made`, for `take()` to hand back once. */
-  keep(made: KeptIn, files: PlannedFile[], shown?: PlanShown): Plan {
-    const plan = this.plans.add(files, shown);
+  keep(made: KeptIn, files: PlannedFile[], shown?: PlanShown, playlists?: PlannedPlaylists): Plan {
+    const plan = this.plans.add(files, shown, Date.now(), playlists);
     this.madeIn.set(plan.id, { root: made.root, name: made.name, backupDir: made.backupDir });
     while (this.madeIn.size > MAX_REMEMBERED_PLANS) this.madeIn.delete(this.madeIn.keys().next().value!);
     return plan;

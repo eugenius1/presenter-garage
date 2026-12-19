@@ -96,7 +96,8 @@ const holdsDouble = (v: Json): boolean => !!v && typeof v === "object" && (DOUBL
  */
 function fill(map: LoroMap, value: Record<string, Json>, doubles: Doubles): void {
   for (const [key, v] of Object.entries(value)) {
-    if (key === "cue_group_placements" && Array.isArray(v)) {
+    // A presentation's groups and slides, and a playlist library's playlists and entries: each a tree.
+    if ((key === "cue_group_placements" || key === "playlists") && Array.isArray(v)) {
       const tree = map.setContainer(key, new LoroTree());
       tree.enableFractionalIndex(0);
       fillTree(tree, v, doubles);
@@ -254,6 +255,11 @@ export function putConfiguration(root: string, kind: "Groups" | "Macros", json: 
 /** Store a theme as `Themes/<name>/Theme`, as ProPresenter keeps one. Returns its id. */
 export function putTheme(root: string, name: string, json: Json): Uint8Array {
   return putStream(root, "Theme", `${name}/Theme`, json, { lastShared: null, absenceReason: 2 });
+}
+
+/** Store the presentation playlists, as ProPresenter keeps them: no path of their own. Returns their id. */
+export function putPlaylistLibrary(root: string, json: Json, { lastShared = null as Uint8Array | "synced" | null } = {}): Uint8Array {
+  return putStream(root, "PlaylistLibrary", null, json, { lastShared, absenceReason: lastShared === null ? 2 : null });
 }
 
 function putStream(

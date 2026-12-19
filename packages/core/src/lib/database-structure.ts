@@ -34,7 +34,7 @@ export interface ValueEdit {
   /** From the document's `root` to the map. */
   path: LoroKey[];
   key: string;
-  value: string | number | boolean | null | Rgba;
+  value: string | number | boolean | null | Rgba | Record<string, unknown>;
 }
 
 export const CHANNELS = ["red", "green", "blue", "alpha"] as const;
@@ -55,10 +55,13 @@ export const CHANNELS = ["red", "green", "blue", "alpha"] as const;
  * guard 4 reads the kinds back there too (`checkCopies()`).
  */
 export type StructureOp =
-  /** Put tree node `node` in node `parent`'s children, before node `before` or after the last. */
-  | { op: "moveNode"; node: string; parent: string; before?: string }
+  /**
+   * Put tree node `node` in node `parent`'s children, before node `before` or after the last. In the tree at `tree`, from
+   * the document's `root`: a presentation's groups and slides (`cue_group_placements`) when unset, or the playlists.
+   */
+  | { op: "moveNode"; node: string; parent: string; before?: string; tree?: string }
   /** Take a node out of the tree; only ever one with no children. */
-  | { op: "deleteNode"; node: string }
+  | { op: "deleteNode"; node: string; tree?: string }
   | { op: "deleteEntry"; path: LoroKey[]; key: string }
   /**
    * Take every item naming `uuid` out of the list under `key` in the map at
@@ -85,9 +88,10 @@ export type StructureOp =
    * A copy of tree node `node`'s map, renamed as `copyMap` renames, as a new
    * node among node `parent`'s children: before node `before`, after node
    * `after`, or after the last. Its id is Loro's to give; `newNodeId()` is
-   * what it is compared as.
+   * what it is compared as. `sets` are made in the copy as `copyMap`'s are: a playlist's new entry, copied from one of
+   * the same kind, made to hold what it plays.
    */
-  | { op: "copyNode"; node: string; parent: string; before?: string; after?: string; renames: [string, string][] }
+  | { op: "copyNode"; node: string; parent: string; before?: string; after?: string; renames: [string, string][]; tree?: string; sets?: CopySet[] }
   /**
    * Take every item out of the list under `key` in the map at `path`, a
    * container holding `count` items: a slide's elements, before a style's
@@ -143,7 +147,7 @@ export interface CopySet {
   path: LoroKey[];
   key: string;
   /** A plain value; a new slide's RTF is bytes, and its ranges plain objects as ProPresenter keeps them. */
-  value: string | boolean | null | Uint8Array | Record<string, unknown>;
+  value: string | number | boolean | null | Uint8Array | Record<string, unknown>;
 }
 
 /** A copy of a value, every string in it that names an old uuid of `renames` naming its new one, in the old one's case. */

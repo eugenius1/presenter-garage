@@ -23,9 +23,12 @@ import { connect, heldToShape } from "./connect";
  * and the sentence saying what refuses a rename: tools from 39,000, and
  * plan_edits from 12,000. Moving presentations to another library (#163)
  * added list_libraries, for a library that exists to be named, and a
- * sentence and an entry in plan_edits: tools from 41,000.
+ * sentence and an entry in plan_edits: tools from 41,000. Changing the
+ * presentation playlists (#90) added `playlists` to plan_edits, seven lists
+ * of one kind of change each, their fields said once, and a sentence:
+ * tools from 42,000, and plan_edits from 13,000.
  */
-const BUDGET = { tools: 42_000, instructions: 3_000, planEdits: 13_000 };
+const BUDGET = { tools: 44_000, instructions: 3_000, planEdits: 15_500 };
 
 /** Said word for word where the model is told to plan, so no rewording can drop the person from it. */
 const NEXT_FORM = "Then call apply_edits with the planId: the person is asked there, by their app, to confirm.";
@@ -99,8 +102,8 @@ describe("plan_edits' schema", () => {
   const schema = () => tool("plan_edits").inputSchema as Schema;
   const perFile = () => schema().properties!.files.items!.properties!;
 
-  it("takes every change under its file in `files`, beside only what spans files or says how to ask", () => {
-    expect(Object.keys(schema().properties!).sort()).toEqual(["contextSlides", "files", "lang", "markDuplicates", "renameGroupsNamed", "review"]);
+  it("takes every change under its file in `files`, beside only what spans files, the playlists, or says how to ask", () => {
+    expect(Object.keys(schema().properties!).sort()).toEqual(["contextSlides", "files", "lang", "markDuplicates", "playlists", "renameGroupsNamed", "review"]);
   });
 
   it("gives no change a `path` of its own: the file's is said once", () => {

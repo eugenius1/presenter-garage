@@ -1,6 +1,7 @@
 import { createI18n } from "@presenter-garage/core/i18n/core";
 import { isLine } from "@presenter-garage/core/lib/edit";
 import { z } from "zod";
+import { playlistsView } from "../playlist-planning";
 import { planView, type AppliedFile } from "../edits";
 import { changeNumbers, chosenNow, needNewPlan, readReview, writtenIn, type Review } from "../review";
 import { UserError } from "../workspace";
@@ -42,7 +43,7 @@ export function reviewSummary(review: Review) {
   return {
     review: review.folder,
     presentations: review.plan.files.length,
-    changes: { lines, structural },
+    changes: { lines, structural, ...(review.plan.playlists && { playlists: review.plan.playlists.changes.length }) },
     chosen: chosenNow(review).size,
     written: writtenIn(review).size,
     /** Whether the page has ever shown it to the person; nothing is applied until it has. */
@@ -56,11 +57,15 @@ export function reviewSummary(review: Review) {
  * was left ticked.
  */
 function described(review: Review, wanted: ReadonlySet<number>) {
-  return planView(review.plan, review.root, "again").flatMap((file) =>
-    [...(file.lines ?? []), ...(file.changes ?? [])]
-      .filter(({ n }) => wanted.has(n))
-      .map((change) => ({ path: file.path, ...change, ticked: review.choices.changes[change.n]?.ticked === true }))
-  );
+  const ticked = (n: number) => review.choices.changes[n]?.ticked === true;
+  const playlists = review.plan.playlists;
+  return [
+    ...planView(review.plan, review.root, "again").flatMap((file) =>
+      [...(file.lines ?? []), ...(file.changes ?? [])].filter(({ n }) => wanted.has(n)).map((change) => ({ path: file.path, ...change, ticked: ticked(change.n) }))
+    ),
+    // A playlist change as plan_edits answered it, with the document it is in.
+    ...(playlistsView(review.plan) ?? []).filter(({ n }) => wanted.has(n)).map((change) => ({ path: inRoot(review.root, playlists!.path), ...change, ticked: ticked(change.n) })),
+  ];
 }
 
 /** Every change the person left a note on, said briefly, with whether it was left ticked. */

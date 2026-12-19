@@ -2,6 +2,7 @@ import type { FileRefusal } from "./outcomes";
 import type { ChangesShown, ShownChange } from "./change-view";
 import type { Destination } from "./change-words";
 import type { Marked } from "./word-diff";
+import type { PlaylistChangeView } from "./playlist-view";
 
 /**
  * What a review page is sent, or its read-only snapshot holds: every
@@ -55,7 +56,9 @@ export interface ReviewData {
    * root; whether a Cloud workspace is written, and a database, which
    * ProPresenter must be quit for.
    */
-  writing: { to: Destination[]; cloud: boolean; database: boolean };
+  writing: { to: Destination[]; cloud: boolean; database: boolean; playlists?: boolean };
+  /** The plan's changes to ProPresenter's playlists, each said by `playlistWords()` in the page's language. */
+  playlists?: { changes: PlaylistChangeView[] };
   choices: Record<string, Choice>;
   /** Changes an apply wrote. */
   written: number[];

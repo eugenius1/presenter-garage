@@ -1,0 +1,114 @@
+import { messageType, type RawDoc } from "../decode";
+import { FixError } from "../fixes";
+import { rawItems, walkNodes } from "../model";
+import { hasLineControl } from "../rtf-edit";
+import { linkedAbove, ownFields, type ModelEntry, type ModelNode, type PlaylistModel } from "../playlist-model";
+import { encodeEntry, PlaylistError, ROOT, type PlannedEntry, type PlaylistRequest, type SongRef } from "../playlist-change";
+import { presentationEntry, type ShowLocation } from "../playlists";
+import type { PlaylistLoroContext, TreeJson } from "../playlist-database";
+
+/** What the playlist kinds share: finding what a change names, and checking what a request asks for. */
+
+const Playlist = messageType("rv.data.Playlist");
+
+export const up = (uuid: string) => uuid.toUpperCase();
+
+/** Two names alike as a person reads them: case and how accents are composed aside. */
+export const sameName = (a: string, b: string) => a.normalize("NFC").toLowerCase() === b.normalize("NFC").toLowerCase();
+
+/** A name a playlist or a header can have: some text, on one line. */
+export function checkName(name: string, request: PlaylistRequest): void {
+  if (name.trim() === "" || hasLineControl(name) || /[\r\n]/.test(name)) throw new PlaylistError("badName", request);
+}
+
+/** A node that holds entries, or nothing yet: not a folder. */
+export function playlistOnly(node: ModelNode, model: PlaylistModel, request: PlaylistRequest): ModelNode {
+  if (node.children || node.uuid === ROOT) throw new PlaylistError("notAPlaylist", request);
+  if (linkedAbove(model, node.uuid)) throw new PlaylistError("linked", request);
+  return node;
+}
+
+/** A playlist's own fields with another name. */
+export function withName(own: string, name: string): string {
+  return ownFields(Playlist.fromObject({ ...JSON.parse(own), name }));
+}
+
+/** A playlist node of a decoded document by uuid, any case; the top node for `ROOT`. */
+export function rawNode(doc: RawDoc, uuid: string): any {
+  const top = (doc as any).root_node;
+  if (uuid === ROOT) return top;
+  const node = walkNodes(top).find((n: any) => typeof n.uuid?.string === "string" && up(n.uuid.string) === up(uuid));
+  if (!node) throw new FixError("stale");
+  return node;
+}
+
+/** An entry's place in a decoded playlist, by uuid, any case; -1 for none. */
+export const placeIn = (playlist: any, uuid: string): number => rawItems(playlist).findIndex((item: any) => typeof item.uuid?.string === "string" && up(item.uuid.string) === up(uuid));
+
+/** A model's node by uuid, any case, or a refusal as stale. */
+export function modelNode(model: PlaylistModel, uuid: string): ModelNode {
+  const node = model.nodes.get(uuid === ROOT ? ROOT : up(uuid));
+  if (!node) throw new FixError("stale");
+  return node;
+}
+
+/** Put an entry in a model's playlist, before another or at its end. */
+export function insertInModel(playlist: ModelNode, entry: ModelEntry, before: string | undefined): void {
+  const items = (playlist.items ??= []);
+  const at = before === undefined ? items.length : items.findIndex((item) => item.uuid === up(before));
+  if (at < 0) throw new FixError("stale");
+  items.splice(at, 0, entry);
+}
+
+/** Take an entry out of a model's playlist. */
+export function takeFromModel(playlist: ModelNode, uuid: string): ModelEntry {
+  const at = (playlist.items ?? []).findIndex((item) => item.uuid === up(uuid));
+  if (at < 0) throw new FixError("stale");
+  return playlist.items!.splice(at, 1)[0];
+}
+
+/** A node of the document's tree by uuid, or a refusal: the document no longer holds what the change names. */
+export function loroNode(at: PlaylistLoroContext, uuid: string): TreeJson {
+  const node = at.node(uuid);
+  if (!node) throw new FixError("documentShape");
+  return node;
+}
+
+/** An entry as a plan carries it, said for a person beside its bytes. */
+export function plannedEntry(item: any, kind: PlannedEntry["kind"], song?: SongRef, arrangement?: string): PlannedEntry {
+  return { kind, name: String(item.name ?? ""), ...(song ? { song: song.file } : {}), ...(arrangement !== undefined ? { arrangement } : {}), bytes: encodeEntry(item) };
+}
+
+/** A song's arrangement by name, exactly, else alike as a person reads it; refused when the song has none of that name. */
+export function arrangementOf(song: SongRef, name: string, request: PlaylistRequest): { uuid: string; name: string } {
+  const found = song.arrangements.find((a) => a.name === name) ?? song.arrangements.find((a) => sameName(a.name, name));
+  if (!found) throw new PlaylistError("noArrangement", request);
+  return found;
+}
+
+/**
+ * An entry that plays a song, written as ProPresenter writes one (both its
+ * paths, `presentationEntry()`), playing the arrangement named or, with
+ * none, the song's own. Refused where ProPresenter's folder is not known:
+ * the entry's absolute path would be a guess.
+ */
+export function songEntry(song: SongRef, arrangement: string | undefined, location: ShowLocation | undefined, request: PlaylistRequest): { item: any; arrangement?: string } {
+  if (!location) throw new PlaylistError("noLocation", request);
+  const item: any = presentationEntry({ path: song.path, location });
+  if (arrangement === undefined) return { item };
+  const chosen = arrangementOf(song, arrangement, request);
+  item.presentation.arrangement = { string: chosen.uuid };
+  item.presentation.arrangement_name = chosen.name;
+  return { item, arrangement: chosen.name };
+}
+
+/** What an entry plays, for a person: a song, a header, or media. */
+export function entryKind(item: any): PlannedEntry["kind"] | undefined {
+  if (item?.presentation) return "presentation";
+  if (item?.header) return "header";
+  if (item?.cue) return "media";
+  return undefined;
+}
+
+/** Where a new or moved node goes in the document's tree: before the node of an entry, or at its playlist's end. */
+export const beforeNode = (at: PlaylistLoroContext, before: string | undefined): string | undefined => (before === undefined ? undefined : loroNode(at, before).id);

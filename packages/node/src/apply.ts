@@ -10,6 +10,7 @@ import { stageDatabaseEdits, type StagedDatabaseWrite } from "./database-write";
 import { backUpReplacements, backupFailed, openBackupDir, replaceBackedUp, sha256, type Replacement } from "./write";
 import { pathAfter } from "./path-change";
 import { keptStill, playedNow, quoted } from "./renames";
+import { playlistOutcome, playlistReplacement, tickedPlaylistChanges } from "./playlist-write";
 
 /**
  * Applying a plan: the only step that writes, and only the changes the
@@ -120,17 +121,29 @@ async function applyPlanNow(
 
   const inDatabases: AppliedFile[] = [];
   const staged: { write: StagedDatabaseWrite; files: AppliedFile[] }[] = [];
+  // The playlist changes left ticked, written with the database they are in or beside the `.pro` files.
+  const playlists = plan.playlists;
+  const playlistChanges = playlists && tickedPlaylistChanges(playlists, ticked);
+  const playlistFile = playlists && playlistOutcome(playlists, playlists.changes.filter(({ n }) => ticked.has(n)).length);
+  if (playlistFile && playlistChanges?.refused) playlistFile.reason = playlistChanges.refused;
+  else if (playlistFile && playlistChanges!.changes.length === 0) playlistFile.reason = "unchanged";
+  const playlistsIn = playlists?.database && !playlistFile!.reason ? playlists.database.root : undefined;
+  /** The playlist document's outcome, wherever it is: said last, after the presentations'. */
+  const playlistFiles = playlistFile ? [playlistFile] : [];
   try {
     const byDatabase = groupBy(
       plan.files.filter((file) => file.database),
       (file) => file.database!.root
     );
+    if (playlistsIn !== undefined && !byDatabase.has(playlistsIn)) byDatabase.set(playlistsIn, []);
     for (const [root, group] of byDatabase) {
       const chosen = group.map((file) => tickedEdits(file, ticked));
       const files: AppliedFile[] = group.map((file, i) => ({ path: file.path, name: file.name, ...counted(chosen[i]), written: false }));
+      const withPlaylists = root === playlistsIn;
+      if (withPlaylists) files.push(playlistFile!);
       inDatabases.push(...files);
       // Nothing ticked here: nothing to back up, so no backup folder is needed to say so.
-      if (chosen.every((edits) => edits.length === 0)) {
+      if (chosen.every((edits) => edits.length === 0) && !withPlaylists) {
         for (const file of files) file.reason = "unchanged";
         continue;
       }
@@ -141,13 +154,27 @@ async function applyPlanNow(
         database,
         roots,
         await openBackups(),
-        group.map((file, i) => ({
-          path: file.path,
-          documentId: file.database!.documentId,
-          sha256: file.sha256,
-          cloud: file.database!.cloud === true,
-          edits: chosen[i],
-        }))
+        [
+          ...group.map((file, i) => ({
+            path: file.path,
+            documentId: file.database!.documentId,
+            sha256: file.sha256,
+            cloud: file.database!.cloud === true,
+            edits: chosen[i],
+          })),
+          ...(withPlaylists
+            ? [
+                {
+                  path: playlists!.path,
+                  documentId: playlists!.database!.documentId,
+                  sha256: playlists!.sha256,
+                  cloud: playlists!.database!.cloud === true,
+                  edits: [],
+                  playlists: { changes: playlistChanges!.changes, seen: playlists!.seen },
+                },
+              ]
+            : []),
+        ]
       );
       staged.push({ write, files });
     }
@@ -192,6 +219,12 @@ async function applyPlanNow(
       const moveOnly = edits.length === 1 && edits[0].kind === "movePresentation";
       written.push({ path: p, original: originals.get(p)!, updated: moveOnly ? originals.get(p)! : bytes!, ...(to !== undefined && { to }), ...(kept && { keep: kept }) });
     }
+    // A folder of `.pro` files' playlists: one more file of the run, checked now and backed up with the rest.
+    if (playlists && !playlists.database && !playlistFile!.reason) {
+      const replacement = await playlistReplacement(playlists, playlistChanges!.changes, playlistFile!);
+      onDiskFiles.push(playlistFile!);
+      if (replacement) written.push(replacement);
+    }
     const replacements = await notPlayed(roots, written, onDiskFiles);
     const backedUp = replacements.length > 0 ? await backUpReplacements(roots, await openBackups(), replacements) : undefined;
     /** These files' outcomes from the writer's, matched by path. */
@@ -204,7 +237,7 @@ async function applyPlanNow(
 
     const folders = [...staged.map(({ write }) => write.backupFolder), backedUp?.backupFolder].filter((f): f is string => !!f);
     const backupFolder = folders[0];
-    const everyFile = () => [...inDatabases, ...onDiskFiles];
+    const everyFile = () => [...new Set([...inDatabases, ...onDiskFiles, ...playlistFiles])];
     for (const { write, files } of staged) record(files, write.outcomes);
 
     // Why a backup could not be made, wherever one could not.

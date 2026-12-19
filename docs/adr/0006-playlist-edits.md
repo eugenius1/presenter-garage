@@ -1,0 +1,103 @@
+# 6. Change presentation playlists through the same guarded write
+
+Date: 2026-12-19
+
+## Context
+
+Issue #90: make and change ProPresenter's presentation playlists through the
+MCP server -- a playlist made or renamed, an entry added (a song, with an
+arrangement or its own, a header, or a media bin entry copied whole),
+removed, moved within or between playlists, its arrangement changed, or a
+missing song's entry pointed at a song.
+
+The playlists are one document per workspace, beside the presentations, not
+one of them. In ProPresenter 7 it is `Playlists/Library`, an
+`rv.data.PlaylistDocument`; in ProPresenter 22 the `PlaylistLibrary` row of
+the store, a Loro document whose `playlists` is a tree: a node a folder
+(`group`), a playlist or an entry (`item`), its `Kind` the oneof. Every
+write so far went through edit kinds on a presentation (ADR 0002), its
+footprint (ADR 0003) and `applyPlan()`; none of that names a playlist.
+
+ProPresenter 7 keeps the playlists in memory while it runs and saves them
+over the file, at the latest when it quits: a change written under a running
+ProPresenter 7 is lost. ProPresenter 22 is written only with the store
+locked, and so only while it is closed, as for presentations.
+
+## Decision
+
+- **A registry of playlist kinds beside the edit kinds**, one module a kind
+  in `packages/core/src/lib/playlist-kinds/`, the registry in
+  `playlist-kinds.ts`: `resolve()` makes a request a change, naming every
+  playlist and entry by uuid, against the document as read and as the
+  changes before it leave it; `touches()` the playlists the person sees it
+  change; `owns()` the nodes it makes, takes away or changes the fields
+  of; `toMessage()` the change on a `.pro` document, through
+  `operations.ts` where it already had one; `expect()` the change on a
+  model of the tree every read-back compares with; `toLoro()` the change in
+  a ProPresenter 22 document's own terms. Planning is `planPlaylistChanges()`
+  in `playlist-plan.ts`; writing, `applyPlaylistChanges()` there for a
+  `.pro` document and `editPlaylists()` in `packages/node/src/playlist-loro.ts`
+  for a database.
+- **`plan_edits` takes `playlists`** beside `files`, one list a kind, and
+  `apply_edits` writes them, in the form or from a review page: no new
+  tool. A plan holds them as `Plan.playlists`, numbered after the
+  presentations' changes, one tick box each, each said by
+  `playlistWords()` with its playlist as it is and as it would be
+  (`viewPlaylistChanges()`). A plan may hold both; never a playlist change
+  with a presentation renamed or moved (#176 and #177 will update the
+  entries a rename or move leaves behind).
+- **Named by what the person read.** A playlist by its uuid from
+  `read_playlists`, or its ` / ` path, refused where the path is two
+  playlists'; an entry by its place and the name it had there, refused when
+  they no longer agree; an arrangement by name, checked against the song's.
+  The plan keeps uuids alone.
+- **Written only through `applyPlan()`**, with the four guards:
+  1. The fidelity gate on the `.pro` document as read at apply time, and
+     again on what it would write; in a database, `gate()` on the row
+     inside the lock, `syncedWithCloud()` for a Cloud workspace's, and the
+     changes made first on a copy in memory (`rehearsePlaylists()`).
+  2. The document backed up with the run's presentations, before any of
+     them changes: a `.pro` folder's by `backUpReplacements()`, a
+     database's row by `stageDatabaseEdits()` (snapshot, columns, and the
+     converted document).
+  3. One tick box a change. One that needs another (an entry added to a
+     playlist the plan makes) is refused, as `needsChange`, when that one
+     is left unticked (`tickedPlaylistChanges()`).
+  4. The whole document read back (`checkPlaylistDocument()`): every
+     playlist, folder and entry of the tree equal to the model as read
+     with exactly the ticked changes, a new uuid only where a change made
+     one; in a database also every value set (`checkValues()`) and every
+     copy (`checkCopies()`).
+- **Stale by the playlists it touches, not by the whole file.** At apply
+  time every change is planned again on the document as it is now, and
+  refused, as `stale`, if a playlist it touches no longer reads as the
+  person saw it (`stillSeen()`): a change elsewhere in the document since
+  the plan is kept, not refused.
+- **ProPresenter 7 refused while it runs** (`propresenterRunning()`, a look
+  at the process list), and the person told to quit it; its file's bytes
+  read again just before the write, as for any file. ProPresenter 22 only
+  under the store's exclusive lock, never a process check.
+- **In ProPresenter 22, nothing new from nothing.** A new playlist or entry
+  is a copy of a node of its kind the document already holds, every uuid it
+  owns renewed, its own fields set, through Loro's JSON form; refused where
+  the document holds none of that kind. A move is a tree move, a removal a
+  node deleted. The expanded-folders row (`scope = 1`) is left alone.
+- **A song entry only for a song in the workspace's libraries**, written as
+  ProPresenter writes one: its path inside the ProPresenter folder and the
+  absolute path, the folder worked out from where its playlists were found;
+  refused where it cannot be.
+
+## Consequences
+
+- A new kind of playlist change is a module, a key in the registry, its
+  words in `playlist-words.ts` and `playlistChange` in both languages, and
+  a list in `plan_edits`; `.agents/skills/add-edit-kind/SKILL.md` says what.
+- The web and desktop apps do not offer playlist changes; their surfaces
+  would each keep the four guards in their own form.
+- Not yet watched in ProPresenter, and so guessed: a new ProPresenter 7
+  playlist written with no `type`; ProPresenter 22 copies of a node of the
+  same kind with fields the copy does not set removed, and a media entry
+  copied from a `cue` item; uuids lower-cased in ProPresenter 22; the folder
+  location from where `Playlists/Library` was found and the platform this
+  runs on; ProPresenter 7 picking up the new file at launch. Each is an item
+  of the `propresenter-check` issue.

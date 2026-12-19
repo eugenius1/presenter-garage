@@ -11,7 +11,8 @@ import { openInBrowser } from "./loopback";
 import { reviewHost } from "./review-server";
 import { nextAfter, showPage } from "./show-page";
 import { wordsFor } from "@presenter-garage/core/lib/change-words";
-import { beforeWriting, osLanguage, presentationsNamed } from "./wording";
+import { beforeWriting, osLanguage, presentationsNamed, writtenFiles } from "./wording";
+import { everyChange } from "@presenter-garage/node/edits";
 
 /**
  * Choosing slide edits on a review page rather than in a form: the page
@@ -61,8 +62,14 @@ export function summaryRequest(review: Review, chosen: ReadonlySet<number>) {
   const openFiles = review.plan.files.filter((file) => file.edits.some(({ n }) => !shut.has(n)));
   const touched = review.plan.files.filter((f) => f.edits.some(({ n }) => chosen.has(n)));
   const { libraries, names: named } = presentationsNamed(review.root, touched);
-  const { to, cloud, closed } = beforeWriting(touched, review, lang);
-  const what = words.chosenIn({ chosen: chosen.size, changes: open, chosenPresentations: touched.length, presentations: openFiles.length });
+  // The playlists' changes chosen, said after the presentations': the playlist document is no presentation to name.
+  const playlists = review.plan.playlists;
+  const playlistsChosen = playlists?.changes.filter(({ n }) => chosen.has(n)).length ?? 0;
+  const writtenTo = writtenFiles({ files: touched, playlists: playlistsChosen > 0 ? playlists : undefined });
+  const { to, cloud, closed } = beforeWriting(writtenTo, review, lang, playlistsChosen > 0);
+  const counted = words.chosenIn({ chosen: chosen.size - playlistsChosen, changes: open - (playlists?.changes.filter(({ n }) => !shut.has(n)).length ?? 0), chosenPresentations: touched.length, presentations: openFiles.length });
+  const toPlaylists = plural(t.playlistChange.playlistChanges, playlistsChosen);
+  const what = playlistsChosen === 0 ? counted : touched.length === 0 ? toPlaylists : f(t.playlistChange.withPlaylists, { changes: counted, playlists: toPlaylists });
   const where = libraries.length > 0 ? f(c.inLibraries, { libraries: words.list(libraries) }) : "";
   const write =
     named.length > 2
@@ -163,11 +170,10 @@ export function reviewSurface(server: McpServer, session: WorkspaceSession, opti
 
       const run = await session.apply(made, review.plan, chosen, signal);
       // Each change of a file that was written, so a later apply never writes it again.
-      const byPath = new Map(review.plan.files.map((file) => [file.path, file]));
-      const written = run.files
-        .filter((file) => file.written)
-        .flatMap((file) => byPath.get(file.path)!.edits.map(({ n }) => n))
-        .filter((n) => chosen.has(n));
+      const writtenPaths = new Set(run.files.filter((file) => file.written).map((file) => file.path));
+      const written = everyChange(review.plan)
+        .filter(({ n, path: p }) => writtenPaths.has(p) && chosen.has(n))
+        .map(({ n }) => n);
       let unrecorded: string | undefined;
       try {
         await recordRun(review.folder, reviewsDir, { at: new Date().toISOString(), written, files: run.files });

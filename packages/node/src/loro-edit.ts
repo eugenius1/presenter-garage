@@ -40,6 +40,9 @@ export interface CommitOptions {
 }
 
 /** The commit the write path makes, at plan time as when it writes. */
+/** What `editDocument()` makes: a presentation's whole edit, or a playlist change's values and ops alone. */
+export type LoroEdit = Pick<DatabaseEdit, "boxes" | "values" | "ops">;
+
 export const COMMIT: CommitOptions = { message: "Presenter Garage: slide edits", timestamp: true };
 
 const isCopy = (op: StructureOp) => op.op === "copyMap" || op.op === "copyNode";
@@ -66,7 +69,7 @@ const throughJson = (op: StructureOp) => isCopy(op) || op.op === "put";
  * set, a box's new RTF and each byte string a copy holds, are set after it
  * by the same peer.
  */
-export function editDocument(doc: LoroDoc, edit: DatabaseEdit, commit: CommitOptions = {}): void {
+export function editDocument(doc: LoroDoc, edit: LoroEdit, commit: CommitOptions = {}): void {
   doc.setRecordTimestamp(commit.timestamp ?? false);
   scoped(() => (edit.ops.some(throughJson) ? copyThroughJson(doc, edit, commit) : makeEdit(doc, edit)));
   doc.commit({ message: commit.message });
@@ -87,7 +90,7 @@ interface Copying {
 }
 
 /** The edit, made in order; with `copying`, a box's bytes left for later and copies made. */
-function makeEdit(doc: LoroDoc, { boxes, values, ops }: DatabaseEdit, copying?: Copying): void {
+function makeEdit(doc: LoroDoc, { boxes, values, ops }: LoroEdit, copying?: Copying): void {
   for (const { path, key, value } of values) setValue(containerAt(doc, path), key, value);
   for (const box of boxes) {
     const text = containerAt(doc, box.path);
@@ -116,7 +119,7 @@ function makeEdit(doc: LoroDoc, { boxes, values, ops }: DatabaseEdit, copying?: 
  * from, and imported into the document; then the bytes. Throws
  * `FixError("newContainer")` for a copy that cannot be made so.
  */
-function copyThroughJson(doc: LoroDoc, edit: DatabaseEdit, commit: CommitOptions): void {
+function copyThroughJson(doc: LoroDoc, edit: LoroEdit, commit: CommitOptions): void {
   // What the copies copy: the document as the values and boxes leave it,
   // since a slide copied keeps a line edited on it in the same plan.
   const source = doc.fork();
@@ -279,7 +282,7 @@ function mapAt(doc: LoroDoc, path: readonly LoroKey[], uuid: string | undefined)
  */
 function originalOf(doc: LoroDoc, op: CopyOp, edited = false): LoroMap | undefined {
   if (op.op === "copyMap") return mapAt(doc, op.from, edited ? op.renames[0]?.[0] : undefined);
-  return track(treeOf(doc).node(op.node).data);
+  return track(treeOf(doc, op.tree).node(op.node).data);
 }
 
 /** A copy made: a map put where nothing is, or a node put in the tree, holding what its original holds. */
@@ -294,12 +297,12 @@ function copyOp(doc: LoroDoc, op: CopyOp, copying: Copying): void {
     else throw new FixError("documentShape");
     return fill(map, node, copying);
   }
-  const { node } = treeOf(doc);
+  const { node } = treeOf(doc, op.tree);
   const children = (node(op.parent).children() ?? []).map(track);
   const anchor = children.findIndex((child) => child.id === (op.before ?? op.after));
   if ((op.before ?? op.after) !== undefined && anchor < 0) throw new FixError("documentShape");
   const at = op.before !== undefined ? anchor : op.after !== undefined ? anchor + 1 : children.length;
-  fill(track(track(node(op.parent).createNode(at)).data), prepared(original, op.renames), copying);
+  fill(track(track(node(op.parent).createNode(at)).data), prepared(original, op.renames, op.sets), copying);
 }
 
 /**
@@ -343,7 +346,7 @@ export function checkCopies(doc: LoroDoc, ops: readonly StructureOp[]): void {
       // Into a list, found by the uuid it was given: an item taken out of the list after it moves it.
       return [mapAt(doc, [...op.to, op.key], op.renames[0]?.[1]) ?? fail("verifyFailed"), original];
     }
-    const tree = containerAt(doc, ["cue_group_placements"]) as LoroTree;
+    const tree = containerAt(doc, [op.tree ?? PLACEMENTS]) as LoroTree;
     const uuid = renamed(original.get("uuid"), op.renames);
     const found = tree
       .getNodes()
@@ -353,7 +356,7 @@ export function checkCopies(doc: LoroDoc, ops: readonly StructureOp[]): void {
   });
   const kinds = readKinds(doc, pairs.flat());
   for (const [i, op] of copies.entries()) {
-    const sets = op.op === "copyMap" ? op.sets : [];
+    const sets = op.sets ?? [];
     if (typedSpelling(kinds[2 * i]) !== typedSpelling(prepared(kinds[2 * i + 1], op.renames, sets))) throw new FixError("verifyFailed");
   }
 }
@@ -396,9 +399,12 @@ export function checkEdited(doc: LoroDoc, before: unknown, edit: DatabaseEdit, e
   });
 }
 
-/** The tree of a presentation's groups and slides, and a node of it by id. */
-function treeOf(doc: LoroDoc): { tree: LoroTree; node: (id: string) => LoroTreeNode } {
-  const tree = containerAt(doc, ["cue_group_placements"]);
+/** Where a presentation keeps its groups and slides: the tree a tree op is in unless it names another (the playlists). */
+const PLACEMENTS = "cue_group_placements";
+
+/** The tree at `key` of the document's `root`, a presentation's groups and slides unless another is named, and a node of it by id. */
+export function treeOf(doc: LoroDoc, key = PLACEMENTS): { tree: LoroTree; node: (id: string) => LoroTreeNode } {
+  const tree = containerAt(doc, [key]);
   if (!(tree instanceof LoroTree)) throw new FixError("documentShape");
   return {
     tree,
@@ -413,13 +419,13 @@ function treeOf(doc: LoroDoc): { tree: LoroTree; node: (id: string) => LoroTreeN
 function structureOp(doc: LoroDoc, op: StructureOp): void {
   switch (op.op) {
     case "moveNode": {
-      const { node } = treeOf(doc);
+      const { node } = treeOf(doc, op.tree);
       if (op.before !== undefined) node(op.node).moveBefore(node(op.before));
       else node(op.node).move(node(op.parent));
       return;
     }
     case "deleteNode": {
-      const { tree, node } = treeOf(doc);
+      const { tree, node } = treeOf(doc, op.tree);
       if ((node(op.node).children() ?? []).map(track).length > 0) throw new FixError("documentShape");
       tree.delete(op.node as TreeID);
       return;

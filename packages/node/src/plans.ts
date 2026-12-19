@@ -5,6 +5,8 @@ import type { StructureChange } from "@presenter-garage/core/lib/structure";
 import type { ContextSlide } from "@presenter-garage/core/lib/slide-context";
 import type { StylingNote } from "@presenter-garage/core/lib/change-view";
 import type { Lang } from "@presenter-garage/core/i18n/core";
+import type { PlaylistChange } from "@presenter-garage/core/lib/playlist-change";
+import type { PlaylistChangeView } from "@presenter-garage/core/lib/playlist-view";
 
 /**
  * A plan of slide-text edits, between being made and being applied: what
@@ -72,10 +74,38 @@ export interface PlanShown {
   contextSlides?: number;
 }
 
+/**
+ * The changes a plan makes to ProPresenter's presentation playlists: one
+ * document, a `.pro` workspace's `Playlists/Library` or a ProPresenter 22
+ * workspace's playlist library, numbered after the presentations' changes,
+ * one tick box each. docs/adr/0006-playlist-edits.md.
+ */
+export interface PlannedPlaylists {
+  /** The document as the workspace's tools name it: `<show folder>/Playlists/Library`, a file or not. */
+  path: string;
+  /** Of the file, or of the row's snapshot, as planned from: said, never compared, since a change elsewhere in it is allowed. */
+  sha256: string;
+  /** Set in a ProPresenter 22 workspace, as a presentation's is. */
+  database?: { root: string; documentId: Uint8Array; cloud?: true };
+  changes: PlannedPlaylistChange[];
+  /** What the person saw of each playlist a change touches, hashed, by uuid upper-cased: what must still hold when it is written. */
+  seen: Record<string, string>;
+}
+
+export interface PlannedPlaylistChange {
+  n: number;
+  change: PlaylistChange;
+  /** How it is shown, worked out from the document as planned from. */
+  view: PlaylistChangeView;
+  /** The change's number that it cannot be written without: the playlist it goes into is made by that one. */
+  needs?: number;
+}
+
 export interface Plan {
   id: string;
   created: number;
   files: PlannedFile[];
+  playlists?: PlannedPlaylists;
   shown?: PlanShown;
 }
 
@@ -83,11 +113,11 @@ export interface Plan {
 export class PlanStore {
   private readonly plans = new Map<string, Plan>();
 
-  add(files: PlannedFile[], shown?: PlanShown, now = Date.now()): Plan {
+  add(files: PlannedFile[], shown?: PlanShown, now = Date.now(), playlists?: PlannedPlaylists): Plan {
     for (const [id, plan] of this.plans) if (now - plan.created > PLAN_TTL_MS) this.plans.delete(id);
     // Oldest first, as a Map iterates.
     while (this.plans.size >= MAX_PLANS) this.plans.delete(this.plans.keys().next().value!);
-    const plan = newPlan(files, shown, now);
+    const plan = newPlan(files, shown, now, playlists);
     this.plans.set(plan.id, plan);
     return plan;
   }
@@ -101,15 +131,25 @@ export class PlanStore {
 }
 
 
-export const newPlan = (files: PlannedFile[], shown?: PlanShown, now = Date.now()): Plan => ({
+export const newPlan = (files: PlannedFile[], shown?: PlanShown, now = Date.now(), playlists?: PlannedPlaylists): Plan => ({
   id: randomUUID(),
   created: now,
   files,
+  ...(playlists && playlists.changes.length > 0 && { playlists }),
   ...(shown && Object.keys(shown).length > 0 && { shown }),
 });
 
+/** Every change of a plan by number, with the document it is in: each presentation's, then the playlists'. */
+export const everyChange = (plan: Plan): { n: number; path: string }[] => [
+  ...plan.files.flatMap((file) => file.edits.map(({ n }) => ({ n, path: file.path }))),
+  ...(plan.playlists?.changes.map(({ n }) => ({ n, path: plan.playlists!.path })) ?? []),
+];
+
 /** Every change of a plan, for a surface where the person ticked them before it was made. */
-export const everyLine = (plan: Plan) => new Set(plan.files.flatMap((file) => file.edits.map(({ n }) => n)));
+export const everyLine = (plan: Plan) => new Set(everyChange(plan).map(({ n }) => n));
+
+/** The number the next change of a plan of these files takes. */
+export const nextNumber = (files: readonly PlannedFile[]) => Math.max(0, ...files.flatMap((file) => file.edits.map(({ n }) => n))) + 1;
 
 /** The edits of a file the person left ticked, in plan order. */
 export const tickedEdits = (file: PlannedFile, ticked: ReadonlySet<number>): Edit[] => file.edits.filter(({ n }) => ticked.has(n)).map(({ edit }) => edit);

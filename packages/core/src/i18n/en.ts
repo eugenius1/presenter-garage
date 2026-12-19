@@ -501,6 +501,7 @@ export const en = {
           "a playlist plays it now, and ProPresenter finds a playlist's songs by their path, so it was left as it was",
         playlistsUnread: "the playlists could not be read, so whether one plays it cannot be told, and it was left as it was",
         keptChanged: "the copy of the same song kept as it is is no longer as its set was shown, so this one was not marked; mark them again",
+        propresenterRunning: "ProPresenter is running, and saves its playlists over these changes when it quits; quit it and apply again",
         notFlushed: "its folder could not be flushed to disk, so a power cut just now could leave it under both names, or neither; the backup holds it",
       },
       // Why a box's formatting cannot be moved with its text, said after `refusals.attributeRanges`.
@@ -962,6 +963,54 @@ export const en = {
     copyHere: "a copy of slide {n}",
     newHere: "a new slide: {lines}",
     restyled: "given {style}",
+  },
+
+  // A change to ProPresenter's presentation playlists, as a person is shown it (`playlistSaid()`).
+  playlistChange: {
+    playlistChanges: ["{n} change to the playlists", "{n} changes to the playlists"],
+    withPlaylists: "{changes}, and {playlists}",
+    created: "New playlist {name} in {where}",
+    createdTop: "New playlist {name} at the top level",
+    renamed: "Rename playlist {where} to {name}",
+    added: "Add {entry} to {where}",
+    addedPlaying: "Add {entry} to {where}, playing {becomes}",
+    removed: "Remove {entry} from {where}",
+    movedWithin: "Move {entry} within {where}",
+    movedTo: "Move {entry} from {where} to {to}",
+    arrangement: "{entry} in {where} plays {becomes} instead of {was}",
+    ownArrangement: "the song's own arrangement",
+    pointed: "Point the missing entry {entry} in {where} at {becomes}",
+    asIs: "As it is: {list}",
+    wouldBe: "As it would be: {list}",
+    otherAsIs: "{where} as it is: {list}",
+    otherWouldBe: "{where} as it would be: {list}",
+    empty: "empty",
+    unnamed: "(no name)",
+    // Where a change is, for its tick box's title.
+    at: "Playlist {where}",
+    atTop: "Playlists",
+    quitFirst:
+      "Quit ProPresenter first: it keeps its playlists open and saves them when it quits, over these changes. Nothing is written while it runs.",
+    // Why a playlist change could not be planned.
+    refusals: {
+      noPlaylist: "no playlist or folder has that uuid or path; read_playlists lists them",
+      twoPlaylists: "two playlists or folders have that path; name it by its uuid from read_playlists",
+      notAFolder: "a playlist can be made only in a folder, or at the top level",
+      notAPlaylist: "that is a folder, which holds playlists, not entries",
+      linked: "that playlist is linked to a Planning Center plan or a smart folder, which keeps its entries itself",
+      nameTaken: "another playlist or folder there already has that name",
+      badName: "a name must be some text, on one line",
+      unchanged: "that changes nothing",
+      noEntry: "that playlist has no entry at that place; places count from 0",
+      entryChanged: "the entry at that place has another name: read the playlist again",
+      notASong: "that entry plays no song",
+      notAMedia: "that is no media entry of the media bin",
+      notMissing: "that entry's song is not missing",
+      noArrangement: "the song has no arrangement of that name",
+      noLocation: "where ProPresenter's own folder is could not be worked out, so a song's entry would point nowhere",
+      twice: "another change in the same plan already changes that entry, or puts one before it",
+      createdHere: "that playlist is made by this plan, and has no entries yet",
+    },
   },
 
   rules: {

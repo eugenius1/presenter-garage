@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { MAX_NOTE, type Choice, type ReviewData, type ViewChange, type ViewFile } from "@presenter-garage/core/lib/review-data";
+import type { Choice, ReviewData, ViewChange, ViewFile } from "@presenter-garage/core/lib/review-data";
 import { changesPath, wordsFor, type ChangeWords } from "@presenter-garage/core/lib/change-words";
 import { shownGroupName } from "@presenter-garage/core/lib/slide-context";
 import { useI18n } from "../i18n";
@@ -7,6 +7,8 @@ import { ContextLine, LineChange, SlideBlock } from "../slides";
 import { ChangeText, FoldableSong, FoldAllButtons } from "../collapse";
 import { useFolded } from "../folded";
 import { createSaver, type SaveStatus } from "./saving";
+import { Row, type RowProps } from "./row";
+import { PlaylistsView } from "./PlaylistsView";
 
 /**
  * The review page: what it writes into and how many changes, in how many
@@ -50,9 +52,19 @@ export function ReviewView(props: ReviewViewProps) {
   const { t, f, plural, lang } = useI18n();
   const r = t.review;
   const words = useChangeWords();
-  const title = data.files.length === 1 ? f(r.pageTitle, { name: data.files[0].name }) : plural(r.pageTitleMany, data.files.length, { n: data.files.length });
+  const p = t.playlistChange;
+  const playlistNs = data.playlists?.changes.map(({ n }) => n) ?? [];
+  const title =
+    data.files.length === 1
+      ? f(r.pageTitle, { name: data.files[0].name })
+      : data.files.length === 0 && data.playlists
+        ? f(r.pageTitle, { name: p.atTop })
+        : plural(r.pageTitleMany, data.files.length, { n: data.files.length });
   // Told from the changes themselves, as the form tells it from the plan's.
   const before = words.beforeWriting({ ...data.writing, paths: data.files.some((file) => file.changes.some((change) => changesPath(change.kind))) });
+  /** The presentations' part of a count, and the playlists' after it, as the form says them. */
+  const withPlaylists = (inFiles: string, playlists: number) =>
+    playlists === 0 ? inFiles : data.files.length === 0 ? plural(p.playlistChanges, playlists) : f(p.withPlaylists, { changes: inFiles, playlists: plural(p.playlistChanges, playlists) });
   const warning = [before.cloud, before.closed].filter(Boolean).join(" ");
   const refusals = t.tools.presentations.refusals;
 
@@ -115,17 +127,21 @@ export function ReviewView(props: ReviewViewProps) {
     setStatus((now) => (now?.kind === "stopped" ? now : copied));
   };
 
-  const all = data.files.flatMap((file) => file.changes.map(({ n }) => n));
-  const open = Object.keys(choices).filter((n) => !closed.has(Number(n)));
+  const inFiles = data.files.flatMap((file) => file.changes.map(({ n }) => n));
+  const all = [...inFiles, ...playlistNs];
+  const open = inFiles.filter((n) => !closed.has(n));
   const chosen = open.filter((n) => choices[n]?.ticked).length;
   // Presentations counted as their changes are: those holding any still open, and of them, those with any chosen.
   const openNs = data.files.map((file) => file.changes.map(({ n }) => n).filter((n) => !closed.has(n)));
-  const chosenIn = words.chosenIn({
-    chosen,
-    changes: open.length,
-    chosenPresentations: openNs.filter((ns) => ns.some((n) => choices[n]?.ticked)).length,
-    presentations: openNs.filter((ns) => ns.length > 0).length,
-  });
+  const chosenIn = withPlaylists(
+    words.chosenIn({
+      chosen,
+      changes: open.length,
+      chosenPresentations: openNs.filter((ns) => ns.some((n) => choices[n]?.ticked)).length,
+      presentations: openNs.filter((ns) => ns.length > 0).length,
+    }),
+    playlistNs.filter((n) => !closed.has(n) && choices[n]?.ticked).length
+  );
   const when = (at: string) => new Date(at).toLocaleString(lang);
   const said =
     status === undefined
@@ -150,7 +166,7 @@ export function ReviewView(props: ReviewViewProps) {
               {words.writingTo(to)}
             </p>
           ))}
-          <p>{words.changesIn(all.length, data.files.length)}</p>
+          <p>{withPlaylists(words.changesIn(inFiles.length, data.files.length), playlistNs.length)}</p>
         </div>
         <p className="sub">{readOnly ? r.introSnapshot : r.intro}</p>
         <p className="review-warning">{warning}</p>
@@ -166,7 +182,7 @@ export function ReviewView(props: ReviewViewProps) {
             </>
           )}
           {/* Folding changes nothing chosen, so it stays on in a snapshot and after a save fails. */}
-          <FoldAllButtons onFold={() => folded.foldAll(data.files.map((_, i) => String(i)))} onOpen={folded.openAll} />
+          <FoldAllButtons onFold={() => folded.foldAll([...data.files.map((_, i) => String(i)), "playlists"])} onOpen={folded.openAll} />
           {!readOnly && (
             <button type="button" className="btn" disabled={stopped} onClick={() => void saveCopy()}>
               {r.saveCopy}
@@ -214,6 +230,19 @@ export function ReviewView(props: ReviewViewProps) {
             onNote={setNote}
           />
         ))}
+        {data.playlists && (
+          <PlaylistsView
+            changes={data.playlists.changes}
+            choices={choices}
+            data={data}
+            readOnly={readOnly}
+            disabled={stopped}
+            folded={folded.isFolded("playlists")}
+            onFold={() => folded.toggle("playlists")}
+            onTick={setTicked}
+            onNote={setNote}
+          />
+        )}
       </main>
     </div>
   );
@@ -307,46 +336,13 @@ function FileView({
 }
 
 /** One change: its tick box and where it is, what it does, and its note. */
-function ChangeRow({
-  change,
-  choice,
-  written,
-  needNewPlan,
-  readOnly,
-  disabled,
-  onTick,
-  onNote,
-}: {
-  change: ViewChange;
-  choice: Choice;
-  written: boolean;
-  needNewPlan: boolean;
-  readOnly: boolean;
-  disabled: boolean;
-  onTick: (ns: readonly number[], ticked: boolean) => void;
-  onNote: (n: number, note: string) => void;
-}) {
+function ChangeRow({ change, ...row }: { change: ViewChange } & Omit<RowProps, "n" | "where" | "children">) {
   const { t, f } = useI18n();
   const r = t.review;
   const words = useChangeWords();
   const where = change.kind === "line" ? words.lineWhere(change) : words.changeWhere(change);
-  const closed = written || needNewPlan;
-  const after = written ? ` · ${r.written}` : needNewPlan ? ` · ${r.needNewPlan}` : "";
   return (
-    <li className={closed ? "finding-row closed" : "finding-row"}>
-      <div className="fix-head">
-        <input
-          type="checkbox"
-          aria-label={f(r.change, { n: change.n, where })}
-          checked={choice.ticked}
-          disabled={readOnly || disabled || closed}
-          onChange={(e) => onTick([change.n], e.target.checked)}
-        />
-        <span className="node-count">
-          {change.n}. {where}
-          {after}
-        </span>
-      </div>
+    <Row n={change.n} where={where} {...row}>
       {change.kind !== "line" ? (
         <ChangeText said={words.describeChange(change)} />
       ) : (
@@ -360,24 +356,6 @@ function ChangeRow({
           {change.styling && change.styling.length > 0 && <div className="why">{f(r.styling, { list: words.stylingList(change.styling) })}</div>}
         </>
       )}
-      {readOnly ? (
-        choice.note && (
-          <div className="why">
-            <span className="becomes-label">{r.note}</span> {choice.note}
-          </div>
-        )
-      ) : (
-        <input
-          type="text"
-          className="review-note"
-          value={choice.note ?? ""}
-          maxLength={MAX_NOTE}
-          placeholder={r.notePlaceholder}
-          aria-label={f(r.noteOn, { n: change.n })}
-          disabled={disabled}
-          onChange={(e) => onNote(change.n, e.target.value)}
-        />
-      )}
-    </li>
+    </Row>
   );
 }

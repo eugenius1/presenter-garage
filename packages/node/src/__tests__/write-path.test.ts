@@ -68,6 +68,19 @@ describe("the write path", () => {
     expect(calling(/\.applyChosen\s*\(/)).toEqual(["apps/desktop/src/handlers.ts"]);
   });
 
+  it("writes playlists only from applyPlan(), past the same backup and checks as a presentation", () => {
+    // A folder of `.pro` files: the playlist document is one more replacement of the run in apply.ts.
+    expect(calling(/\bplaylistReplacement\s*\(/)).toEqual(["packages/node/src/apply.ts", "packages/node/src/playlist-write.ts"]);
+    // ProPresenter 22: changed inside the store's lock, beside the presentations' rows, in database-write.ts alone.
+    expect(calling(/\beditPlaylists\s*\(/)).toEqual(["packages/node/src/database-write.ts", "packages/node/src/playlist-loro.ts"]);
+    // The planner's rehearsal, and the writer's, make the change only on a copy in memory.
+    expect(calling(/\brehearsePlaylists\s*\(/)).toEqual(["packages/node/src/database-write.ts", "packages/node/src/playlist-loro.ts", "packages/node/src/playlist-planning.ts"]);
+    // The playlist writers are imported by no operation either: an operation plans playlists, never writes them.
+    for (const file of sources(path.join(SRC, "operations"))) {
+      expect(imported(file).filter((spec) => spec.endsWith("playlist-write") || spec.endsWith("playlist-loro")), path.basename(file)).toEqual([]);
+    }
+  });
+
   it("changes a file's path only through the same backup and checks as any other write", () => {
     // Made in write.ts, past `stillPlanned()` in `replaceOne()`, and nowhere else.
     expect(calling(/\brelocateOne\s*\(/)).toEqual(["packages/node/src/write.ts"]);
