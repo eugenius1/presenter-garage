@@ -17,7 +17,9 @@ import { sha256 } from "./hash";
  *
  * Kept outside the workspace, never in ProPresenter's folders: one file per
  * real path under the system's temporary folder, named by the path's
- * SHA-256, holding the pid and time of the process that took it.
+ * SHA-256, holding the pid and time of the process that took it. That
+ * folder is the user's own on a Mac and on Windows; where it is shared, as
+ * `/tmp` is, a lock folder another user made is refused rather than used.
  *
  * - **Taken atomically.** The holder's pid and time are written to a file of
  *   its own first, which is then hard-linked to the lock's name: a link fails
@@ -109,6 +111,11 @@ const said = (holder: LockHolder) =>
  */
 export async function lockFile(file: string): Promise<FileLock> {
   await fs.mkdir(lockFolder(), { recursive: true, mode: 0o700 });
+  // Another user's folder could hold a lock planted to keep every file locked: refused, as a lock that cannot be taken.
+  const folder = await fs.lstat(lockFolder());
+  if (!folder.isDirectory() || (process.getuid && folder.uid !== process.getuid())) {
+    throw new Error(`${lockFolder()} is not a folder of this user's`);
+  }
   const name = lockPath(file);
   // Twice at most: once as it is, and once more after a dead holder's lock is taken away.
   for (let attempt = 0; attempt < 2; attempt++) {
