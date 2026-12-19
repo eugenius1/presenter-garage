@@ -106,8 +106,13 @@ locked, and so only while it is closed, as for presentations.
   point at no file. The entry is taken instead from the workspace's own
   `PlaylistMedia` document, read as it holds it: at plan time, to rehearse
   it, and again inside the store's lock, its row gated, refused as `stale`
-  unless the entry is still there with the same uuid, name and everything
-  the conversion reads of it. It is put in whole through Loro's JSON form
+  unless the entry is still there with the same uuid and name, and hashes
+  as it did when the plan was made: the SHA-256 of the whole entry as its
+  document holds it, every value and container of its kind
+  (`typedSpelling()`), recorded in the change (`media.hash`). Comparing
+  only what the conversion reads would let a file changed since, its url
+  or `provider`, be written in without anybody being asked again. It is
+  put in whole through Loro's JSON form
   (a `putNode` op), the uuids it owns (its own, its cue's, each action's)
   given new ones as `mediaEntry()` gives them, and read back container by
   container and number by number. Never from a `.pro` file, nor from a

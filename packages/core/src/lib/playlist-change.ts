@@ -56,9 +56,12 @@ export interface EntryAdd {
   /**
    * For media: the media bin entry it is copied from, by its uuid and name.
    * In ProPresenter 22 it is taken again from the media bin's own document,
-   * inside the store's lock, which must still hold it so.
+   * inside the store's lock, which must still hold it so, and `hash` is
+   * that entry's as it was read when the plan was made (`MediaBinEntry`):
+   * an entry changed since in anything, its file's url included, is not the
+   * one planned.
    */
-  media?: { uuid: string; name: string };
+  media?: { uuid: string; name: string; hash?: string };
 }
 
 export interface EntryRemove {

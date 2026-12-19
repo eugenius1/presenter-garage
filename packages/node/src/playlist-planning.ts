@@ -14,7 +14,7 @@ import { documentAt } from "./database";
 import { readRowForPlanning } from "./database-write";
 import { sha256 } from "./hash";
 import { LossyFile } from "./paths";
-import { mediaBinEntries, mediaWanted, rehearsePlaylists, type MediaBin } from "./playlist-loro";
+import { mediaBinEntries, mediaWanted, rehearsePlaylists, withMediaHashes, type MediaBin } from "./playlist-loro";
 import type { Plan, PlannedPlaylists } from "./plans";
 import { readPresentationPlaylists, type Playlist } from "./playlists";
 import { findMediaBin, readFoundFile, readWorkspaceFile, resolveInRoots, UserError } from "./workspace";
@@ -211,6 +211,7 @@ export async function planPlaylists(roots: readonly string[], root: string, asks
   if (stored && mediaWanted(changes).length > 0) {
     const bin = await mediaBinFor(roots, stored.database.root, changes);
     media = bin.entries;
+    changes = withMediaHashes(changes, media);
     header.database = { ...header.database!, media: bin.documentId };
   }
   if (snapshot) rehearse(snapshot, before, changes, media);

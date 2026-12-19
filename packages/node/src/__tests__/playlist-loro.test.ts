@@ -9,7 +9,7 @@ import { rawNode } from "@presenter-garage/core/lib/playlist-kinds/shared";
 import { planPlaylistChanges } from "@presenter-garage/core/lib/playlist-plan";
 import { workspacePlaylists } from "@presenter-garage/core/lib/__tests__/database-fixtures";
 import { AMAZING, document, LATER, MAC, SUNDAY } from "@presenter-garage/core/lib/__tests__/playlist-fixtures";
-import { checkPlaylistWrite, editPlaylists, mediaBinEntries, mediaWanted } from "../playlist-loro";
+import { checkPlaylistWrite, editPlaylists, mediaBinEntries, mediaWanted, withMediaHashes } from "../playlist-loro";
 import { DAWN, documentOf, mediaBin } from "./database-writable";
 
 /** The library as a ProPresenter 22 snapshot holds it, and that snapshot as a document to edit. */
@@ -24,9 +24,11 @@ const rootOf = (doc: LoroDoc) => (doc.toJSON() as { root?: unknown }).root;
 function edited(requests: PlaylistRequest[], { doc = library().doc, peer = 42n, missing = (_: any) => new Set<string>(), bin = undefined as Uint8Array | undefined } = {}) {
   const before = rootOf(doc);
   const read = playlistDocumentFromDatabase(before).message;
-  const changes = planPlaylistChanges(read, requests, { location: MAC, missing: missing(read) });
+  const planned = planPlaylistChanges(read, requests, { location: MAC, missing: missing(read) });
+  const media = bin && mediaBinEntries(bin, mediaWanted(planned));
+  const changes = media ? withMediaHashes(planned, media) : planned;
   doc.setPeerId(peer);
-  const made = editPlaylists(doc, changes, {}, bin && mediaBinEntries(bin, mediaWanted(changes)));
+  const made = editPlaylists(doc, changes, {}, media);
   // Read back from a fresh import, as the write path reads it.
   const again = new LoroDoc();
   again.import(doc.export({ mode: "snapshot" }));
@@ -180,9 +182,11 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
       const { snapshot, entry } = bin();
       const { doc } = library();
       const before = rootOf(doc);
-      const changes = planPlaylistChanges(playlistDocumentFromDatabase(before).message, add(entry), { location: MAC, missing: new Set() });
+      const planned = planPlaylistChanges(playlistDocumentFromDatabase(before).message, add(entry), { location: MAC, missing: new Set() });
+      const media = mediaBinEntries(snapshot, mediaWanted(planned));
+      const changes = withMediaHashes(planned, media);
       doc.setPeerId(42n);
-      const made = editPlaylists(doc, changes, {}, mediaBinEntries(snapshot, mediaWanted(changes)));
+      const made = editPlaylists(doc, changes, {}, media);
       const uuid = changes[0].kind === "addEntry" ? changes[0].uuid.toUpperCase() : "";
       const tree = doc.getMap("root").get("playlists") as any;
       const node = tree.getNodes().find((n: any) => String(n.data.get("uuid")).toUpperCase() === uuid);
@@ -201,6 +205,18 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
       empty.free();
       expect(() => edited(add(entry), { bin: gone })).toThrow(expect.objectContaining({ reason: "stale" }));
       expect(() => edited(add(entry))).toThrow(expect.objectContaining({ reason: "stale" }));
+    });
+
+    it("refuses as stale a bin entry whose file changed since the plan, though the conversion reads it the same", () => {
+      const { snapshot, entry } = bin();
+      const { doc } = library();
+      const planned = planPlaylistChanges(playlistDocumentFromDatabase(rootOf(doc)).message, add(entry), { location: MAC, missing: new Set() });
+      const changes = withMediaHashes(planned, mediaBinEntries(snapshot, mediaWanted(planned)));
+      const moved = documentOf(mediaBin("Dawn 01", { url: "file:///Users/me/Movies/Dusk.mov" }));
+      const now = moved.export({ mode: "snapshot" });
+      moved.free();
+      expect(() => editPlaylists(doc, changes, {}, mediaBinEntries(now, mediaWanted(changes)))).toThrow(expect.objectContaining({ reason: "stale" }));
+      expect(() => editPlaylists(doc, planned, {}, mediaBinEntries(snapshot, mediaWanted(planned)))).toThrow(expect.objectContaining({ reason: "stale" }));
     });
   });
 

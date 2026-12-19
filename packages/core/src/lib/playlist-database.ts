@@ -53,10 +53,16 @@ export interface PlaylistLoroContext {
   media?(uuid: string): MediaBinEntry | undefined;
 }
 
-/** A media bin entry as its own document holds it: its map's JSON, and the same map with every container and number of its kind. */
+/**
+ * A media bin entry as its own document holds it: its map's JSON, the same
+ * map with every container and number of its kind, and the SHA-256 of that
+ * typed map in one spelling (`typedSpelling()`), which tells it from the
+ * entry changed in anything at all, its file's url included.
+ */
 export interface MediaBinEntry {
   meta: Json;
   typed: TypedNode;
+  hash: string;
 }
 
 /** One change in the document's terms. */

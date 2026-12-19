@@ -1,9 +1,10 @@
+import { createHash } from "node:crypto";
 import { LoroDoc } from "loro-crdt/base64";
 import { ROOT, type PlaylistChange } from "@presenter-garage/core/lib/playlist-change";
 import { playlistKind, type Made } from "@presenter-garage/core/lib/playlist-kinds";
 import { checkPlaylistDocument, TREE, treeOf as nodesOf, type LoroStage, type MediaBinEntry, type PlaylistLoroContext } from "@presenter-garage/core/lib/playlist-database";
 import { checkCopies, checkValues, editDocument, treeOf, type CommitOptions } from "./loro-edit";
-import { readKinds, scoped, track, type TypedNode } from "./loro-kinds";
+import { readKinds, scoped, track, typedSpelling, type TypedNode } from "./loro-kinds";
 
 /**
  * Playlist changes made in a ProPresenter 22 workspace's playlist library,
@@ -30,8 +31,8 @@ export const mediaWanted = (changes: readonly PlaylistChange[]): string[] => cha
 
 /**
  * The entries `uuids` name of a `PlaylistMedia` snapshot, each as the
- * document holds it: its map's JSON, and the map with every container and
- * number of its kind (`readKinds()`). One the document does not hold is left
+ * document holds it: its map's JSON, the map with every container and
+ * number of its kind (`readKinds()`), and that typed map's hash. One the document does not hold is left
  * out, which makes the change putting it in `stale`.
  */
 export function mediaBinEntries(snapshot: Uint8Array, uuids: readonly string[]): Map<string, MediaBinEntry> {
@@ -42,12 +43,27 @@ export function mediaBinEntries(snapshot: Uint8Array, uuids: readonly string[]):
     const out = new Map<string, MediaBinEntry>();
     for (const uuid of uuids) {
       const node = uuid.toUpperCase() === ROOT ? undefined : byUuid.get(up(uuid));
-      if (node) out.set(up(uuid), { meta: node.meta, typed: scoped(() => readKinds(doc, [track(treeOf(doc, TREE).node(node.id).data)])[0]) });
+      if (!node) continue;
+      const typed = scoped(() => readKinds(doc, [track(treeOf(doc, TREE).node(node.id).data)])[0]);
+      out.set(up(uuid), { meta: node.meta, typed, hash: createHash("sha256").update(typedSpelling(typed)).digest("hex") });
     }
     return out;
   } finally {
     doc.free();
   }
+}
+
+/**
+ * The changes with each media entry's `hash` that of its media bin entry as
+ * `bin` holds it, read when the plan is made: what `prepare()` holds the
+ * entry read again inside the lock to. One `bin` lacks is left without, and
+ * is refused as `stale`.
+ */
+export function withMediaHashes(changes: readonly PlaylistChange[], bin: MediaBin): PlaylistChange[] {
+  return changes.map((change) => {
+    const hash = change.kind === "addEntry" && change.media ? bin.get(up(change.media.uuid))?.hash : undefined;
+    return change.kind === "addEntry" && change.media && hash ? { ...change, media: { ...change.media, hash } } : change;
+  });
 }
 
 /** The changes made in `doc`, in order, each committed. Throws `FixError` for one the document cannot take. */

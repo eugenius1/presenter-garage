@@ -267,6 +267,14 @@ export function putMediaBin(root: string, json: Json): Uint8Array {
   return putStream(root, "PlaylistMedia", null, json, { lastShared: null, absenceReason: 2 });
 }
 
+/** Change the stored media bin as ProPresenter does, outside the write path: its row's snapshot, hash and version vector replaced by `json`'s. */
+export function replaceMediaBin(root: string, json: Json): void {
+  const { snapshot, vv } = snapshotOf(json);
+  const db = new sqlite!.DatabaseSync(storeOf(root));
+  db.prepare("UPDATE workspace_streams SET snapshot = ?, version_vector = ?, sha256 = ?, byte_count = ? WHERE kind = 'PlaylistMedia'").run(snapshot, vv, sha(snapshot), snapshot.length);
+  db.close();
+}
+
 /** The media bin entry `mediaBin()` holds, by uuid, and the file it plays. */
 export const DAWN = { uuid: "EEEEEEEE-0000-4000-8000-000000000001", cue: "EEEEEEEE-0000-4000-8000-000000000002", action: "EEEEEEEE-0000-4000-8000-000000000003", url: "file:///Users/me/Movies/Dawn%2001.mov" };
 
@@ -275,13 +283,13 @@ export const DAWN = { uuid: "EEEEEEEE-0000-4000-8000-000000000001", cue: "EEEEEE
  * playlist "Backgrounds" with one video, its file where ProPresenter 22 keeps
  * it, under `source`, beside a `provider`, which the conversion to the old
  * message drops; `name` the entry's, and its cue's and action's uuids as
- * given, an action's none where `null`.
+ * given, an action's none where `null`, and its file `url`.
  */
-export function mediaBin(name = "Dawn 01", { cue = DAWN.cue, action = DAWN.action as string | null } = {}): Json {
+export function mediaBin(name = "Dawn 01", { cue = DAWN.cue, action = DAWN.action as string | null, url = DAWN.url } = {}): Json {
   const node = (id: string, parent: string | null, meta: Json, children: Json[] = []) => ({ id, parent, index: 0, fractional_index: "80", meta, children });
   const element = {
     uuid: "EEEEEEEE-0000-4000-8000-000000000004",
-    TypeProperties: { __tag: "video", video: { source: { SourceType: { __tag: "file", file: { url: { absolute_string: DAWN.url } } } }, frame_rate: 29.97 } },
+    TypeProperties: { __tag: "video", video: { source: { SourceType: { __tag: "file", file: { url: { absolute_string: url } } } }, frame_rate: 29.97 } },
     provider: { name: "ProContent", identifier: "dawn-01" },
   };
   // A label colour no 32-bit float holds exactly, as a Loro double holds it.

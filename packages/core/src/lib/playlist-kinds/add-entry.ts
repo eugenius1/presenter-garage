@@ -24,13 +24,14 @@ const ownedUuids = (item: any): string[] => [item?.uuid?.string, item?.cue?.uuid
  * A ProPresenter 22 media entry: the media bin's entry as the workspace's own
  * `PlaylistMedia` document holds it, never as a `.pro` file or the
  * conversion has it, which leave out its file's url and its `provider`. It
- * must still be the one planned, its name and everything the conversion
- * reads of it unchanged (`stale` otherwise), and it is put in whole, the
- * uuids it owns given the plan's new ones.
+ * must still be the one planned, by the hash of the whole entry as the plan
+ * read it, its file's url included, and its name and everything the
+ * conversion reads of it unchanged (`stale` otherwise), and it is put in
+ * whole, the uuids it owns given the plan's new ones.
  */
 function fromMediaBin(change: EntryAdd, at: PlaylistLoroContext): StructureOp {
   const found = at.media?.(change.media!.uuid);
-  if (!found || String(found.meta?.name ?? "") !== change.media!.name || kindTag(found.meta) !== "item" || itemType(found.meta) !== TAG.media) throw new FixError("stale");
+  if (!found || !change.media!.hash || found.hash !== change.media!.hash || String(found.meta?.name ?? "") !== change.media!.name || kindTag(found.meta) !== "item" || itemType(found.meta) !== TAG.media) throw new FixError("stale");
   const bin = playlistNodeMessage(found.meta) as any;
   const planned = decodeEntry(change.entry) as any;
   const from = ownedUuids(bin);

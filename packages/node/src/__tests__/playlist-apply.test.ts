@@ -13,7 +13,7 @@ import { applyPlan, newPlan } from "../edits";
 import { openRoots } from "../workspace";
 import { planPlaylists, type PlaylistAsks } from "../playlist-planning";
 import { sqlite, storeOf } from "./database-db";
-import { createWritableWorkspace, DAWN, documentOf, mediaBin, putMediaBin, putPlaylistLibrary, putPresentation } from "./database-writable";
+import { createWritableWorkspace, DAWN, documentOf, mediaBin, putMediaBin, putPlaylistLibrary, putPresentation, replaceMediaBin } from "./database-writable";
 import { decodePresentation, encodePresentation } from "@presenter-garage/core/lib/presentation";
 import { proFile, writeLibrary, writePlaylists, type SongSpec } from "./songs";
 
@@ -247,6 +247,15 @@ describe.skipIf(!sqlite)("playlist changes in a ProPresenter 22 workspace", () =
       store.close();
     });
     expect(gone.files).toEqual([expect.objectContaining({ name: "Playlists", written: false, reason: "stale" })]);
+  });
+
+  it("refuses as stale a media entry whose file changed in the bin since the plan, nothing written", async () => {
+    const root = workspace();
+    putMediaBin(root, mediaBin());
+    const before = stored(root);
+    const moved = await planChangeApply(root, { add: [{ playlist: "Later", media }] }, () => replaceMediaBin(root, mediaBin("Dawn 01", { url: "file:///Users/me/Movies/Dusk.mov" })));
+    expect(moved.files).toEqual([expect.objectContaining({ name: "Playlists", written: false, reason: "stale" })]);
+    expect(stored(root)).toEqual(before);
   });
 
   it("refuses as stale a media bin row that no longer passes the gate, or a plan naming no media bin", async () => {
