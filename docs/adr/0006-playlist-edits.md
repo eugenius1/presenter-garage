@@ -223,11 +223,12 @@ locked, and so only while it is closed, as for presentations.
   could write in would let one account delete another's lock, or plant one
   to keep every file locked.
 - Every Presenter Garage that can write -- each MCP server, the desktop
-  app -- must be restarted on this version before playlist edits are used
-  in a workspace: the playlists' lock binds only the processes that know
-  it, so an older one's rename or move beside a newer one's playlist write
-  can still leave an entry naming the old path. Not checked for: a check
-  for older processes would be a warning, never a guard.
+  app -- must be restarted on a version that takes the playlists' lock
+  before playlist edits are used in a workspace: that lock binds only the
+  processes that know it, so an older one's rename or move beside a
+  newer one's playlist write can still leave an entry naming the old
+  path. Not checked for: a check for older processes would be a warning,
+  never a guard.
 - Not yet watched in ProPresenter, and so guessed: a new ProPresenter 7
   playlist written with no `type`; ProPresenter 22 copies of a node of the
   same kind with fields the copy does not set removed, and a media entry
