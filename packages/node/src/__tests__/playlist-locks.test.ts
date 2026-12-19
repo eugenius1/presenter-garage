@@ -39,6 +39,20 @@ vi.mock("../file-lock", async (original) => {
   };
 });
 
+/** Windows refuses to make a symlink without a privilege most accounts lack: a file's, as the linked Library is. */
+const canSymlink = (() => {
+  const probe = fs.mkdtempSync(path.join(os.tmpdir(), "playlist-locks-probe-"));
+  try {
+    fs.writeFileSync(path.join(probe, "file"), "");
+    fs.symlinkSync(path.join(probe, "file"), path.join(probe, "link"));
+    return true;
+  } catch {
+    return false;
+  } finally {
+    fs.rmSync(probe, { recursive: true, force: true });
+  }
+})();
+
 const SONG: SongSpec = { name: "Amazing Grace", groups: [{ name: "Verse 1", slides: [["Amazing grace"]] }] };
 const AT = "Libraries/Default/Amazing Grace.pro";
 
@@ -121,7 +135,7 @@ describe("a rename and a playlist entry for its song, applied at once", () => {
     expect(fs.existsSync(song)).toBe(true);
   });
 
-  it("locks a Library reached through a link as the file it leads to, whichever side names it", async () => {
+  it.skipIf(!canSymlink)("locks a Library reached through a link as the file it leads to, whichever side names it", async () => {
     // Beside `Playlists`, so the file it leads to is in the same ProPresenter folder.
     const store = path.join(root, "Store");
     fs.mkdirSync(store);
