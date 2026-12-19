@@ -13,6 +13,7 @@ import { nextAfter, showPage } from "./show-page";
 import { wordsFor } from "@presenter-garage/core/lib/change-words";
 import { beforeWriting, osLanguage, presentationsNamed, writtenFiles } from "./wording";
 import { everyChange } from "@presenter-garage/node/edits";
+import { tickedPlaylistChanges } from "@presenter-garage/node/playlist-write";
 
 /**
  * Choosing slide edits on a review page rather than in a form: the page
@@ -173,8 +174,10 @@ export function reviewSurface(server: McpServer, session: WorkspaceSession, opti
       const run = await session.apply(made, review.plan, chosen, signal);
       // Each change of a file that was written, so a later apply never writes it again.
       const writtenPaths = new Set(run.files.filter((file) => file.written).map((file) => file.path));
+      // A playlist change left out because the one it needs was unticked was not written with its document.
+      const left = new Set(review.plan.playlists ? tickedPlaylistChanges(review.plan.playlists, chosen).dropped : []);
       const written = everyChange(review.plan)
-        .filter(({ n, path: p }) => writtenPaths.has(p) && chosen.has(n))
+        .filter(({ n, path: p }) => writtenPaths.has(p) && chosen.has(n) && !left.has(n))
         .map(({ n }) => n);
       let unrecorded: string | undefined;
       try {

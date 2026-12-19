@@ -9,8 +9,9 @@ import type { Replacement } from "./write";
 import { readFoundFile } from "./workspace";
 
 /**
- * Writing a plan's playlist changes: the ones left ticked, refused whole
- * when one needs a playlist's creation that was left unticked. In a folder
+ * Writing a plan's playlist changes: the ones left ticked, but for any that
+ * goes into a playlist whose creation was left unticked, which alone is
+ * left unwritten. In a folder
  * of `.pro` files they become one more replacement of the run, backed up
  * and written beside the presentations (`write.ts`); in a ProPresenter 22
  * workspace, one more row of its store's run (`database-write.ts`).
@@ -19,12 +20,16 @@ import { readFoundFile } from "./workspace";
 
 export const hashed = (text: string) => sha256(new TextEncoder().encode(text));
 
-/** The ticked changes, in plan order, or why none can be written. */
-export function tickedPlaylistChanges(planned: PlannedPlaylists, ticked: ReadonlySet<number>): { changes: PlaylistChange[]; refused?: "needsChange" } {
+/** The ticked changes, in plan order, and the numbers of those left out because the change they need was left unticked. */
+export function tickedPlaylistChanges(planned: PlannedPlaylists, ticked: ReadonlySet<number>): { changes: PlaylistChange[]; dropped: number[] } {
   const chosen = planned.changes.filter(({ n }) => ticked.has(n));
-  if (chosen.some(({ needs }) => needs !== undefined && !ticked.has(needs))) return { changes: [], refused: "needsChange" };
-  return { changes: chosen.map(({ change }) => change) };
+  const needsUnticked = ({ needs }: (typeof chosen)[number]) => needs !== undefined && !ticked.has(needs);
+  return { changes: chosen.filter((c) => !needsUnticked(c)).map(({ change }) => change), dropped: chosen.filter(needsUnticked).map(({ n }) => n) };
 }
+
+/** What a run says of ticked changes it left out, beside the ones it wrote. */
+export const droppedDetail = (dropped: readonly number[]) =>
+  `${dropped.length === 1 ? "change" : "changes"} ${dropped.join(", ")} not written: each goes into a playlist made by a change left unticked`;
 
 /** The outcome a playlist document starts with: its changes chosen, counted as structural, nothing yet written. */
 export const playlistOutcome = (planned: PlannedPlaylists, chosen: number): AppliedFile => ({

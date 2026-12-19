@@ -61,8 +61,10 @@ locked, and so only while it is closed, as for presentations.
      database's row by `stageDatabaseEdits()` (snapshot, columns, and the
      converted document).
   3. One tick box a change. One that needs another (an entry added to a
-     playlist the plan makes) is refused, as `needsChange`, when that one
-     is left unticked (`tickedPlaylistChanges()`).
+     playlist the plan makes) is left out when that one is left unticked
+     (`tickedPlaylistChanges()`), the outcome naming it; the changes that
+     need nothing unticked are still written, and only a run with none
+     left is refused, as `needsChange`.
   4. The whole document read back (`checkPlaylistDocument()`): every
      playlist, folder and entry of the tree equal to the model as read
      with exactly the ticked changes, a new uuid only where a change made

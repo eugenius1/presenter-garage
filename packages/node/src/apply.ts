@@ -10,7 +10,7 @@ import { stageDatabaseEdits, type StagedDatabaseWrite } from "./database-write";
 import { backUpReplacements, backupFailed, openBackupDir, replaceBackedUp, sha256, type Replacement } from "./write";
 import { pathAfter } from "./path-change";
 import { keptStill, playedNow, quoted } from "./renames";
-import { playlistOutcome, playlistReplacement, tickedPlaylistChanges } from "./playlist-write";
+import { droppedDetail, playlistOutcome, playlistReplacement, tickedPlaylistChanges } from "./playlist-write";
 
 /**
  * Applying a plan: the only step that writes, and only the changes the
@@ -123,10 +123,11 @@ async function applyPlanNow(
   const staged: { write: StagedDatabaseWrite; files: AppliedFile[] }[] = [];
   // The playlist changes left ticked, written with the database they are in or beside the `.pro` files.
   const playlists = plan.playlists;
+  // A change into a playlist whose creation was left unticked is left out alone; the others are written.
   const playlistChanges = playlists && tickedPlaylistChanges(playlists, ticked);
-  const playlistFile = playlists && playlistOutcome(playlists, playlists.changes.filter(({ n }) => ticked.has(n)).length);
-  if (playlistFile && playlistChanges?.refused) playlistFile.reason = playlistChanges.refused;
-  else if (playlistFile && playlistChanges!.changes.length === 0) playlistFile.reason = "unchanged";
+  const playlistFile = playlists && playlistOutcome(playlists, playlistChanges!.changes.length);
+  if (playlistFile && playlistChanges!.changes.length === 0) playlistFile.reason = playlistChanges!.dropped.length > 0 ? "needsChange" : "unchanged";
+  const dropped = playlistChanges && playlistChanges.changes.length > 0 && playlistChanges.dropped.length > 0 ? droppedDetail(playlistChanges.dropped) : undefined;
   const playlistsIn = playlists?.database && !playlistFile!.reason ? playlists.database.root : undefined;
   /** The playlist document's outcome, wherever it is: said last, after the presentations'. */
   const playlistFiles = playlistFile ? [playlistFile] : [];
@@ -237,7 +238,11 @@ async function applyPlanNow(
 
     const folders = [...staged.map(({ write }) => write.backupFolder), backedUp?.backupFolder].filter((f): f is string => !!f);
     const backupFolder = folders[0];
-    const everyFile = () => [...new Set([...inDatabases, ...onDiskFiles, ...playlistFiles])];
+    const everyFile = () => {
+      // Said once the run is done, unless the writer said why the document was not written.
+      if (dropped && playlistFile && !playlistFile.reason) playlistFile.detail = dropped;
+      return [...new Set([...inDatabases, ...onDiskFiles, ...playlistFiles])];
+    };
     for (const { write, files } of staged) record(files, write.outcomes);
 
     // Why a backup could not be made, wherever one could not.

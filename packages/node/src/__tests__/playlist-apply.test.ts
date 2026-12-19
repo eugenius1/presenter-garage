@@ -99,6 +99,19 @@ describe("playlist changes in a folder of .pro files", () => {
     );
     expect(run.files).toEqual([expect.objectContaining({ written: false, reason: "needsChange" })]);
   });
+
+  it("leaves out only the change whose playlist's creation was unticked, writing the others", async () => {
+    const dir = show();
+    const { run } = await planAndApply(
+      dir,
+      { create: [{ playlist: "Evening" }], add: [{ playlist: "Evening", header: "Welcome" }, { playlist: "Later", header: "Notes" }] },
+      (all) => all.slice(1)
+    );
+    expect(run.files).toEqual([expect.objectContaining({ written: true, structural: 1, detail: expect.stringMatching(/^change 2 not written/) })]);
+    const top = read(dir).root_node.playlists.playlists;
+    expect(top.map((p: any) => p.name)).not.toContain("Evening");
+    expect(rawItems(top.find((p: any) => p.name === "Later")).map((item: any) => item.name)).toEqual(["Notes"]);
+  });
 });
 
 describe.skipIf(!sqlite)("playlist changes in a ProPresenter 22 workspace", () => {
