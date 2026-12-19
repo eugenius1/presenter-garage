@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_NOTE, type ReviewData } from "@presenter-garage/core/lib/review-data";
 import { I18nProvider } from "../../i18n";
@@ -296,6 +296,15 @@ describe("the review page", () => {
     expect(screen.getByText("Third: not written (this file changed since it was scanned, so the fix no longer fits it: It changed since.)")).toBeInTheDocument();
     // Written as promised: counted, not listed.
     expect(screen.queryByText(/^Song:/)).not.toBeInTheDocument();
+  });
+
+  it("says an apply under way, or one whose outcome was not saved, as such rather than as a run that wrote nothing", () => {
+    served(data({ runs: [{ at: "2026-12-09T22:00:00Z", files: [], pending: "unsaved" }] }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/an apply's outcome was not saved, so nothing more can be applied from this review/);
+    expect(screen.queryByText(/presentations? written/)).not.toBeInTheDocument();
+    cleanup();
+    served(data({ runs: [{ at: "2026-12-09T22:00:00Z", files: [], pending: "running" }] }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/an apply is under way/);
   });
 
   it("offers no tick on a change already written, or in a presentation written since, and counts neither", () => {

@@ -64,7 +64,12 @@ export interface ReviewData {
   written: number[];
   /** Changes in a presentation an apply wrote, which only a new plan can make. */
   needNewPlan: number[];
-  runs: { at: string; files: ViewRunFile[] }[];
+  /**
+   * Every apply, `pending` for one whose outcome is not saved: `running`
+   * while it is under way, `unsaved` once it is not, when nothing more can
+   * be applied from the review.
+   */
+  runs: { at: string; files: ViewRunFile[]; pending?: "running" | "unsaved" }[];
 }
 
 /** What `review.html` holds: the review as it stood, and when. */

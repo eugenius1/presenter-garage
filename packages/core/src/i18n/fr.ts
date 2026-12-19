@@ -736,6 +736,8 @@ export const fr: Dictionary = {
     notePlaceholder: "Remarque (pourquoi, ou quoi d'autre)",
     noteOn: "Remarque sur la modification {n}",
     run: ["{at} : {written} présentation écrite sur {n}", "{at} : {written} présentations écrites sur {n}"],
+    runRunning: "{at} : une application est en cours. Rechargez la page pour voir ce qu’elle a écrit.",
+    runUnsaved: "{at} : le résultat d’une application n’a pas été enregistré, donc plus rien ne peut être appliqué depuis cette revue. Demandez à Claude de planifier à nouveau.",
     writtenBut: "{name} : écrite, mais {why}",
     notWritten: "{name} : non écrite ({why})",
     pageTitle: "Revue : {name}",

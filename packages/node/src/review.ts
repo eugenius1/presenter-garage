@@ -32,6 +32,7 @@ import { appDataDir, sha256 } from "./write";
 
 /** What `plan.json` holds: the plan, and the workspace it was made in, which `refuseUnlessOpen()` compares. */
 /**
+ * Version 9: an apply saved in `runs.json` as pending before it writes (`ReviewRun.pending`), which an earlier server would take for a finished run that wrote nothing, and apply the review again.
  * Version 8: a ProPresenter 22 media entry added holds its media bin entry's hash as planned (`EntryAdd.media.hash`), which a version 7 one lacks and would be refused for as `stale` when written.
  * Version 7: changes to the presentation playlists (`Plan.playlists`), which an earlier server would neither show nor write, writing the presentations alone.
  * Version 6: a presentation moved to another library (`movePresentation` edits), which an earlier server would fail on as version 5 says.
@@ -40,7 +41,7 @@ import { appDataDir, sha256 } from "./write";
  * Version 3: a line's styling as notes rather than English sentences, and how the plan is shown (`Plan.shown`).
  * Version 2 put each file's edits in one list (`PlannedFile.edits`), a line among them by `kind`.
  */
-const PLAN_VERSION = 8;
+const PLAN_VERSION = 9;
 
 interface PlanFile {
   version: typeof PLAN_VERSION;
@@ -63,6 +64,12 @@ export interface Choices {
 /** One apply of the review, as `runs.json` keeps it. */
 export interface ReviewRun {
   at: string;
+  /**
+   * Saved before the apply writes, with nothing written, and replaced by its
+   * outcome once it has: a run still pending is an apply whose outcome was
+   * never saved, so what it wrote is unknown.
+   */
+  pending?: true;
   /** The changes this run wrote, by number. */
   written: number[];
   files: Omit<AppliedFile, "rangeReason">[];
@@ -334,9 +341,51 @@ export const saveChoices = (given: string, reviewsDir: string, sent: unknown) =>
 export const markShown = (given: string, reviewsDir: string) =>
   update(given, reviewsDir, (review) => (review.choices.shown ? {} : { choices: { ...review.choices, shown: new Date().toISOString() } }));
 
-/** Record an apply's outcome, so the page can show it and a later apply writes nothing twice. */
-export const recordRun = (given: string, reviewsDir: string, run: ReviewRun) =>
-  update(given, reviewsDir, (review) => ({ runs: [...review.runs, run] }));
+/** Whether an apply of this review started and its outcome was never saved: nothing more is applied from it. */
+export const unsettled = (review: Pick<Review, "runs">) => review.runs.some((run) => run.pending);
+
+/** Why an apply of a review holding a pending run is refused. */
+export const UNSETTLED = "An earlier apply's outcome was not saved, so nothing was written. Make a new plan.";
+
+/**
+ * Save that an apply is about to write, before it does, so an outcome that
+ * then cannot be saved still closes the review (`unsettled()`). `check` is
+ * given the review as it is now, in the same turn, and refuses by throwing,
+ * saving nothing; a review already holding a pending run is refused too.
+ * Returns the review as `check` saw it, its pending run added.
+ */
+export const startRun = (given: string, reviewsDir: string, at: string, check: (review: Review) => void) =>
+  update(given, reviewsDir, (review) => {
+    if (unsettled(review)) throw new UserError(UNSETTLED);
+    check(review);
+    return { runs: [...review.runs, { at, pending: true, written: [], files: [] }] };
+  });
+
+/**
+ * Put an apply's outcome in place of the pending run it started as, so the
+ * page can show it and a later apply writes nothing twice; or, with no
+ * outcome, take the pending run away, for an apply that threw having
+ * written nothing.
+ */
+export const finishRun = (given: string, reviewsDir: string, at: string, run: ReviewRun | undefined) =>
+  update(given, reviewsDir, (review) => ({ runs: review.runs.flatMap((r) => (r.pending && r.at === at ? (run ? [run] : []) : [r])) }));
+
+/** The reviews an apply is under way of in this process, by folder. */
+const applying = new Set<string>();
+
+/**
+ * Hold a review for one apply in this process, refusing a second while the
+ * first runs -- while its confirmation waits, say -- since both would read
+ * the same closed presentations. Returns the release.
+ */
+export function claimApply(folder: string): () => void {
+  if (applying.has(folder)) throw new UserError("Another apply of this review is running, so nothing was written.");
+  applying.add(folder);
+  return () => void applying.delete(folder);
+}
+
+/** Whether an apply of this review is under way in this process. */
+export const applyingNow = (folder: string) => applying.has(folder);
 
 /** Write the review's read-only snapshot as `render` draws it from the review as it is now. Returns the file. */
 export async function writeSnapshot(given: string, reviewsDir: string, render: (review: Review) => string): Promise<string> {

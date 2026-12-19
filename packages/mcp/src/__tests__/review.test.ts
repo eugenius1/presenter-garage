@@ -3,7 +3,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ElicitRequestSchema, type ElicitRequest, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import type { ClientCapabilities } from "@modelcontextprotocol/sdk/types.js";
 import { syntheticTextPresentation, textLines } from "@presenter-garage/core/lib/__tests__/synthetic";
@@ -17,6 +17,20 @@ import { connect, byFile } from "./connect";
  * Each test has its own workspace, `out` and reviews folder, and servers that
  * share the reviews folder, as one computer's servers do across restarts.
  */
+
+/** Make saving an apply's outcome fail, as a full disk would, while its start still saves. */
+const outcome = vi.hoisted(() => ({ fails: false }));
+vi.mock("@presenter-garage/node/review", async (original) => {
+  const actual = await original<typeof import("@presenter-garage/node/review")>();
+  return {
+    ...actual,
+    finishRun: (...args: Parameters<typeof actual.finishRun>) =>
+      outcome.fails && args[3] ? Promise.reject(new Error("no space left on the disk")) : actual.finishRun(...args),
+  };
+});
+afterEach(() => {
+  outcome.fails = false;
+});
 
 let dir: string;
 let library: string;
@@ -448,6 +462,49 @@ describe("reading and applying a review", () => {
     expect((await call("apply_edits", { review })).json()).toEqual({ answer: "decline", next: expect.any(String) });
     expect(fs.readFileSync(song)).toEqual(before);
     expect(JSON.parse(fs.readFileSync(path.join(review, "runs.json"), "utf8"))).toEqual([]);
+  });
+
+  it("refuses a second apply of one review while the first waits on its confirmation", async () => {
+    let review = "";
+    let second: Promise<{ isError?: boolean; text: string }> | undefined;
+    let call: Awaited<ReturnType<typeof server>>["call"];
+    // While the person is asked about the first, the model applies the same review again.
+    ({ call } = await server({ elicitation: { form: {} } }, async () => {
+      if (!second) {
+        second = call("apply_edits", { review });
+        await second;
+      }
+      return { action: "accept", content: {} };
+    }));
+    review = (await planReview(call)).review;
+    const first = (await call("apply_edits", { review })).json();
+    expect(first).toMatchObject({ answer: "accept", files: [{ written: true }, { written: true }] });
+    const refused = await second!;
+    expect([refused.isError, refused.text]).toEqual([true, expect.stringMatching(/Another apply of this review is running, so nothing was written/)]);
+    expect(JSON.parse(fs.readFileSync(path.join(review, "runs.json"), "utf8"))).toEqual([expect.objectContaining({ written: [1, 2, 3] })]);
+  });
+
+  it("closes a review whose apply wrote but could not save its outcome, saying so on its page", async () => {
+    const { call } = await server();
+    const { review, url } = await planReview(call);
+    await put(url, { 3: { ticked: false } });
+    outcome.fails = true;
+    const result = (await call("apply_edits", { review })).json();
+    expect(result).toMatchObject({ answer: "notAsked", files: [{ path: rel(song), written: true }, { path: rel(other), written: false }] });
+    expect(result.unrecorded).toMatch(/no space left on the disk.*nothing more can be applied from it/);
+    expect(JSON.parse(fs.readFileSync(path.join(review, "runs.json"), "utf8"))).toEqual([expect.objectContaining({ pending: true, written: [] })]);
+    // The snapshot, written once the apply is over, says it as not saved rather than under way.
+    expect(fs.readFileSync(path.join(review, "review.html"), "utf8")).toContain('"pending":"unsaved"');
+
+    // Saved again, nothing more is written from it: what the lost run wrote is unknown.
+    outcome.fails = false;
+    const before = fs.readFileSync(other);
+    await put(url, { 3: { ticked: true } });
+    const again = await call("apply_edits", { review });
+    expect([again.isError, again.text]).toEqual([true, expect.stringMatching(/An earlier apply's outcome was not saved, so nothing was written/)]);
+    expect(fs.readFileSync(other)).toEqual(before);
+    expect(JSON.parse((await request(`${url}review.json`)).body).runs).toEqual([expect.objectContaining({ pending: "unsaved" })]);
+    expect((await call("read_review", { folder: review })).json().lastApply).toMatchObject({ notSaved: expect.stringMatching(/not saved/) });
   });
 
   it("takes the saved choices as the person's where the client cannot ask", async () => {

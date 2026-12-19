@@ -718,6 +718,8 @@ export const en = {
     notePlaceholder: "Note (why, or what else)",
     noteOn: "Note on change {n}",
     run: ["{at}: {written} of {n} presentation written", "{at}: {written} of {n} presentations written"],
+    runRunning: "{at}: an apply is under way. Load the page again to see what it wrote.",
+    runUnsaved: "{at}: an apply's outcome was not saved, so nothing more can be applied from this review. Ask Claude to plan again.",
     writtenBut: "{name}: written, but {why}",
     notWritten: "{name}: not written ({why})",
     pageTitle: "Review: {name}",

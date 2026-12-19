@@ -3,7 +3,7 @@ import { isLine } from "@presenter-garage/core/lib/edit";
 import { z } from "zod";
 import { playlistsView } from "../playlist-planning";
 import { planView, type AppliedFile } from "../edits";
-import { changeNumbers, chosenNow, needNewPlan, readReview, writtenIn, type Review } from "../review";
+import { changeNumbers, chosenNow, needNewPlan, readReview, UNSETTLED, writtenIn, type Review } from "../review";
 import { UserError } from "../workspace";
 import { defineOperation, readIn, writeWhole } from "./operation";
 import { inRoot, lean } from "./lean";
@@ -130,6 +130,8 @@ export const readReviewOp = defineOperation({
       ...(last && {
         lastApply: {
           at: last.at,
+          // Its outcome never saved: nothing more is applied from this review.
+          ...(last.pending && { notSaved: UNSETTLED }),
           written: last.written.length,
           // Each refusal said as apply_edits says it: the page says its own in the person's language.
           files: sayRefusals({ files: last.files.map(({ name, written, reason, detail }) => ({ name, written, reason, detail })) }).files,

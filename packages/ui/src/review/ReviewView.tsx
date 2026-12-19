@@ -205,7 +205,13 @@ export function ReviewView(props: ReviewViewProps) {
 
       {data.runs.map((run, i) => (
         <div className="review-runs" key={i}>
-          <p>{plural(r.run, run.files.length, { at: when(run.at), written: run.files.filter((file) => file.written).length })}</p>
+          {run.pending ? (
+            <p className="review-problem" role="alert">
+              {f(run.pending === "running" ? r.runRunning : r.runUnsaved, { at: when(run.at) })}
+            </p>
+          ) : (
+            <p>{plural(r.run, run.files.length, { at: when(run.at), written: run.files.filter((file) => file.written).length })}</p>
+          )}
           {/* A file can be written and still not read back as promised: that is said too, not hidden behind the count. */}
           {run.files
             .filter((file) => !file.written || file.reason)
