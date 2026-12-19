@@ -45,9 +45,10 @@ import { UserError } from "./workspace";
  *   process that dies holding `.breaking`, for the instant it holds it,
  *   leaves the file locked for good rather than risk that, said with the
  *   file to delete.
- * - **One key a file.** A lock is named by the real path of the file's
- *   folder and its name (`lockKey()`), so a file not there yet is locked
- *   all the same, and a folder reached through a link is one key.
+ * - **One key a file.** A lock is named by the file's real path, or, for a
+ *   file not there yet, its folder's and its name (`lockKey()`): so a file
+ *   not there yet is locked all the same, and a file or folder reached
+ *   through a link is one key with the file it leads to.
  * - **Never waited for.** A lock another holds refuses the file (`locked`).
  * - **Always taken in one order: a library's playlists before a song.** A
  *   rename or move holds the playlists of the song's library
@@ -108,11 +109,19 @@ export type FileLock = { release: () => Promise<void> } | { heldBy: LockHolder |
 export const lockFolder = () => appDataUnder(os.userInfo().homedir, "Locks");
 
 /**
- * The path a file is locked by: its folder's real path, and its name. A
- * folder not there yet is taken from the nearest one above that is, so a
+ * The path a file is locked by: its own real path, so a file reached
+ * through a link is locked as the file it leads to, whichever way it is
+ * named. A file not there yet is its folder's real path and its name, a
+ * folder not there yet taken from the nearest one above that is, so a
  * missing `Playlists/Library` is locked as it will be once made.
  */
 export async function lockKey(file: string): Promise<string> {
+  try {
+    return await fs.realpath(file);
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code !== "ENOENT" && code !== "ENOTDIR") throw e;
+  }
   const rest = [path.basename(file)];
   let folder = path.dirname(path.resolve(file));
   for (;;) {
@@ -160,21 +169,31 @@ function leave(name: string): void {
 /** Whether a lock's holder is gone: no process has its pid, or it is this process, holding no such lock now. */
 const gone = (holder: LockHolder, name: string) => (holder.pid === process.pid ? !heldHere.has(name) : !alive(holder.pid));
 
-/** Link a new file holding this process's pid and time to `name`, or say it is taken. Held, it is this process's until `leave()`. */
+/**
+ * Link a new file holding this process's pid and time to `name`, or say it
+ * is taken. Held, it is this process's until `leave()`: counted once here,
+ * and that count undone here on every way the link is not made, so only the
+ * holder's `leave()` ever undoes one.
+ */
 async function linkOwn(name: string): Promise<{ ino: bigint } | "taken"> {
   const own = `${name}.${process.pid}.${randomBytes(6).toString("hex")}`;
-  await fs.writeFile(own, `${process.pid} ${new Date().toISOString()}\n`, { mode: 0o600, flag: "wx" });
-  // Counted before the link, so this process never takes the lock it is taking for one left behind.
-  enter(name);
   try {
-    await fs.link(own, name);
-    return { ino: (await fs.stat(own, { bigint: true })).ino };
-  } catch (e) {
-    leave(name);
-    if ((e as NodeJS.ErrnoException).code === "EEXIST") return "taken";
-    throw e;
+    await fs.writeFile(own, `${process.pid} ${new Date().toISOString()}\n`, { mode: 0o600, flag: "wx" });
+    // Read before the link, the lock's own inode once linked: nothing after the link can fail.
+    const { ino } = await fs.stat(own, { bigint: true });
+    // Counted before the link, so this process never takes the lock it is taking for one left behind.
+    enter(name);
+    try {
+      await fs.link(own, name);
+    } catch (e) {
+      leave(name);
+      if ((e as NodeJS.ErrnoException).code === "EEXIST") return "taken";
+      throw e;
+    }
+    return { ino };
   } finally {
-    await fs.rm(own, { force: true });
+    // Best effort: a stray file of its own locks nothing, and a lock taken must come back, or nothing would release it.
+    await fs.rm(own, { force: true }).catch(() => undefined);
   }
 }
 
@@ -217,11 +236,15 @@ export async function lockFile(file: string): Promise<FileLock> {
   for (let attempt = 0; attempt < 2; attempt++) {
     const taken = await linkOwn(name);
     if (taken !== "taken") {
+      let released = false;
       return {
-        release: () => {
+        release: async () => {
+          // Once: a second call would undo the count of whoever holds the lock next in this process.
+          if (released) return;
+          released = true;
           // No longer this process's, even if the file will not go: then it is taken over as left behind.
           leave(name);
-          return unlinkIf(name, taken.ino);
+          await unlinkIf(name, taken.ino);
         },
       };
     }

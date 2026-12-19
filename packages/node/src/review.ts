@@ -1,3 +1,6 @@
+// Kept whole: one thing, a review folder over its life -- written, read,
+// chosen in, claimed for one apply and settled -- each step guarding the
+// next, so they are read together.
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import fs from "node:fs/promises";
@@ -450,7 +453,7 @@ export async function claimApply(folder: string): Promise<() => Promise<void>> {
   applying.add(folder);
   const lock = path.join(folder, APPLY_LOCK);
   try {
-    await fs.writeFile(lock, `${process.pid} ${new Date().toISOString()}\n`, { flag: "wx" });
+    await makeApplyLock(lock);
   } catch (e) {
     applying.delete(folder);
     if ((e as NodeJS.ErrnoException).code === "EEXIST") {
@@ -469,6 +472,29 @@ export async function claimApply(folder: string): Promise<() => Promise<void>> {
     throw new UserError(`${folder} has moved, so nothing was written.`);
   }
   return release;
+}
+
+/**
+ * Make a review's apply lock, exclusively, and write who holds it through
+ * that same handle. A lock made and then not written whole is taken away
+ * again -- only while it is still the file made here, by inode -- before the
+ * error goes on: left, it would refuse every later apply of the review.
+ */
+async function makeApplyLock(lock: string): Promise<void> {
+  const handle = await fs.open(lock, "wx");
+  let ino: bigint | undefined;
+  try {
+    try {
+      ino = (await handle.stat({ bigint: true })).ino;
+      await handle.writeFile(`${process.pid} ${new Date().toISOString()}\n`);
+    } finally {
+      await handle.close();
+    }
+  } catch (e) {
+    const now = ino === undefined ? undefined : await fs.stat(lock, { bigint: true }).catch(() => undefined);
+    if (now !== undefined && now.ino === ino) await fs.rm(lock, { force: true }).catch(() => undefined);
+    throw e;
+  }
 }
 
 /** Whether an apply of this review is under way in this process. */

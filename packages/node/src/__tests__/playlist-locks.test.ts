@@ -80,6 +80,8 @@ afterEach(async () => {
 });
 
 const planEntry = async () => newPlan([], undefined, Date.now(), await planPlaylists([root], root, { add: [{ playlist: "Later", song: AT }] }, 1));
+/** Another entry for the song, in the other playlist. */
+const planPlaylistAdd = async () => newPlan([], undefined, Date.now(), await planPlaylists([root], root, { add: [{ playlist: "Sunday", song: AT }] }, 1));
 const planRename = async () => newPlan(await planFiles([root], [], [{ path: AT, kind: "renamePresentation", name: "Grace" } as RequestedChange]));
 const apply = (plan: Plan) => applyPlan([root], plan, new Set(everyChange(plan).map(({ n }) => n)), backups);
 const later = () => rawItems(decodePlaylistsDocument(fs.readFileSync(library)).root_node.playlists.playlists[1]).map((item: any) => item.name);
@@ -117,6 +119,44 @@ describe("a rename and a playlist entry for its song, applied at once", () => {
     const played = await apply(rename);
     expect(played.files).toEqual([expect.objectContaining({ written: false, reason: "inPlaylist" })]);
     expect(fs.existsSync(song)).toBe(true);
+  });
+
+  it("locks a Library reached through a link as the file it leads to, whichever side names it", async () => {
+    // Beside `Playlists`, so the file it leads to is in the same ProPresenter folder.
+    const store = path.join(root, "Store");
+    fs.mkdirSync(store);
+    fs.renameSync(library, path.join(store, "Library"));
+    fs.symlinkSync(path.join("..", "Store", "Library"), library);
+    const { lockFile } = await vi.importActual<typeof import("../file-lock")>("../file-lock");
+    const named: string[] = [];
+    locking.before = (file) => void named.push(file);
+
+    // The file the playlist write locks, held as it would hold it: the rename's lock of the playlists is the same one.
+    const rename = await planRename();
+    const entry = await planEntry();
+    expect((await apply(entry)).files).toEqual([expect.objectContaining({ name: "Playlists", written: true })]);
+    const written = named.splice(0);
+    expect(written).toHaveLength(1);
+    const writing = await lockFile(written[0]!);
+    if (!("release" in writing)) throw new Error(writing.detail);
+    try {
+      expect((await apply(rename)).files).toEqual([expect.objectContaining({ written: false, reason: "locked" })]);
+    } finally {
+      await writing.release();
+    }
+    const renaming = named.splice(0);
+    expect(renaming).toHaveLength(1);
+    expect(renaming[0]).not.toBe(written[0]);
+
+    // And the playlists as the rename locks them refuse the playlist write.
+    const renameHolds = await lockFile(renaming[0]!);
+    if (!("release" in renameHolds)) throw new Error(renameHolds.detail);
+    try {
+      expect((await apply(await planPlaylistAdd())).files).toEqual([expect.objectContaining({ name: "Playlists", written: false, reason: "locked" })]);
+    } finally {
+      await renameHolds.release();
+    }
+    expect(fs.lstatSync(library).isSymbolicLink()).toBe(true);
   });
 
   it("takes the playlists' lock before the song's and keeps it until the song's path has changed", async () => {

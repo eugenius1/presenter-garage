@@ -192,11 +192,14 @@ describe("playlist changes in a folder of .pro files", () => {
     expect(other.files).toEqual([expect.objectContaining({ written: false, reason: "stale", detail: expect.stringMatching(/another presentation is at that path now/) })]);
     expect(fs.readFileSync(path.join(dir, "Playlists", "Library"))).toEqual(before);
 
-    // A song planned with no uuid is the one planned only while it still holds none.
+    // One put there with no uuid is not the song either.
     const { uuid: _, ...bare } = planned;
-    fs.writeFileSync(song, encodePresentation(bare));
-    const given = await planChangeApply(dir, add, () => fs.writeFileSync(song, encodePresentation(planned)));
-    expect(given.files).toEqual([expect.objectContaining({ written: false, reason: "stale", detail: expect.stringMatching(/another presentation/) })]);
+    const taken = await planChangeApply(dir, add, () => fs.writeFileSync(song, encodePresentation(bare)));
+    expect(taken.files).toEqual([expect.objectContaining({ written: false, reason: "stale", detail: expect.stringMatching(/another presentation/) })]);
+    // And a song with none is refused at plan time: two such could not be told apart at apply.
+    const [real] = await openRoots([dir]);
+    await expect(planPlaylists([real], real, add, 1)).rejects.toThrow(/Amazing Grace\.pro has no uuid, so a playlist entry for it could not be checked at apply as the same song\. Nothing was planned\./);
+    fs.writeFileSync(song, encodePresentation(planned));
 
     // The song itself, its uuid in another case, is still the song.
     const same = await planChangeApply(dir, add, () => fs.writeFileSync(song, encodePresentation({ ...planned, uuid: { string: planned.uuid.string.toLowerCase() } })));

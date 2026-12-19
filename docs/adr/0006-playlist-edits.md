@@ -95,8 +95,9 @@ locked, and so only while it is closed, as for presentations.
   the run and a ProPresenter 22 document's row inside the store's lock
   (`songsPlayed()`, `songChange()`), and the run refused as `stale` when
   it is gone, is another presentation than the one planned (its uuid, as
-  recorded at plan time, or none where it held none: one put at its path
-  with the same arrangements is not the song chosen), or no longer holds
+  recorded at plan time: one put at its path with the same arrangements
+  is not the song chosen, and a song with no uuid is refused at plan
+  time, since two such could not be told apart), or no longer holds
   the arrangement planned. In a folder of `.pro` files that is done twice:
   before the backups, so a stale run fails early, and again inside the
   `Playlists/Library` lock, after the file's last check and just before

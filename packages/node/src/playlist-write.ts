@@ -63,7 +63,7 @@ export function songsPlayed(changes: readonly PlaylistChange[]): PlayedSong[] {
 export interface PlayedSong {
   at: string;
   arrangement?: string;
-  /** The song's uuid when planned; none where it held none. */
+  /** The song's uuid when planned; never none in a plan this server made, and a run with none is `stale`. */
   uuid?: string;
 }
 
@@ -73,12 +73,13 @@ export const stillPlays = (presentation: RawDoc, arrangement: string | undefined
 
 /**
  * Whether the presentation read now is the song planned: the same uuid, in
- * any case, or none where it held none. Another put at its path since, even
- * one with the same arrangements, makes the run `stale`.
+ * any case. Another put at its path since, even one with the same
+ * arrangements, makes the run `stale`; so does a song planned with no uuid,
+ * which could not be told from another.
  */
 export function sameSong(presentation: RawDoc, uuid: string | undefined): boolean {
   const now = (presentation as any).uuid?.string ? String((presentation as any).uuid.string) : undefined;
-  return uuid === undefined ? now === undefined : now?.toUpperCase() === uuid.toUpperCase();
+  return uuid !== undefined && now !== undefined && now.toUpperCase() === uuid.toUpperCase();
 }
 
 /** Why a song an entry is to play no longer is the one planned, as it reads now, or undefined while it still is. */

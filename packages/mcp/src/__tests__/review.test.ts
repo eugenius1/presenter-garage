@@ -553,6 +553,27 @@ describe("reading and applying a review", () => {
     expect((await call("read_review", { folder: review })).json().lastApply).toMatchObject({ outcome: "unknown" });
   });
 
+  it("takes away a lock it made but could not write, so the review is not closed by it", async () => {
+    const { call } = await server();
+    const { review } = await planReview(call);
+    const before = [fs.readFileSync(song), fs.readFileSync(other)];
+    const open = fs.promises.open;
+    const spy = vi.spyOn(fs.promises, "open").mockImplementationOnce(async (...args: Parameters<typeof open>) => {
+      const handle = await open(...args);
+      handle.writeFile = async () => {
+        throw Object.assign(new Error("no space left on the disk"), { code: "ENOSPC" });
+      };
+      return handle;
+    });
+    const failed = await call("apply_edits", { review });
+    spy.mockRestore();
+    expect([failed.isError, failed.text]).toEqual([true, expect.stringMatching(/no space left on the disk/)]);
+    expect(fs.existsSync(path.join(review, ".apply.lock"))).toBe(false);
+    expect([fs.readFileSync(song), fs.readFileSync(other)]).toEqual(before);
+
+    expect((await call("apply_edits", { review })).json()).toMatchObject({ files: [{ written: true }, { written: true }] });
+  });
+
   it("takes the saved choices as the person's where the client cannot ask", async () => {
     const { call } = await server();
     const { review, url } = await planReview(call);

@@ -68,14 +68,18 @@ async function songAt(roots: readonly string[], root: string, show: string, give
   const arrangements = (doc.arrangements ?? [])
     .filter((a: any) => typeof a.uuid?.string === "string")
     .map((a: any) => ({ uuid: String(a.uuid.string), name: String(a.name ?? "") }));
-  const uuid = doc.uuid?.string ? String(doc.uuid.string) : undefined;
+  // Every presentation ProPresenter writes holds one; two without could not be told apart at apply time.
+  if (!doc.uuid?.string) {
+    throw new UserError(`${given} has no uuid, so a playlist entry for it could not be checked at apply as the same song. Nothing was planned.`);
+  }
+  const uuid = String(doc.uuid.string);
   return {
     path: relative,
     file: path.relative(root, real).split(path.sep).join("/"),
     name: String(doc.name || parts[2].replace(/\.pro$/i, "")),
     arrangements,
     at: real,
-    ...(uuid !== undefined && { uuid }),
+    uuid,
   };
 }
 

@@ -47,8 +47,8 @@ beforeEach(async () => {
 afterEach(() => {
   for (const name of fs.readdirSync(path.join(library, "Libraries", "Default"))) {
     const lock = lockOf(path.join(library, "Libraries", "Default", name));
-    fs.rmSync(lock, { force: true });
-    fs.rmSync(`${lock}.breaking`, { force: true });
+    // The lock, its `.breaking`, and any file of a process's own a removal that failed left beside them.
+    for (const left of fs.readdirSync(lockFolder()).filter((n) => n.startsWith(path.basename(lock)))) fs.rmSync(path.join(lockFolder(), left), { force: true });
   }
   fs.rmSync(tmp, { recursive: true, force: true });
 });
@@ -110,6 +110,29 @@ describe("lockFile", () => {
     expect("release" in again).toBe(true);
     await (again as { release: () => Promise<void> }).release();
     expect(fs.existsSync(lockOf(file))).toBe(false);
+  });
+
+  it("comes back with a lock it took though its own file beside it will not go, released as any", async () => {
+    const file = song("Song.pro", "x");
+    // The first removal is of the file it linked the lock from, once linked.
+    const rm = vi.spyOn(fs.promises, "rm").mockRejectedValueOnce(Object.assign(new Error("EIO"), { code: "EIO" }));
+    const lock = await lockFile(file);
+    rm.mockRestore();
+    expect("release" in lock).toBe(true);
+    expect(await lockFile(file)).toMatchObject({ heldBy: { pid: process.pid } });
+    await (lock as { release: () => Promise<void> }).release();
+    expect(fs.existsSync(lockOf(file))).toBe(false);
+    const again = await lockFile(file);
+    expect("release" in again).toBe(true);
+    // The first lock released again changes nothing of the lock now held.
+    await (lock as { release: () => Promise<void> }).release();
+    expect(await lockFile(file)).toMatchObject({ heldBy: { pid: process.pid } });
+    await (again as { release: () => Promise<void> }).release();
+    // Its count undone with its release, and no other: a lock of its own left behind now is taken over.
+    fs.writeFileSync(lockOf(file), `${process.pid} 2026-12-19T09:00:00.000Z\n`);
+    const over = await lockFile(file);
+    expect("release" in over).toBe(true);
+    await (over as { release: () => Promise<void> }).release();
   });
 
   it("leaves a dead holder's lock while another takes it over, and says what to delete when that takeover died", async () => {

@@ -15,6 +15,7 @@ export const AMAZING: SongRef = {
   path: "Libraries/Songs/Amazing Grace.pro",
   file: "Libraries/Songs/Amazing Grace.pro",
   name: "Amazing Grace",
+  uuid: "BBBBBBBB-0000-4000-8000-0000000000FF",
   arrangements: [
     { uuid: "BBBBBBBB-0000-4000-8000-000000000001", name: "Short" },
     { uuid: "BBBBBBBB-0000-4000-8000-000000000002", name: "Long" },
