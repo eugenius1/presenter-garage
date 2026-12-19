@@ -33,8 +33,8 @@ import { appDataDir, sha256 } from "./write";
 
 /** What `plan.json` holds: the plan, and the workspace it was made in, which `refuseUnlessOpen()` compares. */
 /**
- * Version 10: a media entry added holds new uuids at every depth, and a header added is a copy of one the document holds (`EntryAdd.template`), which an earlier server would write as the media bin's uuids, or as a header with no actions and part of a colour.
  * Version 11: a header's template carries its fingerprint (`EntryAdd.templateHash`), which an earlier server would not hold the node to, and a playlist change's view says a song by its library and arrangement and a header by what it copies, which an earlier page would not show.
+ * Version 10: a media entry added holds new uuids at every depth, and a header added is a copy of one the document holds (`EntryAdd.template`), which an earlier server would write as the media bin's uuids, or as a header with no actions and part of a colour.
  * Version 9: an apply saved in `runs.json` as pending before it writes (`ReviewRun.pending`), which an earlier server would take for a finished run that wrote nothing, and apply the review again.
  * Version 8: a ProPresenter 22 media entry added holds its media bin entry's hash as planned (`EntryAdd.media.hash`), which a version 7 one lacks and would be refused for as `stale` when written.
  * Version 7: changes to the presentation playlists (`Plan.playlists`), which an earlier server would neither show nor write, writing the presentations alone.
@@ -361,7 +361,7 @@ export const UNSETTLED =
 export function pendingOutcome(folder: string) {
   if (applyingNow(folder)) return { outcome: "under way" as const, next: "An apply of this review is under way: read the review again once it finishes." };
   const lock = lockHolder(folder);
-  if (lock) return { outcome: "under way elsewhere" as const, lock, next: heldElsewhere(lock) };
+  if (lock) return { outcome: "under way elsewhere" as const, lock, next: `${heldElsewhere(lock)} Read the review again once it finishes; if none is running, make a new plan.` };
   return {
     outcome: "unknown" as const,
     next:
@@ -387,10 +387,9 @@ export function lockHolder(folder: string): { pid: number; at: string } | undefi
   return { pid: Number.parseInt(pid ?? "", 10) || 0, at: at ?? "" };
 }
 
-/** Why a review whose lock another process holds writes nothing: said with that lock's time and process. */
+/** Who may be applying a review whose lock another process holds: that lock's time and process. */
 const heldElsewhere = (lock: { pid: number; at: string }) =>
-  `An apply of this review may be under way in another server: its lock was taken at ${lock.at || "an unknown time"} ` +
-  `by process ${lock.pid || "unknown"}. Nothing was written. If none is running, make a new plan.`;
+  `An apply of this review may be under way in another server: its lock was taken at ${lock.at || "an unknown time"} by process ${lock.pid || "unknown"}.`;
 
 /**
  * Save that an apply is about to write, before it does, so an outcome that
@@ -444,7 +443,7 @@ export async function claimApply(folder: string): Promise<() => Promise<void>> {
     applying.delete(folder);
     if ((e as NodeJS.ErrnoException).code === "EEXIST") {
       const held = lockHolder(folder);
-      throw new UserError(held ? heldElsewhere(held) : CLAIMED);
+      throw new UserError(held ? `${heldElsewhere(held)} Nothing was written. If none is running, make a new plan.` : CLAIMED);
     }
     throw e;
   }

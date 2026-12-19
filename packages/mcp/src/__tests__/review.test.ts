@@ -543,7 +543,7 @@ describe("reading and applying a review", () => {
       at: "2026-12-19T09:00:01.000Z",
       outcome: "under way elsewhere",
       lock: { pid: 4242, at: "2026-12-19T09:00:00.000Z" },
-      next: expect.stringMatching(/may be under way in another server.*process 4242.*If none is running, make a new plan/),
+      next: expect.stringMatching(/may be under way in another server.*process 4242\.(?!.*Nothing was written).*if none is running, make a new plan/),
     });
     expect(JSON.parse((await request(`${url}review.json`)).body).runs).toEqual([
       expect.objectContaining({ pending: "elsewhere", lock: { pid: 4242, at: "2026-12-19T09:00:00.000Z" } }),
