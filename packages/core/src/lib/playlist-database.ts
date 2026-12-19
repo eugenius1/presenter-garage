@@ -1,7 +1,7 @@
 import type protobuf from "protobufjs";
 import { messageType, type RawDoc } from "./decode";
 import { isObject, playlistDocumentFromDatabase, playlistNodeMessage } from "./database";
-import { defaultLike, DOUBLE, kindsLike, plainOf, unmarked, type CopySet, type LoroKey, type StructureOp, type TypedNode, type ValueEdit } from "./database-structure";
+import { defaultLike, DOUBLE, keepsKind, kindsLike, plainOf, unmarked, type CopySet, type LoroKey, type StructureOp, type TypedNode, type ValueEdit } from "./database-structure";
 import { stableJson } from "./database-edit";
 import { FixError } from "./fixes";
 import { cloneModel, entryJson, foldUuids, modelDifference, ownFields, playlistModel, type PlaylistModel } from "./playlist-model";
@@ -179,7 +179,10 @@ export function setsToHold(typed: TypedNode, want: Json, path: LoroKey[] = [], o
     if (has.type === "Value") {
       if (alike(has.value, w, key) || (w === undefined && empty(unmarked(has.value)))) continue;
       // What the plan leaves out is the field's default, of the kind the document holds it: never null over a number.
-      out.push({ path, key, value: w === undefined ? defaultLike(has.value) : kindsLike(has.value, w) });
+      const value = w === undefined ? defaultLike(has.value) : kindsLike(has.value, w);
+      // A value of another kind, null over a string among them, is no set this template allows: another may.
+      if (!keepsKind(has.value, value)) return undefined;
+      out.push({ path, key, value });
       continue;
     }
     if (has.type === "Map") {

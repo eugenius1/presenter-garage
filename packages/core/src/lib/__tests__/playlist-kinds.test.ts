@@ -320,7 +320,8 @@ describe("the values a copied node is set to", () => {
     expect(setsToHold(map({ tags: list([value("x")]) }), { tags: ["y"] })).toBeUndefined();
     expect(setsToHold(map({ odd: { type: "Text", value: "" } as never }), { odd: "x" })).toBeUndefined();
     expect(setsToHold(map({ nested: map({ empty: map({}) }) }), { nested: null })).toEqual([]);
-    expect(setsToHold(map({ name: value("Old") }), {})).toEqual([{ path: [], key: "name", value: null }]);
+    // A string the planned node leaves out would be null over it, a kind ProPresenter does not hold there: another template may serve.
+    expect(setsToHold(map({ name: value("Old") }), {})).toBeUndefined();
   });
 
   it("folds the case of a uuid only in a field the schema types as one, never of a name that looks like one", () => {
