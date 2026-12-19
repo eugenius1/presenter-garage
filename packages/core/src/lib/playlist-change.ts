@@ -53,6 +53,12 @@ export interface EntryAdd {
   entry: PlannedEntry;
   /** The entry's own uuid, which the plan gives it. */
   uuid: string;
+  /**
+   * For media: the media bin entry it is copied from, by its uuid and name.
+   * In ProPresenter 22 it is taken again from the media bin's own document,
+   * inside the store's lock, which must still hold it so.
+   */
+  media?: { uuid: string; name: string };
 }
 
 export interface EntryRemove {

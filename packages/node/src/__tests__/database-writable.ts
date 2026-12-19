@@ -262,6 +262,40 @@ export function putPlaylistLibrary(root: string, json: Json, { lastShared = null
   return putStream(root, "PlaylistLibrary", null, json, { lastShared, absenceReason: lastShared === null ? 2 : null });
 }
 
+/** Store the media bin, as ProPresenter keeps it: no path of its own. Returns its id. */
+export function putMediaBin(root: string, json: Json): Uint8Array {
+  return putStream(root, "PlaylistMedia", null, json, { lastShared: null, absenceReason: 2 });
+}
+
+/** The media bin entry `mediaBin()` holds, by uuid, and the file it plays. */
+export const DAWN = { uuid: "EEEEEEEE-0000-4000-8000-000000000001", cue: "EEEEEEEE-0000-4000-8000-000000000002", action: "EEEEEEEE-0000-4000-8000-000000000003", url: "file:///Users/me/Movies/Dawn%2001.mov" };
+
+/**
+ * A media bin as a ProPresenter 22 `PlaylistMedia` snapshot holds one: a
+ * playlist "Backgrounds" with one video, its file where ProPresenter 22 keeps
+ * it, under `source`, beside a `provider`, which the conversion to the old
+ * message drops; `name` the entry's.
+ */
+export function mediaBin(name = "Dawn 01"): Json {
+  const node = (id: string, parent: string | null, meta: Json, children: Json[] = []) => ({ id, parent, index: 0, fractional_index: "80", meta, children });
+  const element = {
+    uuid: "EEEEEEEE-0000-4000-8000-000000000004",
+    TypeProperties: { __tag: "video", video: { source: { SourceType: { __tag: "file", file: { url: { absolute_string: DAWN.url } } } }, frame_rate: 29.97 } },
+    provider: { name: "ProContent", identifier: "dawn-01" },
+  };
+  const action = { uuid: DAWN.action, name, type: 2, ActionTypeData: { __tag: "media", media: { element } } };
+  const entry = { uuid: DAWN.uuid, name, Kind: { __tag: "item", item: { ItemType: { __tag: "cue", cue: { uuid: DAWN.cue, name, actions: [action] } } } } };
+  return {
+    type: 2,
+    playlists: [
+      node("1@9", null, { uuid: "EEEEEEEE-0000-4000-8000-000000000010", name: "", Kind: { __tag: "group", group: {} } }, [
+        node("2@9", "1@9", { uuid: "EEEEEEEE-0000-4000-8000-000000000011", name: "Backgrounds", Kind: { __tag: "playlist", playlist: {} } }, [node("3@9", "2@9", entry)]),
+      ]),
+    ],
+    live_video_playlist_nodes: [],
+  };
+}
+
 function putStream(
   root: string,
   kind: string,

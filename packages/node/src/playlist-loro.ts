@@ -1,7 +1,7 @@
 import { LoroDoc } from "loro-crdt/base64";
 import { ROOT, type PlaylistChange } from "@presenter-garage/core/lib/playlist-change";
 import { playlistKind, type Made } from "@presenter-garage/core/lib/playlist-kinds";
-import { checkPlaylistDocument, TREE, treeOf as nodesOf, type LoroStage, type PlaylistLoroContext } from "@presenter-garage/core/lib/playlist-database";
+import { checkPlaylistDocument, TREE, treeOf as nodesOf, type LoroStage, type MediaBinEntry, type PlaylistLoroContext } from "@presenter-garage/core/lib/playlist-database";
 import { checkCopies, checkValues, editDocument, treeOf, type CommitOptions } from "./loro-edit";
 import { readKinds, scoped, track, type TypedNode } from "./loro-kinds";
 
@@ -22,8 +22,36 @@ export interface PlaylistEdited {
   made: Made;
 }
 
+/** A media bin's entries a plan's media entries are put in from, by uuid upper-cased, as `mediaBinEntries()` reads them. */
+export type MediaBin = ReadonlyMap<string, MediaBinEntry>;
+
+/** The media bin entries the changes put in a playlist, by uuid as planned: what is read from the workspace's `PlaylistMedia` document. */
+export const mediaWanted = (changes: readonly PlaylistChange[]): string[] => changes.flatMap((change) => (change.kind === "addEntry" && change.media ? [change.media.uuid] : []));
+
+/**
+ * The entries `uuids` name of a `PlaylistMedia` snapshot, each as the
+ * document holds it: its map's JSON, and the map with every container and
+ * number of its kind (`readKinds()`). One the document does not hold is left
+ * out, which makes the change putting it in `stale`.
+ */
+export function mediaBinEntries(snapshot: Uint8Array, uuids: readonly string[]): Map<string, MediaBinEntry> {
+  const doc = new LoroDoc();
+  try {
+    doc.import(snapshot);
+    const { byUuid } = nodesOf((doc.toJSON() as { root?: unknown }).root);
+    const out = new Map<string, MediaBinEntry>();
+    for (const uuid of uuids) {
+      const node = uuid.toUpperCase() === ROOT ? undefined : byUuid.get(up(uuid));
+      if (node) out.set(up(uuid), { meta: node.meta, typed: scoped(() => readKinds(doc, [track(treeOf(doc, TREE).node(node.id).data)])[0]) });
+    }
+    return out;
+  } finally {
+    doc.free();
+  }
+}
+
 /** The changes made in `doc`, in order, each committed. Throws `FixError` for one the document cannot take. */
-export function editPlaylists(doc: LoroDoc, changes: readonly PlaylistChange[], commit: CommitOptions): PlaylistEdited {
+export function editPlaylists(doc: LoroDoc, changes: readonly PlaylistChange[], commit: CommitOptions, media?: MediaBin): PlaylistEdited {
   // A copy is never taken from a node the plan takes away or changes: it is read back against its original.
   const avoid = new Set(changes.flatMap((change) => playlistKind(change).owns(change)).map(up));
   const made: Made = { own: new Map() };
@@ -41,6 +69,7 @@ export function editPlaylists(doc: LoroDoc, changes: readonly PlaylistChange[], 
         return typed;
       },
       avoid,
+      media: (uuid) => media?.get(up(uuid)),
     };
     // Every handle the change's kind takes, through `typed()`, freed once its stage is made: the stage holds none.
     const stage = scoped(() => playlistKind(change).toLoro(change, at));
@@ -77,12 +106,12 @@ export function checkPlaylistWrite(doc: LoroDoc, before: unknown, changes: reado
  * the backup, so one the document cannot take is refused before anything
  * is written. Throws `FixError`.
  */
-export function rehearsePlaylists(snapshot: Uint8Array, before: unknown, changes: readonly PlaylistChange[]): void {
+export function rehearsePlaylists(snapshot: Uint8Array, before: unknown, changes: readonly PlaylistChange[], media?: MediaBin): void {
   const doc = new LoroDoc();
   const again = new LoroDoc();
   try {
     doc.import(snapshot);
-    const edited = editPlaylists(doc, changes, {});
+    const edited = editPlaylists(doc, changes, {}, media);
     again.import(doc.export({ mode: "snapshot" }));
     checkPlaylistWrite(again, before, changes, edited);
   } finally {

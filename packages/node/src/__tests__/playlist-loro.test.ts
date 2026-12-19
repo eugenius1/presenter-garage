@@ -2,15 +2,15 @@ import { LoroDoc } from "loro-crdt/base64";
 import { describe, expect, it } from "vitest";
 import { playlistDocumentFromDatabase } from "@presenter-garage/core/lib/database";
 import { FixError } from "@presenter-garage/core/lib/fixes";
-import { rawItems } from "@presenter-garage/core/lib/model";
+import { rawChildren, rawItems } from "@presenter-garage/core/lib/model";
 import { ROOT, type PlaylistRequest } from "@presenter-garage/core/lib/playlist-change";
 import { kindTag, TREE, treeOf } from "@presenter-garage/core/lib/playlist-database";
 import { rawNode } from "@presenter-garage/core/lib/playlist-kinds/shared";
 import { planPlaylistChanges } from "@presenter-garage/core/lib/playlist-plan";
 import { workspacePlaylists } from "@presenter-garage/core/lib/__tests__/database-fixtures";
 import { AMAZING, document, LATER, MAC, SUNDAY } from "@presenter-garage/core/lib/__tests__/playlist-fixtures";
-import { checkPlaylistWrite, editPlaylists } from "../playlist-loro";
-import { documentOf } from "./database-writable";
+import { checkPlaylistWrite, editPlaylists, mediaBinEntries, mediaWanted } from "../playlist-loro";
+import { DAWN, documentOf, mediaBin } from "./database-writable";
 
 /** The library as a ProPresenter 22 snapshot holds it, and that snapshot as a document to edit. */
 function library() {
@@ -21,12 +21,12 @@ function library() {
 const rootOf = (doc: LoroDoc) => (doc.toJSON() as { root?: unknown }).root;
 
 /** The requests planned on `doc`, the library to start, written by a new peer and read back; `missing` the entries whose song is gone. */
-function edited(requests: PlaylistRequest[], { doc = library().doc, peer = 42n, missing = (_: any) => new Set<string>() } = {}) {
+function edited(requests: PlaylistRequest[], { doc = library().doc, peer = 42n, missing = (_: any) => new Set<string>(), bin = undefined as Uint8Array | undefined } = {}) {
   const before = rootOf(doc);
   const read = playlistDocumentFromDatabase(before).message;
   const changes = planPlaylistChanges(read, requests, { location: MAC, missing: missing(read) });
   doc.setPeerId(peer);
-  const made = editPlaylists(doc, changes, {});
+  const made = editPlaylists(doc, changes, {}, bin && mediaBinEntries(bin, mediaWanted(changes)));
   // Read back from a fresh import, as the write path reads it.
   const again = new LoroDoc();
   again.import(doc.export({ mode: "snapshot" }));
@@ -136,5 +136,67 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
     expect(kindTag(byUuid.get(ROOT)?.meta)).toBe("group");
     const playlist = nodes.find((node) => kindTag(node.meta) === "playlist")!;
     expect(treeOf({ [TREE]: [playlist] }).byUuid.has(ROOT)).toBe(false);
+  });
+
+  describe("a media entry, from the workspace's own media bin", () => {
+    /** A media bin as its `PlaylistMedia` snapshot holds it, and its one entry as the conversion reads it: what a plan is made from. */
+    function bin(name = "Dawn 01") {
+      const root = mediaBin(name);
+      const doc = documentOf(root);
+      const snapshot = doc.export({ mode: "snapshot" });
+      doc.free();
+      const read = playlistDocumentFromDatabase(root).message;
+      return { snapshot, entry: rawItems(rawChildren(read.root_node)[0])[0] };
+    }
+    const add = (entry: unknown): PlaylistRequest[] => [{ kind: "addEntry", playlist: "Later", source: { media: entry, name: "Dawn 01" } }];
+    const element = (meta: any) => meta.Kind.item.ItemType.cue.actions[0].ActionTypeData.media.element;
+
+    it("puts the bin's entry in whole, its file and provider kept, every uuid it owns a new one", () => {
+      const { snapshot, entry } = bin();
+      const { doc, message, changes } = edited(add(entry), { bin: snapshot });
+      expect(names(message, LATER)).toEqual(["Dawn 01"]);
+      const uuid = changes[0].kind === "addEntry" ? changes[0].uuid : "";
+      const meta = treeOf(rootOf(doc)).byUuid.get(uuid.toUpperCase())!.meta;
+      expect(element(meta).TypeProperties.video.source.SourceType.file.url.absolute_string).toBe(DAWN.url);
+      expect(element(meta).provider).toEqual({ name: "ProContent", identifier: "dawn-01" });
+      const cue = meta.Kind.item.ItemType.cue;
+      expect(new Set([meta.uuid, cue.uuid, cue.actions[0].uuid, DAWN.uuid, DAWN.cue, DAWN.action].map((u: string) => u.toUpperCase())).size).toBe(6);
+    });
+
+    it("refuses a put read back without its file", () => {
+      const { snapshot, entry } = bin();
+      const { doc } = library();
+      const before = rootOf(doc);
+      const changes = planPlaylistChanges(playlistDocumentFromDatabase(before).message, add(entry), { location: MAC, missing: new Set() });
+      doc.setPeerId(42n);
+      const made = editPlaylists(doc, changes, {}, mediaBinEntries(snapshot, mediaWanted(changes)));
+      const uuid = changes[0].kind === "addEntry" ? changes[0].uuid.toUpperCase() : "";
+      const tree = doc.getMap("root").get("playlists") as any;
+      const node = tree.getNodes().find((n: any) => String(n.data.get("uuid")).toUpperCase() === uuid);
+      const at = (map: any, ...keys: (string | number)[]) => keys.reduce((m, k) => m.get(k), map);
+      at(node.data, "Kind", "item", "ItemType", "cue", "actions", 0, "ActionTypeData", "media", "element", "TypeProperties", "video", "source", "SourceType", "file").delete("url");
+      doc.commit();
+      expect(() => checkPlaylistWrite(doc, before, changes, made)).toThrow(expect.objectContaining({ reason: "verifyFailed" }));
+    });
+
+    it("refuses as stale a bin entry renamed since the plan, gone, or not read at all", () => {
+      const { entry } = bin();
+      const renamed = bin("Dawn 02").snapshot;
+      expect(() => edited(add(entry), { bin: renamed })).toThrow(expect.objectContaining({ reason: "stale" }));
+      const empty = documentOf({ ...mediaBin(), playlists: [] });
+      const gone = empty.export({ mode: "snapshot" });
+      empty.free();
+      expect(() => edited(add(entry), { bin: gone })).toThrow(expect.objectContaining({ reason: "stale" }));
+      expect(() => edited(add(entry))).toThrow(expect.objectContaining({ reason: "stale" }));
+    });
+  });
+
+  it("refuses a header in a library holding none to copy, saying so", () => {
+    const root = workspacePlaylists(document());
+    const drop = (nodes: any[]): any[] => nodes.filter((n) => n.meta?.Kind?.item?.ItemType?.__tag !== "header").map((n) => ({ ...n, children: drop(n.children ?? []) }));
+    root.playlists = drop(root.playlists);
+    expect(() => edited([{ kind: "addEntry", playlist: "Later", source: { header: "Offering" } }], { doc: documentOf(root) })).toThrow(
+      expect.objectContaining({ reason: "noTemplate" })
+    );
   });
 });

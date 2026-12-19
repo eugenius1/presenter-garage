@@ -14,7 +14,7 @@ import { documentAt } from "./database";
 import { readRowForPlanning } from "./database-write";
 import { sha256 } from "./hash";
 import { LossyFile } from "./paths";
-import { rehearsePlaylists } from "./playlist-loro";
+import { mediaBinEntries, mediaWanted, rehearsePlaylists, type MediaBin } from "./playlist-loro";
 import type { Plan, PlannedPlaylists } from "./plans";
 import { readPresentationPlaylists, type Playlist } from "./playlists";
 import { findMediaBin, readFoundFile, readWorkspaceFile, resolveInRoots, UserError } from "./workspace";
@@ -121,6 +121,23 @@ function entryFile(doc: RawDoc, playlists: readonly Playlist[], request: Playlis
   return entry?.kind === "presentation" && !entry.missing ? entry.file : undefined;
 }
 
+/**
+ * In a ProPresenter 22 workspace, the media bin entries the changes put in a
+ * playlist, as the workspace's own `PlaylistMedia` document holds them, and
+ * that document's id: where `prepare()` reads them again inside the lock.
+ * Refused for a media bin of another workspace, since a playlist plays only
+ * its own workspace's media.
+ */
+async function mediaBinFor(roots: readonly string[], workspace: string, changes: Parameters<typeof mediaWanted>[0]): Promise<{ documentId: Uint8Array; entries: MediaBin }> {
+  const target = await findMediaBin(roots);
+  const stored = target ? await documentAt(target) : undefined;
+  if (!stored || stored.database.root !== workspace || stored.document.kind !== "PlaylistMedia") {
+    throw new UserError("A media entry is added to a ProPresenter 22 playlist only from the same workspace's media bin, and none was found. Nothing was planned.");
+  }
+  const row = await readRowForPlanning(stored.database, stored.document);
+  return { documentId: stored.document.id, entries: mediaBinEntries(row.snapshot, mediaWanted(changes)) };
+}
+
 /** What a refused request is, for its sentence. */
 const said = (request: PlaylistRequest) => `Playlist ${JSON.stringify(request.playlist)} (${request.kind})`;
 
@@ -190,7 +207,13 @@ export async function planPlaylists(roots: readonly string[], root: string, asks
     if (e instanceof PlaylistError) throw new UserError(`${said(e.request)}: ${words.refusal(e.reason)}. Nothing was planned.`);
     throw e;
   }
-  if (snapshot) rehearse(snapshot, before, changes);
+  let media: MediaBin | undefined;
+  if (stored && mediaWanted(changes).length > 0) {
+    const bin = await mediaBinFor(roots, stored.database.root, changes);
+    media = bin.entries;
+    header.database = { ...header.database!, media: bin.documentId };
+  }
+  if (snapshot) rehearse(snapshot, before, changes, media);
 
   const model = playlistModel(doc);
   const views = viewPlaylistChanges(model, changes, first);
@@ -204,9 +227,9 @@ export async function planPlaylists(roots: readonly string[], root: string, asks
 }
 
 /** The changes made in memory and checked as the write checks them, or refused now, before anybody is asked. */
-function rehearse(snapshot: Uint8Array, before: unknown, changes: Parameters<typeof rehearsePlaylists>[2]): void {
+function rehearse(snapshot: Uint8Array, before: unknown, changes: Parameters<typeof rehearsePlaylists>[2], media?: MediaBin): void {
   try {
-    rehearsePlaylists(snapshot, before, changes);
+    rehearsePlaylists(snapshot, before, changes, media);
   } catch (e) {
     if (e instanceof FixError) throw new UserError(`Playlists: ${t.tools.presentations.refusals[e.reason]}. Nothing was planned.`);
     throw e;

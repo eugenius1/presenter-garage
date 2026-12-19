@@ -482,6 +482,8 @@ export const en = {
           "this file is not in the last backup, or has changed since it was taken, so it was not written: download a backup again",
         newContainer:
           "the change would copy something in this ProPresenter 22 document that cannot be copied exactly as it is, such as a value holding whole numbers of two kinds, so it was left alone",
+        noTemplate:
+          "this ProPresenter 22 playlist library holds no entry or playlist of that kind to copy a new one from: add one in ProPresenter first, then plan again",
         documentShape:
           "this ProPresenter 22 document does not hold what the change edits where or as it was read, so it was left alone",
         unsynced:

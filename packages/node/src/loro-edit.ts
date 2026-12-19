@@ -48,7 +48,7 @@ export const COMMIT: CommitOptions = { message: "Presenter Garage: slide edits",
 const isCopy = (op: StructureOp) => op.op === "copyMap" || op.op === "copyNode";
 
 /** An op made through Loro's JSON form: one that writes numbers it did not read from the document it writes. */
-const throughJson = (op: StructureOp) => isCopy(op) || op.op === "put";
+const throughJson = (op: StructureOp) => isCopy(op) || op.op === "put" || op.op === "putNode";
 
 /**
  * Make the edit on the Loro document itself and commit it, as one change by
@@ -109,6 +109,7 @@ function makeEdit(doc: LoroDoc, { boxes, values, ops }: LoroEdit, copying?: Copy
   for (const op of ops) {
     if (isCopy(op)) copyOp(doc, op as CopyOp, copying!);
     else if (op.op === "put") putOp(doc, op, copying!);
+    else if (op.op === "putNode") fill(newNode(doc, op), prepared(op.node, op.renames), copying!);
     else structureOp(doc, op);
   }
 }
@@ -297,12 +298,17 @@ function copyOp(doc: LoroDoc, op: CopyOp, copying: Copying): void {
     else throw new FixError("documentShape");
     return fill(map, node, copying);
   }
+  fill(newNode(doc, op), prepared(original, op.renames, op.sets), copying);
+}
+
+/** A new node's map, among node `parent`'s children: before node `before`, after node `after`, or after the last. */
+function newNode(doc: LoroDoc, op: { tree?: string; parent: string; before?: string; after?: string }): LoroMap {
   const { node } = treeOf(doc, op.tree);
   const children = (node(op.parent).children() ?? []).map(track);
   const anchor = children.findIndex((child) => child.id === (op.before ?? op.after));
   if ((op.before ?? op.after) !== undefined && anchor < 0) throw new FixError("documentShape");
   const at = op.before !== undefined ? anchor : op.after !== undefined ? anchor + 1 : children.length;
-  fill(track(track(node(op.parent).createNode(at)).data), prepared(original, op.renames, op.sets), copying);
+  return track(track(node(op.parent).createNode(at)).data);
 }
 
 /**
@@ -369,6 +375,7 @@ export function checkCopies(doc: LoroDoc, ops: readonly StructureOp[]): void {
  * was put: no op after it in the same edit moves what a list holds.
  */
 function checkPuts(doc: LoroDoc, ops: readonly StructureOp[]): void {
+  checkNodePuts(doc, ops);
   const puts = ops.filter((op): op is PutOp => op.op === "put");
   if (puts.length === 0) return;
   const read = puts.map((op) => {
@@ -383,6 +390,29 @@ function checkPuts(doc: LoroDoc, ops: readonly StructureOp[]): void {
     const got = op.node.type === "Value" ? (kinds[i].type === "Map" ? kinds[i].value[String(op.key)] : Array.isArray(kinds[i].value) ? kinds[i].value[Number(op.key)] : undefined) : kinds[i];
     if (!got || typedSpelling(got) !== typedSpelling(op.node)) throw new FixError("verifyFailed");
   }
+}
+
+/**
+ * Guard 4's half for a node put in from another document, which the JSON cannot
+ * see: the one node holding the uuid it was given holds exactly the map put in,
+ * renamed, every container and number of the same kind. Throws `verifyFailed`.
+ */
+function checkNodePuts(doc: LoroDoc, ops: readonly StructureOp[]): void {
+  const puts = ops.filter((op): op is Extract<StructureOp, { op: "putNode" }> => op.op === "putNode");
+  if (puts.length === 0) return;
+  const read = puts.map((op) => {
+    const want = prepared(op.node, op.renames);
+    const uuid = want.type === "Map" ? (want.value as Record<string, TypedNode>).uuid?.value : undefined;
+    const tree = containerAt(doc, [op.tree ?? PLACEMENTS]);
+    if (typeof uuid !== "string" || !(tree instanceof LoroTree)) throw new FixError("verifyFailed");
+    const found = tree
+      .getNodes()
+      .map(track)
+      .filter((n) => !tree.isNodeDeleted(n.id) && track(n.data).get("uuid") === uuid);
+    return { want, map: found.length === 1 ? track(found[0].data) : fail("verifyFailed") };
+  });
+  const kinds = readKinds(doc, read.map(({ map }) => map));
+  for (const [i, { want }] of read.entries()) if (typedSpelling(kinds[i]) !== typedSpelling(want)) throw new FixError("verifyFailed");
 }
 
 /**

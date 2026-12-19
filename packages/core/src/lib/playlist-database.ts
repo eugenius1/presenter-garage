@@ -49,6 +49,14 @@ export interface PlaylistLoroContext {
   typed(id: string): TypedNode | undefined;
   /** Nodes no copy may be made from, by uuid upper-cased: the plan removes or replaces them, and a copy is read back against its original. */
   avoid: ReadonlySet<string>;
+  /** A media bin entry by uuid, any case, as the workspace's `PlaylistMedia` document holds it; none where it was not read, or holds none. */
+  media?(uuid: string): MediaBinEntry | undefined;
+}
+
+/** A media bin entry as its own document holds it: its map's JSON, and the same map with every container and number of its kind. */
+export interface MediaBinEntry {
+  meta: Json;
+  typed: TypedNode;
 }
 
 /** One change in the document's terms. */
@@ -202,17 +210,21 @@ export function setsToHold(typed: TypedNode, want: Json, path: LoroKey[] = [], o
  * A node of the same kind to copy, and the values that make its copy hold
  * `want`, its own uuid left for the copy's renaming: the first in the tree
  * that will do, none the plan removes or replaces. Refused as
- * `newContainer` where none will.
+ * `noTemplate` where the document holds none of that kind, and as
+ * `newContainer` where it holds some but none will do.
  */
 export function copiedFrom(at: PlaylistLoroContext, like: (meta: Json) => boolean, want: (meta: Json) => Json): { node: TreeJson; sets: CopySet[] } {
+  let any = false;
   for (const node of at.nodes) {
     const uuid = node.meta?.uuid;
     if (typeof uuid !== "string" || !like(node.meta) || at.avoid.has(up(uuid))) continue;
+    any = true;
     const typed = at.typed(node.id);
     const sets = typed && setsToHold(typed, want(node.meta));
     if (sets) return { node, sets };
   }
-  throw new FixError("newContainer");
+  // None of that kind to copy is a refusal of its own: the person can make one in ProPresenter.
+  throw new FixError(any ? "newContainer" : "noTemplate");
 }
 
 /** A node's map with `sets` made in it, as JSON: what its copy is planned to hold. */

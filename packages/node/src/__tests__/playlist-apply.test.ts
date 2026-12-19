@@ -12,7 +12,7 @@ import { applyPlan, newPlan } from "../edits";
 import { openRoots } from "../workspace";
 import { planPlaylists, type PlaylistAsks } from "../playlist-planning";
 import { sqlite, storeOf } from "./database-db";
-import { createWritableWorkspace, documentOf, putPlaylistLibrary, putPresentation } from "./database-writable";
+import { createWritableWorkspace, DAWN, documentOf, mediaBin, putMediaBin, putPlaylistLibrary, putPresentation } from "./database-writable";
 import { decodePresentation, encodePresentation } from "@presenter-garage/core/lib/presentation";
 import { proFile, writeLibrary, writePlaylists, type SongSpec } from "./songs";
 
@@ -218,5 +218,33 @@ describe.skipIf(!sqlite)("playlist changes in a ProPresenter 22 workspace", () =
     });
     expect(run.files).toEqual([expect.objectContaining({ name: "Playlists", written: false, reason: "stale" })]);
     expect(names(stored(root), LATER)).toEqual([]);
+  });
+
+  const media = { playlist: "Backgrounds", at: 0, name: "Dawn 01" };
+
+  it("adds a media entry from the workspace's own media bin, its file kept", async () => {
+    const root = workspace();
+    putMediaBin(root, mediaBin());
+    const { run, playlists } = await planAndApply(root, { add: [{ playlist: "Later", media }] });
+    expect(playlists.database?.media).toBeInstanceOf(Uint8Array);
+    expect(run.files).toEqual([expect.objectContaining({ name: "Playlists", written: true })]);
+    expect(names(stored(root), LATER)).toEqual(["Dawn 01"]);
+    const db = new sqlite!.DatabaseSync(storeOf(root), { readOnly: true });
+    const row = db.prepare("SELECT snapshot FROM workspace_streams WHERE kind = 'PlaylistLibrary'").get() as { snapshot: Uint8Array };
+    db.close();
+    const doc = documentOf({});
+    doc.import(row.snapshot);
+    expect(JSON.stringify(doc.toJSON())).toContain(DAWN.url);
+  });
+
+  it("reads the media bin again inside the lock, refusing a media entry no longer in it", async () => {
+    const again = workspace();
+    putMediaBin(again, mediaBin());
+    const gone = await planChangeApply(again, { add: [{ playlist: "Later", media }] }, () => {
+      const store = new sqlite!.DatabaseSync(storeOf(again));
+      store.prepare("UPDATE workspace_streams SET availability = 1 WHERE kind = 'PlaylistMedia'").run();
+      store.close();
+    });
+    expect(gone.files).toEqual([expect.objectContaining({ name: "Playlists", written: false, reason: "stale" })]);
   });
 });

@@ -171,7 +171,12 @@ async function applyPlanNow(
                   sha256: playlists!.sha256,
                   cloud: playlists!.database!.cloud === true,
                   edits: [],
-                  playlists: { changes: playlistChanges!.changes, seen: playlists!.seen, songs: await songDocuments(playlistChanges!.changes) },
+                  playlists: {
+                    changes: playlistChanges!.changes,
+                    seen: playlists!.seen,
+                    songs: await songDocuments(playlistChanges!.changes),
+                    ...(playlists!.database!.media && { media: playlists!.database!.media }),
+                  },
                 },
               ]
             : []),

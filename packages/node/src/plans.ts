@@ -85,8 +85,12 @@ export interface PlannedPlaylists {
   path: string;
   /** Of the file, or of the row's snapshot, as planned from: said, never compared, since a change elsewhere in it is allowed. */
   sha256: string;
-  /** Set in a ProPresenter 22 workspace, as a presentation's is. */
-  database?: { root: string; documentId: Uint8Array; cloud?: true };
+  /**
+   * Set in a ProPresenter 22 workspace, as a presentation's is; with `media`,
+   * the id of its `PlaylistMedia` document, where a media entry added is
+   * read from, never written.
+   */
+  database?: { root: string; documentId: Uint8Array; cloud?: true; media?: Uint8Array };
   changes: PlannedPlaylistChange[];
   /** What the person saw of each playlist a change touches, hashed, by uuid upper-cased: what must still hold when it is written. */
   seen: Record<string, string>;

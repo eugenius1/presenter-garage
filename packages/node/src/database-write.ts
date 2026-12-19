@@ -24,7 +24,7 @@ import {
   type DatabaseEdit,
 } from "@presenter-garage/core/lib/database-edit";
 import { checkEdited, COMMIT, editDocument } from "./loro-edit";
-import { checkPlaylistWrite, editPlaylists, rehearsePlaylists, type PlaylistEdited } from "./playlist-loro";
+import { checkPlaylistWrite, editPlaylists, mediaBinEntries, mediaWanted, rehearsePlaylists, type MediaBin, type PlaylistEdited } from "./playlist-loro";
 import { hashed, stillPlays, type SongDocument } from "./playlist-write";
 import { UserError, LossyFile, UnsyncedDocument, DatabaseRefused } from "./paths";
 import { backupPath, errorDetail, runFolder, same, sha256, writeBackups, type WriteOutcome } from "./write";
@@ -303,7 +303,13 @@ export interface DatabaseReplacement {
    * touch. Its row may have changed elsewhere since the plan; only those
    * playlists must read as they were (docs/adr/0006-playlist-edits.md).
    */
-  playlists?: { changes: PlaylistChange[]; seen: Record<string, string>; songs?: SongDocument[] };
+  playlists?: {
+    changes: PlaylistChange[];
+    seen: Record<string, string>;
+    songs?: SongDocument[];
+    /** The workspace's `PlaylistMedia` document, by id, where a media entry is added: read, never written, so never backed up. */
+    media?: Uint8Array;
+  };
   /**
    * Whether the plan read the workspace as a Cloud one, and so whether the
    * person was shown the Cloud warning. One that has become Cloud since, or
@@ -351,6 +357,8 @@ interface Ready {
   edit?: DatabaseEdit;
   /** The playlist library's changes as made, for the read-back. */
   made?: PlaylistEdited;
+  /** The media bin entries its media entries are put in from, read inside the lock. */
+  media?: MediaBin;
 }
 
 /** Why a presentation failed once the transaction had begun, which rolls back the run. */
@@ -593,11 +601,28 @@ function prepare(db: Sqlite, index: number, replacement: DatabaseReplacement, cl
       if (!found?.snapshot || found.kind !== "Presentation" || Number(found.availability) !== 0) throw new FixError("stale");
       if (!stillPlays(presentationFromDatabase(gate(found).root).message, song.arrangement)) throw new FixError("stale");
     }
-    rehearsePlaylists(row.snapshot, root, changes);
-    return { index, replacement, row, root, version };
+    const media = mediaBinOf(db, replacement.playlists);
+    rehearsePlaylists(row.snapshot, root, changes, media);
+    return { index, replacement, row, root, version, media };
   }
   const edit = planDatabaseEdit(root, replacement.edits);
   return { index, replacement, row, root, version, edit };
+}
+
+/**
+ * The media bin entries a playlist library's media entries are put in from:
+ * the workspace's `PlaylistMedia` row, read inside the lock, gated as any
+ * row written is, never written itself. One gone, or no longer the media
+ * bin, makes the change `stale`; one the row no longer holds is left out,
+ * which makes its change `stale` too.
+ */
+function mediaBinOf(db: Sqlite, playlists: NonNullable<DatabaseReplacement["playlists"]>): MediaBin | undefined {
+  const wanted = mediaWanted(playlists.changes);
+  if (wanted.length === 0) return undefined;
+  const row = playlists.media && (db.prepare(SELECT_ROW).get(playlists.media) as Row | undefined);
+  if (!row?.snapshot || row.kind !== "PlaylistMedia" || Number(row.availability) !== 0) throw new FixError("stale");
+  gate(row);
+  return mediaBinEntries(row.snapshot, wanted);
 }
 
 /**
@@ -686,7 +711,7 @@ function writeOne(db: Sqlite, item: Ready, hooks: WriteHooks | undefined): Uint8
     doc.setPeerId(peer);
     // With a time and a message, as ProPresenter's own changes carry them.
     if (item.edit) editDocument(doc, item.edit, COMMIT);
-    else item.made = editPlaylists(doc, item.replacement.playlists!.changes, PLAYLIST_COMMIT);
+    else item.made = editPlaylists(doc, item.replacement.playlists!.changes, PLAYLIST_COMMIT, item.media);
     snapshot = doc.export({ mode: "snapshot" });
   } catch (e) {
     throw failure(e);

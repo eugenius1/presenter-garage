@@ -59,7 +59,9 @@ locked, and so only while it is closed, as for presentations.
   2. The document backed up with the run's presentations, before any of
      them changes: a `.pro` folder's by `backUpReplacements()`, a
      database's row by `stageDatabaseEdits()` (snapshot, columns, and the
-     converted document).
+     converted document). The media bin's `PlaylistMedia` row a media
+     entry is taken from is only read, never written, so it is not backed
+     up.
   3. One tick box a change. One that needs another (an entry added to a
      playlist the plan makes, or a playlist given a name another rename
      frees: A to C, then B to A) is left out when that one is left
@@ -70,7 +72,8 @@ locked, and so only while it is closed, as for presentations.
      playlist, folder and entry of the tree equal to the model as read
      with exactly the ticked changes, a new uuid only where a change made
      one; in a database also every value set (`checkValues()`) and every
-     copy (`checkCopies()`).
+     copy and media entry put in (`checkCopies()`), every container and
+     number of the kind it was read as.
 - **Stale by the playlists it touches, not by the whole file.** At apply
   time every change is planned again on the document as it is now, and
   refused, as `stale`, if a playlist it touches no longer reads as the
@@ -88,9 +91,23 @@ locked, and so only while it is closed, as for presentations.
   under the store's exclusive lock, never a process check.
 - **In ProPresenter 22, nothing new from nothing.** A new playlist or entry
   is a copy of a node of its kind the document already holds, every uuid it
-  owns renewed, its own fields set, through Loro's JSON form; refused where
-  the document holds none of that kind. A move is a tree move, a removal a
+  owns renewed, its own fields set, through Loro's JSON form; refused, as
+  `noTemplate`, where the document holds none of that kind, the person
+  told to add one in ProPresenter first. A move is a tree move, a removal a
   node deleted. The expanded-folders row (`scope = 1`) is left alone.
+- **A ProPresenter 22 media entry from the media bin's own node.** The
+  conversion to the old message drops where a ProPresenter 22 media
+  element's file is (`TypeProperties.video.source.SourceType.file.url`) and
+  its `provider`, so an entry built from the converted media bin would
+  point at no file. The entry is taken instead from the workspace's own
+  `PlaylistMedia` document, read as it holds it: at plan time, to rehearse
+  it, and again inside the store's lock, its row gated, refused as `stale`
+  unless the entry is still there with the same uuid, name and everything
+  the conversion reads of it. It is put in whole through Loro's JSON form
+  (a `putNode` op), the uuids it owns (its own, its cue's, each action's)
+  given new ones as `mediaEntry()` gives them, and read back container by
+  container and number by number. Never from a `.pro` file, nor from a
+  media bin of another workspace.
 - **A song entry only for a song in the workspace's libraries**, written as
   ProPresenter writes one: its path inside the ProPresenter folder and the
   absolute path, the folder worked out from where its playlists were found;
@@ -106,7 +123,7 @@ locked, and so only while it is closed, as for presentations.
 - Not yet watched in ProPresenter, and so guessed: a new ProPresenter 7
   playlist written with no `type`; ProPresenter 22 copies of a node of the
   same kind with fields the copy does not set removed, and a media entry
-  copied from a `cue` item; uuids lower-cased in ProPresenter 22; the folder
+  put in from the media bin's node; uuids lower-cased in ProPresenter 22; the folder
   location from where `Playlists/Library` was found and the platform this
   runs on; ProPresenter 7 picking up the new file at launch. Each is an item
   of the `propresenter-check` issue.
