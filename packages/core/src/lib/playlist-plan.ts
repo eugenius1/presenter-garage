@@ -4,7 +4,7 @@ import { rawItems } from "./model";
 import { OperationError } from "./operations";
 import { PlaylistError, ROOT, type PlaylistChange, type PlaylistRequest } from "./playlist-change";
 import { playlistKind, requestKind, type PlaylistResolveContext } from "./playlist-kinds";
-import { cloneModel, fingerprint, modelDifference, playlistModel, type ModelNode, type PlaylistModel } from "./playlist-model";
+import { cloneModel, fingerprint, linkedAbove, modelDifference, playlistModel, type ModelNode, type PlaylistModel } from "./playlist-model";
 import { expectPlaylists } from "./playlist-database";
 import { rawNode, sameName, up } from "./playlist-kinds/shared";
 import type { ShowLocation } from "./playlists";
@@ -48,6 +48,27 @@ export function pathOf(model: PlaylistModel, node: ModelNode): string {
   return names.join(" / ");
 }
 
+/**
+ * A playlist or folder by its uuid, or by its ` / ` path as read, exactly
+ * or else alike as a person reads it (case, composed or not), which a
+ * rename earlier in the plan does not change; one made here, by the path
+ * it is made at. Refused when there is none, or two.
+ */
+export function findPlaylist(read: PlaylistModel, now: PlaylistModel, ref: string, request: PlaylistRequest): ModelNode {
+  const byUuid = ref !== ROOT ? now.nodes.get(up(ref)) : undefined;
+  if (byUuid) return byUuid;
+  const among = (model: PlaylistModel, nodes: ModelNode[]) => {
+    const exact = nodes.filter((node) => pathOf(model, node) === ref);
+    return exact.length > 0 ? exact : nodes.filter((node) => sameName(pathOf(model, node), ref));
+  };
+  let found = among(read, [...read.nodes.values()].filter((node) => node.uuid !== ROOT && now.nodes.has(node.uuid)));
+  if (found.length === 0) found = among(now, [...now.nodes.values()].filter((node) => !read.nodes.has(node.uuid)));
+  found = found.map((node) => now.nodes.get(node.uuid)!);
+  if (found.length === 0) throw new PlaylistError("noPlaylist", request);
+  if (found.length > 1) throw new PlaylistError("twoPlaylists", request);
+  return found[0];
+}
+
 /** The changes a document's playlists would take for these requests: each refused one throws `PlaylistError`. */
 export function planPlaylistChanges(doc: RawDoc, requests: readonly PlaylistRequest[], input: PlaylistPlanInput): PlaylistChange[] {
   const read = playlistModel(doc);
@@ -62,21 +83,7 @@ export function planPlaylistChanges(doc: RawDoc, requests: readonly PlaylistRequ
     now,
     location: input.location,
     missing: input.missing,
-    playlist(ref, request) {
-      const byUuid = ref !== ROOT ? now.nodes.get(up(ref)) : undefined;
-      if (byUuid) return byUuid;
-      // By its path as read, which a rename earlier in the plan does not change; one made here, by the path it is made at.
-      const among = (model: PlaylistModel, nodes: ModelNode[]) => {
-        const exact = nodes.filter((node) => pathOf(model, node) === ref);
-        return exact.length > 0 ? exact : nodes.filter((node) => sameName(pathOf(model, node), ref));
-      };
-      let found = among(read, [...read.nodes.values()].filter((node) => node.uuid !== ROOT && now.nodes.has(node.uuid)));
-      if (found.length === 0) found = among(now, [...now.nodes.values()].filter((node) => !read.nodes.has(node.uuid)));
-      found = found.map((node) => now.nodes.get(node.uuid)!);
-      if (found.length === 0) throw new PlaylistError("noPlaylist", request);
-      if (found.length > 1) throw new PlaylistError("twoPlaylists", request);
-      return found[0];
-    },
+    playlist: (ref, request) => findPlaylist(read, now, ref, request),
     entry(playlist, at, name, request) {
       const was = read.nodes.get(playlist.uuid);
       if (!was) throw new PlaylistError("createdHere", request);
@@ -127,32 +134,55 @@ export function seenOf(model: PlaylistModel, changes: readonly PlaylistChange[],
   return Object.fromEntries(touchedAsRead(changes, model).map((uuid) => [uuid, hash(fingerprint(model, uuid)!)]));
 }
 
+/** The name a change gives a playlist, and the folder it is given in, by uuid or `ROOT`. */
+function named(change: PlaylistChange): { folder: string; name: string } | undefined {
+  if (change.kind === "createPlaylist") return { folder: change.parent === undefined ? ROOT : up(change.parent), name: change.name };
+  if (change.kind === "renamePlaylist") return { folder: change.folder === ROOT ? ROOT : up(change.folder), name: change.to };
+  return undefined;
+}
+
 /**
- * For each change, by its place in the list, the place of the playlist's
- * creation it cannot be written without: a change into a playlist this
- * plan makes. A change whose creation is left unticked is refused
- * (`needsChange`) by whoever knows the whole plan.
+ * For each change, by its place in the list, the places of the earlier
+ * changes it cannot be written without: the creation of the playlist it
+ * goes into, and every rename that frees the name it gives a playlist
+ * beside it (A to C, then B to A). A change one of whose needs is left
+ * unticked, or left out itself, is left out too (`needsChange`) by
+ * whoever knows the whole plan.
  */
-export function playlistNeeds(changes: readonly PlaylistChange[]): Map<number, number> {
+export function playlistNeeds(changes: readonly PlaylistChange[]): Map<number, number[]> {
   const creates = new Map<string, number>();
   changes.forEach((change, i) => {
     if (change.kind === "createPlaylist") creates.set(up(change.uuid), i);
   });
-  const out = new Map<number, number>();
+  const out = new Map<number, number[]>();
   changes.forEach((change, i) => {
+    const needs = new Set<number>();
     for (const uuid of playlistKind(change).touches(change)) {
       const create = creates.get(up(uuid));
-      if (create !== undefined && create !== i) out.set(i, create);
+      if (create !== undefined && create !== i) needs.add(create);
     }
+    const name = named(change);
+    if (name) {
+      changes.slice(0, i).forEach((earlier, j) => {
+        if (earlier.kind === "renamePlaylist" && named(earlier)!.folder === name.folder && sameName(earlier.from, name.name)) needs.add(j);
+      });
+    }
+    if (needs.size > 0) out.set(i, [...needs].sort((a, b) => a - b));
   });
   return out;
 }
 
-/** Whether every playlist a change touches still reads as the person saw it. */
+/**
+ * Whether every playlist a change touches still reads as the person saw it,
+ * and none of them, nor a folder above one, has since been linked to a
+ * Planning Center plan or made a smart folder: a change is never written
+ * into one, however it was planned.
+ */
 export function stillSeen(model: PlaylistModel, changes: readonly PlaylistChange[], seen: Readonly<Record<string, string>>, hash: (text: string) => string): boolean {
   for (const change of changes) {
     for (const touched of playlistKind(change).touches(change)) {
       const uuid = touched === ROOT ? ROOT : up(touched);
+      if (linkedAbove(model, uuid)) return false;
       if (!(uuid in seen)) continue;
       const now = fingerprint(model, uuid);
       if (now === undefined || hash(now) !== seen[uuid]) return false;

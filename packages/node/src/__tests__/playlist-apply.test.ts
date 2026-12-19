@@ -13,6 +13,7 @@ import { openRoots } from "../workspace";
 import { planPlaylists, type PlaylistAsks } from "../playlist-planning";
 import { sqlite, storeOf } from "./database-db";
 import { createWritableWorkspace, documentOf, putPlaylistLibrary, putPresentation } from "./database-writable";
+import { decodePresentation, encodePresentation } from "@presenter-garage/core/lib/presentation";
 import { proFile, writeLibrary, writePlaylists, type SongSpec } from "./songs";
 
 /**
@@ -49,6 +50,16 @@ async function planAndApply(root: string, asks: PlaylistAsks, ticked?: (n: numbe
   const backups = path.join(tmp, "backups");
   fs.mkdirSync(backups, { recursive: true });
   return { run: await applyPlan([real], plan, new Set(ticked ? ticked(all) : all), backups), playlists };
+}
+
+/** Plan `asks` in `root`, let `meanwhile` change the workspace, then apply every change of the plan. */
+async function planChangeApply(root: string, asks: PlaylistAsks, meanwhile: () => void) {
+  const [real] = await openRoots([root]);
+  const playlists = await planPlaylists([real], real, asks, 1);
+  meanwhile();
+  const backups = path.join(tmp, "backups");
+  fs.mkdirSync(backups, { recursive: true });
+  return applyPlan([real], newPlan([], undefined, Date.now(), playlists), new Set(playlists.changes.map(({ n }) => n)), backups);
 }
 
 const names = (message: any, uuid: string) => rawItems(rawNode(message, uuid)).map((item: any) => item.name);
@@ -127,10 +138,46 @@ describe("playlist changes in a folder of .pro files", () => {
       { create: [{ playlist: "Evening" }], add: [{ playlist: "Evening", header: "Welcome" }, { playlist: "Later", header: "Notes" }] },
       (all) => all.slice(1)
     );
-    expect(run.files).toEqual([expect.objectContaining({ written: true, structural: 1, detail: expect.stringMatching(/^change 2 not written/) })]);
+    expect(run.files).toEqual([expect.objectContaining({ written: true, structural: 1, detail: "change 2 not written: it needs change 1, left unticked" })]);
     const top = read(dir).root_node.playlists.playlists;
     expect(top.map((p: any) => p.name)).not.toContain("Evening");
     expect(rawItems(top.find((p: any) => p.name === "Later")).map((item: any) => item.name)).toEqual(["Notes"]);
+  });
+
+  it("refuses a song gone since the plan, or no longer holding the arrangement planned", async () => {
+    const dir = show();
+    const song = path.join(dir, "Libraries", "Default", "Amazing Grace.pro");
+    const gone = await planChangeApply(dir, { add: [{ playlist: "Later", song: "Libraries/Default/Amazing Grace.pro" }] }, () => fs.rmSync(song));
+    expect(gone.files).toEqual([expect.objectContaining({ written: false, reason: "stale", detail: expect.stringMatching(/no longer there/) })]);
+
+    const arranged: any = decodePresentation(proFile(SONG));
+    arranged.arrangements = [{ uuid: { string: "EEEEEEEE-0000-4000-8000-000000000001" }, name: "Short" }];
+    fs.writeFileSync(song, encodePresentation(arranged));
+    const before = fs.readFileSync(path.join(dir, "Playlists", "Library"));
+    const unarranged = await planChangeApply(dir, { add: [{ playlist: "Later", song: "Libraries/Default/Amazing Grace.pro", arrangement: "Short" }] }, () =>
+      fs.writeFileSync(song, encodePresentation({ ...arranged, arrangements: [] }))
+    );
+    expect(unarranged.files).toEqual([expect.objectContaining({ written: false, reason: "stale", detail: expect.stringMatching(/arrangement planned/) })]);
+    expect(fs.readFileSync(path.join(dir, "Playlists", "Library"))).toEqual(before);
+  });
+
+  it("leaves out a rename taking a name a rename left unticked would free, and every change that needs it", async () => {
+    const dir = path.join(tmp, "ProPresenter");
+    writeLibrary(dir, { "Libraries/Default/Amazing Grace.pro": SONG });
+    writePlaylists(dir, { A: [], B: [], X: [], Later: [] });
+    // A to C frees A for B, which frees B for X; a header into Later needs none of them.
+    const asks = { rename: [{ playlist: "A", name: "C" }, { playlist: "B", name: "a" }, { playlist: "X", name: "B" }], add: [{ playlist: "Later", header: "Notes" }] };
+    const { run, playlists } = await planAndApply(dir, asks, (all) => all.slice(1));
+    expect(playlists.changes.map(({ n, needs }) => [n, needs])).toEqual([
+      [1, undefined],
+      [2, [1]],
+      [3, [2]],
+      [4, undefined],
+    ]);
+    expect(run.files).toEqual([expect.objectContaining({ written: true, structural: 1, detail: "change 2 not written: it needs change 1, left unticked; change 3 not written: it needs change 2, left out" })]);
+    const top = read(dir).root_node.playlists.playlists;
+    expect(top.map((p: any) => p.name)).toEqual(["A", "B", "X", "Later"]);
+    expect(rawItems(top[3]).map((item: any) => item.name)).toEqual(["Notes"]);
   });
 });
 
@@ -160,5 +207,16 @@ describe.skipIf(!sqlite)("playlist changes in a ProPresenter 22 workspace", () =
     const message = stored(root);
     expect(names(message, LATER)).toEqual(["Amazing Grace", "Welcome"]);
     expect(names(message, SUNDAY)).toEqual(["Be Thou My Vision"]);
+  });
+
+  it("refuses, inside the store's lock, a song whose document is gone since the plan", async () => {
+    const root = workspace();
+    const run = await planChangeApply(root, { add: [{ playlist: "Later", song: "Libraries/Default/Amazing Grace.pro" }] }, () => {
+      const db = new sqlite!.DatabaseSync(storeOf(root));
+      db.prepare("UPDATE workspace_streams SET availability = 1 WHERE kind = 'Presentation'").run();
+      db.close();
+    });
+    expect(run.files).toEqual([expect.objectContaining({ name: "Playlists", written: false, reason: "stale" })]);
+    expect(names(stored(root), LATER)).toEqual([]);
   });
 });

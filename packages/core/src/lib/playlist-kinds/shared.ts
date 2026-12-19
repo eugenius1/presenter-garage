@@ -76,8 +76,12 @@ export function loroNode(at: PlaylistLoroContext, uuid: string): TreeJson {
 
 /** An entry as a plan carries it, said for a person beside its bytes. */
 export function plannedEntry(item: any, kind: PlannedEntry["kind"], song?: SongRef, arrangement?: string): PlannedEntry {
-  return { kind, name: String(item.name ?? ""), ...(song ? { song: song.file } : {}), ...(arrangement !== undefined ? { arrangement } : {}), bytes: encodeEntry(item) };
+  return { kind, name: String(item.name ?? ""), ...(song ? { song: song.file } : {}), ...(song?.at !== undefined && { songAt: song.at }), ...(arrangement !== undefined ? { arrangement } : {}), bytes: encodeEntry(item) };
 }
+
+/** The name of the arrangement an entry plays, "" for one with none; nothing where it plays the song's own. */
+export const playingArrangement = (item: any): string | undefined =>
+  item.presentation?.arrangement ? String(item.presentation.arrangement_name ?? "") : item.presentation?.arrangement_name || undefined;
 
 /** A song's arrangement by name, exactly, else alike as a person reads it; refused when the song has none of that name. */
 export function arrangementOf(song: SongRef, name: string, request: PlaylistRequest): { uuid: string; name: string } {

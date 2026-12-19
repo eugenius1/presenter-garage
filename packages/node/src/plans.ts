@@ -97,8 +97,8 @@ export interface PlannedPlaylistChange {
   change: PlaylistChange;
   /** How it is shown, worked out from the document as planned from. */
   view: PlaylistChangeView;
-  /** The change's number that it cannot be written without: the playlist it goes into is made by that one. */
-  needs?: number;
+  /** The numbers of the changes it cannot be written without: the one making the playlist it goes into, and every rename freeing the name it gives. */
+  needs?: number[];
 }
 
 export interface Plan {

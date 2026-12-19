@@ -143,12 +143,41 @@ export function modelDifference(expected: PlaylistModel, actual: PlaylistModel, 
   return undefined;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Every field the schema gives a uuid, by name: the only fields whose case a comparison folds. */
+const UUID_FIELDS: ReadonlySet<string> = (() => {
+  const names = new Set<string>();
+  const walk = (ns: any) => {
+    for (const nested of ns.nestedArray ?? []) {
+      for (const field of nested.fieldsArray ?? []) {
+        field.resolve();
+        if (field.resolvedType?.fullName === ".rv.data.UUID") names.add(field.name);
+      }
+      walk(nested);
+    }
+  };
+  walk(Document.root);
+  return names;
+})();
+
+/**
+ * A value with every uuid in one case, and nothing else changed: a name or
+ * any other text that only looks like a uuid is compared as it is. A uuid is
+ * a bare string, as a snapshot holds it, or a `{ string }`, as a message
+ * does, in a field the schema types as one.
+ */
+export function foldUuids(v: unknown, key?: string): unknown {
+  const uuid = key !== undefined && UUID_FIELDS.has(key);
+  if (typeof v === "string") return uuid ? v.toUpperCase() : v;
+  if (Array.isArray(v)) return v.map((x) => foldUuids(x, key));
+  if (v && typeof v === "object") {
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, uuid && k === "string" && typeof x === "string" ? x.toUpperCase() : foldUuids(x, k)]));
+  }
+  return v;
+}
 
 /** Comparable text without its empty objects and lists, at any depth, and every uuid in one case. */
 function pruned(text: string): string {
   const prune = (v: unknown): unknown => {
-    if (typeof v === "string" && UUID.test(v)) return v.toUpperCase();
     if (Array.isArray(v)) {
       const kept = v.map(prune).filter((x) => x !== undefined);
       return kept.length > 0 ? kept : undefined;
@@ -162,7 +191,7 @@ function pruned(text: string): string {
     }
     return v;
   };
-  return JSON.stringify(prune(JSON.parse(text)) ?? null);
+  return JSON.stringify(prune(foldUuids(JSON.parse(text))) ?? null);
 }
 
 /** Whether a playlist, or a folder above it, is linked to a Planning Center plan or a smart folder. */

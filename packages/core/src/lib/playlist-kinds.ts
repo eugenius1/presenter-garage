@@ -65,6 +65,12 @@ export interface PlaylistKind<C extends PlaylistChange, R extends PlaylistReques
   expect(model: PlaylistModel, change: C, made: Made): void;
   /** The change in a ProPresenter 22 document's own terms, against the document as the changes before it leave it. */
   toLoro(change: C, at: PlaylistLoroContext): LoroStage;
+  /**
+   * For a kind that sets only some keys of a node it owns: that node, and its
+   * map without them. The read-back holds the rest to the map as read, so a
+   * field the conversion does not read is never dropped unseen.
+   */
+  outside?(change: C): { node: string; without: (meta: any) => unknown };
 }
 
 /** A kind's change: the one whose `kind` is or may be `K`, as an entry replaced is either of two. */

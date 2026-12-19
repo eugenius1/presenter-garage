@@ -61,10 +61,11 @@ locked, and so only while it is closed, as for presentations.
      database's row by `stageDatabaseEdits()` (snapshot, columns, and the
      converted document).
   3. One tick box a change. One that needs another (an entry added to a
-     playlist the plan makes) is left out when that one is left unticked
-     (`tickedPlaylistChanges()`), the outcome naming it; the changes that
-     need nothing unticked are still written, and only a run with none
-     left is refused, as `needsChange`.
+     playlist the plan makes, or a playlist given a name another rename
+     frees: A to C, then B to A) is left out when that one is left
+     unticked or is left out itself (`tickedPlaylistChanges()`), the
+     outcome naming it; the changes that need nothing left out are still
+     written, and only a run with none left is refused, as `needsChange`.
   4. The whole document read back (`checkPlaylistDocument()`): every
      playlist, folder and entry of the tree equal to the model as read
      with exactly the ticked changes, a new uuid only where a change made
@@ -73,9 +74,14 @@ locked, and so only while it is closed, as for presentations.
 - **Stale by the playlists it touches, not by the whole file.** At apply
   time every change is planned again on the document as it is now, and
   refused, as `stale`, if a playlist it touches no longer reads as the
-  person saw it (`stillSeen()`): a change elsewhere in the document since
-  the plan is kept, not refused. A playlist made or renamed touches its
-  folder too, whose names its own was checked against.
+  person saw it (`stillSeen()`), or if it, or a folder above it, has since
+  been linked to Planning Center or made a smart folder: a change elsewhere
+  in the document since the plan is kept, not refused. A playlist made or
+  renamed touches its folder too, whose names its own was checked against.
+  Every song an entry is to play is read again too, a `.pro` file inside
+  the run and a ProPresenter 22 document's row inside the store's lock
+  (`songsPlayed()`, `stillPlays()`), and the run refused as `stale` when
+  it is gone or no longer holds the arrangement planned.
 - **ProPresenter 7 refused while it runs** (`propresenterRunning()`, a look
   at the process list), and the person told to quit it; its file's bytes
   read again just before the write, as for any file. ProPresenter 22 only

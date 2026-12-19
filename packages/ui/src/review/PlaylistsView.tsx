@@ -51,10 +51,10 @@ export function PlaylistsView({
         {!readOnly && (
           <div className="review-actions">
             <button type="button" className="btn" disabled={disabled} onClick={() => onTick(ns, true)}>
-              {r.selectFile}
+              {t.playlistChange.selectAll}
             </button>
             <button type="button" className="btn" disabled={disabled} onClick={() => onTick(ns, false)}>
-              {r.deselectFile}
+              {t.playlistChange.deselectAll}
             </button>
           </div>
         )}

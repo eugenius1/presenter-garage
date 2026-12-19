@@ -62,19 +62,24 @@ describe("playlist changes on the review page", () => {
 
   it("ticks and unticks them all at once, and saves the choice", async () => {
     served();
-    fireEvent.click(screen.getByRole("button", { name: "Deselect all in this presentation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Deselect every change to the playlists" }));
     expect([1, 2].map((n) => box(n).checked)).toEqual([false, false]);
+    // None chosen is still counted, never said as if the review held no change.
+    expect(screen.getByText("Chosen: 0 of 2 changes to the playlists")).toBeInTheDocument();
     await wait();
     expect(saves.at(-1).changes).toMatchObject({ 1: { ticked: false }, 2: { ticked: false } });
-    fireEvent.click(screen.getByRole("button", { name: "Select all in this presentation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Select every change to the playlists" }));
     expect([1, 2].map((n) => box(n).checked)).toEqual([true, true]);
+    expect(screen.getByText("Chosen: 2 of 2 changes to the playlists")).toBeInTheDocument();
   });
 
   it("folds them away, still saying how many are chosen, and says them in French", () => {
     served(data({ choices: { 1: { ticked: true }, 2: { ticked: false } } }), "fr");
     expect(screen.getByText("Nouvelle liste de lecture « Evening » au premier niveau")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Décocher toutes les modifications des listes de lecture" })).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { expanded: true })[0]);
     expect(document.querySelector(".song-counts")?.textContent).toMatch(/^1 .* sur 2$/);
+    expect(screen.getByText("Choix : 1 sur 2 modifications des listes de lecture")).toBeInTheDocument();
     expect(screen.getByText("Nouvelle liste de lecture « Evening » au premier niveau")).not.toBeVisible();
   });
 

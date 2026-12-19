@@ -41,7 +41,7 @@ describe("playlist changes in a .pro workspace", () => {
       { kind: "createPlaylist", playlist: "Services / Evening" },
     ]);
     expect(changes.map((c) => c.kind)).toEqual(["createPlaylist", "addEntry"]);
-    expect(playlistNeeds(changes)).toEqual(new Map([[1, 0]]));
+    expect(playlistNeeds(changes)).toEqual(new Map([[1, [0]]]));
     const bytes = document();
     const doc = decodeDocument(applyPlaylistChanges(bytes, changes, seenOf(playlistModel(decodeDocument(bytes, "presentation")), changes, hash), hash), "presentation");
     const created = changes[0].kind === "createPlaylist" ? changes[0].uuid : "";

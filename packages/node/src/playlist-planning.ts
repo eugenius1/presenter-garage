@@ -2,11 +2,11 @@ import path from "node:path";
 import { createI18n } from "@presenter-garage/core/i18n/core";
 import { checkFidelity, type RawDoc } from "@presenter-garage/core/lib/decode";
 import { FixError } from "@presenter-garage/core/lib/fixes";
-import { decodeMediaDocument, rawChildren, rawItems } from "@presenter-garage/core/lib/model";
+import { decodeMediaDocument, rawChildren, rawItems, stripImportPrefix } from "@presenter-garage/core/lib/model";
 import { decodePresentation } from "@presenter-garage/core/lib/presentation";
 import { PlaylistError, type PlaylistRequest, type SongRef } from "@presenter-garage/core/lib/playlist-change";
 import { playlistModel } from "@presenter-garage/core/lib/playlist-model";
-import { entryNames, planPlaylistChanges, playlistNeeds, seenOf } from "@presenter-garage/core/lib/playlist-plan";
+import { entryNames, findPlaylist, planPlaylistChanges, playlistNeeds, seenOf } from "@presenter-garage/core/lib/playlist-plan";
 import { viewPlaylistChanges } from "@presenter-garage/core/lib/playlist-view";
 import { playlistWords } from "@presenter-garage/core/lib/playlist-words";
 import type { ShowLocation } from "@presenter-garage/core/lib/playlists";
@@ -68,7 +68,7 @@ async function songAt(roots: readonly string[], root: string, show: string, give
   const arrangements = (doc.arrangements ?? [])
     .filter((a: any) => typeof a.uuid?.string === "string")
     .map((a: any) => ({ uuid: String(a.uuid.string), name: String(a.name ?? "") }));
-  return { path: relative, file: path.relative(root, real).split(path.sep).join("/"), name: String(doc.name || parts[2].replace(/\.pro$/i, "")), arrangements };
+  return { path: relative, file: path.relative(root, real).split(path.sep).join("/"), name: String(doc.name || parts[2].replace(/\.pro$/i, "")), arrangements, at: real };
 }
 
 /** A media bin entry, copied whole by the plan (`mediaEntry()`). */
@@ -79,7 +79,9 @@ async function mediaAt(roots: readonly string[], ask: MediaAsk): Promise<unknown
   const doc: any = decodeMediaDocument(bytes);
   const found = playlistsWithEntries(doc).find(({ path: p }) => p === ask.playlist);
   const item = found?.node && rawItems(found.node)[ask.at];
-  if (!item || !entryNames(item).includes(ask.name)) {
+  // A media bin labels a file without the prefix ProPresenter gives an imported one, as read_media shows it: either is taken.
+  const names = item ? entryNames(item) : [];
+  if (!item || !names.some((name) => name === ask.name || stripImportPrefix(name) === ask.name)) {
     throw new UserError(`Media bin ${ask.playlist}, entry ${ask.at}: no entry ${JSON.stringify(ask.name)} there. Nothing was planned.`);
   }
   return item;
@@ -110,9 +112,11 @@ function missingIn(doc: RawDoc, playlists: readonly Playlist[]): Set<string> {
   return out;
 }
 
-/** The song an entry plays, by the playlist (uuid or path) and its place, as `read_playlists` read it. */
-function entryFile(doc: RawDoc, playlists: readonly Playlist[], playlist: string, at: number): string | undefined {
-  const i = playlistsWithEntries(doc).findIndex(({ path: p, node }) => p === playlist || node.uuid?.string?.toUpperCase() === playlist.toUpperCase());
+/** The song an entry plays, by the playlist (found as every request finds one) and its place, as `read_playlists` read it. */
+function entryFile(doc: RawDoc, playlists: readonly Playlist[], request: PlaylistRequest, at: number): string | undefined {
+  const model = playlistModel(doc);
+  const found = findPlaylist(model, model, request.playlist, request);
+  const i = playlistsWithEntries(doc).findIndex(({ node }) => node.uuid?.string?.toUpperCase() === found.uuid);
   const entry = playlists[i]?.items[at];
   return entry?.kind === "presentation" && !entry.missing ? entry.file : undefined;
 }
@@ -163,8 +167,15 @@ export async function planPlaylists(roots: readonly string[], root: string, asks
   for (const r of asks.remove ?? []) requests.push({ kind: "removeEntry", ...r });
   for (const r of asks.move ?? []) requests.push({ kind: "moveEntry", ...r });
   for (const r of asks.arrange ?? []) {
-    const file = entryFile(doc, read.playlists, r.playlist, r.at);
-    if (!file) throw new UserError(`${said({ kind: "setArrangement", ...r } as PlaylistRequest)}: ${words.refusal("notASong")}. Nothing was planned.`);
+    const request = { kind: "setArrangement", ...r } as PlaylistRequest;
+    let file: string | undefined;
+    try {
+      file = entryFile(doc, read.playlists, request, r.at);
+    } catch (e) {
+      if (e instanceof PlaylistError) throw new UserError(`${said(request)}: ${words.refusal(e.reason)}. Nothing was planned.`);
+      throw e;
+    }
+    if (!file) throw new UserError(`${said(request)}: ${words.refusal("notASong")}. Nothing was planned.`);
     requests.push({ kind: "setArrangement", ...r, song: await songAt(roots, root, show, file) });
   }
   for (const r of asks.point ?? []) {
@@ -187,7 +198,7 @@ export async function planPlaylists(roots: readonly string[], root: string, asks
   return {
     path: read.path,
     ...header,
-    changes: changes.map((change, i) => ({ n: first + i, change, view: views[i], ...(needs.has(i) && { needs: first + needs.get(i)! }) })),
+    changes: changes.map((change, i) => ({ n: first + i, change, view: views[i], ...(needs.has(i) && { needs: needs.get(i)!.map((j) => first + j) }) })),
     seen: seenOf(model, changes, hashed),
   };
 }
@@ -203,7 +214,7 @@ function rehearse(snapshot: Uint8Array, before: unknown, changes: Parameters<typ
 }
 
 /** A plan's playlist changes as `plan_edits` answers them: each by number and kind, with a line saying where and what it does, in English. */
-export function playlistsView(plan: Plan): { n: number; kind: string; summary: string; needs?: number }[] | undefined {
+export function playlistsView(plan: Plan): { n: number; kind: string; summary: string; needs?: number[] }[] | undefined {
   // Its playlist in the line, as the form's title says it: never a field saying back the name the call sent.
   return plan.playlists?.changes.map(({ n, view, needs }) => ({ n, kind: view.kind, summary: `${words.where(view)}: ${words.said(view).summary}`, ...(needs !== undefined && { needs }) }));
 }

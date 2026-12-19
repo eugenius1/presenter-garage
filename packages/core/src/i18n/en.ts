@@ -968,6 +968,11 @@ export const en = {
   // A change to ProPresenter's presentation playlists, as a person is shown it (`playlistSaid()`).
   playlistChange: {
     playlistChanges: ["{n} change to the playlists", "{n} changes to the playlists"],
+    // How many of the review's playlist changes are chosen, counted even when none is.
+    chosenPlaylistChanges: ["{chosen} of {n} change to the playlists", "{chosen} of {n} changes to the playlists"],
+    // The review page's buttons for every playlist change at once.
+    selectAll: "Select every change to the playlists",
+    deselectAll: "Deselect every change to the playlists",
     withPlaylists: "{changes}, and {playlists}",
     // The review's confirmation when only the playlists are written: no presentation to name.
     write: "Write {what}?",
@@ -981,6 +986,8 @@ export const en = {
     movedTo: "Move {entry} from {where} to {to}",
     arrangement: "{entry} in {where} plays {becomes} instead of {was}",
     ownArrangement: "the song's own arrangement",
+    // An entry already in a playlist, with its place there, from 1: two entries can have one name.
+    placed: "{entry} (entry {place})",
     pointed: "Point the missing entry {entry} in {where} at {becomes}",
     asIs: "As it is: {list}",
     wouldBe: "As it would be: {list}",

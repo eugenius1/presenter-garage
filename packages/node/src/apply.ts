@@ -10,7 +10,7 @@ import { stageDatabaseEdits, type StagedDatabaseWrite } from "./database-write";
 import { backUpReplacements, backupFailed, openBackupDir, replaceBackedUp, sha256, type Replacement } from "./write";
 import { pathAfter } from "./path-change";
 import { keptStill, playedNow, quoted } from "./renames";
-import { droppedDetail, playlistOutcome, playlistReplacement, tickedPlaylistChanges } from "./playlist-write";
+import { droppedDetail, playlistOutcome, playlistReplacement, songDocuments, tickedPlaylistChanges } from "./playlist-write";
 
 /**
  * Applying a plan: the only step that writes, and only the changes the
@@ -127,7 +127,7 @@ async function applyPlanNow(
   const playlistChanges = playlists && tickedPlaylistChanges(playlists, ticked);
   const playlistFile = playlists && playlistOutcome(playlists, playlistChanges!.changes.length);
   if (playlistFile && playlistChanges!.changes.length === 0) playlistFile.reason = playlistChanges!.dropped.length > 0 ? "needsChange" : "unchanged";
-  const dropped = playlistChanges && playlistChanges.changes.length > 0 && playlistChanges.dropped.length > 0 ? droppedDetail(playlistChanges.dropped) : undefined;
+  const dropped = playlistChanges && playlistChanges.changes.length > 0 && playlistChanges.dropped.length > 0 ? droppedDetail(playlistChanges.why) : undefined;
   const playlistsIn = playlists?.database && !playlistFile!.reason ? playlists.database.root : undefined;
   /** The playlist document's outcome, wherever it is: said last, after the presentations'. */
   const playlistFiles = playlistFile ? [playlistFile] : [];
@@ -171,7 +171,7 @@ async function applyPlanNow(
                   sha256: playlists!.sha256,
                   cloud: playlists!.database!.cloud === true,
                   edits: [],
-                  playlists: { changes: playlistChanges!.changes, seen: playlists!.seen },
+                  playlists: { changes: playlistChanges!.changes, seen: playlists!.seen, songs: await songDocuments(playlistChanges!.changes) },
                 },
               ]
             : []),

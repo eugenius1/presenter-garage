@@ -46,9 +46,14 @@ function writeMediaBin() {
       actions: [{ uuid: { string: "DDDDDDDD-0000-4000-8000-000000000003" }, name: "Clip", media: { element: { url: { absolute_string: "file:///Movies/Clip.mov" } } } }],
     },
   };
+  // A file ProPresenter imported, named only by its file, which its importer prefixed with a uuid.
+  const imported = {
+    uuid: { string: "DDDDDDDD-0000-4000-8000-000000000004" },
+    cue: { uuid: { string: "DDDDDDDD-0000-4000-8000-000000000005" }, actions: [{ uuid: { string: "DDDDDDDD-0000-4000-8000-000000000006" }, media: { element: { url: { absolute_string: "file:///Movies/0F0F0F0F-0000-4000-8000-000000000001Intro.mov" } } } }] },
+  };
   const doc = Document.fromObject({
     type: "TYPE_MEDIA",
-    root_node: { uuid: { string: "DDDDDDDD-0000-4000-8000-000000000010" }, playlists: { playlists: [{ uuid: { string: "DDDDDDDD-0000-4000-8000-000000000011" }, name: "Clips", items: { items: [clip] } }] } },
+    root_node: { uuid: { string: "DDDDDDDD-0000-4000-8000-000000000010" }, playlists: { playlists: [{ uuid: { string: "DDDDDDDD-0000-4000-8000-000000000011" }, name: "Clips", items: { items: [clip, imported] } }] } },
   });
   fs.writeFileSync(path.join(show, "Playlists", "Media"), encodeDocument(doc as RawDoc));
 }
@@ -69,14 +74,14 @@ describe("playlist changes planned from plan_edits", () => {
     const playlists = await planned({ create: [{ playlist: "Evening" }], add: [{ playlist: "Evening", header: "Welcome" }] });
     expect(playlists.changes.map(({ n, needs }) => [n, needs])).toEqual([
       [1, undefined],
-      [2, 1],
+      [2, [1]],
     ]);
     const view = playlistsView(newPlan([], undefined, Date.now(), playlists));
     expect(view).toEqual([
       { n: 1, kind: "createPlaylist", summary: expect.stringContaining("Evening") },
-      { n: 2, kind: "addEntry", summary: expect.stringContaining("Welcome"), needs: 1 },
+      { n: 2, kind: "addEntry", summary: expect.stringContaining("Welcome"), needs: [1] },
     ]);
-    expect(tickedPlaylistChanges(playlists, new Set([2]))).toEqual({ changes: [], dropped: [2] });
+    expect(tickedPlaylistChanges(playlists, new Set([2]))).toEqual({ changes: [], dropped: [2], why: ["change 2 not written: it needs change 1, left unticked"] });
 
     // A note the person left on one, said back with the document it is in.
     const review = { root: path.dirname(path.dirname(playlists.path)), plan: newPlan([], undefined, Date.now(), playlists), choices: { changes: { 2: { ticked: false, note: "later" } } } } as unknown as Review;
@@ -88,6 +93,10 @@ describe("playlist changes planned from plan_edits", () => {
     writeMediaBin();
     const playlists = await planned({ add: [{ playlist: "Later", media: { playlist: "Clips", at: 0, name: "Clip" } }] });
     expect(playlists.changes[0].view).toMatchObject({ kind: "addEntry", entry: "Clip" });
+    // Named as the media bin labels it, without the import prefix, or with it.
+    for (const name of ["Intro.mov", "0F0F0F0F-0000-4000-8000-000000000001Intro.mov"]) {
+      expect((await planned({ add: [{ playlist: "Later", media: { playlist: "Clips", at: 1, name } }] })).changes).toHaveLength(1);
+    }
     const wrong = await refused({ add: [{ playlist: "Later", media: { playlist: "Clips", at: 0, name: "Other" } }] });
     expect(wrong).toBeInstanceOf(UserError);
     expect(wrong?.message).toMatch(/no entry "Other" there/);
@@ -116,6 +125,9 @@ describe("playlist changes planned from plan_edits", () => {
     expect((await refused({ add: [{ playlist: "Later", header: "x", song: "Libraries/Default/Amazing Grace.pro" }] }))?.message).toMatch(/one of `song`, `header` or `media`/);
     expect((await refused({ add: [{ playlist: "Later" }] }))?.message).toMatch(/one of `song`, `header` or `media`/);
     expect((await refused({ arrange: [{ playlist: "Later", at: 0, name: "x", arrangement: null }] }))?.message).toMatch(/plays no song/);
+    // Its playlist found as every request finds one: in any case, and refused when there is none.
+    expect((await planned({ arrange: [{ playlist: "SERVICES / sunday", at: 0, name: "Amazing Grace", arrangement: null }] })).changes[0].view).toMatchObject({ kind: "setArrangement", where: "Services / Sunday" });
+    expect((await refused({ arrange: [{ playlist: "Elsewhere", at: 0, name: "x", arrangement: null }] }))?.message).toMatch(/no playlist or folder has that uuid or path/);
     expect((await refused({ rename: [{ playlist: "Nowhere", name: "x" }] }))?.message).toMatch(/^Playlist "Nowhere" \(renamePlaylist\): no playlist/);
   });
 

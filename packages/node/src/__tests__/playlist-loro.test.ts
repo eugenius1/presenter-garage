@@ -109,6 +109,27 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
     expect(() => checkPlaylistWrite(doc, before, changes, made)).toThrow(FixError);
   });
 
+  it("keeps an entry's fields the conversion does not read when its arrangement changes, and refuses a write that drops one", () => {
+    const root = workspacePlaylists(document());
+    const entry = treeOf(root).nodes.find((node) => node.meta?.name === "Be Thou My Vision")!;
+    entry.meta.Kind.item.future_flag = "kept";
+    const song = { ...AMAZING, path: "Libraries/Songs/Be Thou My Vision.pro", file: "Libraries/Songs/Be Thou My Vision.pro", name: "Be Thou My Vision" };
+    const arrange: PlaylistRequest[] = [{ kind: "setArrangement", playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", arrangement: "Long", song }];
+    const { doc } = edited(arrange, { doc: documentOf(root) });
+    expect(treeOf(rootOf(doc)).byUuid.get(String(entry.meta.uuid).toUpperCase())!.meta.Kind.item.future_flag).toBe("kept");
+
+    const fresh = documentOf(root);
+    const before = rootOf(fresh);
+    const changes = planPlaylistChanges(playlistDocumentFromDatabase(before).message, arrange, { location: MAC, missing: new Set() });
+    fresh.setPeerId(42n);
+    const made = editPlaylists(fresh, changes, {});
+    const tree = fresh.getMap("root").get("playlists") as any;
+    const node = tree.getNodes().find((n: any) => n.data.get("name") === "Be Thou My Vision");
+    node.data.get("Kind").get("item").delete("future_flag");
+    fresh.commit();
+    expect(() => checkPlaylistWrite(fresh, before, changes, made)).toThrow(FixError);
+  });
+
   it("takes the top as the conversion does: one group alone, never a lone playlist", () => {
     const { root } = library();
     const { nodes, byUuid } = treeOf(root);

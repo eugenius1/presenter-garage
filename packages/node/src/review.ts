@@ -32,13 +32,14 @@ import { appDataDir, sha256 } from "./write";
 
 /** What `plan.json` holds: the plan, and the workspace it was made in, which `refuseUnlessOpen()` compares. */
 /**
+ * Version 7: changes to the presentation playlists (`Plan.playlists`), which an earlier server would neither show nor write, writing the presentations alone.
  * Version 6: a presentation moved to another library (`movePresentation` edits), which an earlier server would fail on as version 5 says.
  * Version 5: a presentation renamed (`renamePresentation` edits), each mark with the duplicate set it was planned from (`set`), which an earlier server would fail on only partway through drawing the page or applying.
  * Version 4: the workspace's name (`PlanFile.name`), which the page and the confirmation say a write goes into.
  * Version 3: a line's styling as notes rather than English sentences, and how the plan is shown (`Plan.shown`).
  * Version 2 put each file's edits in one list (`PlannedFile.edits`), a line among them by `kind`.
  */
-const PLAN_VERSION = 6;
+const PLAN_VERSION = 7;
 
 interface PlanFile {
   version: typeof PLAN_VERSION;

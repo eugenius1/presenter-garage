@@ -968,6 +968,9 @@ export const fr: Dictionary = {
 
   playlistChange: {
     playlistChanges: ["{n} modification des listes de lecture", "{n} modifications des listes de lecture"],
+    chosenPlaylistChanges: ["{chosen} sur {n} modification des listes de lecture", "{chosen} sur {n} modifications des listes de lecture"],
+    selectAll: "Cocher toutes les modifications des listes de lecture",
+    deselectAll: "Décocher toutes les modifications des listes de lecture",
     withPlaylists: "{changes}, et {playlists}",
     write: "Écrire {what} ?",
     created: "Nouvelle liste de lecture {name} dans {where}",
@@ -980,6 +983,7 @@ export const fr: Dictionary = {
     movedTo: "Déplacer {entry} de {where} vers {to}",
     arrangement: "{entry} dans {where} joue {becomes} au lieu de {was}",
     ownArrangement: "l'arrangement du chant lui-même",
+    placed: "{entry} (entrée {place})",
     pointed: "Faire pointer l'entrée manquante {entry} de {where} vers {becomes}",
     asIs: "Telle qu'elle est : {list}",
     wouldBe: "Telle qu'elle serait : {list}",

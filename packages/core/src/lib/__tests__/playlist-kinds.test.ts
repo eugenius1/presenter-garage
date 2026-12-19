@@ -4,10 +4,10 @@ import { decodeDocument, encodeDocument, type RawDoc } from "../decode";
 import { FixError } from "../fixes";
 import { rawItems } from "../model";
 import { PlaylistError, ROOT, type PlaylistRefusal, type PlaylistRequest } from "../playlist-change";
-import { checkPlaylistDocument, copiedFrom, setsToHold, treeOf, TREE, withSets } from "../playlist-database";
+import { checkPlaylistDocument, copiedFrom, expectPlaylists, setsToHold, treeOf, TREE, withSets } from "../playlist-database";
 import { DOUBLE } from "../database-structure";
 import { insertInModel, loroNode, modelNode, plannedEntry, rawNode, takeFromModel } from "../playlist-kinds/shared";
-import { cloneModel, fingerprint, linkedAbove, modelDifference, playlistModel } from "../playlist-model";
+import { cloneModel, fingerprint, foldUuids, linkedAbove, modelDifference, playlistModel } from "../playlist-model";
 import { applyPlaylistChanges, planPlaylistChanges, seenOf, type PlaylistPlanInput } from "../playlist-plan";
 import { viewPlaylistChanges } from "../playlist-view";
 import { playlistWords } from "../playlist-words";
@@ -254,6 +254,11 @@ describe("the read-back's comparison of two playlist trees", () => {
     rawItems(rawNode(gone, SUNDAY)).shift();
     expect(() => applyPlaylistChanges(encodeDocument(gone), changes, seen, hash)).toThrow(FixError);
     expect(() => applyPlaylistChanges(encodeDocument(gone), changes, {}, hash)).toThrow(FixError);
+
+    // A folder above the playlist linked since the plan, the playlist itself reading as seen.
+    const linked = decoded(bytes);
+    rawNode(linked, FOLDER).smart_directory = { path: "/Users/me/Songs" };
+    expect(() => applyPlaylistChanges(encodeDocument(linked), changes, seen, hash)).toThrow(new FixError("stale"));
   });
 });
 
@@ -292,6 +297,14 @@ describe("the values a copied node is set to", () => {
     expect(setsToHold(map({ odd: { type: "Text", value: "" } as never }), { odd: "x" })).toBeUndefined();
     expect(setsToHold(map({ nested: map({ empty: map({}) }) }), { nested: null })).toEqual([]);
     expect(setsToHold(map({ name: value("Old") }), {})).toEqual([{ path: [], key: "name", value: null }]);
+  });
+
+  it("folds the case of a uuid only in a field the schema types as one, never of a name that looks like one", () => {
+    const lower = "aaaaaaaa-0000-4000-8000-000000000001";
+    const upper = lower.toUpperCase();
+    const node = map({ uuid: value(lower), name: value(lower), tags: list([value(lower)]) });
+    expect(setsToHold(node, { uuid: upper, name: upper, tags: [upper] })).toEqual([{ path: [], key: "name", value: upper }]);
+    expect(foldUuids({ name: lower, uuid: { string: lower }, tags: [{ name: lower }] })).toEqual({ name: lower, uuid: { string: upper }, tags: [{ name: lower }] });
   });
 });
 
@@ -342,5 +355,47 @@ describe("an entry moved down its own playlist", () => {
     const three = write(decoded(), [{ kind: "addEntry", playlist: "Services / Sunday", source: { header: "Notes" } }]);
     const moved = write(three, [{ kind: "moveEntry", playlist: "Services / Sunday", at: 0, name: "Welcome", to: "Services / Sunday", toAt: 2 }]);
     expect(rawItems(rawNode(moved, SUNDAY)).map((item: any) => item.name)).toEqual(["Be Thou My Vision", "Welcome", "Notes"]);
+  });
+});
+
+describe("an entry pointed at another song", () => {
+  it("keeps its tags, whether it is hidden, where it shows and its key, and the read-back refuses one dropped", () => {
+    const doc = decoded();
+    const entry = rawItems(rawNode(doc, SUNDAY))[1];
+    entry.tags = [{ string: "DDDDDDDD-0000-4000-8000-000000000001" }];
+    entry.is_hidden = true;
+    entry.presentation.content_destination = 1;
+    entry.presentation.user_music_key = { music_key: 9 };
+    const request: PlaylistRequest[] = [{ kind: "pointEntry", playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", song: AMAZING }];
+    const changes = planPlaylistChanges(doc, request, input({ missing: new Set([songUuid(doc)]) }));
+    const written = decodeDocument(applyPlaylistChanges(encodeDocument(doc), changes, {}, hash), "presentation");
+    const now = rawItems(rawNode(written, SUNDAY))[1];
+    expect(now).toMatchObject({ name: "Amazing Grace", tags: entry.tags, is_hidden: true });
+    expect(now.presentation).toMatchObject({ content_destination: entry.presentation.content_destination, user_music_key: entry.presentation.user_music_key });
+
+    // A writer that rebuilt the entry, dropping them, is refused by the read-back.
+    const { model } = expectPlaylists(playlistModel(doc), changes, { own: new Map() });
+    delete now.tags;
+    expect(modelDifference(model, playlistModel(written))).toBeDefined();
+  });
+});
+
+describe("an entry said by its place", () => {
+  it("tells two entries of one name apart, in English and in French, and says an arrangement with no name as one", () => {
+    const doc = decoded();
+    const items = rawItems(rawNode(doc, SUNDAY));
+    items.push({ ...structuredClone(items[0]), uuid: { string: "DDDDDDDD-0000-4000-8000-000000000002" } });
+    const changes = planPlaylistChanges(doc, [{ kind: "removeEntry", playlist: "Services / Sunday", at: 2, name: "Welcome" }], input());
+    const [removal] = viewPlaylistChanges(playlistModel(doc), changes, 1);
+    expect(removal.place).toBe(3);
+    expect(playlistWords("en").said(removal).summary).toBe("Remove “Welcome” (entry 3) from “Services / Sunday”");
+    expect(playlistWords("fr").said(removal).summary).toContain("(entrée 3)");
+
+    const song = { ...AMAZING, arrangements: [...AMAZING.arrangements, { uuid: "EEEEEEEE-0000-4000-8000-000000000009", name: "" }] };
+    const arranged = planPlaylistChanges(doc, [{ kind: "addEntry", playlist: "Later", source: { song, arrangement: "" } }], input());
+    const [added] = viewPlaylistChanges(playlistModel(doc), arranged, 1);
+    expect(playlistWords("en").said(added).summary).toBe("Add “Amazing Grace” to “Later”, playing “(no name)”");
+    const unnamed = { ...removal, kind: "setArrangement" as const, was: "", becomes: undefined };
+    expect(playlistWords("en").said(unnamed).summary).toBe("“Welcome” (entry 3) in “Services / Sunday” plays the song's own arrangement instead of “(no name)”");
   });
 });

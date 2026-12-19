@@ -19,7 +19,9 @@ export function playlistWords(lang: Lang) {
 
   function said(view: PlaylistChangeView): ChangeSaid {
     const w = q(view.where);
-    const entry = q(view.entry || p.unnamed);
+    const entry = view.place === undefined ? q(view.entry || p.unnamed) : f(p.placed, { entry: q(view.entry || p.unnamed), place: String(view.place) });
+    // An arrangement with no name is still one of the song's: only none at all is the song's own.
+    const arrangement = (name?: string) => (name === undefined ? p.ownArrangement : q(name || p.unnamed));
     const summary = (() => {
       switch (view.kind) {
         case "createPlaylist":
@@ -27,15 +29,13 @@ export function playlistWords(lang: Lang) {
         case "renamePlaylist":
           return f(p.renamed, { where: w, name: q(view.name!) });
         case "addEntry":
-          return view.becomes ? f(p.addedPlaying, { entry, where: w, becomes: q(view.becomes) }) : f(p.added, { entry, where: w });
+          return view.becomes !== undefined ? f(p.addedPlaying, { entry, where: w, becomes: q(view.becomes || p.unnamed) }) : f(p.added, { entry, where: w });
         case "removeEntry":
           return f(p.removed, { entry, where: w });
         case "moveEntry":
           return view.to ? f(p.movedTo, { entry, where: w, to: q(view.to) }) : f(p.movedWithin, { entry, where: w });
-        case "setArrangement": {
-          const arrangement = (name?: string) => (name ? q(name) : p.ownArrangement);
+        case "setArrangement":
           return f(p.arrangement, { entry, where: w, was: arrangement(view.was), becomes: arrangement(view.becomes) });
-        }
         case "pointEntry":
           return f(p.pointed, { entry, where: w, becomes: q(view.becomes ?? "") });
       }

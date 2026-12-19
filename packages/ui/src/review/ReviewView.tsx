@@ -133,15 +133,17 @@ export function ReviewView(props: ReviewViewProps) {
   const chosen = open.filter((n) => choices[n]?.ticked).length;
   // Presentations counted as their changes are: those holding any still open, and of them, those with any chosen.
   const openNs = data.files.map((file) => file.changes.map(({ n }) => n).filter((n) => !closed.has(n)));
-  const chosenIn = withPlaylists(
-    words.chosenIn({
-      chosen,
-      changes: open.length,
-      chosenPresentations: openNs.filter((ns) => ns.some((n) => choices[n]?.ticked)).length,
-      presentations: openNs.filter((ns) => ns.length > 0).length,
-    }),
-    playlistNs.filter((n) => !closed.has(n) && choices[n]?.ticked).length
-  );
+  // The playlists' part counted of all of theirs still open, even with none chosen: never left out as if there were none.
+  const openPlaylists = playlistNs.filter((n) => !closed.has(n));
+  const ofPlaylists = plural(p.chosenPlaylistChanges, openPlaylists.length, { chosen: openPlaylists.filter((n) => choices[n]?.ticked).length });
+  const inPresentations = words.chosenIn({
+    chosen,
+    changes: open.length,
+    chosenPresentations: openNs.filter((ns) => ns.some((n) => choices[n]?.ticked)).length,
+    presentations: openNs.filter((ns) => ns.length > 0).length,
+  });
+  const chosenIn =
+    playlistNs.length === 0 ? inPresentations : data.files.length === 0 ? ofPlaylists : f(p.withPlaylists, { changes: inPresentations, playlists: ofPlaylists });
   const when = (at: string) => new Date(at).toLocaleString(lang);
   const said =
     status === undefined

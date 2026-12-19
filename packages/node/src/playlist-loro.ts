@@ -3,7 +3,7 @@ import { ROOT, type PlaylistChange } from "@presenter-garage/core/lib/playlist-c
 import { playlistKind, type Made } from "@presenter-garage/core/lib/playlist-kinds";
 import { checkPlaylistDocument, TREE, treeOf as nodesOf, type LoroStage, type PlaylistLoroContext } from "@presenter-garage/core/lib/playlist-database";
 import { checkCopies, checkValues, editDocument, treeOf, type CommitOptions } from "./loro-edit";
-import { readKinds, type TypedNode } from "./loro-kinds";
+import { readKinds, scoped, track, type TypedNode } from "./loro-kinds";
 
 /**
  * Playlist changes made in a ProPresenter 22 workspace's playlist library,
@@ -37,12 +37,13 @@ export function editPlaylists(doc: LoroDoc, changes: readonly PlaylistChange[], 
       nodes: tree.nodes,
       typed(id) {
         let typed = kinds.get(id);
-        if (!typed) kinds.set(id, (typed = readKinds(doc, [treeOf(doc, TREE).node(id).data])[0]));
+        if (!typed) kinds.set(id, (typed = readKinds(doc, [track(treeOf(doc, TREE).node(id).data)])[0]));
         return typed;
       },
       avoid,
     };
-    const stage = playlistKind(change).toLoro(change, at);
+    // Every handle the change's kind takes, through `typed()`, freed once its stage is made: the stage holds none.
+    const stage = scoped(() => playlistKind(change).toLoro(change, at));
     editDocument(doc, { boxes: [], values: stage.values, ops: stage.ops }, commit);
     if (stage.own) made.own.set(stage.own[0], stage.own[1]);
     stages.push(stage);
@@ -60,10 +61,13 @@ export function editPlaylists(doc: LoroDoc, changes: readonly PlaylistChange[], 
 export function checkPlaylistWrite(doc: LoroDoc, before: unknown, changes: readonly PlaylistChange[], edited: PlaylistEdited): void {
   const after = (doc.toJSON() as { root?: unknown }).root;
   checkPlaylistDocument(before, after, changes, edited.made);
-  for (const stage of edited.stages) {
-    checkValues(doc, stage.values);
-    checkCopies(doc, stage.ops);
-  }
+  // In the rehearsal and in the write's read-back alike, every handle the checks take is freed as they end.
+  scoped(() => {
+    for (const stage of edited.stages) {
+      checkValues(doc, stage.values);
+      checkCopies(doc, stage.ops);
+    }
+  });
 }
 
 

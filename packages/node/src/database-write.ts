@@ -25,7 +25,7 @@ import {
 } from "@presenter-garage/core/lib/database-edit";
 import { checkEdited, COMMIT, editDocument } from "./loro-edit";
 import { checkPlaylistWrite, editPlaylists, rehearsePlaylists, type PlaylistEdited } from "./playlist-loro";
-import { hashed } from "./playlist-write";
+import { hashed, stillPlays, type SongDocument } from "./playlist-write";
 import { UserError, LossyFile, UnsyncedDocument, DatabaseRefused } from "./paths";
 import { backupPath, errorDetail, runFolder, same, sha256, writeBackups, type WriteOutcome } from "./write";
 import { hex, isOwnPath, openDatabase, type StoredDocument, type Database } from "./database";
@@ -303,7 +303,7 @@ export interface DatabaseReplacement {
    * touch. Its row may have changed elsewhere since the plan; only those
    * playlists must read as they were (docs/adr/0006-playlist-edits.md).
    */
-  playlists?: { changes: PlaylistChange[]; seen: Record<string, string> };
+  playlists?: { changes: PlaylistChange[]; seen: Record<string, string>; songs?: SongDocument[] };
   /**
    * Whether the plan read the workspace as a Cloud one, and so whether the
    * person was shown the Cloud warning. One that has become Cloud since, or
@@ -587,6 +587,12 @@ function prepare(db: Sqlite, index: number, replacement: DatabaseReplacement, cl
   if (replacement.playlists) {
     const { changes, seen } = replacement.playlists;
     if (!stillSeen(playlistModel(playlistDocumentFromDatabase(root).message), changes, seen, hashed)) throw new FixError("stale");
+    // Each song an entry is to play, as the store holds it now: gone, or without the arrangement planned, the run is stale.
+    for (const song of replacement.playlists.songs ?? []) {
+      const found = song.id && (db.prepare(SELECT_ROW).get(song.id) as Row | undefined);
+      if (!found?.snapshot || found.kind !== "Presentation" || Number(found.availability) !== 0) throw new FixError("stale");
+      if (!stillPlays(presentationFromDatabase(gate(found).root).message, song.arrangement)) throw new FixError("stale");
+    }
     rehearsePlaylists(row.snapshot, root, changes);
     return { index, replacement, row, root, version };
   }

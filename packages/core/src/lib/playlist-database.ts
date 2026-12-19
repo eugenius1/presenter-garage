@@ -4,7 +4,7 @@ import { isObject, playlistDocumentFromDatabase, playlistNodeMessage } from "./d
 import { DOUBLE, plainOf, unmarked, type CopySet, type LoroKey, type StructureOp, type TypedNode, type ValueEdit } from "./database-structure";
 import { stableJson } from "./database-edit";
 import { FixError } from "./fixes";
-import { cloneModel, entryJson, modelDifference, ownFields, playlistModel, type PlaylistModel } from "./playlist-model";
+import { cloneModel, entryJson, foldUuids, modelDifference, ownFields, playlistModel, type PlaylistModel } from "./playlist-model";
 import { ROOT, type PlaylistChange } from "./playlist-change";
 import { playlistKind, type Made } from "./playlist-kinds";
 
@@ -60,8 +60,6 @@ export interface LoroStage {
 }
 
 export const up = (uuid: string) => uuid.toUpperCase();
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The nodes of a document's playlist tree, depth first, and each by uuid. */
 export function treeOf(root: Json): { nodes: TreeJson[]; byUuid: Map<string, TreeJson> } {
@@ -139,11 +137,9 @@ function empty(v: Json): boolean {
   return false;
 }
 
-/** Two plain values alike, a uuid in any case. */
-function alike(a: Json, b: Json): boolean {
-  const norm = (v: Json): Json =>
-    typeof v === "string" && UUID.test(v) ? up(v) : Array.isArray(v) ? v.map(norm) : isObject(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, norm(x)])) : v;
-  return stableJson(norm(unmarked(a ?? null))) === stableJson(norm(unmarked(b ?? null)));
+/** Two plain values alike, a uuid in any case, held under `key`. */
+function alike(a: Json, b: Json, key?: string): boolean {
+  return stableJson(foldUuids(unmarked(a ?? null), key)) === stableJson(foldUuids(unmarked(b ?? null), key));
 }
 
 /** A value to set over `was`, every number of the kind `was` holds it where it holds one. */
@@ -174,7 +170,7 @@ export function setsToHold(typed: TypedNode, want: Json, path: LoroKey[] = [], o
       continue;
     }
     if (has.type === "Value") {
-      if (alike(has.value, w) || (w === undefined && empty(unmarked(has.value)))) continue;
+      if (alike(has.value, w, key) || (w === undefined && empty(unmarked(has.value)))) continue;
       out.push({ path, key, value: w === undefined ? null : kindsLike(has.value, w) });
       continue;
     }
@@ -192,7 +188,7 @@ export function setsToHold(typed: TypedNode, want: Json, path: LoroKey[] = [], o
       if (items.length !== wanted.length) return undefined;
       for (const [i, item] of items.entries()) {
         if (item.type === "Value") {
-          if (!alike(item.value, wanted[i])) return undefined;
+          if (!alike(item.value, wanted[i], key)) return undefined;
         } else if (!setsToHold(item, wanted[i], [...path, key, i], out)) return undefined;
       }
       continue;
@@ -263,6 +259,14 @@ export function checkPlaylistDocument(before: Json, after: Json, changes: readon
     if (uuid === ROOT || named.has(uuid)) continue;
     const again = now.get(uuid);
     if (!again || stableJson(again.meta) !== stableJson(node.meta)) throw new FixError("verifyFailed");
+  }
+  // A node a change sets only some keys of: every other key as read.
+  for (const change of changes) {
+    const kept = playlistKind(change).outside?.(change);
+    if (!kept) continue;
+    const old = was.get(up(kept.node));
+    const again = now.get(up(kept.node));
+    if (!old || !again || stableJson(kept.without(again.meta)) !== stableJson(kept.without(old.meta))) throw new FixError("verifyFailed");
   }
 }
 
