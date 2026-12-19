@@ -94,6 +94,8 @@ const CHOICES = "choices.json";
 const RUNS = "runs.json";
 /** A read-only page of the review as it stands, to open from the disk. */
 export const SNAPSHOT = "review.html";
+/** Held while an apply of the review is under way, by any server: see `claimApply()`. */
+const APPLY_LOCK = ".apply.lock";
 /** The only files a review ever replaces. */
 type ReplacedFile = typeof CHOICES | typeof RUNS | typeof SNAPSHOT;
 
@@ -145,7 +147,7 @@ export async function createReview(
     await folder.put(CHOICES, JSON.stringify(choices));
     await folder.put(RUNS, "[]");
     for (const [name, text] of Object.entries(extra)) {
-      if ([PLAN, CHOICES, RUNS, SNAPSHOT].includes(name)) throw new Error(`${name} is a review's own file.`);
+      if ([PLAN, CHOICES, RUNS, SNAPSHOT, APPLY_LOCK].includes(name)) throw new Error(`${name} is a review's own file.`);
       await folder.put(name, text);
     }
     const real = await fs.realpath(folder.dir);
@@ -345,7 +347,23 @@ export const markShown = (given: string, reviewsDir: string) =>
 export const unsettled = (review: Pick<Review, "runs">) => review.runs.some((run) => run.pending);
 
 /** Why an apply of a review holding a pending run is refused. */
-export const UNSETTLED = "An earlier apply's outcome was not saved, so nothing was written. Make a new plan.";
+export const UNSETTLED =
+  "An earlier apply of this review never saved its outcome, so this one wrote nothing. " +
+  "That apply may have written some of its presentations: look at them before making a new plan.";
+
+/**
+ * A pending run as `read_review` says it: no counts, since it saved none,
+ * but whether it is still under way in this server or its outcome is lost.
+ */
+export const pendingOutcome = (folder: string) =>
+  applyingNow(folder)
+    ? { outcome: "under way" as const, next: "An apply of this review is under way: read the review again once it finishes." }
+    : {
+        outcome: "unknown" as const,
+        next:
+          "Its outcome was never saved: it may have written some of its presentations, and nothing more is applied " +
+          "from this review. Make a new plan.",
+      };
 
 /**
  * Save that an apply is about to write, before it does, so an outcome that
@@ -373,15 +391,43 @@ export const finishRun = (given: string, reviewsDir: string, at: string, run: Re
 /** The reviews an apply is under way of in this process, by folder. */
 const applying = new Set<string>();
 
+const CLAIMED =
+  "Another apply of this review is under way, or one stopped before it finished, so nothing was written. " +
+  "If none is running, make a new plan.";
+
 /**
- * Hold a review for one apply in this process, refusing a second while the
- * first runs -- while its confirmation waits, say -- since both would read
- * the same closed presentations. Returns the release.
+ * Hold a review for one apply, refusing a second while the first runs --
+ * while its confirmation waits, say -- since both would read the same
+ * presentations as not yet written, and the later save of `runs.json` would
+ * drop the other's pending run. Held by a lock file in the review folder,
+ * made exclusively, so two servers on one review are refused alike; and by
+ * this process's own set, so `applyingNow()` can tell an apply under way
+ * here. A server that stops before it releases leaves the lock behind, and
+ * the review stays closed: the same cost as a pending run whose outcome was
+ * never saved, a new plan, and accepted for the same reason, since what
+ * that apply wrote is unknown. Resolves to the release, which never throws.
  */
-export function claimApply(folder: string): () => void {
-  if (applying.has(folder)) throw new UserError("Another apply of this review is running, so nothing was written.");
+export async function claimApply(folder: string): Promise<() => Promise<void>> {
+  if (applying.has(folder)) throw new UserError(CLAIMED);
   applying.add(folder);
-  return () => void applying.delete(folder);
+  const lock = path.join(folder, APPLY_LOCK);
+  try {
+    await fs.writeFile(lock, `${process.pid} ${new Date().toISOString()}\n`, { flag: "wx" });
+  } catch (e) {
+    applying.delete(folder);
+    if ((e as NodeJS.ErrnoException).code === "EEXIST") throw new UserError(CLAIMED);
+    throw e;
+  }
+  const release = async () => {
+    await fs.rm(lock, { force: true }).catch(() => undefined);
+    applying.delete(folder);
+  };
+  // The folder itself checked again, as `replace()` does: one swapped for a link would hold the lock elsewhere.
+  if ((await fs.realpath(folder).catch(() => undefined)) !== folder) {
+    await release();
+    throw new UserError(`${folder} has moved, so nothing was written.`);
+  }
+  return release;
 }
 
 /** Whether an apply of this review is under way in this process. */

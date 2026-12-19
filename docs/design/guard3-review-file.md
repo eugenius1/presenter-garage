@@ -213,16 +213,21 @@ hash has changed; the page and `read_review` say so, and the model plans
 them again. A file this review wrote would be refused as stale anyway:
 nothing is written twice.
 
-Only one apply of a review runs at a time in a server (`claimApply()`): a
-second, even while the first waits on its confirmation, is refused at once,
-since both would read the same presentations as not yet written. The
-choices and the presentations written are read again, in the turn that
-saves the apply as pending, just before the write. An apply whose outcome
-then cannot be saved leaves that pending run behind, so what it wrote is
-unknown: every later apply of the review is refused, and its page and
-`read_review` say to make a new plan. An apply that throws has written
-nothing (`applyPlan()` throws only then), and its pending run is taken
-away.
+Only one apply of a review runs at a time (`claimApply()`), held by a lock
+file in the review folder, `.apply.lock`, made exclusively, so two servers
+on one review are refused alike: a second apply, even while the first waits
+on its confirmation, is refused at once, since both would read the same
+presentations as not yet written, and the later save of `runs.json` would
+drop the other's pending run. A server that stops before it takes the lock
+away leaves the review closed, which costs a new plan, as a lost outcome
+does. The choices and the presentations written are read again, in the turn
+that saves the apply as pending, just before the write. An apply whose
+outcome then cannot be saved leaves that pending run behind, so what it
+wrote is unknown: every later apply of the review is refused, saying that
+the lost apply may have written some of its presentations, and its page and
+`read_review` say the same, with no counts, and to make a new plan. An
+apply that throws has written nothing (`applyPlan()` throws only then), and
+its pending run is taken away.
 
 ## Threat model for guard 3
 

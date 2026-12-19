@@ -210,12 +210,12 @@ export function reviewSurface(server: McpServer, session: WorkspaceSession, opti
     async apply(folder, signal) {
       const review = await readReview(folder, reviewsDir);
       // One apply of a review at a time: two would read the same presentations as not yet written.
-      const release = claimApply(review.folder);
+      const release = await claimApply(review.folder);
       let result;
       try {
         result = await applyReview(review, signal);
       } finally {
-        release();
+        await release();
       }
       // Once released, so a run whose outcome was not saved is drawn as that, not as one under way.
       if (result.files) await snapshot(review.folder);

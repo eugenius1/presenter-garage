@@ -276,7 +276,8 @@ describe.skipIf(!sqlite)("playlist changes in a ProPresenter 22 workspace", () =
    */
   const renameOnceFound = (root: string, from: string, to: string) => () => {
     found.then = (p) => {
-      if (!p.endsWith(`${from}.pro`)) return;
+      // Compared with `/`, as the plan names it, whatever the platform's separator.
+      if (!p.split(path.sep).join("/").endsWith(`${from}.pro`)) return;
       found.then = undefined;
       const db = new sqlite!.DatabaseSync(storeOf(root));
       db.prepare("UPDATE workspace_streams SET core_path = ? WHERE core_path = ?").run(to, from);

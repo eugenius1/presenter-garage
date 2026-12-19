@@ -480,7 +480,9 @@ describe("reading and applying a review", () => {
     const first = (await call("apply_edits", { review })).json();
     expect(first).toMatchObject({ answer: "accept", files: [{ written: true }, { written: true }] });
     const refused = await second!;
-    expect([refused.isError, refused.text]).toEqual([true, expect.stringMatching(/Another apply of this review is running, so nothing was written/)]);
+    expect([refused.isError, refused.text]).toEqual([true, expect.stringMatching(/Another apply of this review is under way, or one stopped before it finished, so nothing was written/)]);
+    // Released once over: the lock is gone with it.
+    expect(fs.existsSync(path.join(review, ".apply.lock"))).toBe(false);
     expect(JSON.parse(fs.readFileSync(path.join(review, "runs.json"), "utf8"))).toEqual([expect.objectContaining({ written: [1, 2, 3] })]);
   });
 
@@ -501,10 +503,37 @@ describe("reading and applying a review", () => {
     const before = fs.readFileSync(other);
     await put(url, { 3: { ticked: true } });
     const again = await call("apply_edits", { review });
-    expect([again.isError, again.text]).toEqual([true, expect.stringMatching(/An earlier apply's outcome was not saved, so nothing was written/)]);
+    expect([again.isError, again.text]).toEqual([
+      true,
+      expect.stringMatching(/An earlier apply of this review never saved its outcome, so this one wrote nothing\. That apply may have written some of its presentations/),
+    ]);
     expect(fs.readFileSync(other)).toEqual(before);
     expect(JSON.parse((await request(`${url}review.json`)).body).runs).toEqual([expect.objectContaining({ pending: "unsaved" })]);
-    expect((await call("read_review", { folder: review })).json().lastApply).toMatchObject({ notSaved: expect.stringMatching(/not saved/) });
+    // Said as unknown, with none of the placeholder counts the pending run was saved with.
+    expect((await call("read_review", { folder: review })).json().lastApply).toEqual({
+      at: expect.any(String),
+      outcome: "unknown",
+      next: expect.stringMatching(/may have written some of its presentations.*Make a new plan/),
+    });
+    // And so in the whole review, with `out`.
+    const whole = (await call("read_review", { folder: review, out })).json();
+    expect(JSON.parse(fs.readFileSync(whole.file, "utf8")).runs).toEqual([{ at: expect.any(String), outcome: "unknown", next: expect.any(String) }]);
+  });
+
+  it("refuses an apply while the review's lock is held, by another server or one that stopped, and writes nothing", async () => {
+    const { call } = await server();
+    const { review } = await planReview(call);
+    const before = [fs.readFileSync(song), fs.readFileSync(other)];
+    fs.writeFileSync(path.join(review, ".apply.lock"), "4242 2026-12-19T09:00:00.000Z\n");
+    const refused = await call("apply_edits", { review });
+    expect([refused.isError, refused.text]).toEqual([
+      true,
+      expect.stringMatching(/Another apply of this review is under way, or one stopped before it finished, so nothing was written\. If none is running, make a new plan/),
+    ]);
+    expect([fs.readFileSync(song), fs.readFileSync(other)]).toEqual(before);
+    expect(JSON.parse(fs.readFileSync(path.join(review, "runs.json"), "utf8"))).toEqual([]);
+    // Another server's lock is left as it is.
+    expect(fs.existsSync(path.join(review, ".apply.lock"))).toBe(true);
   });
 
   it("takes the saved choices as the person's where the client cannot ask", async () => {

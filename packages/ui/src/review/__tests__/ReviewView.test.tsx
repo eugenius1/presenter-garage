@@ -300,7 +300,7 @@ describe("the review page", () => {
 
   it("says an apply under way, or one whose outcome was not saved, as such rather than as a run that wrote nothing", () => {
     served(data({ runs: [{ at: "2026-12-09T22:00:00Z", files: [], pending: "unsaved" }] }));
-    expect(screen.getByRole("alert")).toHaveTextContent(/an apply's outcome was not saved, so nothing more can be applied from this review/);
+    expect(screen.getByRole("alert")).toHaveTextContent(/an apply's outcome was not saved\. It may have written some of its presentations.*nothing more can be applied from this review/);
     expect(screen.queryByText(/presentations? written/)).not.toBeInTheDocument();
     cleanup();
     served(data({ runs: [{ at: "2026-12-09T22:00:00Z", files: [], pending: "running" }] }));
