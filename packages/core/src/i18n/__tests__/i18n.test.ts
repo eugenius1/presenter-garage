@@ -46,6 +46,8 @@ describe("dictionaries", () => {
       "tools.mediaBin.whereWindows", "tools.mediaBin.whereMac",
       // A product name.
       "assistants.desktopHeading",
+      // Format only: a header's colour, then its actions.
+      "playlistChange.look",
       "tools.presentations.history.by.propresenter", "tools.presentations.history.by.presenterGarage",
       // Format only: two dates and an arrow.
       "tools.presentations.history.comparing",

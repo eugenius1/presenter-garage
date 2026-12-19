@@ -719,6 +719,10 @@ export const en = {
     noteOn: "Note on change {n}",
     run: ["{at}: {written} of {n} presentation written", "{at}: {written} of {n} presentations written"],
     runRunning: "{at}: an apply is under way. Load the page again to see what it wrote.",
+    // An apply's lock held by another process: another server's apply, or one that stopped and left it.
+    runElsewhere: "{at}: an apply may be under way in another server: its lock was taken at {lockAt} by process {pid}. Load the page again once it finishes. If none is running, ask Claude to plan again.",
+    unknownTime: "an unknown time",
+    unknownProcess: "unknown",
     runUnsaved: "{at}: an apply's outcome was not saved. It may have written some of its presentations, so look at them; nothing more can be applied from this review. Ask Claude to plan again.",
     writtenBut: "{name}: written, but {why}",
     notWritten: "{name}: not written ({why})",
@@ -984,7 +988,19 @@ export const en = {
     createdTop: "New playlist {name} at the top level",
     renamed: "Rename playlist {where} to {name}",
     added: "Add {entry} to {where}",
-    addedPlaying: "Add {entry} to {where}, playing {becomes}",
+    // A song's entry: the song by its library and name, and the arrangement it plays.
+    addedSong: "Add {entry} to {where}: the song {song}, playing {arrangement}",
+    songIn: "{name} from library {library}",
+    // A header copied from one the playlists hold, with what it takes from it; {look} is said by `look`.
+    addedHeader: "Add the header {entry} to {where}, a copy of the header {template}: {look}",
+    addedHeaderNew: "Add the header {entry} to {where}: {look}",
+    look: "{colour}, {actions}",
+    colour: "colour {colour}",
+    colourOpacity: "colour {colour} at {opacity}% opacity",
+    actions: ["its action: {kinds}", "its {n} actions: {kinds}"],
+    noActions: "no action",
+    // An action's kind, by the field ProPresenter keeps it in; one not listed is said as that field's name.
+    actionKinds: { timer: "a timer", clear: "a clear", macro: "a macro", stage: "a stage layout", prop: "a prop", message: "a message", media: "a media cue", slide: "a slide", audienceLook: "a look", transport: "a transport control", stopwatch: "a stopwatch" },
     removed: "Remove {entry} from {where}",
     movedWithin: "Move {entry} within {where}",
     movedTo: "Move {entry} from {where} to {to}",
@@ -992,7 +1008,7 @@ export const en = {
     ownArrangement: "the song's own arrangement",
     // An entry already in a playlist, with its place there, from 1: two entries can have one name.
     placed: "{entry} (entry {place})",
-    pointed: "Point the missing entry {entry} in {where} at {becomes}",
+    pointed: "Point the missing entry {entry} in {where} at the song {song}, playing {arrangement}",
     asIs: "As it is: {list}",
     wouldBe: "As it would be: {list}",
     otherAsIs: "{where} as it is: {list}",

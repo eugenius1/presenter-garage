@@ -69,6 +69,14 @@ export interface EntryAdd {
    * copied, which must still hold what the plan read.
    */
   template?: string;
+  /**
+   * In ProPresenter 22, the SHA-256 of that header's map as the library held
+   * it when the plan was made, every container and number of its kind
+   * (`typedSpelling()`), as `media.hash` is its media bin entry's: the node
+   * is copied whole at apply time, so one changed since in anything is not
+   * the one planned, and is refused as `stale`.
+   */
+  templateHash?: string;
 }
 
 export interface EntryRemove {

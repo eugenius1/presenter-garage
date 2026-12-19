@@ -359,7 +359,7 @@ describe("a playlist document as the model reads it", () => {
     rawNode(twice, LATER).uuid = { string: SUNDAY };
     expect(() => playlistModel(twice)).toThrow(/two playlists/);
 
-    const none = { node: () => undefined, nodes: [], typed: () => undefined, avoid: new Set<string>() };
+    const none = { node: () => undefined, nodes: [], typed: () => undefined, typedHash: () => "", avoid: new Set<string>() };
     expect(() => copiedFrom(none, () => true, () => ({}))).toThrow(FixError);
   });
 });
@@ -374,7 +374,7 @@ describe("finding what a change names", () => {
     const sunday = modelNode(model, SUNDAY.toLowerCase());
     expect(() => insertInModel(sunday, sunday.items![0], "nowhere")).toThrow(FixError);
     expect(() => takeFromModel(modelNode(model, LATER), "nowhere")).toThrow(FixError);
-    expect(() => loroNode({ node: () => undefined, nodes: [], typed: () => undefined, avoid: new Set() }, LATER)).toThrow(/documentShape/);
+    expect(() => loroNode({ node: () => undefined, nodes: [], typed: () => undefined, typedHash: () => "", avoid: new Set() }, LATER)).toThrow(/documentShape/);
     expect(fingerprint(model, "nowhere")).toBeUndefined();
     expect(linkedAbove(model, LATER)).toBe(false);
 
@@ -432,9 +432,43 @@ describe("an entry said by its place", () => {
     const song = { ...AMAZING, arrangements: [...AMAZING.arrangements, { uuid: "EEEEEEEE-0000-4000-8000-000000000009", name: "" }] };
     const arranged = planPlaylistChanges(doc, [{ kind: "addEntry", playlist: "Later", source: { song, arrangement: "" } }], input());
     const [added] = viewPlaylistChanges(playlistModel(doc), arranged, 1);
-    expect(playlistWords("en").said(added).summary).toBe("Add “Amazing Grace” to “Later”, playing “(no name)”");
+    expect(playlistWords("en").said(added).summary).toBe("Add “Amazing Grace” to “Later”: the song “Amazing Grace” from library “Songs”, playing “(no name)”");
     const unnamed = { ...removal, kind: "setArrangement" as const, was: "", becomes: undefined };
     expect(playlistWords("en").said(unnamed).summary).toBe("“Welcome” (entry 3) in “Services / Sunday” plays the song's own arrangement instead of “(no name)”");
+  });
+
+  it("says a song added, or an entry pointed at one, by its library and name and the arrangement it plays: two of one name read apart", () => {
+    const doc = decoded();
+    const other = { ...AMAZING, path: "Libraries/Hymns/Amazing Grace.pro", file: "Libraries/Hymns/Amazing Grace.pro" };
+    const arrangement = AMAZING.arrangements[0].name;
+    const views = (song: typeof AMAZING) => viewPlaylistChanges(playlistModel(doc), planPlaylistChanges(doc, [{ kind: "addEntry", playlist: "Later", source: { song, arrangement } }], input()), 1);
+    const [one] = views(AMAZING);
+    const [two] = views(other);
+    expect(one.song).toEqual({ library: "Songs", name: "Amazing Grace", arrangement });
+    expect(two.song).toEqual({ library: "Hymns", name: "Amazing Grace", arrangement });
+    for (const lang of ["en", "fr"] as const) {
+      const words = playlistWords(lang);
+      expect(words.said(one).summary).not.toBe(words.said(two).summary);
+      expect(words.said(two).summary).toContain("Hymns");
+      expect(words.said(two).summary).toContain(arrangement);
+      // An entry pointed at a song, its missing one's repair, is said the same way.
+      const pointed = { ...one, kind: "pointEntry" as const };
+      expect(words.said(pointed).summary).toContain("Songs");
+      expect(words.said(pointed).summary).toContain(arrangement);
+      expect(words.said({ ...pointed, song: two.song }).summary).not.toBe(words.said(pointed).summary);
+    }
+  });
+
+  it("says a header added as a copy of the one it is taken from: its colour and its actions, in English and in French", () => {
+    const doc = decoded(document({ headerColor: { red: 1, green: 0.25, blue: 0.5, alpha: 1 }, headerTimer: true }));
+    const template = (rawItems(rawNode(doc, SUNDAY))[0] as any).name;
+    const [view] = viewPlaylistChanges(playlistModel(doc), planPlaylistChanges(doc, [{ kind: "addEntry", playlist: "Later", source: { header: "Notes" } }], input()), 1);
+    expect(view.header).toEqual({ template, colour: "#FF4080", actions: ["timer"] });
+    expect(playlistWords("en").said(view).summary).toBe(`Add the header “Notes” to “Later”, a copy of the header “${template}”: colour #FF4080, its action: a timer`);
+    expect(playlistWords("fr").said(view).summary).toContain("un minuteur");
+    expect(playlistWords("fr").said(view).summary).toContain(template);
+    const bare = { ...view, header: { colour: "#000000", opacity: 50, actions: [] } };
+    expect(playlistWords("en").said(bare).summary).toBe("Add the header “Notes” to “Later”: colour #000000 at 50% opacity, no action");
   });
 });
 

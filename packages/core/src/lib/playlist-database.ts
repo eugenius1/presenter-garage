@@ -49,6 +49,8 @@ export interface PlaylistLoroContext {
   typed(id: string): TypedNode | undefined;
   /** Nodes no copy may be made from, by uuid upper-cased: the plan removes or replaces them, and a copy is read back against its original. */
   avoid: ReadonlySet<string>;
+  /** The SHA-256 of a node's map as `typed()` gives it, in one spelling (`typedSpelling()`): what a template's `templateHash` is compared to. */
+  typedHash(id: string): string;
   /** A media bin entry by uuid, any case, as the workspace's `PlaylistMedia` document holds it; none where it was not read, or holds none. */
   media?(uuid: string): MediaBinEntry | undefined;
 }

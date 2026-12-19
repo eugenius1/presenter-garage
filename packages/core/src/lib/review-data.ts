@@ -69,7 +69,7 @@ export interface ReviewData {
    * while it is under way, `unsaved` once it is not, when nothing more can
    * be applied from the review.
    */
-  runs: { at: string; files: ViewRunFile[]; pending?: "running" | "unsaved" }[];
+  runs: { at: string; files: ViewRunFile[]; pending?: "running" | "elsewhere" | "unsaved"; lock?: { pid: number; at: string } }[];
 }
 
 /** What `review.html` holds: the review as it stood, and when. */

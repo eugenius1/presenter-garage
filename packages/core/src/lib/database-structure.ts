@@ -170,9 +170,8 @@ export function keepsKind(was: Json, value: Json): boolean {
 }
 
 /**
- * Whether `value`, set over `was`, holds a whole number where `was` holds
- * nothing to take its kind from: one only the field's kind, declared by the
- * edit (`ValueEdit.doubles`), can say integer or double.
+ * Whether `value`, set over `was`, holds a whole number where `was` holds nothing to take its kind
+ * from: one only the field's kind, declared by the edit (`ValueEdit.doubles`), can say.
  */
 export function kindUnknown(was: Json, value: Json): boolean {
   if (valueKind(was) === "none") return holdsWholeNumber(value);
@@ -360,14 +359,15 @@ export function treePlace(root: Json, place: SlidePlace, copy = false): { parent
  * when the map is not there or holds something else, a container above all.
  */
 export function valueSetter(root: Json, edits: ValueEdit[]) {
-  return (path: LoroKey[], key: string, was: unknown, value: ValueEdit["value"]): void => {
+  /** `clears`: a null `value` is how ProPresenter keeps the field holding nothing, the one null set over a value (`ValueEdit.clears`). */
+  return (path: LoroKey[], key: string, was: unknown, value: ValueEdit["value"], clears = false): void => {
     const map = valueAt(root, path);
     if (!isObject(map)) throw new FixError("documentShape");
     const now = map[key];
     const empty = (v: unknown) => v === null || v === undefined || v === "";
     const holds = now === was || (was === undefined && empty(now)) || (was === "" && now === undefined);
     if (!holds || isObject(now) || Array.isArray(now)) throw new FixError("documentShape");
-    if (now !== value && !(empty(now) && empty(value))) edits.push({ path, key, value });
+    if (now !== value && !(empty(now) && empty(value))) edits.push(clears && value === null ? { path, key, value, clears: true } : { path, key, value });
   };
 }
 

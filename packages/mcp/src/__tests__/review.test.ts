@@ -522,18 +522,35 @@ describe("reading and applying a review", () => {
 
   it("refuses an apply while the review's lock is held, by another server or one that stopped, and writes nothing", async () => {
     const { call } = await server();
-    const { review } = await planReview(call);
+    const { review, url } = await planReview(call);
     const before = [fs.readFileSync(song), fs.readFileSync(other)];
     fs.writeFileSync(path.join(review, ".apply.lock"), "4242 2026-12-19T09:00:00.000Z\n");
     const refused = await call("apply_edits", { review });
     expect([refused.isError, refused.text]).toEqual([
       true,
-      expect.stringMatching(/Another apply of this review is under way, or one stopped before it finished, so nothing was written\. If none is running, make a new plan/),
+      expect.stringMatching(
+        /An apply of this review may be under way in another server: its lock was taken at 2026-12-19T09:00:00\.000Z by process 4242\. Nothing was written\. If none is running, make a new plan/
+      ),
     ]);
     expect([fs.readFileSync(song), fs.readFileSync(other)]).toEqual(before);
     expect(JSON.parse(fs.readFileSync(path.join(review, "runs.json"), "utf8"))).toEqual([]);
     // Another server's lock is left as it is.
     expect(fs.existsSync(path.join(review, ".apply.lock"))).toBe(true);
+
+    // That server's run, pending, is said as possibly under way there, with its lock, not as lost.
+    fs.writeFileSync(path.join(review, "runs.json"), JSON.stringify([{ at: "2026-12-19T09:00:01.000Z", pending: true, written: [], files: [] }]));
+    expect((await call("read_review", { folder: review })).json().lastApply).toEqual({
+      at: "2026-12-19T09:00:01.000Z",
+      outcome: "under way elsewhere",
+      lock: { pid: 4242, at: "2026-12-19T09:00:00.000Z" },
+      next: expect.stringMatching(/may be under way in another server.*process 4242.*If none is running, make a new plan/),
+    });
+    expect(JSON.parse((await request(`${url}review.json`)).body).runs).toEqual([
+      expect.objectContaining({ pending: "elsewhere", lock: { pid: 4242, at: "2026-12-19T09:00:00.000Z" } }),
+    ]);
+    // Its lock gone, the same run's outcome is unknown.
+    fs.rmSync(path.join(review, ".apply.lock"));
+    expect((await call("read_review", { folder: review })).json().lastApply).toMatchObject({ outcome: "unknown" });
   });
 
   it("takes the saved choices as the person's where the client cannot ask", async () => {

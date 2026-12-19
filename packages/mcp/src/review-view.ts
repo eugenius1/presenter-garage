@@ -2,7 +2,7 @@ import { showChanges } from "@presenter-garage/core/lib/change-view";
 import { visibleWhitespace } from "@presenter-garage/core/lib/whitespace";
 import { lineMarks } from "@presenter-garage/core/lib/word-diff";
 import { PAGE_CONTEXT_SLIDES, type PlannedFile } from "@presenter-garage/node/edits";
-import { applyingNow, needNewPlan, writtenIn, type Review } from "@presenter-garage/node/review";
+import { applyingNow, lockHolder, needNewPlan, writtenIn, type Review } from "@presenter-garage/node/review";
 import type { ReviewData, ViewChange, ViewFile } from "@presenter-garage/core/lib/review-data";
 import { destinations, shownChanges, writingTo, writtenFiles } from "./wording";
 
@@ -58,8 +58,15 @@ export function reviewData(review: Review, { portable = false } = {}): ReviewDat
     needNewPlan: needNewPlan(review),
     runs: review.runs.map((run) => ({
       at: run.at,
-      ...(run.pending && { pending: applyingNow(review.folder) ? ("running" as const) : ("unsaved" as const) }),
+      ...(run.pending && pendingOf(review.folder)),
       files: run.files.map(({ name, written, reason, detail }) => ({ name, written, reason, ...(!portable && detail && { detail }) })),
     })),
   };
+}
+
+/** A pending run as the page says it: under way here, in another server whose lock is there, or its outcome lost. */
+function pendingOf(folder: string): { pending: "running" | "elsewhere" | "unsaved"; lock?: { pid: number; at: string } } {
+  if (applyingNow(folder)) return { pending: "running" };
+  const lock = lockHolder(folder);
+  return lock ? { pending: "elsewhere", lock } : { pending: "unsaved" };
 }

@@ -304,7 +304,10 @@ describe("the review page", () => {
     expect(screen.queryByText(/presentations? written/)).not.toBeInTheDocument();
     cleanup();
     served(data({ runs: [{ at: "2026-12-09T22:00:00Z", files: [], pending: "running" }] }));
-    expect(screen.getByRole("alert")).toHaveTextContent(/an apply is under way/);
+    expect(screen.getByRole("alert")).toHaveTextContent(/an apply is under way/);    cleanup();
+    // Another server's lock in the folder: possibly under way there, said with its process.
+    served(data({ runs: [{ at: "2026-12-09T22:00:00Z", files: [], pending: "elsewhere", lock: { pid: 4242, at: "2026-12-09T21:59:00Z" } }] }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/an apply may be under way in another server: its lock was taken at .* by process 4242\..*If none is running, ask Claude to plan again/);
   });
 
   it("offers no tick on a change already written, or in a presentation written since, and counts neither", () => {

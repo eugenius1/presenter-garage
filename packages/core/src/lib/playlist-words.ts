@@ -9,7 +9,7 @@ import type { PlaylistChangeView } from "./playlist-view";
  * would be. Every surface that asks a person to tick one says it so.
  */
 export function playlistWords(lang: Lang) {
-  const { t, f, list } = createI18n(lang);
+  const { t, f, list, plural } = createI18n(lang);
   const p = t.playlistChange;
   const q = (text: string) => `${t.change.quoteOpen}${text}${t.change.quoteClose}`;
   const names = (items: readonly string[]) => (items.length === 0 ? p.empty : list(items.map((name) => q(name || p.unnamed))));
@@ -22,6 +22,14 @@ export function playlistWords(lang: Lang) {
     const entry = view.place === undefined ? q(view.entry || p.unnamed) : f(p.placed, { entry: q(view.entry || p.unnamed), place: String(view.place) });
     // An arrangement with no name is still one of the song's: only none at all is the song's own.
     const arrangement = (name?: string) => (name === undefined ? p.ownArrangement : q(name || p.unnamed));
+    // A song by its library and name: two songs of one name in two libraries read apart.
+    const song = (s: NonNullable<PlaylistChangeView["song"]>) => (s.library ? f(p.songIn, { name: q(s.name || p.unnamed), library: q(s.library) }) : q(s.name || p.unnamed));
+    // What a header copies or is made with: its colour, then its actions by kind.
+    const look = (h: NonNullable<PlaylistChangeView["header"]>) => {
+      const colour = h.opacity === undefined ? f(p.colour, { colour: h.colour }) : f(p.colourOpacity, { colour: h.colour, opacity: String(h.opacity) });
+      const actions = h.actions.length === 0 ? p.noActions : plural(p.actions, h.actions.length, { kinds: list(h.actions.map((k) => (p.actionKinds as Record<string, string>)[k] ?? k)) });
+      return f(p.look, { colour, actions });
+    };
     const summary = (() => {
       switch (view.kind) {
         case "createPlaylist":
@@ -29,7 +37,9 @@ export function playlistWords(lang: Lang) {
         case "renamePlaylist":
           return f(p.renamed, { where: w, name: q(view.name!) });
         case "addEntry":
-          return view.becomes !== undefined ? f(p.addedPlaying, { entry, where: w, becomes: q(view.becomes || p.unnamed) }) : f(p.added, { entry, where: w });
+          if (view.song) return f(p.addedSong, { entry, where: w, song: song(view.song), arrangement: arrangement(view.song.arrangement) });
+          if (view.header) return f(view.header.template === undefined ? p.addedHeaderNew : p.addedHeader, { entry, where: w, template: q(view.header.template ?? ""), look: look(view.header) });
+          return f(p.added, { entry, where: w });
         case "removeEntry":
           return f(p.removed, { entry, where: w });
         case "moveEntry":
@@ -37,7 +47,7 @@ export function playlistWords(lang: Lang) {
         case "setArrangement":
           return f(p.arrangement, { entry, where: w, was: arrangement(view.was), becomes: arrangement(view.becomes) });
         case "pointEntry":
-          return f(p.pointed, { entry, where: w, becomes: q(view.becomes ?? "") });
+          return f(p.pointed, { entry, where: w, song: song(view.song ?? { name: "" }), arrangement: arrangement(view.song?.arrangement) });
       }
     })();
     const details = [f(p.asIs, { list: names(view.before) }), f(p.wouldBe, { list: names(view.after) })];

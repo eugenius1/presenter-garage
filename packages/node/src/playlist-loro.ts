@@ -70,6 +70,29 @@ export function withMediaHashes(changes: readonly PlaylistChange[], bin: MediaBi
   });
 }
 
+/**
+ * The changes with each header's `templateHash` that of its template as the
+ * library `snapshot` holds it, read when the plan is made: what the write
+ * holds the node it copies to, inside the lock. One the library lacks is
+ * left without, and is refused as `stale`.
+ */
+export function withTemplateHashes(changes: readonly PlaylistChange[], snapshot: Uint8Array): PlaylistChange[] {
+  if (!changes.some((change) => change.kind === "addEntry" && change.template)) return [...changes];
+  const doc = new LoroDoc();
+  try {
+    doc.import(snapshot);
+    const { byUuid } = nodesOf((doc.toJSON() as { root?: unknown }).root);
+    return changes.map((change) => {
+      const node = change.kind === "addEntry" && change.template ? byUuid.get(up(change.template)) : undefined;
+      if (!node || change.kind !== "addEntry") return change;
+      const typed = scoped(() => readKinds(doc, [track(treeOf(doc, TREE).node(node.id).data)])[0]);
+      return { ...change, templateHash: createHash("sha256").update(typedSpelling(typed)).digest("hex") };
+    });
+  } finally {
+    doc.free();
+  }
+}
+
 /** The changes made in `doc`, in order, each committed. Throws `FixError` for one the document cannot take. */
 export function editPlaylists(doc: LoroDoc, changes: readonly PlaylistChange[], commit: CommitOptions, media?: MediaBin): PlaylistEdited {
   // A copy is never taken from a node the plan takes away or changes: it is read back against its original.
@@ -89,6 +112,9 @@ export function editPlaylists(doc: LoroDoc, changes: readonly PlaylistChange[], 
         return typed;
       },
       avoid,
+      typedHash(id) {
+        return createHash("sha256").update(typedSpelling(this.typed(id)!)).digest("hex");
+      },
       media: (uuid) => media?.get(up(uuid)),
     };
     // Every handle the change's kind takes, through `typed()`, freed once its stage is made: the stage holds none.

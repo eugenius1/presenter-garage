@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { absoluteFolder, realPath, writeOut } from "./commands/out-folder";
@@ -33,6 +34,7 @@ import { appDataDir, sha256 } from "./write";
 /** What `plan.json` holds: the plan, and the workspace it was made in, which `refuseUnlessOpen()` compares. */
 /**
  * Version 10: a media entry added holds new uuids at every depth, and a header added is a copy of one the document holds (`EntryAdd.template`), which an earlier server would write as the media bin's uuids, or as a header with no actions and part of a colour.
+ * Version 11: a header's template carries its fingerprint (`EntryAdd.templateHash`), which an earlier server would not hold the node to, and a playlist change's view says a song by its library and arrangement and a header by what it copies, which an earlier page would not show.
  * Version 9: an apply saved in `runs.json` as pending before it writes (`ReviewRun.pending`), which an earlier server would take for a finished run that wrote nothing, and apply the review again.
  * Version 8: a ProPresenter 22 media entry added holds its media bin entry's hash as planned (`EntryAdd.media.hash`), which a version 7 one lacks and would be refused for as `stale` when written.
  * Version 7: changes to the presentation playlists (`Plan.playlists`), which an earlier server would neither show nor write, writing the presentations alone.
@@ -42,7 +44,7 @@ import { appDataDir, sha256 } from "./write";
  * Version 3: a line's styling as notes rather than English sentences, and how the plan is shown (`Plan.shown`).
  * Version 2 put each file's edits in one list (`PlannedFile.edits`), a line among them by `kind`.
  */
-const PLAN_VERSION = 10;
+const PLAN_VERSION = 11;
 
 interface PlanFile {
   version: typeof PLAN_VERSION;
@@ -356,15 +358,39 @@ export const UNSETTLED =
  * A pending run as `read_review` says it: no counts, since it saved none,
  * but whether it is still under way in this server or its outcome is lost.
  */
-export const pendingOutcome = (folder: string) =>
-  applyingNow(folder)
-    ? { outcome: "under way" as const, next: "An apply of this review is under way: read the review again once it finishes." }
-    : {
-        outcome: "unknown" as const,
-        next:
-          "Its outcome was never saved: it may have written some of its presentations, and nothing more is applied " +
-          "from this review. Make a new plan.",
-      };
+export function pendingOutcome(folder: string) {
+  if (applyingNow(folder)) return { outcome: "under way" as const, next: "An apply of this review is under way: read the review again once it finishes." };
+  const lock = lockHolder(folder);
+  if (lock) return { outcome: "under way elsewhere" as const, lock, next: heldElsewhere(lock) };
+  return {
+    outcome: "unknown" as const,
+    next:
+      "Its outcome was never saved: it may have written some of its presentations, and nothing more is applied " +
+      "from this review. Make a new plan.",
+  };
+}
+
+/**
+ * Who holds a review's apply lock, as its file says, where this process
+ * does not: an apply in another server, or one that stopped and left it,
+ * which cannot be told apart from here.
+ */
+export function lockHolder(folder: string): { pid: number; at: string } | undefined {
+  if (applyingNow(folder)) return undefined;
+  let text: string;
+  try {
+    text = readFileSync(path.join(folder, APPLY_LOCK), "utf8");
+  } catch {
+    return undefined;
+  }
+  const [pid, at] = text.trim().split(/\s+/);
+  return { pid: Number.parseInt(pid ?? "", 10) || 0, at: at ?? "" };
+}
+
+/** Why a review whose lock another process holds writes nothing: said with that lock's time and process. */
+const heldElsewhere = (lock: { pid: number; at: string }) =>
+  `An apply of this review may be under way in another server: its lock was taken at ${lock.at || "an unknown time"} ` +
+  `by process ${lock.pid || "unknown"}. Nothing was written. If none is running, make a new plan.`;
 
 /**
  * Save that an apply is about to write, before it does, so an outcome that
@@ -416,7 +442,10 @@ export async function claimApply(folder: string): Promise<() => Promise<void>> {
     await fs.writeFile(lock, `${process.pid} ${new Date().toISOString()}\n`, { flag: "wx" });
   } catch (e) {
     applying.delete(folder);
-    if ((e as NodeJS.ErrnoException).code === "EEXIST") throw new UserError(CLAIMED);
+    if ((e as NodeJS.ErrnoException).code === "EEXIST") {
+      const held = lockHolder(folder);
+      throw new UserError(held ? heldElsewhere(held) : CLAIMED);
+    }
     throw e;
   }
   const release = async () => {

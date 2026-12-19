@@ -23,9 +23,22 @@ export interface PlaylistChangeView {
   entry?: string;
   /** Its place in its playlist, from 1, as read: the place the request named, which tells apart two entries of one name whatever is left ticked before it. */
   place?: number;
-  /** What the entry plays, as is and as it would be: an arrangement's name, a song's path. */
+  /** What the entry plays, as is and as it would be: an arrangement's name. */
   was?: string;
   becomes?: string;
+  /**
+   * For a song added or an entry pointed at one: the song by its library and
+   * name, which tells two songs of one name apart, and the arrangement it
+   * plays, none for the song's own.
+   */
+  song?: { library?: string; name: string; arrangement?: string };
+  /**
+   * For a header added: the header it is a copy of, by name, where the
+   * document holds one, and what the copy takes from it, as written: its
+   * colour, `#RRGGBB`, with its opacity where it is not whole, and its
+   * actions' kinds.
+   */
+  header?: { template?: string; colour: string; opacity?: number; actions: string[] };
   /** For a move into another playlist, its path. */
   to?: string;
   /** The playlist's entries, or a folder's playlists, by name: as they are, and as they would be. */
@@ -37,6 +50,33 @@ export interface PlaylistChangeView {
 }
 
 const nameOf = (json: string): string => String(JSON.parse(json).name ?? "");
+
+/** A song by its library and name, from its path inside the workspace: `Libraries/<library>/<name>.pro`. */
+function songOf(file: string, arrangement?: string): NonNullable<PlaylistChangeView["song"]> {
+  const parts = file.split("/");
+  const name = parts.at(-1)!.replace(/\.pro$/i, "");
+  const library = parts.length >= 3 && parts.at(-3) === "Libraries" ? parts.at(-2) : parts.length >= 2 ? parts.slice(0, -1).join("/") : undefined;
+  return { ...(library ? { library } : {}), name, ...(arrangement !== undefined ? { arrangement } : {}) };
+}
+
+/** An action's fields beside the one that says its kind. */
+const ACTION_FIELDS = new Set(["uuid", "name", "label", "delayTime", "delay_time", "oldType", "old_type", "isEnabled", "is_enabled", "layerIdentification", "layer_identification", "duration", "type"]);
+
+/** What a header added takes from its template, read from the entry as planned: what is written. */
+function headerOf(read: PlaylistModel, change: Extract<PlaylistChange, { kind: "addEntry" }>): NonNullable<PlaylistChangeView["header"]> {
+  const header = (decodeEntry(change.entry) as any).header ?? {};
+  const channel = (v: unknown) => Math.round(Math.min(1, Math.max(0, Number(v ?? 0))) * 255).toString(16).padStart(2, "0").toUpperCase();
+  const color = header.color ?? {};
+  const alpha = Number(color.alpha ?? 0);
+  const actions = ((header.actions ?? []) as any[]).map((action) => Object.keys(action).find((k) => !ACTION_FIELDS.has(k)) ?? "");
+  const template = change.template && [...read.nodes.values()].flatMap((node) => node.items ?? []).find((item) => item.uuid === change.template!.toUpperCase());
+  return {
+    ...(template ? { template: nameOf(template.json) } : {}),
+    colour: `#${channel(color.red)}${channel(color.green)}${channel(color.blue)}`,
+    ...(alpha < 1 ? { opacity: Math.round(alpha * 100) } : {}),
+    actions,
+  };
+}
 
 /** A playlist's entries, or a folder's playlists, by name. */
 function listed(model: PlaylistModel, node: ModelNode | undefined): string[] {
@@ -71,7 +111,9 @@ export function viewPlaylistChanges(read: PlaylistModel, changes: readonly Playl
         Object.assign(facts, { from: change.from, name: change.to });
         break;
       case "addEntry":
-        Object.assign(facts, { entry: change.entry.name, becomes: change.entry.arrangement ?? change.entry.song });
+        facts.entry = change.entry.name;
+        if (change.entry.kind === "presentation" && change.entry.song) facts.song = songOf(change.entry.song, change.entry.arrangement);
+        if (change.entry.kind === "header") facts.header = headerOf(read, change);
         break;
       case "removeEntry":
         facts.entry = change.name;
@@ -84,7 +126,8 @@ export function viewPlaylistChanges(read: PlaylistModel, changes: readonly Playl
         Object.assign(facts, { entry: change.before.name, was: change.before.arrangement, becomes: change.after.arrangement });
         break;
       case "pointEntry":
-        Object.assign(facts, { entry: change.before.name || String(decodeEntry(change.before).name ?? ""), becomes: change.after.song });
+        facts.entry = change.before.name || String(decodeEntry(change.before).name ?? "");
+        facts.song = songOf(change.after.song ?? "", change.after.arrangement);
         break;
     }
     playlistKind(change).expect(model, change, { own: new Map() });

@@ -51,6 +51,8 @@ function fromTemplate(change: EntryAdd, at: PlaylistLoroContext): StructureOp {
   const node = at.node(change.template!);
   if (!node || kindTag(node.meta) !== "item" || itemType(node.meta) !== TAG.header) throw new FixError("stale");
   if (at.avoid.has(up(change.template!))) throw new FixError("newContainer");
+  // Copied whole as the library holds it now: it must still be the header the plan read, in anything at all.
+  if (!change.templateHash || at.typedHash(node.id) !== change.templateHash) throw new FixError("stale");
   const planned = decodeEntry(change.entry) as any;
   const renames = ownRenames(playlistNodeMessage(node.meta), node.meta, planned);
   // The template's own name, as the document holds it, made the plan's: nothing else is set.

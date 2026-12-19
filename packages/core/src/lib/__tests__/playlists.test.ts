@@ -133,12 +133,14 @@ describe("a media entry", () => {
       for (const uuid of now) expect(was).not.toContain(uuid);
       expect(new Set(now).size).toBe(now.length);
 
-      // Everything else -- the file, its effects, its playback -- is the bin's.
+      // Everything else -- the file, its effects, its playback -- is the bin's: each side an independent copy
+      // through the wire, its own uuids alone cleared, so a field `mediaEntry()` dropped fails here.
       const withoutIds = (entry: any) => {
-        const copied = mediaEntry(entry) as any;
+        const copied = PlaylistItem.decode(PlaylistItem.encode(entry).finish()) as any;
         for (const owner of entryOwners(copied)) owner.uuid = { string: "" };
         return asObject(copied);
       };
+      expect(original.cue.actions[0].media.element.url?.absolute_string ?? original.cue.actions[0].media.element.url?.absoluteString).toBeTruthy();
       expect(withoutIds(copy)).toEqual(withoutIds(original));
     }
   });

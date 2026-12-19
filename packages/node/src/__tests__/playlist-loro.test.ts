@@ -1,4 +1,4 @@
-import { LoroDoc } from "loro-crdt/base64";
+import { LoroDoc, LoroTree } from "loro-crdt/base64";
 import { describe, expect, it } from "vitest";
 import { playlistDocumentFromDatabase } from "@presenter-garage/core/lib/database";
 import { FixError } from "@presenter-garage/core/lib/fixes";
@@ -9,7 +9,7 @@ import { rawNode } from "@presenter-garage/core/lib/playlist-kinds/shared";
 import { planPlaylistChanges } from "@presenter-garage/core/lib/playlist-plan";
 import { workspacePlaylists } from "@presenter-garage/core/lib/__tests__/database-fixtures";
 import { AMAZING, document, LATER, MAC, SUNDAY, TIMER, TIMER_ACTION } from "@presenter-garage/core/lib/__tests__/playlist-fixtures";
-import { checkPlaylistWrite, editPlaylists, mediaBinEntries, mediaWanted, withMediaHashes } from "../playlist-loro";
+import { checkPlaylistWrite, editPlaylists, mediaBinEntries, mediaWanted, withMediaHashes, withTemplateHashes } from "../playlist-loro";
 import { DAWN, documentOf, mediaBin, mediaEntryOf } from "./database-writable";
 import { ownedInMap } from "@presenter-garage/core/lib/playlists";
 import { plainOf } from "@presenter-garage/core/lib/database-structure";
@@ -29,7 +29,8 @@ function edited(requests: PlaylistRequest[], { doc = library().doc, peer = 42n, 
   const read = playlistDocumentFromDatabase(before).message;
   const planned = planPlaylistChanges(read, requests, { location: MAC, missing: missing(read) });
   const media = bin && mediaBinEntries(bin, mediaWanted(planned));
-  const changes = media ? withMediaHashes(planned, media) : planned;
+  // Each header's template fingerprinted as the library holds it when planned, as the planning does.
+  const changes = withTemplateHashes(media ? withMediaHashes(planned, media) : planned, doc.export({ mode: "snapshot" }));
   doc.setPeerId(peer);
   const made = editPlaylists(doc, changes, {}, media);
   // Read back from a fresh import, as the write path reads it.
@@ -107,6 +108,7 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
     expect(header.actions[0].uuid.toUpperCase()).not.toBe(TIMER_ACTION);
     expect(JSON.stringify(rootOf(doc)).split(header.actions[0].uuid)).toHaveLength(2);
     expect(header.actions[0].ActionTypeData.timer.timer_identification.parameter_uuid.toUpperCase()).toBe(TIMER);
+    expect(changes[0]).toMatchObject({ templateHash: expect.stringMatching(/^[0-9a-f]{64}$/) });
     expect(node.data.get("name")).toBe("Notes");
   });
 
@@ -296,6 +298,23 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
       expect(() => editPlaylists(doc, changes, {}, mediaBinEntries(now, mediaWanted(changes)))).toThrow(expect.objectContaining({ reason: "stale" }));
       expect(() => editPlaylists(doc, planned, {}, mediaBinEntries(snapshot, mediaWanted(planned)))).toThrow(expect.objectContaining({ reason: "stale" }));
     });
+  });
+
+  it("refuses a header whose template changed since the plan was made, in anything at all, or was planned without its fingerprint", () => {
+    const read = document({ headerColor: { red: 1, green: 0.25, blue: 0.5, alpha: 1 }, headerTimer: true });
+    const doc = documentOf(workspacePlaylists(read));
+    const message = playlistDocumentFromDatabase(rootOf(doc)).message;
+    const planned = planPlaylistChanges(message, [{ kind: "addEntry", playlist: "Later", source: { header: "Notes" } }], { location: MAC, missing: new Set() });
+    const changes = withTemplateHashes(planned, doc.export({ mode: "snapshot" }));
+    expect(() => editPlaylists(documentOf(workspacePlaylists(read)), planned, {})).toThrow(expect.objectContaining({ reason: "stale" }));
+    // Changed since in a field the conversion does not read, which neither the plan nor its entry would show.
+    const changed = documentOf(workspacePlaylists(read));
+    const template = (changed.getMap("root").get("playlists") as LoroTree).getNodes().find((n) => n.data.get("uuid") === (changes[0] as any).template.toLowerCase() || String(n.data.get("uuid")).toUpperCase() === (changes[0] as any).template.toUpperCase())!;
+    template.data.set("hidden_note", "changed");
+    changed.commit();
+    expect(() => editPlaylists(changed, changes, {})).toThrow(expect.objectContaining({ reason: "stale" }));
+    // Unchanged, it is written.
+    expect(() => editPlaylists(documentOf(workspacePlaylists(read)), changes, {})).not.toThrow();
   });
 
   it("refuses a header in a library holding none to copy, saying so", () => {

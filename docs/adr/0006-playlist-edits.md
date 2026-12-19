@@ -154,8 +154,12 @@ locked, and so only while it is closed, as for presentations.
   its whole colour, never part of it, and its actions, under new uuids at
   every depth, as a media entry's; in ProPresenter 22 that very node is
   put in whole, as a media entry is, and must still hold what the plan
-  read. The template is never a header an earlier change of the plan
-  changes, moves or takes out; one a later change takes out leaves the
+  read, by the hash of its whole map taken when the plan was made
+  (`templateHash`), as a media entry's is. The person is told which header
+  it copies, and its colour and actions by kind, before ticking it, as a
+  song's entry is said by its library, name and arrangement. The template
+  is never a header an earlier change of the plan changes, moves or takes
+  out; one a later change takes out leaves the
   ProPresenter 22 write refused, failing closed. A new header, opaque
   black, is made only in a ProPresenter 7 library holding none, written
   through protobuf as floats; a ProPresenter 22 library holding none

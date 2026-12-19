@@ -107,7 +107,7 @@ describe("playlist changes planned from plan_edits", () => {
     song.arrangements = [{ uuid: { string: "EEEEEEEE-0000-4000-8000-000000000001" }, name: "Short" }, { name: "No uuid" }];
     fs.writeFileSync(path.join(show, "Libraries", "Default", "Arranged.pro"), encodePresentation(song));
     const playlists = await planned({ add: [{ playlist: "Later", song: "Libraries/Default/Arranged.pro", arrangement: "short" }] });
-    expect(playlists.changes[0].view).toMatchObject({ kind: "addEntry", becomes: "Short" });
+    expect(playlists.changes[0].view).toMatchObject({ kind: "addEntry", song: { library: "Default", name: "Arranged", arrangement: "Short" } });
     expect((await refused({ add: [{ playlist: "Later", song: "Libraries/Default/Arranged.pro", arrangement: "No uuid" }] }))?.message).toMatch(/no arrangement/);
   });
 
@@ -117,7 +117,7 @@ describe("playlist changes planned from plan_edits", () => {
       point: [{ playlist: "Services / Sunday", at: 1, name: "Gone", song: "Libraries/Default/Amazing Grace.pro" }],
     });
     expect(playlists.changes.map(({ view }) => view.kind)).toEqual(["setArrangement", "pointEntry"]);
-    expect(playlists.changes[1].view.becomes).toBe("Libraries/Default/Amazing Grace.pro");
+    expect(playlists.changes[1].view.song).toMatchObject({ library: "Default", name: "Amazing Grace" });
   });
 
   it("refuses, with nothing planned, what cannot be found or planned", async () => {
