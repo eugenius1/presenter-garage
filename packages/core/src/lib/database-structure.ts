@@ -169,6 +169,20 @@ export function keepsKind(was: Json, value: Json): boolean {
   return kind === valueKind(value);
 }
 
+/**
+ * Whether `value`, set over `was`, holds a whole number where `was` holds
+ * nothing to take its kind from: one only the field's kind, declared by the
+ * edit (`ValueEdit.doubles`), can say integer or double.
+ */
+export function kindUnknown(was: Json, value: Json): boolean {
+  if (valueKind(was) === "none") return holdsWholeNumber(value);
+  if (valueKind(was) === "object" && valueKind(value) === "object") return Object.keys(value).some((k) => kindUnknown(was[k], value[k]));
+  return false;
+}
+
+const holdsWholeNumber = (v: Json): boolean =>
+  isDouble(v) ? Number.isInteger(v[DOUBLE]) : typeof v === "number" ? Number.isInteger(v) : Array.isArray(v) ? v.some(holdsWholeNumber) : isObject(v) ? Object.values(v).some(holdsWholeNumber) : false;
+
 /** A value to set over `was`, every number of the kind `was` holds it where it holds one: a double marked, whole or not. */
 export function kindsLike(was: Json, value: Json): Json {
   if (typeof value === "number" && ((isObject(was) && DOUBLE in was) || (typeof was === "number" && !Number.isInteger(was)))) return { [DOUBLE]: value };

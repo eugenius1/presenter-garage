@@ -77,17 +77,36 @@ describe("a value set over one of the document's", () => {
 });
 
 describe("a value whose field holds doubles", () => {
-  it("is written as doubles where the document held nothing to take the kind from: a colour given to a group with none", () => {
+  it.each([
+    ["every channel whole", { red: 1, green: 0, blue: 0, alpha: 1 }, { red: d(1), green: d(0), blue: d(0), alpha: d(1) }],
+    ["whole and fractional channels", { red: 1, green: 0.27, blue: 0, alpha: 1 }, { red: d(1), green: 0.27, blue: d(0), alpha: d(1) }],
+  ])("is written as doubles where the document held nothing to take the kind from: a colour given to a group with none, %s", (_, color, kinds) => {
     const doc = groupDoc({ color: null });
-    const values: ValueEdit[] = [{ path: ["group"], key: "color", value: { red: 1, green: 0.27, blue: 0, alpha: 1 }, doubles: true }];
+    const values: ValueEdit[] = [{ path: ["group"], key: "color", value: color, doubles: true }];
     editDocument(doc, edited(values));
-    expect(groupKinds(doc).color.value).toEqual({ red: d(1), green: 0.27, blue: d(0), alpha: d(1) });
+    expect(groupKinds(doc).color.value).toEqual(kinds);
     expect(refusal(() => checkValues(doc, values))).toBeUndefined();
 
     // Written through Loro's JavaScript API, its whole channels integers: refused on reading back.
     const plain = groupDoc({ color: null });
+    (plain.getMap("root").get("group") as LoroMap).set("color", color);
+    plain.commit();
+    expect(refusal(() => checkValues(plain, values))).toBe("verifyFailed");
+  });
+
+  it("refuses a whole number where nothing was to take its kind from and the edit declares none", () => {
+    const values: ValueEdit[] = [{ path: ["group"], key: "color", value: { red: 1, green: 0.27, blue: 0, alpha: 1 } }];
+    expect(refusal(() => editDocument(groupDoc({ color: null }), edited(values)))).toBe("documentShape");
+    expect(refusal(() => editDocument(groupDoc({}), edited([{ path: ["group"], key: "count", value: 3 }])))).toBe("documentShape");
+    // A key the value it replaces lacks is as unknown: the kind of a channel it never held cannot be taken from it.
+    expect(refusal(() => editDocument(groupDoc({ color: { red: 0.5 } }), edited(values)))).toBe("documentShape");
+
+    // Read back too, written where a write let it through.
+    const plain = groupDoc({ color: null });
     (plain.getMap("root").get("group") as LoroMap).set("color", { red: 1, green: 0.27, blue: 0, alpha: 1 });
     plain.commit();
     expect(refusal(() => checkValues(plain, values))).toBe("verifyFailed");
+    // A fractional number where nothing was is a double whatever the field: told, and let through.
+    expect(refusal(() => editDocument(groupDoc({}), edited([{ path: ["group"], key: "ratio", value: 0.5 }])))).toBeUndefined();
   });
 });

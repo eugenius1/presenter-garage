@@ -322,6 +322,9 @@ describe("the values a copied node is set to", () => {
     expect(setsToHold(map({ nested: map({ empty: map({}) }) }), { nested: null })).toEqual([]);
     // A string the planned node leaves out would be null over it, a kind ProPresenter does not hold there: another template may serve.
     expect(setsToHold(map({ name: value("Old") }), {})).toBeUndefined();
+    // A whole number where nothing was has no kind to take, integer or double; a fractional one is a double.
+    expect(setsToHold(map({}), { n: 3 })).toBeUndefined();
+    expect(setsToHold(map({}), { n: 0.5 })).toEqual([{ path: [], key: "n", value: 0.5 }]);
   });
 
   it("folds the case of a uuid only in a field the schema types as one, never of a name that looks like one", () => {

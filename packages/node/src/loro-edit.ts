@@ -7,7 +7,7 @@ import { FixError } from "@presenter-garage/core/lib/fixes";
 import type { Edit } from "@presenter-garage/core/lib/edit";
 import { isObject } from "@presenter-garage/core/lib/database";
 import { checkDatabaseEdit, type CopySet, type LoroKey, type StructureOp, type ValueEdit, type DatabaseEdit } from "@presenter-garage/core/lib/database-edit";
-import { keepsKind, kindsLike, namesUuid, plainOf, renamed, setsKeepKinds } from "@presenter-garage/core/lib/database-structure";
+import { keepsKind, kindsLike, kindUnknown, namesUuid, plainOf, renamed, setsKeepKinds } from "@presenter-garage/core/lib/database-structure";
 import { ownedInMap, uuidsIn } from "@presenter-garage/core/lib/playlists";
 import { sameUuid } from "@presenter-garage/core/lib/structure";
 import { allDoubles, holdsWhole, jsonText, readKinds, readValues, scoped, track, typedSpelling, unmarked, type TypedNode } from "./loro-kinds";
@@ -96,6 +96,8 @@ function withKindsKept(doc: LoroDoc, edit: LoroEdit): LoroEdit {
   const maps = numeric.map(({ path }) => containerAt(doc, path));
   const at = maps.map((map, i) => (map instanceof LoroMap && !isContainer(track(map.get(numeric[i].key))) ? { map, key: numeric[i].key } : fail("documentShape")));
   const was = readValues(doc, at);
+  // A whole number where the document holds nothing to take its kind from is written only where the edit says its field's kind.
+  if (numeric.some((v, i) => !v.doubles && kindUnknown(was[i], v.value))) fail("documentShape");
   const puts = numeric.map((v, i): StructureOp => ({ op: "put", path: v.path, key: v.key, node: { type: "Value", value: v.doubles ? allDoubles(v.value) : kindsLike(was[i], v.value) } }));
   return { ...edit, values: edit.values.filter((v) => !numeric.includes(v)), ops: [...puts, ...edit.ops] };
 }
@@ -351,31 +353,39 @@ function setValue(map: Container | undefined, key: string, value: unknown): void
  * plain value in the document read back, not a container, which `toJSON()`
  * would give the same, and of the kind the value it replaced was in the
  * document as it was before the edit (`keepsKind()`): a number the same
- * kind of number, never null, an object every key it held. Throws
+ * kind of number, never null but where the edit `clears` it, an object
+ * every key it held. Where that held nothing to take a number's kind from,
+ * the kind is the one the edit declares (`doubles`), and a whole number it
+ * declares none for is refused (`kindUnknown()`). Throws
  * `FixError("verifyFailed")` otherwise. Where the value is, and what it
  * holds, is `checkDatabaseEdit()`'s to compare.
  */
 export function checkValues(doc: LoroDoc, values: readonly ValueEdit[]): void {
   if (values.length === 0) return;
   const was = values.some(({ path }) => containerAt(doc, path) instanceof LoroMap) ? track(beforeEdit(doc)) : undefined;
-  const pairs: [{ map: LoroMap; key: string }, { map: LoroMap; key: string }][] = [];
-  const doubles: { map: LoroMap; key: string }[] = [];
-  for (const { path, key, value, clears, doubles: allDouble } of values) {
+  const read: { at: { map: LoroMap; key: string }; prior?: { map: LoroMap; key: string }; doubles: boolean }[] = [];
+  for (const { path, key, value, clears, doubles } of values) {
     const map = containerAt(doc, path);
     if (map instanceof LoroMap && isContainer(track(map.get(key)))) throw new FixError("verifyFailed");
+    if ((clears && value === null) || !(map instanceof LoroMap)) continue;
     const prior = was && containerAt(was, path);
     const held = prior instanceof LoroMap ? track(prior.get(key)) : undefined;
-    if ((clears && value === null) || !(map instanceof LoroMap)) continue;
-    if (allDouble) doubles.push({ map, key });
-    if (prior instanceof LoroMap && held !== undefined && !isContainer(held)) pairs.push([{ map, key }, { map: prior, key }]);
+    if (isContainer(held)) throw new FixError("verifyFailed");
+    read.push({ at: { map, key }, prior: prior instanceof LoroMap && held !== undefined ? { map: prior, key } : undefined, doubles: doubles === true });
   }
-  if (pairs.length === 0 && doubles.length === 0) return;
+  if (read.length === 0) return;
   try {
-    const now = readValues(doc, pairs.map(([a]) => a));
-    const then = was ? readValues(was, pairs.map(([, b]) => b)) : [];
-    if (now.some((value, i) => !keepsKind(then[i], value))) throw new FixError("verifyFailed");
-    // Every number of a value its field holds as doubles one, whatever was there before: a colour given to a group with none.
-    if (readValues(doc, doubles).some((value) => JSON.stringify(value) !== JSON.stringify(allDoubles(unmarked(value))))) throw new FixError("verifyFailed");
+    const now = readValues(doc, read.map(({ at }) => at));
+    const before = read.filter(({ prior }) => prior);
+    const held = readValues(was!, before.map(({ prior }) => prior!));
+    const then = read.map((r) => (r.prior ? held[before.indexOf(r)] : undefined));
+    for (const [i, value] of now.entries()) {
+      // A value its field holds as doubles, every number one whatever was there before: a colour given to a group with none.
+      if (read[i].doubles ? JSON.stringify(value) !== JSON.stringify(allDoubles(unmarked(value as never))) : kindUnknown(then[i] as never, value as never)) {
+        throw new FixError("verifyFailed");
+      }
+      if (!keepsKind(then[i] as never, value as never)) throw new FixError("verifyFailed");
+    }
   } catch (e) {
     // A value holding both kinds of number, which no value ProPresenter writes does.
     throw e instanceof FixError ? new FixError("verifyFailed") : e;

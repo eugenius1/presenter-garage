@@ -133,6 +133,20 @@ describe("a copy made through Loro's JSON form", () => {
     }
   });
 
+  it("reads back a node put in as refused when a uuid of its own is held anywhere else in the document, the same tree included", () => {
+    const uuid = (n: number) => `EEEEEEEE-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    const node: TypedNode = { type: "Map", value: { uuid: { type: "Value", value: uuid(1) }, element: { type: "Map", value: { uuid: { type: "Value", value: uuid(2) } } } } };
+    const { doc, group } = cueDoc({ a: 1 });
+    // A node of the same tree, as a copy left where its source was, already holding the element's new uuid.
+    const tree = doc.getMap("root").get("cue_group_placements") as LoroTree;
+    tree.createNode(group).data.setContainer("element", new LoroMap()).set("uuid", uuid(12).toLowerCase());
+    doc.commit();
+    doc.setPeerId(3);
+    const op: StructureOp = { op: "putNode", parent: group, node, renames: [[uuid(1), uuid(11)], [uuid(2), uuid(12)]] };
+    editDocument(doc, copies([op]));
+    expect(refusal(() => checkCopies(doc, [op]))).toBe("verifyFailed");
+  });
+
   it("refuses to copy a container no copy makes: a tree, a text", () => {
     for (const make of [() => new LoroTree(), () => new LoroText()]) {
       const { doc } = cueDoc({ a: 1 });

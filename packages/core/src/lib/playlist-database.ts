@@ -1,7 +1,7 @@
 import type protobuf from "protobufjs";
 import { messageType, type RawDoc } from "./decode";
 import { isObject, playlistDocumentFromDatabase, playlistNodeMessage } from "./database";
-import { defaultLike, DOUBLE, keepsKind, kindsLike, plainOf, unmarked, type CopySet, type LoroKey, type StructureOp, type TypedNode, type ValueEdit } from "./database-structure";
+import { defaultLike, DOUBLE, keepsKind, kindsLike, kindUnknown, plainOf, unmarked, type CopySet, type LoroKey, type StructureOp, type TypedNode, type ValueEdit } from "./database-structure";
 import { stableJson } from "./database-edit";
 import { FixError } from "./fixes";
 import { cloneModel, entryJson, foldUuids, modelDifference, ownFields, playlistModel, type PlaylistModel } from "./playlist-model";
@@ -172,7 +172,8 @@ export function setsToHold(typed: TypedNode, want: Json, path: LoroKey[] = [], o
     const w = want[key];
     if (!has) {
       if (empty(w)) continue;
-      if (isObject(w) || Array.isArray(w)) return undefined;
+      // A whole number where nothing was has no kind to take, integer or double: another template may hold it.
+      if (isObject(w) || Array.isArray(w) || kindUnknown(undefined, w)) return undefined;
       out.push({ path, key, value: w });
       continue;
     }
