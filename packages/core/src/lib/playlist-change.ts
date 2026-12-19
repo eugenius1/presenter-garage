@@ -21,6 +21,12 @@ export interface PlannedEntry {
   song?: string;
   /** Where the song is, as the workspace's tools name it: read again, inside the write, before the entry is written. */
   songAt?: string;
+  /**
+   * The uuid the song held when planned, as it held it; none where it held
+   * none. Another presentation put at `songAt` since is not the song chosen,
+   * whatever its arrangements, so the run is `stale`.
+   */
+  songUuid?: string;
   /** The arrangement a song's entry plays, where it names one. */
   arrangement?: string;
   /** The `rv.data.PlaylistItem`, encoded, in base64. */
@@ -124,6 +130,8 @@ export interface SongRef {
   arrangements: { uuid: string; name: string }[];
   /** Where it is, as the workspace's tools name it: a file, or a ProPresenter 22 document. */
   at?: string;
+  /** The presentation's own uuid, where it holds one: the song itself, whatever path it is at. */
+  uuid?: string;
 }
 
 /** Where a new entry comes from. */

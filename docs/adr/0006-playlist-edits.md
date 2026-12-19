@@ -84,7 +84,8 @@ locked, and so only while it is closed, as for presentations.
   at once by two servers, even to different playlists, could each read it,
   each pass the last check before either rename, and the later rename lose
   the first's write after it was read back; the file is replaced under a
-  lock every Presenter Garage process on the machine shares, from that
+  lock every Presenter Garage process of the same user on the machine
+  shares, from that
   check through the read-back (`lockFile()` in
   `packages/node/src/file-lock.ts`), so the second finds it changed and is
   refused as `stale`, or finds it held and leaves it, as `locked`, to be
@@ -92,8 +93,19 @@ locked, and so only while it is closed, as for presentations.
   renamed touches its folder too, whose names its own was checked against.
   Every song an entry is to play is read again too, a `.pro` file inside
   the run and a ProPresenter 22 document's row inside the store's lock
-  (`songsPlayed()`, `stillPlays()`), and the run refused as `stale` when
-  it is gone or no longer holds the arrangement planned. An entry plays a
+  (`songsPlayed()`, `songChange()`), and the run refused as `stale` when
+  it is gone, is another presentation than the one planned (its uuid, as
+  recorded at plan time, or none where it held none: one put at its path
+  with the same arrangements is not the song chosen), or no longer holds
+  the arrangement planned. In a folder of `.pro` files that is done twice:
+  before the backups, so a stale run fails early, and again inside the
+  `Playlists/Library` lock, after the file's last check and just before
+  its rename (`Replacement.check`). A rename or move of a song holds that
+  same lock from its own check that no playlist plays the song until its
+  path has changed (ADR 0005), so two servers, one adding an entry and one
+  renaming its song, cannot both pass: whichever writes second is refused,
+  the entry as `stale` or the rename as `inPlaylist`, or as `locked` while
+  the other holds the lock. The library is always locked before a song. An entry plays a
   song by its path, so in a ProPresenter 22 workspace the path is read
   again inside the lock too, on the write's own connection
   (`documentIdAt()`), and the run refused as `stale` unless it still names
@@ -204,6 +216,11 @@ locked, and so only while it is closed, as for presentations.
   a list in `plan_edits`; `.agents/skills/add-edit-kind/SKILL.md` says what.
 - The web and desktop apps do not offer playlist changes; their surfaces
   would each keep the four guards in their own form.
+- Two accounts of one computer writing one workspace at the same moment
+  are not kept apart, since each has its own lock folder. Accepted: a
+  ProPresenter workspace is one person's, and a lock folder every account
+  could write in would let one account delete another's lock, or plant one
+  to keep every file locked.
 - Not yet watched in ProPresenter, and so guessed: a new ProPresenter 7
   playlist written with no `type`; ProPresenter 22 copies of a node of the
   same kind with fields the copy does not set removed, and a media entry

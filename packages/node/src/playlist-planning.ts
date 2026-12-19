@@ -68,7 +68,15 @@ async function songAt(roots: readonly string[], root: string, show: string, give
   const arrangements = (doc.arrangements ?? [])
     .filter((a: any) => typeof a.uuid?.string === "string")
     .map((a: any) => ({ uuid: String(a.uuid.string), name: String(a.name ?? "") }));
-  return { path: relative, file: path.relative(root, real).split(path.sep).join("/"), name: String(doc.name || parts[2].replace(/\.pro$/i, "")), arrangements, at: real };
+  const uuid = doc.uuid?.string ? String(doc.uuid.string) : undefined;
+  return {
+    path: relative,
+    file: path.relative(root, real).split(path.sep).join("/"),
+    name: String(doc.name || parts[2].replace(/\.pro$/i, "")),
+    arrangements,
+    at: real,
+    ...(uuid !== undefined && { uuid }),
+  };
 }
 
 /** A media bin entry, copied whole by the plan (`mediaEntry()`). */

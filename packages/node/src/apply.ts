@@ -7,10 +7,10 @@ import { UserError, readFoundFile } from "./workspace";
 import { tickedEdits, type Plan } from "./plans";
 import { databaseAt } from "./database";
 import { stageDatabaseEdits, type StagedDatabaseWrite } from "./database-write";
-import { checkLockFolder } from "./file-lock";
-import { backUpReplacements, backupFailed, openBackupDir, replaceBackedUp, sha256, type Replacement } from "./write";
+import { checkLockFolder, lockFile } from "./file-lock";
+import { backUpReplacements, backupFailed, errorDetail, openBackupDir, replaceBackedUp, sha256, type Replacement } from "./write";
 import { pathAfter } from "./path-change";
-import { keptStill, playedNow, quoted } from "./renames";
+import { keptStill, playedNow, playlistLibraries, quoted } from "./renames";
 import { droppedDetail, playlistOutcome, playlistReplacement, songDocuments, tickedPlaylistChanges } from "./playlist-write";
 
 /**
@@ -94,6 +94,45 @@ async function notPlayed(roots: readonly string[], replacements: Replacement[], 
 }
 
 /**
+ * The replacements still to be written once every rename or move whose
+ * playlists are locked by another Presenter Garage process is taken out,
+ * refused as `locked`: the playlists `notPlayed()` reads for each, locked
+ * (`lockFile()`) before it reads them and held, in `held`, until every path
+ * change of the run has settled. A playlist write takes the same lock, so no
+ * playlist comes to play a song between that check and its rename, nor a
+ * song change its path between a playlist write's check of it and its
+ * writing. Library before song, as file-lock.ts says; nothing waits.
+ */
+async function lockPlaylistsOf(
+  roots: readonly string[],
+  replacements: Replacement[],
+  files: AppliedFile[],
+  held: { release: () => Promise<void> }[]
+): Promise<Replacement[]> {
+  const renamed = replacements.filter((r) => r.to !== undefined).map((r) => r.path);
+  if (renamed.length === 0) return replacements;
+  const libraries = playlistLibraries(roots, renamed);
+  const refusals = new Map<string, Pick<AppliedFile, "reason" | "detail">>();
+  for (const library of [...new Set([...libraries.values()].flat())].sort()) {
+    try {
+      const lock = await lockFile(library);
+      if ("release" in lock) held.push(lock);
+      else refusals.set(library, { reason: "locked", detail: `the playlists that could play it are locked: ${lock.detail}` });
+    } catch (e) {
+      refusals.set(library, { reason: "writeFailed", detail: `the playlists that could play it could not be locked: ${errorDetail(e)}` });
+    }
+  }
+  const refused = new Set<string>();
+  for (const p of renamed) {
+    const why = (libraries.get(p) ?? []).map((library) => refusals.get(library)).find((refusal) => refusal !== undefined);
+    if (!why) continue;
+    Object.assign(files.find((file) => file.path === p)!, why);
+    refused.add(p);
+  }
+  return replacements.filter((r) => !refused.has(r.path));
+}
+
+/**
  * The run, in two halves, so AGENTS.md's second guard holds for the whole
  * call and not only for each root by itself: a plan can span several roots,
  * a database and a folder of `.pro` files, or two databases.
@@ -137,6 +176,8 @@ async function applyPlanNow(
   if (replacesFiles) await checkLockFolder();
   /** The playlist document's outcome, wherever it is: said last, after the presentations'. */
   const playlistFiles = playlistFile ? [playlistFile] : [];
+  // The playlists a rename or move reads, locked until every path change of the run has settled (`lockPlaylistsOf()`).
+  const playlistLocks: { release: () => Promise<void> }[] = [];
   try {
     const byDatabase = groupBy(
       plan.files.filter((file) => file.database),
@@ -237,7 +278,7 @@ async function applyPlanNow(
       onDiskFiles.push(playlistFile!);
       if (replacement) written.push(replacement);
     }
-    const replacements = await notPlayed(roots, written, onDiskFiles);
+    const replacements = await notPlayed(roots, await lockPlaylistsOf(roots, written, onDiskFiles, playlistLocks), onDiskFiles);
     const backedUp = replacements.length > 0 ? await backUpReplacements(roots, await openBackups(), replacements) : undefined;
     /** These files' outcomes from the writer's, matched by path. */
     const record = (files: AppliedFile[], outcomes: readonly { path: string }[]) => {
@@ -298,7 +339,9 @@ async function applyPlanNow(
     if (backedUp?.backups) record(onDiskWaiting, await replaceBackedUp(roots, replacements, backedUp.backups));
     return { backupFolder, files: everyFile() };
   } finally {
-    // However the run ended, no database is kept from ProPresenter.
+    // However the run ended, no database is kept from ProPresenter, and no playlists from another Presenter Garage.
     for (const { write } of staged) write.abandon();
+    // Best effort, as a file's own lock: one left behind is taken over once this process ends.
+    for (const lock of playlistLocks) await lock.release().catch(() => undefined);
   }
 }

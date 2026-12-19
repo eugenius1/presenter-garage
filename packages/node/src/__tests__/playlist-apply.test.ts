@@ -13,7 +13,7 @@ import { applyPlan, newPlan } from "../edits";
 import { openRoots } from "../workspace";
 import { planPlaylists, type PlaylistAsks } from "../playlist-planning";
 import { sqlite, storeOf } from "./database-db";
-import { createWritableWorkspace, DAWN, documentOf, mediaBin, putMediaBin, putPlaylistLibrary, putPresentation, replaceMediaBin } from "./database-writable";
+import { createWritableWorkspace, DAWN, documentOf, mediaBin, putMediaBin, putPlaylistLibrary, putPresentation, replaceMediaBin, replacePresentation } from "./database-writable";
 import { decodePresentation, encodePresentation } from "@presenter-garage/core/lib/presentation";
 import { proFile, writeLibrary, writePlaylists, type SongSpec } from "./songs";
 
@@ -179,6 +179,28 @@ describe("playlist changes in a folder of .pro files", () => {
     expect(fs.readFileSync(path.join(dir, "Playlists", "Library"))).toEqual(before);
   });
 
+  it("refuses as stale another presentation put at a song's path since the plan, its arrangements the same, but not the song itself", async () => {
+    const dir = show();
+    const song = path.join(dir, "Libraries", "Default", "Amazing Grace.pro");
+    const planned: any = decodePresentation(fs.readFileSync(song));
+    // Its own arrangement chosen, which any presentation at that path would have.
+    const add = { add: [{ playlist: "Later", song: "Libraries/Default/Amazing Grace.pro" }] };
+    const before = fs.readFileSync(path.join(dir, "Playlists", "Library"));
+    const other = await planChangeApply(dir, add, () => fs.writeFileSync(song, encodePresentation({ ...planned, uuid: { string: "DDDDDDDD-0000-4000-8000-000000000001" } })));
+    expect(other.files).toEqual([expect.objectContaining({ written: false, reason: "stale", detail: expect.stringMatching(/another presentation is at that path now/) })]);
+    expect(fs.readFileSync(path.join(dir, "Playlists", "Library"))).toEqual(before);
+
+    // A song planned with no uuid is the one planned only while it still holds none.
+    const { uuid: _, ...bare } = planned;
+    fs.writeFileSync(song, encodePresentation(bare));
+    const given = await planChangeApply(dir, add, () => fs.writeFileSync(song, encodePresentation(planned)));
+    expect(given.files).toEqual([expect.objectContaining({ written: false, reason: "stale", detail: expect.stringMatching(/another presentation/) })]);
+
+    // The song itself, its uuid in another case, is still the song.
+    const same = await planChangeApply(dir, add, () => fs.writeFileSync(song, encodePresentation({ ...planned, uuid: { string: planned.uuid.string.toLowerCase() } })));
+    expect(same.files).toEqual([expect.objectContaining({ written: true })]);
+  });
+
   it("refuses as stale an entry repointed from a missing song that is back since the plan, writing it otherwise", async () => {
     const dir = path.join(tmp, "ProPresenter");
     writeLibrary(dir, { "Libraries/Default/Amazing Grace.pro": SONG });
@@ -252,6 +274,16 @@ describe.skipIf(!sqlite)("playlist changes in a ProPresenter 22 workspace", () =
     });
     expect(run.files).toEqual([expect.objectContaining({ name: "Playlists", written: false, reason: "stale" })]);
     expect(names(stored(root), LATER)).toEqual([]);
+  });
+
+  it("refuses as stale, inside the store's lock, another presentation put in a song's document since the plan, its own arrangement chosen", async () => {
+    const root = workspace();
+    const before = stored(root);
+    const run = await planChangeApply(root, { add: [{ playlist: "Later", song: "Libraries/Default/Amazing Grace.pro" }] }, () =>
+      replacePresentation(root, "Default/Amazing Grace", workspacePresentation(proFile({ ...SONG, uuid: "DDDDDDDD-0000-4000-8000-000000000001" })))
+    );
+    expect(run.files).toEqual([expect.objectContaining({ name: "Playlists", written: false, reason: "stale" })]);
+    expect(stored(root)).toEqual(before);
   });
 
   it("refuses as stale, inside the store's lock, an entry repointed from a missing song whose document is back, writing it otherwise", async () => {

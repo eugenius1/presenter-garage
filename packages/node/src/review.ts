@@ -33,6 +33,7 @@ import { appDataDir, sha256 } from "./write";
 
 /** What `plan.json` holds: the plan, and the workspace it was made in, which `refuseUnlessOpen()` compares. */
 /**
+ * Version 12: a song an entry plays carries the uuid it held when planned (`PlannedEntry.songUuid`), which an earlier server would not hold the song read at apply time to, writing an entry for whatever presentation is at its path.
  * Version 11: a header's template carries its fingerprint (`EntryAdd.templateHash`), which an earlier server would not hold the node to, and a playlist change's view says a song by its library and arrangement and a header by what it copies, which an earlier page would not show.
  * Version 10: a media entry added holds new uuids at every depth, and a header added is a copy of one the document holds (`EntryAdd.template`), which an earlier server would write as the media bin's uuids, or as a header with no actions and part of a colour.
  * Version 9: an apply saved in `runs.json` as pending before it writes (`ReviewRun.pending`), which an earlier server would take for a finished run that wrote nothing, and apply the review again.
@@ -44,7 +45,7 @@ import { appDataDir, sha256 } from "./write";
  * Version 3: a line's styling as notes rather than English sentences, and how the plan is shown (`Plan.shown`).
  * Version 2 put each file's edits in one list (`PlannedFile.edits`), a line among them by `kind`.
  */
-const PLAN_VERSION = 11;
+const PLAN_VERSION = 12;
 
 interface PlanFile {
   version: typeof PLAN_VERSION;

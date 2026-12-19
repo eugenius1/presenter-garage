@@ -25,7 +25,7 @@ import {
 } from "@presenter-garage/core/lib/database-edit";
 import { checkEdited, COMMIT, editDocument } from "./loro-edit";
 import { checkPlaylistWrite, editPlaylists, mediaBinEntries, mediaWanted, rehearsePlaylists, type MediaBin, type PlaylistEdited } from "./playlist-loro";
-import { hashed, restoredSince, showFolderOf, stillPlays, type SongDocument } from "./playlist-write";
+import { hashed, restoredSince, showFolderOf, songChange, type SongDocument } from "./playlist-write";
 import { UserError, LossyFile, UnsyncedDocument, DatabaseRefused } from "./paths";
 import { backupPath, errorDetail, runFolder, same, sha256, writeBackups, type WriteOutcome } from "./write";
 import { documentIdAt, hex, isOwnPath, openDatabase, type StoredDocument, type Database } from "./database";
@@ -598,7 +598,7 @@ function prepare(db: Sqlite, workspace: string, index: number, replacement: Data
     const { changes, seen } = replacement.playlists;
     if (!stillSeen(playlistModel(playlistDocumentFromDatabase(root).message), changes, seen, hashed)) throw new FixError("stale");
     const idAt = documentIdAt(db, workspace);
-    // Each song an entry is to play, as the store holds it now: gone, at another path, or without the arrangement planned, the run is stale.
+    // Each song an entry is to play, as the store holds it now: gone, at another path, another presentation, or without the arrangement planned, the run is stale.
     for (const song of replacement.playlists.songs ?? []) {
       if (!song.id) throw new FixError("stale");
       const found = db.prepare(SELECT_ROW).get(song.id) as Row | undefined;
@@ -606,7 +606,8 @@ function prepare(db: Sqlite, workspace: string, index: number, replacement: Data
       // The entry plays it by path: renamed, or another document put in its place, that path no longer plays it.
       const named = idAt(song.at);
       if (!named || hex(named) !== hex(song.id)) throw new FixError("stale");
-      if (!stillPlays(presentationFromDatabase(gate(found).root).message, song.arrangement)) throw new FixError("stale");
+      // The same presentation, not another put at its path with the same arrangements, still holding the one planned.
+      if (songChange(song, presentationFromDatabase(gate(found).root).message) !== undefined) throw new FixError("stale");
     }
     // An entry repointed from a missing song whose document is back, in the store as it is now, is stale too.
     if (restoredSince(changes, workspace, showFolderOf(replacement), (file) => idAt(file) !== undefined) !== undefined) throw new FixError("stale");

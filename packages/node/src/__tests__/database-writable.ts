@@ -276,6 +276,20 @@ export function replaceMediaBin(root: string, json: Json): void {
   db.close();
 }
 
+/** Put another presentation in a stored one's row, as ProPresenter would were it replaced at its path: the same document, by id, holding `json`. */
+export function replacePresentation(root: string, corePath: string, json: Json): void {
+  const { snapshot, vv } = snapshotOf(json);
+  const db = new sqlite!.DatabaseSync(storeOf(root));
+  db.prepare("UPDATE workspace_streams SET snapshot = ?, version_vector = ?, sha256 = ?, byte_count = ? WHERE kind = 'Presentation' AND core_path = ?").run(
+    snapshot,
+    vv,
+    sha(snapshot),
+    snapshot.length,
+    corePath
+  );
+  db.close();
+}
+
 /** The media bin entry `mediaBin()` holds, by uuid, and the file it plays. */
 export const DAWN = {
   uuid: "EEEEEEEE-0000-4000-8000-000000000001",

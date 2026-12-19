@@ -76,7 +76,7 @@ export function loroNode(at: PlaylistLoroContext, uuid: string): TreeJson {
 
 /** An entry as a plan carries it, said for a person beside its bytes. */
 export function plannedEntry(item: any, kind: PlannedEntry["kind"], song?: SongRef, arrangement?: string): PlannedEntry {
-  return { kind, name: String(item.name ?? ""), ...(song ? { song: song.file } : {}), ...(song?.at !== undefined && { songAt: song.at }), ...(arrangement !== undefined ? { arrangement } : {}), bytes: encodeEntry(item) };
+  return { kind, name: String(item.name ?? ""), ...(song ? { song: song.file } : {}), ...(song?.at !== undefined && { songAt: song.at }), ...(song?.uuid !== undefined && { songUuid: song.uuid }), ...(arrangement !== undefined ? { arrangement } : {}), bytes: encodeEntry(item) };
 }
 
 /**

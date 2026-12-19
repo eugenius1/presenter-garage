@@ -35,8 +35,8 @@ export { appDataDir, defaultBackupDir, openBackupDir } from "./backup-dir";
  *   never half of either.
  * - **Read back from disk** once replaced, and compared with what was meant.
  * - **One writer at a time.** From that last check through the read-back,
- *   the file is locked against every other Presenter Garage process on the
- *   machine (`lockFile()`), so two reviews applied at once cannot both pass
+ *   the file is locked against every other Presenter Garage process of the
+ *   same user on the machine (`lockFile()`), so two reviews applied at once cannot both pass
  *   the check and lose one's write to the other's rename; a file another
  *   holds is left as it is (`locked`).
  * - **A file whose path changes** (a presentation renamed or moved) is made anew at
@@ -58,6 +58,12 @@ export interface Replacement {
   to?: string;
   /** For a rename marking a duplicate: the copy kept, as its set was shown, checked again just before the old file goes (`keptChange()`). */
   keep?: { path: string; sha256: string };
+  /**
+   * Why the file may no longer be written, asked inside its lock after the
+   * last check and just before the rename: what else the change was planned
+   * against, as the playlists' songs (`playlistReplacement()`).
+   */
+  check?: () => Promise<Pick<WriteOutcome, "reason" | "detail"> | undefined>;
 }
 
 /**
@@ -279,7 +285,7 @@ async function replaceLocked(roots: readonly string[], r: Replacement): Promise<
     await writeNew(temp, r.updated, mode & 0o777);
     // Once more after staging, which took time too: a save made meanwhile
     // is in neither the backup nor the replacement, so it must not be replaced.
-    const late = await stillPlanned(roots, r);
+    const late = (await stillPlanned(roots, r)) ?? (await r.check?.());
     if (late) {
       await fs.rm(temp, { force: true }).catch(() => undefined);
       return { written: false, ...late };

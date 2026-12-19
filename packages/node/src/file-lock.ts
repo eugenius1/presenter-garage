@@ -7,8 +7,8 @@ import { sha256 } from "./hash";
 import { UserError } from "./workspace";
 
 /**
- * One file replaced by one Presenter Garage process at a time, on this
- * machine.
+ * One file replaced by one Presenter Garage process at a time, of this
+ * user, on this machine.
  *
  * Two servers applying two reviews can each replace the same file -- every
  * playlist change rewrites `Playlists/Library` whole -- and each checks the
@@ -44,6 +44,19 @@ import { UserError } from "./workspace";
  *   process that dies holding `.breaking`, for the instant it holds it,
  *   leaves the file locked for good rather than risk that, said with the
  *   file to delete.
+ * - **One key a file.** A lock is named by the real path of the file's
+ *   folder and its name (`lockKey()`), so a file not there yet is locked
+ *   all the same, and a folder reached through a link is one key.
+ * - **Never waited for.** A lock another holds refuses the file (`locked`).
+ * - **Always taken in one order: a library's playlists before a song.** A
+ *   rename or move holds the playlists of the song's library
+ *   (`Playlists/Library`) from its check that no playlist plays the song
+ *   until every path change of the run has settled, and takes each song's
+ *   own lock inside that; a playlist write takes only the playlists' lock,
+ *   and checks its songs again inside it. So a song cannot change its path
+ *   between a playlist write's check and its rename, nor a playlist come to
+ *   play a song between a rename's check and its writing. Never the
+ *   reverse: no lock is taken while a song's is held.
  */
 
 /** The lock folder, made if need be; throws unless it is a folder of this user's own, not a link. */
@@ -93,7 +106,29 @@ export type FileLock = { release: () => Promise<void> } | { heldBy: LockHolder |
 /** Where every Presenter Garage process of this user keeps its file locks, whatever its environment. */
 export const lockFolder = () => appDataUnder(os.userInfo().homedir, "Locks");
 
-const lockPath = (file: string) => path.join(lockFolder(), `${sha256(new TextEncoder().encode(file))}.lock`);
+/**
+ * The path a file is locked by: its folder's real path, and its name. A
+ * folder not there yet is taken from the nearest one above that is, so a
+ * missing `Playlists/Library` is locked as it will be once made.
+ */
+export async function lockKey(file: string): Promise<string> {
+  const rest = [path.basename(file)];
+  let folder = path.dirname(path.resolve(file));
+  for (;;) {
+    try {
+      return path.join(await fs.realpath(folder), ...rest);
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code !== "ENOENT" && code !== "ENOTDIR") throw e;
+      const up = path.dirname(folder);
+      if (up === folder) return path.resolve(file);
+      rest.unshift(path.basename(folder));
+      folder = up;
+    }
+  }
+}
+
+const lockPath = async (file: string) => path.join(lockFolder(), `${sha256(new TextEncoder().encode(await lockKey(file)))}.lock`);
 
 /** Whether `pid` is a process this machine still runs, or might: only `ESRCH` says it is not. */
 export function alive(pid: number): boolean {
@@ -150,12 +185,12 @@ const said = (holder: LockHolder) =>
   `another Presenter Garage write holds it, process ${Number.isInteger(holder.pid) && holder.pid > 0 ? holder.pid : "unknown"} since ${holder.at || "an unknown time"}`;
 
 /**
- * Take `file`'s lock, a real path, or say who holds it. A lock whose holder
+ * Take `file`'s lock (`lockKey()`), or say who holds it. A lock whose holder
  * is dead is taken over, as the module says; any other is left held.
  */
 export async function lockFile(file: string): Promise<FileLock> {
   await ownFolder();
-  const name = lockPath(file);
+  const name = await lockPath(file);
   // Twice at most: once as it is, and once more after a dead holder's lock is taken away.
   for (let attempt = 0; attempt < 2; attempt++) {
     const taken = await linkOwn(name);

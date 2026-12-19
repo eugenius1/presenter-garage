@@ -50,19 +50,44 @@ export function tickedPlaylistChanges(planned: PlannedPlaylists, ticked: Readonl
   return { changes, dropped, why };
 }
 
-/** Every song the changes play: where it is, and the arrangement the entry plays, by uuid. */
-export function songsPlayed(changes: readonly PlaylistChange[]): { at: string; arrangement?: string }[] {
+/** Every song the changes play: where it is, the arrangement the entry plays, by uuid, and the song's own uuid as planned. */
+export function songsPlayed(changes: readonly PlaylistChange[]): PlayedSong[] {
   return changes.flatMap((change) => {
     const entry = change.kind === "addEntry" ? change.entry : change.kind === "setArrangement" || change.kind === "pointEntry" ? change.after : undefined;
     if (entry?.songAt === undefined) return [];
     const arrangement = (decodeEntry(entry) as any).presentation?.arrangement?.string;
-    return [{ at: entry.songAt, ...(arrangement && { arrangement: String(arrangement) }) }];
+    return [{ at: entry.songAt, ...(arrangement && { arrangement: String(arrangement) }), ...(entry.songUuid !== undefined && { uuid: entry.songUuid }) }];
   });
+}
+
+export interface PlayedSong {
+  at: string;
+  arrangement?: string;
+  /** The song's uuid when planned; none where it held none. */
+  uuid?: string;
 }
 
 /** Whether a song, as read now, still holds the arrangement an entry is to play: one taken out since the plan makes it `stale`. */
 export const stillPlays = (presentation: RawDoc, arrangement: string | undefined): boolean =>
   arrangement === undefined || ((presentation as any).arrangements ?? []).some((a: any) => String(a.uuid?.string ?? "").toUpperCase() === arrangement.toUpperCase());
+
+/**
+ * Whether the presentation read now is the song planned: the same uuid, in
+ * any case, or none where it held none. Another put at its path since, even
+ * one with the same arrangements, makes the run `stale`.
+ */
+export function sameSong(presentation: RawDoc, uuid: string | undefined): boolean {
+  const now = (presentation as any).uuid?.string ? String((presentation as any).uuid.string) : undefined;
+  return uuid === undefined ? now === undefined : now?.toUpperCase() === uuid.toUpperCase();
+}
+
+/** Why a song an entry is to play no longer is the one planned, as it reads now, or undefined while it still is. */
+export function songChange(song: PlayedSong, presentation: RawDoc | undefined): string | undefined {
+  if (!presentation) return "no longer there to read";
+  if (!sameSong(presentation, song.uuid)) return "another presentation is at that path now";
+  if (!stillPlays(presentation, song.arrangement)) return "the arrangement planned is no longer in it";
+  return undefined;
+}
 
 /** Whether a file is there as `read_playlists` tells: anything but a folder saying there is no such file counts. */
 function onDisk(file: string): boolean {
@@ -102,9 +127,7 @@ export async function songDocuments(changes: readonly PlaylistChange[]): Promise
   return Promise.all(songsPlayed(changes).map(async (song) => ({ ...song, id: (await documentAt(song.at))?.document.id })));
 }
 
-export interface SongDocument {
-  at: string;
-  arrangement?: string;
+export interface SongDocument extends PlayedSong {
   id?: Uint8Array;
 }
 
@@ -119,6 +142,30 @@ export const playlistOutcome = (planned: PlannedPlaylists, chosen: number): Appl
   ...(chosen > 0 && { structural: chosen }),
   written: false,
 });
+
+/**
+ * Why a folder of `.pro` files' playlist changes can no longer be written:
+ * a song an entry is to play, read now, gone, another presentation, or
+ * without the arrangement planned; or a missing song an entry is pointed
+ * away from there again. Undefined while every one is as planned.
+ */
+async function songsChanged(roots: readonly string[], planned: PlannedPlaylists, changes: readonly PlaylistChange[]): Promise<{ reason: "stale"; detail: string } | undefined> {
+  for (const song of songsPlayed(changes)) {
+    let read: RawDoc | undefined;
+    try {
+      read = decodePresentation((await readFoundFile(song.at)).bytes);
+    } catch {
+      read = undefined;
+    }
+    const why = songChange(song, read);
+    if (why !== undefined) return { reason: "stale", detail: `${song.at}: ${why}` };
+  }
+  // The workspace the plan read the playlists in, as markMissing() bounds a missing song to it.
+  const show = showFolderOf(planned);
+  const restored = restoredSince(changes, roots.find((root) => isInside(root, planned.path)) ?? show, show);
+  if (restored !== undefined) return { reason: "stale", detail: `${restored}: no longer missing, so its entry is not pointed at another song` };
+  return undefined;
+}
 
 /**
  * A folder of `.pro` files' playlist document, with the ticked changes
@@ -145,24 +192,10 @@ export async function playlistReplacement(
     outcome.reason = "propresenterRunning";
     return undefined;
   }
-  // Each song an entry is to play, read again now: gone, or without the arrangement planned, the run is stale.
-  for (const { at, arrangement } of songsPlayed(changes)) {
-    let song: RawDoc | undefined;
-    try {
-      song = decodePresentation((await readFoundFile(at)).bytes);
-    } catch {
-      song = undefined;
-    }
-    if (!song || !stillPlays(song, arrangement)) {
-      Object.assign(outcome, { reason: "stale", detail: `${at}: ${song ? "the arrangement planned is no longer in it" : "no longer there to read"}` });
-      return undefined;
-    }
-  }
-  // The workspace the plan read the playlists in, as markMissing() bounds a missing song to it.
-  const show = showFolderOf(planned);
-  const restored = restoredSince(changes, roots.find((root) => isInside(root, planned.path)) ?? show, show);
-  if (restored !== undefined) {
-    Object.assign(outcome, { reason: "stale", detail: `${restored}: no longer missing, so its entry is not pointed at another song` });
+  // Checked now, so a stale run fails before anything is backed up, and again by the writer inside the file's lock.
+  const changed = await songsChanged(roots, planned, changes);
+  if (changed) {
+    Object.assign(outcome, changed);
     return undefined;
   }
   let original: Uint8Array;
@@ -173,7 +206,14 @@ export async function playlistReplacement(
     return undefined;
   }
   try {
-    return { path: planned.path, original, updated: applyPlaylistChanges(original, changes, planned.seen, hashed) };
+    return {
+      path: planned.path,
+      original,
+      updated: applyPlaylistChanges(original, changes, planned.seen, hashed),
+      // Inside the playlists' lock, after its last check and just before the rename: a rename or move another
+      // Presenter Garage made since the check above, holding that same lock, is seen here (`lockFile()`).
+      check: () => songsChanged(roots, planned, changes),
+    };
   } catch (e) {
     if (!(e instanceof FixError)) throw e;
     outcome.reason = e.reason;
