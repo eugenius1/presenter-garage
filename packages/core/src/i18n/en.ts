@@ -1018,7 +1018,8 @@ export const en = {
       notAMedia: "that is no media entry of the media bin",
       notMissing: "that entry's song is not missing",
       noArrangement: "the song has no arrangement of that name",
-      ambiguousArrangement: "the song has several arrangements of that name in different cases, and none written exactly so: give the name as the song writes it",
+      ambiguousArrangement:
+        "the song has several arrangements of that name, written differently (case or accents) or twice alike, so which was meant cannot be told: give the name as the song writes it, or rename one in ProPresenter",
       noLocation: "where ProPresenter's own folder is could not be worked out, so a song's entry would point nowhere",
       twice: "another change in the same plan already changes that entry, or puts one before it",
       createdHere: "that playlist is made by this plan, and has no entries yet",

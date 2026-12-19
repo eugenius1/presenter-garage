@@ -96,6 +96,8 @@ describe("playlist changes in a .pro workspace", () => {
     const cased = { ...AMAZING, arrangements: [...AMAZING.arrangements, { uuid: "BBBBBBBB-0000-4000-8000-000000000003", name: "LONG" }] };
     expect(refusal([{ kind: "addEntry", playlist: "Later", source: { song: cased, arrangement: "long" } }])).toBe("ambiguousArrangement");
     expect(refusal([{ kind: "addEntry", playlist: "Later", source: { song: cased, arrangement: "LONG" } }])).toBeUndefined();
+    const twice = { ...AMAZING, arrangements: [...AMAZING.arrangements, { uuid: "BBBBBBBB-0000-4000-8000-000000000004", name: "Long" }] };
+    expect(refusal([{ kind: "addEntry", playlist: "Later", source: { song: twice, arrangement: "Long" } }])).toBe("ambiguousArrangement");
     expect(refusal([{ kind: "moveEntry", playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", to: "Services / Sunday" }])).toBe("unchanged");
     expect(refusal([{ kind: "addEntry", playlist: "Later", source: { header: "two\nlines" } }])).toBe("badName");
   });

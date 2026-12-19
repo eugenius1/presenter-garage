@@ -215,7 +215,7 @@ const PLAYLISTS = z
     "Playlist changes. `playlist`, `to`: a uuid or ` / ` path from read_playlists (`create`: the new one's path). An " +
       "entry: `at`, its place from 0, and `name`, its name there now. `add` one of `song` (a presentation's path), " +
       "`header` (a name) or `media` (a media bin entry); `at`, `toAt`: the entry to go before, else the end. " +
-      "`arrangement` by name; in `arrange`, null for the song's own."
+      "`arrangement` by name as the song writes it (in another case only where one alone matches); in `arrange`, null for the song's own."
   );
 
 export const planEdits = defineOperation({
