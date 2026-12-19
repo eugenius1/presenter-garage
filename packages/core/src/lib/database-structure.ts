@@ -35,6 +35,12 @@ export interface ValueEdit {
   path: LoroKey[];
   key: string;
   value: string | number | boolean | null | Rgba | Record<string, unknown>;
+  /**
+   * The value is null where the document held one, as ProPresenter keeps
+   * that field when it holds nothing: the one null a value may set over
+   * another (`keepsKind()` refuses any other).
+   */
+  clears?: true;
 }
 
 export const CHANNELS = ["red", "green", "blue", "alpha"] as const;
@@ -142,8 +148,9 @@ const valueKind = (v: Json): string =>
 
 /**
  * Whether `value`, set over `was`, keeps the kind of value it held: a number
- * the same kind of number, a boolean a boolean, and an object every key it
- * held, each kept so. ProPresenter 22 holds every number and boolean it
+ * the same kind of number, a string a string, a boolean a boolean, never
+ * null, and an object every key it held, each kept so. Anything may be set
+ * where nothing was. ProPresenter 22 holds every number and boolean it
  * writes as one, never as null, and a colour with all four of its parts; a
  * set that made a double an integer or null, or left a part out, would read
  * back through the conversion as the same message while ProPresenter reads
@@ -151,8 +158,9 @@ const valueKind = (v: Json): string =>
  */
 export function keepsKind(was: Json, value: Json): boolean {
   const kind = valueKind(was);
+  if (kind === "none") return true;
   if (kind === "object" && valueKind(value) === "object") return Object.keys(was).every((k) => k in value && keepsKind(was[k], value[k]));
-  return !["integer", "double", "boolean"].includes(kind) || kind === valueKind(value);
+  return kind === valueKind(value);
 }
 
 /** A value to set over `was`, every number of the kind `was` holds it where it holds one: a double marked, whole or not. */

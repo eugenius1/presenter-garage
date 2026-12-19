@@ -359,17 +359,19 @@ export function checkValues(doc: LoroDoc, values: readonly ValueEdit[]): void {
   if (values.length === 0) return;
   const was = values.some(({ path }) => containerAt(doc, path) instanceof LoroMap) ? track(beforeEdit(doc)) : undefined;
   const pairs: [{ map: LoroMap; key: string }, { map: LoroMap; key: string }][] = [];
-  for (const { path, key } of values) {
+  for (const { path, key, value, clears } of values) {
     const map = containerAt(doc, path);
     if (map instanceof LoroMap && isContainer(track(map.get(key)))) throw new FixError("verifyFailed");
     const prior = was && containerAt(was, path);
     const held = prior instanceof LoroMap ? track(prior.get(key)) : undefined;
+    if (clears && value === null) continue;
     if (map instanceof LoroMap && prior instanceof LoroMap && held !== undefined && !isContainer(held)) pairs.push([{ map, key }, { map: prior, key }]);
   }
+  if (pairs.length === 0) return;
   try {
     const now = readValues(doc, pairs.map(([a]) => a));
     const then = readValues(was!, pairs.map(([, b]) => b));
-    if (pairs.length > 0 && now.some((value, i) => !keepsKind(then[i], value))) throw new FixError("verifyFailed");
+    if (now.some((value, i) => !keepsKind(then[i], value))) throw new FixError("verifyFailed");
   } catch (e) {
     // A value holding both kinds of number, which no value ProPresenter writes does.
     throw e instanceof FixError ? new FixError("verifyFailed") : e;

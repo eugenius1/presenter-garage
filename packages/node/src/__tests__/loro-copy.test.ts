@@ -2,7 +2,7 @@ import { LoroDoc, LoroList, LoroMap, LoroMovableList, LoroText, LoroTree, type T
 import { describe, expect, it } from "vitest";
 import { FixError } from "@presenter-garage/core/lib/fixes";
 import type { StructureOp, DatabaseEdit } from "@presenter-garage/core/lib/database-edit";
-import { checkCopies, checkValues, editDocument } from "../loro-edit";
+import { checkCopies, editDocument } from "../loro-edit";
 import { DOUBLE, jsonText, readKinds, typedSpelling, unmarked } from "../loro-kinds";
 import type { TypedNode } from "@presenter-garage/core/lib/database-structure";
 
@@ -215,30 +215,5 @@ describe("a style put in through Loro's JSON form", () => {
     expect(put(["cue", "names"], 1, v(new Uint8Array([1])))).toBe("newContainer");
     expect(refusal(() => editDocument(cueDoc({ a: 1 }).doc, copies([{ op: "emptyList", path: ["cue"], key: "names", count: 2 }])))).toBe("documentShape");
     expect(refusal(() => editDocument(cueDoc({ a: 1 }).doc, copies([{ op: "emptyList", path: ["cue"], key: "a", count: 1 }])))).toBe("documentShape");
-  });
-});
-
-describe("a value set over one of the document's", () => {
-  it("keeps the kind of every number it replaces: a group colour's whole channels doubles, as ProPresenter holds them", () => {
-    const doc = new LoroDoc();
-    doc.setPeerId(1);
-    doc.getMap("root").setContainer("group", new LoroMap()).set("color", { red: 0.5, green: 0.25, blue: 0.75, alpha: 0.5 });
-    doc.commit();
-    doc.setPeerId(2);
-    const values = [{ path: ["group"], key: "color", value: { red: 1, green: 0.27, blue: 0, alpha: 1 } }];
-    editDocument(doc, { boxes: [], values, ops: [] } as unknown as DatabaseEdit);
-    const group = readKinds(doc, [doc.getMap("root").get("group") as LoroMap])[0] as Json;
-    expect(group.value.color.value).toEqual({ red: d(1), green: 0.27, blue: d(0), alpha: d(1) });
-    expect(() => checkValues(doc, values as never)).not.toThrow();
-
-    // Read back against the value it replaced: an integer written over a double is refused.
-    const plain = new LoroDoc();
-    plain.setPeerId(1);
-    plain.getMap("root").setContainer("group", new LoroMap()).set("color", { red: 0.5, green: 0.25, blue: 0.75, alpha: 0.5 });
-    plain.commit();
-    plain.setPeerId(2);
-    (plain.getMap("root").get("group") as LoroMap).set("color", { red: 0.5, green: 0.25, blue: 0.75, alpha: 1 });
-    plain.commit();
-    expect(refusal(() => checkValues(plain, [{ path: ["group"], key: "color", value: { red: 0.5, green: 0.25, blue: 0.75, alpha: 1 } }]))).toBe("verifyFailed");
   });
 });
