@@ -68,6 +68,19 @@ describe("the write path", () => {
     expect(calling(/\.applyChosen\s*\(/)).toEqual(["apps/desktop/src/handlers.ts"]);
   });
 
+  it("writes playlists only from applyPlan(), past the same backup and checks as a presentation", () => {
+    // A folder of `.pro` files: the playlist document is one more replacement of the run in apply.ts.
+    expect(calling(/\bplaylistReplacement\s*\(/)).toEqual(["packages/node/src/apply.ts", "packages/node/src/playlist-write.ts"]);
+    // ProPresenter 22: changed inside the store's lock, beside the presentations' rows, in database-write.ts alone.
+    expect(calling(/\beditPlaylists\s*\(/)).toEqual(["packages/node/src/database-write.ts", "packages/node/src/playlist-loro.ts"]);
+    // The planner's rehearsal, and the writer's, make the change only on a copy in memory.
+    expect(calling(/\brehearsePlaylists\s*\(/)).toEqual(["packages/node/src/database-write.ts", "packages/node/src/playlist-loro.ts", "packages/node/src/playlist-planning.ts"]);
+    // The playlist writers are imported by no operation either: an operation plans playlists, never writes them.
+    for (const file of sources(path.join(SRC, "operations"))) {
+      expect(imported(file).filter((spec) => spec.endsWith("playlist-write") || spec.endsWith("playlist-loro")), path.basename(file)).toEqual([]);
+    }
+  });
+
   it("changes a file's path only through the same backup and checks as any other write", () => {
     // Made in write.ts, past `stillPlanned()` in `replaceOne()`, and nowhere else.
     expect(calling(/\brelocateOne\s*\(/)).toEqual(["packages/node/src/write.ts"]);
@@ -75,8 +88,9 @@ describe("the write path", () => {
     // The new path worked out once: for the writer in apply.ts and the planner's refusals in renames.ts.
     expect(calling(/\bpathAfter\s*\(/)).toEqual(["packages/node/src/apply.ts", "packages/node/src/path-change.ts", "packages/node/src/renames.ts"]);
     // Nothing else removes, renames or links a file: new-file.ts only a file the write itself made (`removeMade()`), review.ts and
-    // rules.ts only their own, a review folder's and a team's rules.json.
+    // rules.ts only their own, a review folder's and a team's rules.json, file-lock.ts only its locks, outside every workspace.
     expect(calling(/\b(?:fs|fsp)\.(?:unlink|rename|link)\s*\(/)).toEqual([
+      "packages/node/src/file-lock.ts",
       "packages/node/src/new-file.ts",
       "packages/node/src/review.ts",
       "packages/node/src/rules.ts",

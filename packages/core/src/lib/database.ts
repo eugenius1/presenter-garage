@@ -246,6 +246,24 @@ export function playlistDocumentFromDatabase(root: Json): Converted {
   return finish("rv.data.PlaylistDocument", converter, plain);
 }
 
+/**
+ * One node of a playlist tree as its message, from the node's map (its
+ * `meta`): an entry's `PlaylistItem`, or a playlist's or folder's own
+ * `Playlist` fields without what it holds. What a planned copy of a node is
+ * compared as, beside the conversion of the document it is written into.
+ */
+export function playlistNodeMessage(meta: Json): RawDoc {
+  const converter = new Converter();
+  const node: TreeNode = { meta };
+  const item = kindOf(node) === "item";
+  const plain = {
+    ...converter.message(messageType(item ? "rv.data.PlaylistItem" : "rv.data.Playlist"), kindData(node)),
+    ...(meta?.uuid ? { uuid: { string: meta.uuid } } : {}),
+    ...(meta?.name !== undefined && meta?.name !== null ? { name: meta.name } : {}),
+  };
+  return finish(item ? "rv.data.PlaylistItem" : "rv.data.Playlist", converter, plain).message;
+}
+
 /** A theme, from the `root` of a `Theme` snapshot. Nothing in it changed shape. */
 export function themeFromDatabase(root: Json): Converted {
   return plainFromDatabase("rv.data.Template.Document", root);

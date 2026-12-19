@@ -74,7 +74,7 @@ ask gets nothing written. The refusal suggests planning again with
 | --- | --- | --- |
 | `plan.json` | Once, at plan time | The plan as `applyPlan()` takes it. That is each `PlannedFile` with its `sha256`, its numbered edits (lines and structural changes in one list), and the slides around them. It also holds the workspace root it was made in and its backup folder, which `refuseUnlessOpen()` compares. |
 | `choices.json` | On every save, batched to about half a second, atomically (temp file, then rename) | The plan's hash. For each change: ticked or not, and its note. |
-| `runs.json` | After every apply | Each apply's outcome: which changes were written, and why each file that was not, was not. |
+| `runs.json` | Before every apply, and again after it | Each apply's outcome: which changes were written, and why each file that was not, was not. An apply is saved as pending before it writes (`startRun()`), then replaced by its outcome (`finishRun()`). |
 | `review.html` | At plan time, whenever the page shows the review or saves its choices, after every apply, and when the page's "Save a read-only copy" asks | One self-contained, read-only snapshot with the plan, choices and outcomes embedded, headed with when it was made: "Choices as of 28 Nov 2026, 14:32". |
 
 `plan.json` and `choices.json` are the source of truth. `review.html` is for
@@ -212,6 +212,22 @@ presentation that was written cannot be applied from this review, since its
 hash has changed; the page and `read_review` say so, and the model plans
 them again. A file this review wrote would be refused as stale anyway:
 nothing is written twice.
+
+Only one apply of a review runs at a time (`claimApply()`), held by a lock
+file in the review folder, `.apply.lock`, made exclusively, so two servers
+on one review are refused alike: a second apply, even while the first waits
+on its confirmation, is refused at once, since both would read the same
+presentations as not yet written, and the later save of `runs.json` would
+drop the other's pending run. A server that stops before it takes the lock
+away leaves the review closed, which costs a new plan, as a lost outcome
+does. The choices and the presentations written are read again, in the turn
+that saves the apply as pending, just before the write. An apply whose
+outcome then cannot be saved leaves that pending run behind, so what it
+wrote is unknown: every later apply of the review is refused, saying that
+the lost apply may have written some of its presentations, and its page and
+`read_review` say the same, with no counts, and to make a new plan. An
+apply that throws has written nothing (`applyPlan()` throws only then), and
+its pending run is taken away.
 
 ## Threat model for guard 3
 

@@ -51,7 +51,8 @@ describe("a structural change in a database document", () => {
     // The colour one plain value, as ProPresenter keeps it: replaced whole.
     expect(edit.values).toEqual([
       { path: group, key: "name", value: "Refrain" },
-      { path: group, key: "color", value: { red: 1, green: config.groups![2].rgba!.green, blue: 0, alpha: 0.5 } },
+      // Every channel a double, as ProPresenter keeps them: said, since a group with no colour holds nothing to take the kind from.
+      { path: group, key: "color", value: { red: 1, green: config.groups![2].rgba!.green, blue: 0, alpha: 0.5 }, doubles: true },
     ]);
     expect(valueAt(root, group)).toBe(node.meta.Kind.group);
 

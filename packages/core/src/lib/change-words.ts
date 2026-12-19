@@ -323,11 +323,13 @@ export function changeWords(i18n: I18n) {
 
   /**
    * Said before anything is written: to quit ProPresenter, or close what it has open, and a Cloud workspace's whole warning.
-   * `paths` when a presentation is renamed or moved (`changesPath()`), which a running ProPresenter can save again as a new one.
+   * `paths` when a presentation is renamed or moved (`changesPath()`), which a running ProPresenter can save again as a new one;
+   * `playlists` when the plan changes ProPresenter's playlists.
    */
-  const beforeWriting = ({ cloud, database, paths }: { cloud: boolean; database: boolean; paths: boolean }) => ({
+  const beforeWriting = ({ cloud, database, paths, playlists = false }: { cloud: boolean; database: boolean; paths: boolean; playlists?: boolean }) => ({
     cloud: cloud ? `${t.tools.presentations.cloudIntro} ${t.tools.presentations.cloudWrite}` : "",
-    closed: database ? c.quitFirst : paths ? c.quitBeforePathChange : c.closeFirst,
+    // ProPresenter's playlists, in a folder of `.pro` files, are refused if it runs as the run starts, and it must stay closed until the run ends: it saves them over the change when it quits.
+    closed: database ? c.quitFirst : playlists ? t.playlistChange.quitFirst : paths ? c.quitBeforePathChange : c.closeFirst,
   });
 
   return {

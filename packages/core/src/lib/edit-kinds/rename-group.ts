@@ -97,10 +97,12 @@ export const renameGroup: StructureKind<GroupRename> = {
         : now === null || now === undefined;
       if (!holds) throw new FixError("documentShape");
       const after = change.after.color;
-      values.push({ path: group, key: "color", value: after ? { red: after.red, green: after.green, blue: after.blue, alpha: after.alpha } : null });
+      // A colour taken away is null, as ProPresenter keeps a group with none: real ProPresenter 22 workspaces hold groups so.
+      values.push(after ? { path: group, key: "color", value: { red: after.red, green: after.green, blue: after.blue, alpha: after.alpha }, doubles: true } : { path: group, key: "color", value: null, clears: true });
     }
     if (change.before.link || change.after.link) {
-      set(group, "application_group_identifier", change.before.link?.uuid, change.after.link?.uuid ?? null);
+      // A group tied to none holds a null identifier: real ProPresenter 22 workspaces hold every untied group so, and none a name beside it.
+      set(group, "application_group_identifier", change.before.link?.uuid, change.after.link?.uuid ?? null, true);
       set(group, "application_group_name", change.before.link?.name, change.after.link?.name ?? "");
     }
     return { values, ops: [] };

@@ -6,6 +6,7 @@ import {
   decodePlaylistsDocument,
   headerEntry,
   mediaEntry,
+  entryOwners,
   presentationEntry,
   showLocationOf,
   type ShowLocation,
@@ -118,23 +119,39 @@ describe("where the folder is, from an awkward name", () => {
 });
 
 describe("a media entry", () => {
-  it("is the media bin's cue under identities of its own", () => {
-    const original = firstMediaItem();
+  it("is the media bin's cue under identities of its own, at every depth", () => {
+    const items = walkNodes((decodeMediaDocument(syntheticMediaFile()) as any).root_node).flatMap(rawItems);
+    // One whose media carries an effect: its uuid is the entry's own as well.
+    expect(items.some((item: any) => item.cue.actions[0].media.element.image?.drawing?.effects?.length)).toBe(true);
+    for (const original of items) {
+      const copy = mediaEntry(original) as any;
+      const was = entryOwners(original).map((owner) => owner.uuid.string);
+      const now = entryOwners(copy).map((owner) => owner.uuid.string);
+      // The entry, its cue, each action, the media and each effect: every one new.
+      expect(was).toContain(original.cue.actions[0].media.element.uuid.string);
+      expect(now).toHaveLength(was.length);
+      for (const uuid of now) expect(was).not.toContain(uuid);
+      expect(new Set(now).size).toBe(now.length);
+
+      // Everything else -- the file, its effects, its playback -- is the bin's: each side an independent copy
+      // through the wire, its own uuids alone cleared, so a field `mediaEntry()` dropped fails here.
+      const withoutIds = (entry: any) => {
+        const copied = PlaylistItem.decode(PlaylistItem.encode(entry).finish()) as any;
+        for (const owner of entryOwners(copied)) owner.uuid = { string: "" };
+        return asObject(copied);
+      };
+      expect(original.cue.actions[0].media.element.url?.absolute_string ?? original.cue.actions[0].media.element.url?.absoluteString).toBeTruthy();
+      expect(withoutIds(copy)).toEqual(withoutIds(original));
+    }
+  });
+
+  it("gives an entry and its cue one new uuid where the media bin's shared one, as every media bin seen does", () => {
+    const original = walkNodes((decodeMediaDocument(syntheticMediaFile()) as any).root_node).flatMap(rawItems)[0];
+    original.cue.uuid = { string: original.uuid.string.toLowerCase() };
     const copy = mediaEntry(original) as any;
-
-    expect(copy.uuid.string).not.toBe(original.uuid.string);
-    expect(copy.cue.uuid.string).not.toBe(original.cue.uuid.string);
-    expect(copy.cue.actions[0].uuid.string).not.toBe(original.cue.actions[0].uuid.string);
-
-    // Everything else -- the file, its effects, its playback -- is the bin's.
-    const withoutIds = (entry: any) => {
-      const o = asObject(entry);
-      delete o.uuid;
-      delete o.cue.uuid;
-      for (const a of o.cue.actions) delete a.uuid;
-      return o;
-    };
-    expect(withoutIds(copy)).toEqual(withoutIds(original));
+    expect(copy.uuid.string).toBe(copy.cue.uuid.string);
+    expect(copy.uuid.string.toUpperCase()).not.toBe(original.uuid.string.toUpperCase());
+    expect(copy.cue.actions[0].uuid.string).not.toBe(copy.uuid.string);
   });
 
   it("refuses an entry that is not media", () => {

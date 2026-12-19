@@ -277,6 +277,15 @@ export function applyOperations(doc: RawDoc, operations: Operation[]): RawDoc {
   return edited;
 }
 
+/**
+ * Apply operations to a document itself, in order: for a writer that has
+ * already made its own copy to edit (the presentation playlists' writer,
+ * `playlist-plan.ts`), and checks what it made against a model of its own.
+ */
+export function applyOperationsInPlace(doc: RawDoc, operations: readonly Operation[]): void {
+  for (const op of operations) applyOne(doc, op);
+}
+
 /** Apply operations and encode the result, ready to hand to the reader. */
 export function exportOperations(doc: RawDoc, operations: Operation[]): Uint8Array {
   return encodeDocument(applyOperations(doc, operations));

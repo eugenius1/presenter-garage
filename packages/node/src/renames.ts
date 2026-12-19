@@ -188,6 +188,32 @@ export function showReadable(root: string, file: string): string | undefined {
 }
 
 /**
+ * The playlist documents `playlistUsesByShow()` reads for each of `files`,
+ * by its path: its own show's `Playlists/Library`, or for a song in no
+ * library, each ProPresenter folder of its root's. A file whose show is not
+ * one read has none: whether a playlist plays it cannot be told, and its
+ * rename is refused for that (`playedNow()`). Locked by a run that renames
+ * or moves them (`applyPlan()`), whether or not each is there.
+ */
+export function playlistLibraries(roots: readonly string[], files: readonly string[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const file of files) {
+    // Every root it is in, as `playedNow()` reads each.
+    const shows = roots.filter((root) => isInside(root, file)).flatMap((root) => {
+      let show: string | undefined;
+      try {
+        show = showReadable(root, file);
+      } catch {
+        return [];
+      }
+      return show !== undefined ? [show] : [root, path.join(root, "ProPresenter")];
+    });
+    out.set(file, [...new Set(shows.map((folder) => path.join(folder, "Playlists", "Library")))]);
+  }
+  return out;
+}
+
+/**
  * Which playlists play each of `files`, by its path, read from its own
  * show's `Playlists/Library` (`showReadable()`), never another's, its path
  * taken from that show as its entries name it; a song in no library from

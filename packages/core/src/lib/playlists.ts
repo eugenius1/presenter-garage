@@ -138,18 +138,116 @@ export function headerEntry(
 }
 
 /**
+ * A header copied from `template`, a header the document already holds,
+ * named `name`: its whole colour and its actions, as ProPresenter keeps
+ * them (every header of a real ProPresenter 22 workspace holds a countdown
+ * timer's action), under identities of its own at every depth
+ * (`entryOwners()`).
+ */
+export function headerLike(template: unknown, name: string): RawDoc {
+  const copy = wireCopy(PlaylistItem, template);
+  if (!copy.header) throw new Error("not a header");
+  copy.name = name;
+  return renewOwners(copy);
+}
+
+/**
+ * The messages of an entry whose `uuid` is their own identity, so a copy
+ * gives each a new one: the entry, its cue, each action, the media itself and
+ * each effect on it or on its transition. In ProPresenter 22 every one of
+ * them is held by one entry alone (495 media bin entries, and the media of
+ * 1227 presentations' slides, of one real workspace), even where two hold
+ * the same file. Every other uuid in it names something else, which a copy
+ * names as its original does (`ENTRY_REFERENCES`).
+ */
+const ENTRY_OWNS_ITS_UUID = new Set([".rv.data.PlaylistItem", ".rv.data.Cue", ".rv.data.Action", ".rv.data.Media", ".rv.data.Effect"]);
+
+/**
+ * Fields of an entry, as its document holds it, that name something its
+ * copy names too: a file in the media store (`asset_id`), a kind of effect
+ * (`render_id`), a saved transition (`favorite_uuid`), downloaded content
+ * (`download_identifier`), the cue or action a cue goes on to, an effect
+ * preset, or a timer. Each held alike by many entries of one workspace.
+ */
+export const ENTRY_REFERENCES: ReadonlySet<string> = new Set([
+  "asset_id",
+  "render_id",
+  "favorite_uuid",
+  "download_identifier",
+  "completion_target_uuid",
+  "completion_action_uuid",
+  "selected_effect_preset_uuid",
+  "parameter_uuid",
+]);
+
+const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NIL = "00000000-0000-0000-0000-000000000000";
+
+/**
+ * Every uuid in an entry's map as its document holds it, in lower case,
+ * but the nil one and those under a key that names something else
+ * (`ENTRY_REFERENCES`): what a copy must give a new one, or share with the
+ * media bin's entry. Those under such a key go into `references`, if given.
+ */
+export function ownedInMap(value: unknown, out = new Set<string>(), references?: Set<string>): Set<string> {
+  if (typeof value === "string") {
+    if (UUID_SHAPE.test(value) && value !== NIL) out.add(value.toLowerCase());
+  } else if (value && typeof value === "object" && !ArrayBuffer.isView(value)) {
+    for (const [key, v] of Object.entries(value)) {
+      if (!ENTRY_REFERENCES.has(key)) ownedInMap(v, out, references);
+      else if (references) ownedInMap(v, references);
+    }
+  }
+  return out;
+}
+
+/** Every uuid in `value`, in lower case, but the nil one and those of the tree node whose map's `uuid` is `except`. */
+export function uuidsIn(value: unknown, except = "", out = new Set<string>()): Set<string> {
+  if (typeof value === "string") {
+    if (UUID_SHAPE.test(value) && value !== NIL) out.add(value.toLowerCase());
+  } else if (value && typeof value === "object" && !ArrayBuffer.isView(value)) {
+    if (except !== "" && String((value as { meta?: { uuid?: unknown } }).meta?.uuid ?? "").toLowerCase() === except.toLowerCase()) return out;
+    for (const v of Object.values(value)) uuidsIn(v, except, out);
+  }
+  return out;
+}
+
+/** The messages of a decoded entry that own a `uuid` they hold (`ENTRY_OWNS_ITS_UUID`), in the order met. */
+export function entryOwners(entry: unknown): { uuid: { string: string } }[] {
+  const out: { uuid: { string: string } }[] = [];
+  const visit = (value: any): void => {
+    if (!value || typeof value !== "object" || ArrayBuffer.isView(value)) return;
+    if (Array.isArray(value)) return value.forEach(visit);
+    if (ENTRY_OWNS_ITS_UUID.has(value.$type?.fullName) && typeof value.uuid?.string === "string" && value.uuid.string !== "") out.push(value);
+    Object.values(value as Record<string, unknown>).forEach(visit);
+  };
+  visit(entry);
+  return out;
+}
+
+/**
  * A media entry, copied from one in the media bin.
  *
  * The cue is taken whole, so the media keeps everything the bin had set on it
- * -- effects, cropping, playback -- and gets identities of its own: the same
- * uuids in two documents would make them one item as far as any later
- * comparison is concerned.
+ * -- effects, cropping, playback -- and gets identities of its own, at every
+ * depth (`entryOwners()`): the same uuids in two documents would make them
+ * one item, and ProPresenter 22 could not open a workspace given one whose
+ * media kept the media bin's. Two that held the same uuid hold the same new
+ * one, as an entry and its cue do in ProPresenter 22.
  */
 export function mediaEntry(fromMediaBin: unknown): RawDoc {
   const copy = wireCopy(PlaylistItem, fromMediaBin);
   if (!copy.cue) throw new Error("not a media entry: it holds no cue");
-  copy.uuid = newUuid();
-  copy.cue.uuid = newUuid();
-  for (const action of copy.cue.actions ?? []) action.uuid = newUuid();
+  return renewOwners(copy);
+}
+
+/** `copy` with every message owning its uuid given a new one, one for each old one, so what held the same still does: ProPresenter 22 gives a media entry its cue's uuid. */
+function renewOwners(copy: RawDoc): RawDoc {
+  const fresh = new Map<string, { string: string }>();
+  for (const owner of entryOwners(copy)) {
+    const was = owner.uuid.string.toUpperCase();
+    if (!fresh.has(was)) fresh.set(was, newUuid());
+    owner.uuid = { ...fresh.get(was)! };
+  }
   return copy;
 }

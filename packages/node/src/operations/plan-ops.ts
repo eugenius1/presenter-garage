@@ -31,6 +31,8 @@ import { APPLY_STYLE, APPLY_STYLES_SAID } from "./styles";
 import { bySlide, groupsNamed, inFiles, RENAME_GROUPS_NAMED, SLIDES } from "./plan-requests";
 import { inRoot } from "./lean";
 import { duplicatesMarked, MARK_DUPLICATES, withExceptions } from "./mark-duplicates";
+import { askedCount, planPlaylists, playlistsView, type PlaylistAsks } from "../playlist-planning";
+import { nextNumber, type PlannedPlaylists } from "../plans";
 
 /**
  * Planning slide edits, and the review folders a person chooses them in.
@@ -59,9 +61,9 @@ async function presented(ctx: OperationContext, review: Review) {
 }
 
 /** Files planned, kept in a new review folder inside `folder`, and shown to the person. */
-async function reviewed(ctx: OperationContext, open: EditableWorkspace, files: PlannedFile[], folder: string, shown?: PlanShown) {
+async function reviewed(ctx: OperationContext, open: EditableWorkspace, files: PlannedFile[], folder: string, shown?: PlanShown, playlists?: PlannedPlaylists) {
   const made = { root: open.root, name: open.name, backupDir: open.backupDir };
-  const review = await createReview(absoluteFolder(folder, "the review"), [open.root], newPlan(files, shown), made, ctx.reviewsDir);
+  const review = await createReview(absoluteFolder(folder, "the review"), [open.root], newPlan(files, shown, Date.now(), playlists), made, ctx.reviewsDir);
   return presented(ctx, review);
 }
 
@@ -184,6 +186,38 @@ const FILES = z
   .optional()
   .describe("The changes, file by file: each presentation's `path`, and the changes to it.");
 
+/**
+ * The playlist changes, one list a kind, each field said once, in the
+ * list's description, since every field a list repeats would be said again.
+ */
+const ENTRY_AT = { playlist: z.string(), at: whole(), name: z.string() };
+const PLAYLISTS = z
+  .object({
+    create: listOf(z.object({ playlist: z.string() })),
+    rename: listOf(z.object({ playlist: z.string(), name: z.string() })),
+    add: listOf(
+      z.object({
+        playlist: z.string(),
+        at: whole().optional(),
+        song: z.string().optional(),
+        arrangement: z.string().optional(),
+        header: z.string().optional(),
+        media: z.object(ENTRY_AT).optional(),
+      })
+    ),
+    remove: listOf(z.object(ENTRY_AT)),
+    move: listOf(z.object({ ...ENTRY_AT, to: z.string(), toAt: whole().optional() })),
+    arrange: listOf(z.object({ ...ENTRY_AT, arrangement: z.string().nullable() })),
+    point: listOf(z.object({ ...ENTRY_AT, song: z.string(), arrangement: z.string().optional() })),
+  })
+  .optional()
+  .describe(
+    "Playlist changes. `playlist`, `to`: a uuid or ` / ` path from read_playlists (`create`: the new one's path). An " +
+      "entry: `at`, its place from 0, and `name`, its name there now. `add` one of `song` (a presentation's path), " +
+      "`header` (a name) or `media` (a media bin entry); `at`, `toAt`: the entry to go before, else the end. " +
+      "`arrangement` by name as the song writes it (in another case only where one alone matches); in `arrange`, null for the song's own."
+  );
+
 export const planEdits = defineOperation({
   name: "plan_edits",
   title: "Plan slide edits",
@@ -211,6 +245,8 @@ export const planEdits = defineOperation({
     "aside), one macOS or Windows refuses, a case change alone, a song a playlist plays, or ProPresenter 22. " +
     "A move, alone in its file too, takes the file under the same name into a library list_libraries gives beside its " +
     "own, changing nothing in it; refused alike, and for a library not there (none is ever made). " +
+    "`playlists` makes or renames a playlist; adds, removes or moves an entry, sets its arrangement, or points a " +
+    "missing song's entry at a song; never in a plan that renames or moves a presentation. " +
     "`markDuplicates` renames every other copy of each duplicate set (find_duplicates, run again) a `keep` file is in, " +
     "with `prefix` (e.g. `zz delete - `) or `suffix`, but a copy a playlist plays; the person picks the copies kept, never you. " +
     "Each entry is one change and one tick box, as is each slide of `slides` and each group `renameGroupsNamed` " +
@@ -224,6 +260,7 @@ export const planEdits = defineOperation({
     `${NEXT_FORM} At most ${MAX_PLAN_LINES} changes. ${ON_A_PAGE}`,
   input: {
     files: FILES,
+    playlists: PLAYLISTS,
     renameGroupsNamed: RENAME_GROUPS_NAMED.describe(
       "Every group of one name renamed, across the workspace or the presentations listed, each its own change."
     ),
@@ -239,7 +276,8 @@ export const planEdits = defineOperation({
     const open = await editable(ctx);
     const { shown, radius } = showing({ contextSlides, lang });
     const max = review !== undefined ? MAX_REVIEW_LINES : MAX_PLAN_LINES;
-    if (!files?.length && !args.renameGroupsNamed?.length && !args.markDuplicates) {
+    const asks: PlaylistAsks | undefined = args.playlists;
+    if (!files?.length && !args.renameGroupsNamed?.length && !args.markDuplicates && askedCount(asks) === 0) {
       throw new UserError("No edits given: list them under `files`, each presentation's `path` beside the changes to it.");
     }
     for (const entry of files ?? []) {
@@ -288,15 +326,32 @@ export const planEdits = defineOperation({
       ...(renamedByName.length > 0 && { renamedByName }),
       ...(marked && { markedDuplicates: marked.report }),
     };
+    // A song renamed or moved while a playlist is changed would leave an entry naming its old path (docs/adr/0006-playlist-edits.md).
+    if (askedCount(asks) > 0 && structural.some((r) => r.kind === "renamePresentation" || r.kind === "movePresentation")) {
+      throw new UserError("Playlists cannot be changed in a plan that renames or moves a presentation: plan them apart. Nothing was planned.");
+    }
     // The team's rules whose exceptions name a renamed or moved song, which the person is told of.
     const requested = await withExceptions(ctx, open.root, structural);
+    const limit = review !== undefined ? MAX_REVIEW_LINES : MAX_PLAN_LINES;
+    // Playlists alone plan no presentation: `planFiles()` refuses an empty plan.
+    const planned = edits.length + requested.length > 0 ? await planFiles([open.root], edits, requested, limit, radius) : [];
+    const playlists = askedCount(asks) > 0 ? await planPlaylists([open.root], open.root, asks!, nextNumber(planned)) : undefined;
+    const total = planned.reduce((sum, f) => sum + f.edits.length, 0) + (playlists?.changes.length ?? 0);
+    if (total > limit) throw new UserError(`${total} changes is more than a plan may hold (${limit}). Nothing was planned.`);
     if (review !== undefined) {
       // The root the reports' paths are relative to, said beside them: a review's answer says none of its own.
       const beside = { ...(Object.keys(said).length > 0 && { root: open.root }), ...said };
-      return { ...(await reviewed(ctx, open, await planFiles([open.root], edits, requested, MAX_REVIEW_LINES, radius), review, shown)), ...beside };
+      return { ...(await reviewed(ctx, open, planned, review, shown, playlists)), ...beside };
     }
-    const made = ctx.session.keep(open, await planFiles([open.root], edits, requested, MAX_PLAN_LINES, radius), shown);
-    return { planId: made.id, root: open.root, files: planView(made, open.root, "asked"), ...said };
+    const made = ctx.session.keep(open, planned, shown, playlists);
+    const playlistChanges = playlistsView(made);
+    return {
+      planId: made.id,
+      root: open.root,
+      ...(made.files.length > 0 && { files: planView(made, open.root, "asked") }),
+      ...(playlistChanges && { playlists: { path: inRoot(open.root, made.playlists!.path), changes: playlistChanges } }),
+      ...said,
+    };
   },
 });
 

@@ -233,6 +233,28 @@ describe.skipIf(!sqlite)("a presentation put back as it read at a revision", () 
     stored.free();
   });
 
+  it("unties a group ProPresenter tied to a configured group, as ProPresenter keeps an untied one: a null identifier", async () => {
+    putPresentation(root, "Gloire", workspacePresentation(syntheticBridgeSong()));
+    const gloire = path.join(root, "Libraries", "Default", "Gloire.pro");
+    const [original] = (await revisionHistory(gloire)).revisions;
+    const held = new LoroDoc();
+    held.import((await presentationSnapshot(gloire)).snapshot);
+    expect(groupMap(held, 2).get("application_group_identifier") ?? null).toBeNull();
+    const name = groupMap(held, 2).get("application_group_name");
+    held.free();
+    editStored(root, "Gloire", (doc) => groupMap(doc, 2).set("application_group_identifier", REFRAIN));
+
+    const { file: planned } = await planRevert([root], gloire, original.id, MAX_REVIEW_LINES);
+    expect(changesOf(planned).map(({ change }) => change)).toEqual([expect.objectContaining({ kind: "renameGroup", after: expect.not.objectContaining({ link: expect.anything() }) })]);
+    await write(newPlan([planned]));
+    const stored = new LoroDoc();
+    stored.import((await presentationSnapshot(gloire)).snapshot);
+    expect(groupMap(stored, 2).get("application_group_identifier")).toBeNull();
+    // Its name, if any, left as it was.
+    expect(groupMap(stored, 2).get("application_group_name")).toBe(name);
+    stored.free();
+  });
+
   it("refuses a revision that reads as the presentation does now, and one it does not have", async () => {
     await edit([{ boxIndex: 0, lineIndex: 0, text: "One" }]);
     const latest = (await revisions()).at(-1)!;

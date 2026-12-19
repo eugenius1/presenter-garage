@@ -172,12 +172,21 @@ Node cannot cheaply tell one from NTFS, so there that risk goes unreported.
 On a disk with no hard links the new file is written in place, so a crash
 while it is written can leave an incomplete file under the new name beside
 the old one, which is untouched and is the copy to keep: anyone recovering
-checks the new file against the backup before discarding the original. Nothing here locks a folder of `.pro` files against a second
-server: two writing into one workspace each check the file, and the copy
-kept, at the last moment, and only the instant between the old file's last
-check (`stillPlanned()`) and its unlink is unguarded, as it is for every
-replacement into such a folder: a save by another process in that instant
-is not in the backup. So is the instant between the new file's last check
+checks the new file against the backup before discarding the original. Each file
+replaced is locked against every other Presenter Garage process of the
+same user on the machine, from its last check through its read-back (`lockFile()` in
+`packages/node/src/file-lock.ts`, a file per real path in the app's own
+`Locks` folder, found from the user's home in the system's user database
+and never from an environment variable, so every server of the user finds
+the same one; a dead holder's taken over): two servers never replace one
+file at once, and one that finds it held leaves it as it is (`locked`).
+A run that could not lock there is refused before anything is backed up
+(`checkLockFolder()` in `applyPlan()`). Nothing locks the folder, nor the copy kept, against a second
+server, nor any file against ProPresenter: each checks the file, and the
+copy kept, at the last moment, and only the instant between the old file's
+last check (`stillPlanned()`) and its unlink is unguarded, as it is for
+every replacement into such a folder: a save by ProPresenter in that
+instant is not in the backup. So is the instant between the new file's last check
 (`removeMade()`) and its unlink when a refused rename takes it away again:
 POSIX has no compare-and-unlink, so a save into the new file in that
 instant is lost, the backup holding the original (on Windows the handle is
@@ -203,4 +212,14 @@ A playlist that plays a song blocks its rename or move for now,
 checked when the plan is made and again just before the backups, since
 ProPresenter 7 saves its playlists when it quits (`playedNow()`; refused
 then as `inPlaylist`, or `playlistsUnread`); changing the playlist entries
-with the song's path is left to a later change.
+with the song's path is left to a later change. That second check runs
+holding the lock of every `Playlists/Library` it reads, whether or not the
+file is there (`playlistLibraries()`, locked in `applyPlan()`), held until
+every rename and move of the run has settled; a playlist write takes the
+same lock and reads its songs again inside it, after its last check and
+just before its rename. So a second server cannot add an entry for a song
+between this check and its rename (the entry is written first and the
+rename refused, `inPlaylist`, or the rename first and the entry refused,
+`stale`), and a lock another holds refuses the rename as `locked`, nothing
+waiting. Locks are always taken library before song, never the reverse
+(`packages/node/src/file-lock.ts`).

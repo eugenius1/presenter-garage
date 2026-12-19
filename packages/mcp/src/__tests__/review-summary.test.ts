@@ -101,6 +101,14 @@ describe("the confirmation before a review is written", () => {
     expect(message).not.toContain(t.tools.presentations.cloudIntro);
     expect(message).toMatch(/Écrire 3 sur 3 modifications dans 3 sur 3 présentations dans Chants et Concert, dont Chants\/44 et Chants\/Abondance \? /);
   });
+
+  it("names no presentation where only the playlists are written", () => {
+    const playlists = { path: path.join(root, "Playlists", "Library"), sha256: "", changes: [{ n: 1 }, { n: 2 }], seen: {} };
+    const plan = review([]);
+    const message = summaryRequest({ ...plan, plan: { ...plan.plan, playlists } as Review["plan"] }, new Set([1, 2])).message;
+    expect(message).toMatch(/Write 2 changes to the playlists\? /);
+    expect(message).not.toContain("()");
+  });
 });
 
 describe("a presentation's library", () => {

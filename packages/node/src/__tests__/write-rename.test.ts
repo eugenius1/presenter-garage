@@ -8,6 +8,15 @@ import { showReadable } from "../renames";
 import { openRoots, showFileIn } from "../workspace";
 import { openBackupDir, replaceWithBackup, type Replacement } from "../write";
 import { sha256 } from "../hash";
+import { lockFolder } from "../file-lock";
+
+/** Whether `to` is a file lock's: those are in the app's own folder, never the workspace's disk, and keep their hard links. */
+const inLocks = (to: unknown) => String(to).startsWith(lockFolder());
+/** The workspace's disk takes no hard links (exFAT, SMB); the lock folder's still does. */
+function noHardLinks() {
+  const link = fsp.link.bind(fsp);
+  vi.spyOn(fsp, "link").mockImplementation(async (from, to) => (inLocks(to) ? link(from, to) : Promise.reject(Object.assign(new Error("no links"), { code: "EPERM" }))));
+}
 
 /**
  * A file written at a new path, the disk half of a presentation renamed
@@ -82,6 +91,7 @@ describe("a file written at a new path", () => {
     const file = song("Old.pro", "before");
     const link = fsp.link.bind(fsp);
     vi.spyOn(fsp, "link").mockImplementation(async (from, to) => {
+      if (inLocks(to)) return link(from, to);
       fs.writeFileSync(String(to), "saved just now");
       return link(from, to);
     });
@@ -93,7 +103,7 @@ describe("a file written at a new path", () => {
 
   it("is made in place on a disk with no hard links, and taken away again if it cannot be written whole", async () => {
     const file = song("Old.pro", "before");
-    vi.spyOn(fsp, "link").mockRejectedValue(Object.assign(new Error("no links"), { code: "EPERM" }));
+    noHardLinks();
     expect(await run(renamed(file, "New.pro"))).toMatchObject({ written: true });
     expect(listed()).toEqual(["New.pro"]);
 
@@ -112,6 +122,7 @@ describe("a file written at a new path", () => {
     const file = song("Old.pro", "before");
     const link = fsp.link.bind(fsp);
     vi.spyOn(fsp, "link").mockImplementation(async (from, to) => {
+      if (inLocks(to)) return link(from, to);
       fs.writeFileSync(file, "ProPresenter saved this meanwhile");
       return link(from, to);
     });
@@ -163,7 +174,7 @@ describe("a file written at a new path", () => {
 
   it("names a half-written file it could not take away, on a disk with no hard links", async () => {
     const file = song("Old.pro", "before");
-    vi.spyOn(fsp, "link").mockRejectedValue(Object.assign(new Error("no links"), { code: "EPERM" }));
+    noHardLinks();
     const open = fsp.open.bind(fsp);
     vi.spyOn(fsp, "open").mockImplementation(async (p, ...rest) => {
       const handle = await open(p, ...rest);
@@ -209,7 +220,7 @@ describe("a file written at a new path", () => {
   it("takes away a half-written new file holding the start of what it wrote, on a disk with no hard links", async () => {
     const file = song("Old.pro", "before");
     const to = path.join(songs, "New.pro");
-    vi.spyOn(fsp, "link").mockRejectedValue(Object.assign(new Error("no links"), { code: "EPERM" }));
+    noHardLinks();
     const open = fsp.open.bind(fsp);
     vi.spyOn(fsp, "open").mockImplementation(async (p, ...rest) => {
       const handle = await open(p, ...rest);
@@ -228,7 +239,7 @@ describe("a file written at a new path", () => {
   it("leaves a half-written new file holding anything but the start of what it wrote, on a disk with no hard links", async () => {
     const file = song("Old.pro", "before");
     const to = path.join(songs, "New.pro");
-    vi.spyOn(fsp, "link").mockRejectedValue(Object.assign(new Error("no links"), { code: "EPERM" }));
+    noHardLinks();
     const open = fsp.open.bind(fsp);
     vi.spyOn(fsp, "open").mockImplementation(async (p, ...rest) => {
       const handle = await open(p, ...rest);
@@ -407,7 +418,7 @@ describe("a file written at a new path", () => {
   it("leaves a file put at the new path by somebody else on a disk with no hard links, when its own write fails", async () => {
     const file = song("Old.pro", "before");
     const to = path.join(songs, "New.pro");
-    vi.spyOn(fsp, "link").mockRejectedValue(Object.assign(new Error("no links"), { code: "EPERM" }));
+    noHardLinks();
     const open = fsp.open.bind(fsp);
     vi.spyOn(fsp, "open").mockImplementation(async (p, ...rest) => {
       const handle = await open(p, ...rest);

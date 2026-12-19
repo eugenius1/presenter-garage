@@ -96,7 +96,8 @@ const holdsDouble = (v: Json): boolean => !!v && typeof v === "object" && (DOUBL
  */
 function fill(map: LoroMap, value: Record<string, Json>, doubles: Doubles): void {
   for (const [key, v] of Object.entries(value)) {
-    if (key === "cue_group_placements" && Array.isArray(v)) {
+    // A presentation's groups and slides, and a playlist library's playlists and entries: each a tree.
+    if ((key === "cue_group_placements" || key === "playlists") && Array.isArray(v)) {
       const tree = map.setContainer(key, new LoroTree());
       tree.enableFractionalIndex(0);
       fillTree(tree, v, doubles);
@@ -241,9 +242,10 @@ export function putPresentation(
     versionVector,
     lastShared = null,
     absenceReason = lastShared === null ? 2 : null,
-  }: { versionVector?: Uint8Array; lastShared?: Uint8Array | "synced" | null; absenceReason?: number | null } = {}
+    library = "Default",
+  }: { versionVector?: Uint8Array; lastShared?: Uint8Array | "synced" | null; absenceReason?: number | null; library?: string } = {}
 ): Uint8Array {
-  return putStream(root, "Presentation", `Default/${name}`, json, { versionVector, lastShared, absenceReason });
+  return putStream(root, "Presentation", `${library}/${name}`, json, { versionVector, lastShared, absenceReason });
 }
 
 /** Store a configuration document -- `Groups`, `Macros` -- as ProPresenter keeps one: no path of its own. Returns its id. */
@@ -254,6 +256,80 @@ export function putConfiguration(root: string, kind: "Groups" | "Macros", json: 
 /** Store a theme as `Themes/<name>/Theme`, as ProPresenter keeps one. Returns its id. */
 export function putTheme(root: string, name: string, json: Json): Uint8Array {
   return putStream(root, "Theme", `${name}/Theme`, json, { lastShared: null, absenceReason: 2 });
+}
+
+/** Store the presentation playlists, as ProPresenter keeps them: no path of their own. Returns their id. */
+export function putPlaylistLibrary(root: string, json: Json, { lastShared = null as Uint8Array | "synced" | null } = {}): Uint8Array {
+  return putStream(root, "PlaylistLibrary", null, json, { lastShared, absenceReason: lastShared === null ? 2 : null });
+}
+
+/** Store the media bin, as ProPresenter keeps it: no path of its own. Returns its id. */
+export function putMediaBin(root: string, json: Json): Uint8Array {
+  return putStream(root, "PlaylistMedia", null, json, { lastShared: null, absenceReason: 2 });
+}
+
+/** Change the stored media bin as ProPresenter does, outside the write path: its row's snapshot, hash and version vector replaced by `json`'s. */
+export function replaceMediaBin(root: string, json: Json): void {
+  const { snapshot, vv } = snapshotOf(json);
+  const db = new sqlite!.DatabaseSync(storeOf(root));
+  db.prepare("UPDATE workspace_streams SET snapshot = ?, version_vector = ?, sha256 = ?, byte_count = ? WHERE kind = 'PlaylistMedia'").run(snapshot, vv, sha(snapshot), snapshot.length);
+  db.close();
+}
+
+/** Put another presentation in a stored one's row, as ProPresenter would were it replaced at its path: the same document, by id, holding `json`. */
+export function replacePresentation(root: string, corePath: string, json: Json): void {
+  const { snapshot, vv } = snapshotOf(json);
+  const db = new sqlite!.DatabaseSync(storeOf(root));
+  db.prepare("UPDATE workspace_streams SET snapshot = ?, version_vector = ?, sha256 = ?, byte_count = ? WHERE kind = 'Presentation' AND core_path = ?").run(
+    snapshot,
+    vv,
+    sha(snapshot),
+    snapshot.length,
+    corePath
+  );
+  db.close();
+}
+
+/** The media bin entry `mediaBin()` holds, by uuid, and the file it plays. */
+export const DAWN = {
+  uuid: "EEEEEEEE-0000-4000-8000-000000000001",
+  cue: "EEEEEEEE-0000-4000-8000-000000000002",
+  action: "EEEEEEEE-0000-4000-8000-000000000003",
+  element: "EEEEEEEE-0000-4000-8000-000000000004",
+  url: "file:///Users/me/Movies/Dawn%2001.mov",
+};
+
+/** The one entry of a `mediaBin()`'s playlist, its map as the document holds it. */
+export const mediaEntryOf = (root: Json): Json => root.playlists[0].children[0].children[0].meta;
+
+/**
+ * A media bin as a ProPresenter 22 `PlaylistMedia` snapshot holds one: a
+ * playlist "Backgrounds" with one video, its file where ProPresenter 22 keeps
+ * it, under `source`, beside a `provider`, which the conversion to the old
+ * message drops; `name` the entry's, and its cue's and action's uuids as
+ * given, an action's none where `null`, and its file `url`.
+ */
+export function mediaBin(name = "Dawn 01", { cue = DAWN.cue, action = DAWN.action as string | null, url = DAWN.url } = {}): Json {
+  const node = (id: string, parent: string | null, meta: Json, children: Json[] = []) => ({ id, parent, index: 0, fractional_index: "80", meta, children });
+  const element = {
+    uuid: DAWN.element,
+    // Names the file in ProPresenter 22's media store, as every entry holding it does: a copy names it too.
+    asset_id: "EEEEEEEE-0000-5000-8000-000000000005",
+    TypeProperties: { __tag: "video", video: { source: { SourceType: { __tag: "file", file: { url: { absolute_string: url } } } }, frame_rate: 29.97 } },
+    provider: { name: "ProContent", identifier: "dawn-01" },
+  };
+  // A label colour no 32-bit float holds exactly, as a Loro double holds it.
+  const act = { ...(action !== null && { uuid: action }), name, type: 2, label: { text: "Dawn", color: { red: 0.2, green: 0.4, blue: 0.6, alpha: 1 } }, ActionTypeData: { __tag: "media", media: { element } } };
+  const entry = { uuid: DAWN.uuid, name, Kind: { __tag: "item", item: { ItemType: { __tag: "cue", cue: { uuid: cue, name, actions: [act] } } } } };
+  return {
+    type: 2,
+    playlists: [
+      node("1@9", null, { uuid: "EEEEEEEE-0000-4000-8000-000000000010", name: "", Kind: { __tag: "group", group: {} } }, [
+        node("2@9", "1@9", { uuid: "EEEEEEEE-0000-4000-8000-000000000011", name: "Backgrounds", Kind: { __tag: "playlist", playlist: {} } }, [node("3@9", "2@9", entry)]),
+      ]),
+    ],
+    live_video_playlist_nodes: [],
+  };
 }
 
 function putStream(

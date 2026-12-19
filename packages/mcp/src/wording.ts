@@ -3,7 +3,7 @@ import { detectLanguage, type Lang } from "@presenter-garage/core/i18n/core";
 import { editSlides, isLine } from "@presenter-garage/core/lib/edit";
 import { changesPath, wordsFor, type Destination } from "@presenter-garage/core/lib/change-words";
 import type { ChangeOnSlides, LineChange } from "@presenter-garage/core/lib/change-view";
-import { plannedChange, type PlannedFile } from "@presenter-garage/node/edits";
+import { plannedChange, type Plan, type PlannedFile } from "@presenter-garage/node/edits";
 import { inRoot } from "@presenter-garage/node/operations/lean";
 
 /**
@@ -32,6 +32,30 @@ export function shownChanges(file: PlannedFile): ChangeOnSlides[] {
     };
     return { change: line, slides: [edit.slideIndex] };
   });
+}
+
+/**
+ * Every document a plan writes, as a write's destination and warnings see
+ * them: its presentations, and its playlist document as one more, with no
+ * edits of its own here (its changes are said by `playlistWords()`).
+ */
+export const writtenFiles = (plan: Pick<Plan, "files" | "playlists">): PlannedFile[] => [
+  ...plan.files,
+  ...(plan.playlists
+    ? [{ path: plan.playlists.path, name: "Playlists", sha256: plan.playlists.sha256, ...(plan.playlists.database && { database: plan.playlists.database }), edits: [] }]
+    : []),
+];
+
+/** What a plan's changes come to, in the reader's words: in its presentations, and to the playlists. */
+export function changesAsked(plan: Pick<Plan, "files" | "playlists">, lang: Lang): string {
+  const words = wordsFor(lang);
+  const p = words.t.playlistChange;
+  const fileChanges = plan.files.reduce((sum, f) => sum + f.edits.length, 0);
+  const playlistChanges = plan.playlists?.changes.length ?? 0;
+  const inFiles = words.changesIn(fileChanges, plan.files.length);
+  const toPlaylists = words.plural(p.playlistChanges, playlistChanges);
+  if (playlistChanges === 0) return inFiles;
+  return fileChanges === 0 ? toPlaylists : words.f(p.withPlaylists, { changes: inFiles, playlists: toPlaylists });
 }
 
 /** Whether anything in these files is in a Cloud workspace, and in a database at all: what a person is told before a write. */
@@ -150,15 +174,21 @@ export function destinations(files: readonly PlannedFile[], made: PlannedIn, { p
 /**
  * What a person is told before anything in these files is written, in
  * `lang`: what it goes into, a Cloud workspace's warning, and to close
- * ProPresenter, or to quit it where a presentation is renamed or moved. The warning without its opening sentence, which says only
+ * ProPresenter, or to quit it where a presentation is renamed or moved, or the
+ * playlists changed (`playlists`). The warning without its opening sentence, which says only
  * that the workspace is a Cloud one: the heading before it, "Writing to …
  * (Cloud workspace)", already has.
  */
-export function beforeWriting(files: readonly PlannedFile[], made: PlannedIn, lang: Lang = "en"): { to: string; cloud: string; closed: string } {
+export function beforeWriting(
+  files: readonly PlannedFile[],
+  made: PlannedIn,
+  lang: Lang = "en",
+  playlists = false
+): { to: string; cloud: string; closed: string } {
   const words = wordsFor(lang);
   const { cloud, database } = writingTo(files);
   const paths = files.some((file) => file.edits.some(({ edit }) => changesPath(edit.kind)));
-  const { closed } = words.beforeWriting({ cloud, database, paths });
+  const { closed } = words.beforeWriting({ cloud, database, paths, playlists });
   // A sentence each, in a message of sentences.
   const to = destinations(files, made).map((d) => `${words.writingTo(d)}. `).join("");
   return { to, cloud: cloud ? `${words.t.tools.presentations.cloudWrite} ` : "", closed };

@@ -34,7 +34,19 @@ export interface ValueEdit {
   /** From the document's `root` to the map. */
   path: LoroKey[];
   key: string;
-  value: string | number | boolean | null | Rgba;
+  value: string | number | boolean | null | Rgba | Record<string, unknown>;
+  /**
+   * The value is null where the document held one, as ProPresenter keeps
+   * that field when it holds nothing: the one null a value may set over
+   * another (`keepsKind()` refuses any other).
+   */
+  clears?: true;
+  /**
+   * Every number in the value is a double, as its field is: a colour's
+   * channels. Said where the document may hold nothing to take the kind
+   * from, as a group with no colour holds null.
+   */
+  doubles?: true;
 }
 
 export const CHANNELS = ["red", "green", "blue", "alpha"] as const;
@@ -55,10 +67,13 @@ export const CHANNELS = ["red", "green", "blue", "alpha"] as const;
  * guard 4 reads the kinds back there too (`checkCopies()`).
  */
 export type StructureOp =
-  /** Put tree node `node` in node `parent`'s children, before node `before` or after the last. */
-  | { op: "moveNode"; node: string; parent: string; before?: string }
+  /**
+   * Put tree node `node` in node `parent`'s children, before node `before` or after the last. In the tree at `tree`, from
+   * the document's `root`: a presentation's groups and slides (`cue_group_placements`) when unset, or the playlists.
+   */
+  | { op: "moveNode"; node: string; parent: string; before?: string; tree?: string }
   /** Take a node out of the tree; only ever one with no children. */
-  | { op: "deleteNode"; node: string }
+  | { op: "deleteNode"; node: string; tree?: string }
   | { op: "deleteEntry"; path: LoroKey[]; key: string }
   /**
    * Take every item naming `uuid` out of the list under `key` in the map at
@@ -85,9 +100,10 @@ export type StructureOp =
    * A copy of tree node `node`'s map, renamed as `copyMap` renames, as a new
    * node among node `parent`'s children: before node `before`, after node
    * `after`, or after the last. Its id is Loro's to give; `newNodeId()` is
-   * what it is compared as.
+   * what it is compared as. `sets` are made in the copy as `copyMap`'s are: a playlist's new entry, copied from one of
+   * the same kind, made to hold what it plays.
    */
-  | { op: "copyNode"; node: string; parent: string; before?: string; after?: string; renames: [string, string][] }
+  | { op: "copyNode"; node: string; parent: string; before?: string; after?: string; renames: [string, string][]; tree?: string; sets?: CopySet[] }
   /**
    * Take every item out of the list under `key` in the map at `path`, a
    * container holding `count` items: a slide's elements, before a style's
@@ -102,7 +118,17 @@ export type StructureOp =
    * as a copy's are: a style's elements are put in so, from the document
    * the style is read from.
    */
-  | { op: "put"; path: LoroKey[]; key: string | number; node: TypedNode };
+  | { op: "put"; path: LoroKey[]; key: string | number; node: TypedNode }
+  /**
+   * A new tree node among node `parent`'s children, before node `before` or
+   * after the last, holding `node` with every string naming an old uuid of
+   * `renames` naming the new one: a map read from another document of the
+   * same workspace (a media bin's entry, put in a playlist), put in as a
+   * `put` is, every number of the kind the node says, then `sets` made in it
+   * as a copy's are. Only ever in a playlist tree, which `checkPlaylistDocument()`
+   * reads back, never a presentation's, so `applyOps()` has no case for it.
+   */
+  | { op: "putNode"; tree?: string; parent: string; before?: string; node: TypedNode; renames: [string, string][]; sets?: CopySet[] };
 
 /** How a double is held where it has to be told from an integer: `{ [DOUBLE]: n }`. A key ProPresenter never writes. */
 export const DOUBLE = "\u0000double";
@@ -121,6 +147,71 @@ export interface TypedNode {
 }
 
 const isDouble = (v: unknown): v is Record<string, number> => isObject(v) && Object.keys(v).length === 1 && typeof v[DOUBLE] === "number";
+
+/** What kind of plain value a document holds: a number told integer or double, as `readKinds()` marks them. */
+const valueKind = (v: Json): string =>
+  isDouble(v) ? "double" : typeof v === "number" ? (Number.isInteger(v) ? "integer" : "double") : v === null || v === undefined ? "none" : Array.isArray(v) ? "list" : ArrayBuffer.isView(v) ? "bytes" : typeof v;
+
+/**
+ * Whether `value`, set over `was`, keeps the kind of value it held: a number
+ * the same kind of number, a string a string, a boolean a boolean, never
+ * null, and an object every key it held, each kept so. Anything may be set
+ * where nothing was. ProPresenter 22 holds every number and boolean it
+ * writes as one, never as null, and a colour with all four of its parts; a
+ * set that made a double an integer or null, or left a part out, would read
+ * back through the conversion as the same message while ProPresenter reads
+ * a value it does not expect.
+ */
+export function keepsKind(was: Json, value: Json): boolean {
+  const kind = valueKind(was);
+  if (kind === "none") return true;
+  if (kind === "object" && valueKind(value) === "object") return Object.keys(was).every((k) => k in value && keepsKind(was[k], value[k]));
+  return kind === valueKind(value);
+}
+
+/**
+ * Whether `value`, set over `was`, holds a whole number where `was` holds nothing to take its kind
+ * from: one only the field's kind, declared by the edit (`ValueEdit.doubles`), can say.
+ */
+export function kindUnknown(was: Json, value: Json): boolean {
+  if (valueKind(was) === "none") return holdsWholeNumber(value);
+  if (valueKind(was) === "object" && valueKind(value) === "object") return Object.keys(value).some((k) => kindUnknown(was[k], value[k]));
+  return false;
+}
+
+const holdsWholeNumber = (v: Json): boolean =>
+  isDouble(v) ? Number.isInteger(v[DOUBLE]) : typeof v === "number" ? Number.isInteger(v) : Array.isArray(v) ? v.some(holdsWholeNumber) : isObject(v) ? Object.values(v).some(holdsWholeNumber) : false;
+
+/** A value to set over `was`, every number of the kind `was` holds it where it holds one: a double marked, whole or not. */
+export function kindsLike(was: Json, value: Json): Json {
+  if (typeof value === "number" && ((isObject(was) && DOUBLE in was) || (typeof was === "number" && !Number.isInteger(was)))) return { [DOUBLE]: value };
+  if (isObject(value) && !(DOUBLE in value) && isObject(was) && !(DOUBLE in was)) {
+    // Every key the document held kept, the default of its kind where the plan leaves it out: a colour with all four parts.
+    const keys = new Set([...Object.keys(was), ...Object.keys(value)]);
+    return Object.fromEntries([...keys].map((k) => [k, k in value ? kindsLike(was[k], value[k]) : defaultLike(was[k])]));
+  }
+  return value;
+}
+
+/** The default of a field the document holds `was` in, of the same kind: 0 for a number, false for a boolean, null otherwise. */
+export const defaultLike = (was: Json): Json => (typeof unmarked(was) === "number" ? kindsLike(was, 0) : typeof was === "boolean" ? false : null);
+
+/**
+ * Whether every value `sets` set in `copy` keeps the kind of the value at the
+ * same place in `original`, as `keepsKind()` says: the copy read back
+ * against its original, not against the plan.
+ */
+export function setsKeepKinds(original: TypedNode, copy: TypedNode, sets: readonly { path: LoroKey[]; key: string }[]): boolean {
+  const at = (node: TypedNode | undefined, steps: LoroKey[]): TypedNode | undefined => {
+    for (const step of steps) node = node?.type === "Map" ? (node.value as Record<string, TypedNode>)[String(step)] : node?.type === "List" || node?.type === "MovableList" ? (node.value as TypedNode[])[Number(step)] : undefined;
+    return node;
+  };
+  return sets.every(({ path, key }) => {
+    const was = at(original, [...path, key]);
+    const now = at(copy, [...path, key]);
+    return was?.type !== "Value" || (now?.type === "Value" && keepsKind(was.value, now.value));
+  });
+}
 
 /** A value with its doubles unmarked, as JavaScript gives Loro one. */
 export const unmarked = (v: Json): Json =>
@@ -143,7 +234,7 @@ export interface CopySet {
   path: LoroKey[];
   key: string;
   /** A plain value; a new slide's RTF is bytes, and its ranges plain objects as ProPresenter keeps them. */
-  value: string | boolean | null | Uint8Array | Record<string, unknown>;
+  value: string | number | boolean | null | Uint8Array | Record<string, unknown>;
 }
 
 /** A copy of a value, every string in it that names an old uuid of `renames` naming its new one, in the old one's case. */
@@ -268,14 +359,15 @@ export function treePlace(root: Json, place: SlidePlace, copy = false): { parent
  * when the map is not there or holds something else, a container above all.
  */
 export function valueSetter(root: Json, edits: ValueEdit[]) {
-  return (path: LoroKey[], key: string, was: unknown, value: ValueEdit["value"]): void => {
+  /** `clears`: a null `value` is how ProPresenter keeps the field holding nothing, the one null set over a value (`ValueEdit.clears`). */
+  return (path: LoroKey[], key: string, was: unknown, value: ValueEdit["value"], clears = false): void => {
     const map = valueAt(root, path);
     if (!isObject(map)) throw new FixError("documentShape");
     const now = map[key];
     const empty = (v: unknown) => v === null || v === undefined || v === "";
     const holds = now === was || (was === undefined && empty(now)) || (was === "" && now === undefined);
     if (!holds || isObject(now) || Array.isArray(now)) throw new FixError("documentShape");
-    if (now !== value && !(empty(now) && empty(value))) edits.push({ path, key, value });
+    if (now !== value && !(empty(now) && empty(value))) edits.push(clears && value === null ? { path, key, value, clears: true } : { path, key, value });
   };
 }
 

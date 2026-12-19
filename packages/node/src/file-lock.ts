@@ -1,0 +1,296 @@
+import { randomBytes } from "node:crypto";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { appDataUnder } from "./backup-dir";
+import { sha256 } from "./hash";
+import { UserError } from "./workspace";
+
+/**
+ * One file replaced by one Presenter Garage process at a time, of this
+ * user, on this machine.
+ *
+ * Two servers applying two reviews can each replace the same file -- every
+ * playlist change rewrites `Playlists/Library` whole -- and each checks the
+ * file is still as planned just before its rename. Both pass, and the later
+ * rename replaces the first after the first has read its write back and
+ * said it was written: an approved change lost without a word. A lock every
+ * process takes, from that last check through the read-back, closes it.
+ *
+ * Kept outside the workspace, never in ProPresenter's folders: one file per
+ * real path in the app's own `Locks` folder, named by the path's SHA-256,
+ * holding the pid and time of the process that took it. That folder is
+ * found from the user's home as the system's user database records it
+ * (`os.userInfo()`), never from `TMPDIR`, `HOME`, `APPDATA` or
+ * `XDG_DATA_HOME`: a lock keeps two processes apart only if both find the
+ * same folder, and two servers started from two shells, an editor and a
+ * terminal say, can each have their own environment. So no environment
+ * variable may move it. A folder that is not this user's own is refused
+ * rather than used, and a run checks it can lock there before it backs
+ * anything up (`checkLockFolder()`).
+ *
+ * - **Taken atomically.** The holder's pid and time are written to a file of
+ *   its own first, which is then hard-linked to the lock's name: a link fails
+ *   if the name is taken, so a lock is taken by one process at most, and is
+ *   never seen half written.
+ * - **A dead holder's lock is taken over.** A holder is dead when no process
+ *   has its pid (`process.kill(pid, 0)` fails with `ESRCH`), or it is this
+ *   process and holds no such lock now (one a failed release left); one that cannot
+ *   be told dead -- alive, another user's, or a pid reused since -- is taken
+ *   as alive, and the file is left as it is. A dead lock is removed only
+ *   while holding a second lock, the lock's `.breaking` file taken the same
+ *   way, and only once the lock, read again under it, is still the same
+ *   file (by inode) holding the same pid and time: nothing else ever removes
+ *   a lock but its holder, so two processes can never both take one. A
+ *   process that dies holding `.breaking`, for the instant it holds it,
+ *   leaves the file locked for good rather than risk that, said with the
+ *   file to delete; one this process left, its removal failing, it takes
+ *   away itself at its next takeover.
+ * - **One key a file.** A lock is named by the file's real path, or, for a
+ *   file not there yet, its folder's and its name (`lockKey()`): so a file
+ *   not there yet is locked all the same, and a file or folder reached
+ *   through a link is one key with the file it leads to.
+ * - **Never waited for.** A lock another holds refuses the file (`locked`).
+ * - **Always taken in one order: a library's playlists before a song.** A
+ *   rename or move holds the playlists of the song's library
+ *   (`Playlists/Library`) from its check that no playlist plays the song
+ *   until every path change of the run has settled, and takes each song's
+ *   own lock inside that; a playlist write takes only the playlists' lock,
+ *   and checks its songs again inside it. So a song cannot change its path
+ *   between a playlist write's check and its rename, nor a playlist come to
+ *   play a song between a rename's check and its writing. Never the
+ *   reverse: no lock is taken while a song's is held.
+ */
+
+/** The lock folder, made if need be; throws unless it is a folder of this user's own, not a link. */
+async function ownFolder(): Promise<string> {
+  const folder = lockFolder();
+  await fs.mkdir(folder, { recursive: true, mode: 0o700 });
+  // Another user's folder could hold a lock planted to keep every file locked: refused, as a lock that cannot be taken.
+  const stat = await fs.lstat(folder);
+  if (!stat.isDirectory() || (process.getuid && stat.uid !== process.getuid())) throw new Error(`${folder} is not a folder of this user's`);
+  return folder;
+}
+
+/**
+ * Whether a run can lock the files it replaces, checked once before
+ * anything is backed up: the lock folder made, this user's own folder, and
+ * a hard link made in it and taken away again. A run that could not lock
+ * would back everything up and then write nothing; this refuses it first,
+ * naming the folder. Never a way round the lock.
+ */
+export async function checkLockFolder(): Promise<void> {
+  const folder = lockFolder();
+  const probe = path.join(folder, `probe.${process.pid}.${randomBytes(6).toString("hex")}`);
+  try {
+    await ownFolder();
+    await fs.writeFile(probe, "", { mode: 0o600, flag: "wx" });
+    await fs.link(probe, `${probe}.link`);
+  } catch (e) {
+    throw new UserError(
+      `Nothing was written, and no backup made: the files a run replaces are locked against any other Presenter Garage write, in ${folder}, ` +
+        `and no lock can be made there (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}). ` +
+        "It must be a folder of this user's own, on a disk that takes hard links: put that right, and apply again."
+    );
+  } finally {
+    await fs.rm(`${probe}.link`, { force: true }).catch(() => undefined);
+    await fs.rm(probe, { force: true }).catch(() => undefined);
+  }
+}
+
+/** Who holds a file's lock, as the lock says. */
+export interface LockHolder {
+  pid: number;
+  at: string;
+}
+
+export type FileLock = { release: () => Promise<void> } | { heldBy: LockHolder | undefined; detail: string };
+
+/** Where every Presenter Garage process of this user keeps its file locks, whatever its environment. */
+export const lockFolder = () => appDataUnder(os.userInfo().homedir, "Locks");
+
+/**
+ * The path a file is locked by: its own real path, so a file reached
+ * through a link is locked as the file it leads to, whichever way it is
+ * named. A file not there yet is its folder's real path and its name, a
+ * folder not there yet taken from the nearest one above that is, so a
+ * missing `Playlists/Library` is locked as it will be once made.
+ */
+export async function lockKey(file: string): Promise<string> {
+  try {
+    return await fs.realpath(file);
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code !== "ENOENT" && code !== "ENOTDIR") throw e;
+  }
+  const rest = [path.basename(file)];
+  let folder = path.dirname(path.resolve(file));
+  for (;;) {
+    try {
+      return path.join(await fs.realpath(folder), ...rest);
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code !== "ENOENT" && code !== "ENOTDIR") throw e;
+      const up = path.dirname(folder);
+      if (up === folder) return path.resolve(file);
+      rest.unshift(path.basename(folder));
+      folder = up;
+    }
+  }
+}
+
+const lockPath = async (file: string) => path.join(lockFolder(), `${sha256(new TextEncoder().encode(await lockKey(file)))}.lock`);
+
+/** Whether `pid` is a process this machine still runs, or might: only `ESRCH` says it is not. */
+export function alive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return true;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code !== "ESRCH";
+  }
+}
+
+/**
+ * The locks this process holds, or is taking, by name, each with how many
+ * times. A lock under this process's own pid that is none of them was left
+ * behind by a release that failed: its holder is as gone as a dead one, or
+ * a long-running server would keep that file locked against itself until it
+ * ended.
+ */
+const heldHere = new Map<string, number>();
+const enter = (name: string) => heldHere.set(name, (heldHere.get(name) ?? 0) + 1);
+function leave(name: string): void {
+  const n = (heldHere.get(name) ?? 0) - 1;
+  if (n > 0) heldHere.set(name, n);
+  else heldHere.delete(name);
+}
+
+/** Whether a lock's holder is gone: no process has its pid, or it is this process, holding no such lock now. */
+const gone = (holder: LockHolder, name: string) => (holder.pid === process.pid ? !heldHere.has(name) : !alive(holder.pid));
+
+/**
+ * Link a new file holding this process's pid and time to `name`, or say it
+ * is taken. Held, it is this process's until `leave()`: counted once here,
+ * and that count undone here on every way the link is not made, so only the
+ * holder's `leave()` ever undoes one.
+ */
+async function linkOwn(name: string): Promise<{ ino: bigint } | "taken"> {
+  const own = `${name}.${process.pid}.${randomBytes(6).toString("hex")}`;
+  try {
+    await fs.writeFile(own, `${process.pid} ${new Date().toISOString()}\n`, { mode: 0o600, flag: "wx" });
+    // Read before the link, the lock's own inode once linked: nothing after the link can fail.
+    const { ino } = await fs.stat(own, { bigint: true });
+    // Counted before the link, so this process never takes the lock it is taking for one left behind.
+    enter(name);
+    try {
+      await fs.link(own, name);
+    } catch (e) {
+      leave(name);
+      if ((e as NodeJS.ErrnoException).code === "EEXIST") return "taken";
+      throw e;
+    }
+    return { ino };
+  } finally {
+    // Best effort: a stray file of its own locks nothing, and a lock taken must come back, or nothing would release it.
+    await fs.rm(own, { force: true }).catch(() => undefined);
+  }
+}
+
+/** A lock's holder and inode, as read now; undefined when it is gone. */
+async function readLock(name: string): Promise<{ holder: LockHolder; text: string; ino: bigint } | undefined> {
+  let handle;
+  try {
+    handle = await fs.open(name, "r");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw e;
+  }
+  try {
+    const { ino } = await handle.stat({ bigint: true });
+    const text = await handle.readFile("utf8");
+    const [pid, at] = text.trim().split(/\s+/);
+    return { holder: { pid: Number.parseInt(pid ?? "", 10), at: at ?? "" }, text, ino };
+  } finally {
+    await handle.close();
+  }
+}
+
+/** Unlink `name` only while it is still the file `ino`: what the holder does on release. */
+async function unlinkIf(name: string, ino: bigint): Promise<void> {
+  const now = await fs.stat(name, { bigint: true }).catch(() => undefined);
+  if (now?.ino === ino) await fs.rm(name, { force: true });
+}
+
+const said = (holder: LockHolder) =>
+  `another Presenter Garage write holds it, process ${Number.isInteger(holder.pid) && holder.pid > 0 ? holder.pid : "unknown"} since ${holder.at || "an unknown time"}`;
+
+/**
+ * Take `file`'s lock (`lockKey()`), or say who holds it. A lock whose holder
+ * is dead is taken over, as the module says; any other is left held.
+ */
+export async function lockFile(file: string): Promise<FileLock> {
+  await ownFolder();
+  const name = await lockPath(file);
+  // Twice at most: once as it is, and once more after a dead holder's lock is taken away.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const taken = await linkOwn(name);
+    if (taken !== "taken") {
+      let released = false;
+      return {
+        release: async () => {
+          // Once: a second call would undo the count of whoever holds the lock next in this process.
+          if (released) return;
+          released = true;
+          // No longer this process's, even if the file will not go: then it is taken over as left behind.
+          leave(name);
+          await unlinkIf(name, taken.ino);
+        },
+      };
+    }
+    const seen = await readLock(name);
+    if (!seen) continue;
+    if (!gone(seen.holder, name)) return { heldBy: seen.holder, detail: said(seen.holder) };
+    const broken = await breakDead(name, seen);
+    if (broken !== true) return broken;
+  }
+  const seen = await readLock(name);
+  return { heldBy: seen?.holder, detail: seen ? said(seen.holder) : "another Presenter Garage write took it at the same moment" };
+}
+
+/**
+ * Remove `name`, a lock whose holder `seen` is dead, while holding its
+ * `.breaking` lock, and only if it is still that same file holding the same
+ * words. True once it is gone (by this or another process), else why the
+ * file stays locked.
+ */
+async function breakDead(name: string, seen: { holder: LockHolder; text: string; ino: bigint }): Promise<true | { heldBy: LockHolder; detail: string }> {
+  const guard = `${name}.breaking`;
+  let held = await linkOwn(guard);
+  if (held === "taken") {
+    // One of this process's own that a failed removal left: no one else holds it or ever removes it, so it goes, and once more.
+    const left = await readLock(guard);
+    if (left && left.holder.pid === process.pid && gone(left.holder, guard)) {
+      await unlinkIf(guard, left.ino).catch(() => undefined);
+      held = await linkOwn(guard);
+    }
+  }
+  if (held === "taken") {
+    const breaker = await readLock(guard);
+    if (breaker && gone(breaker.holder, guard)) {
+      return { heldBy: seen.holder, detail: `${said(seen.holder)}, and a takeover of its lock never finished: if no Presenter Garage is running, delete ${guard}` };
+    }
+    return { heldBy: seen.holder, detail: said(seen.holder) };
+  }
+  try {
+    const now = await readLock(name);
+    if (now && now.ino === seen.ino && now.text === seen.text) await fs.rm(name, { force: true });
+    else if (now) return { heldBy: now.holder, detail: said(now.holder) };
+    return true;
+  } finally {
+    leave(guard);
+    // Best effort: what the takeover found stands either way, and a guard of its own left here is taken away by its next one.
+    await unlinkIf(guard, held.ino).catch(() => undefined);
+  }
+}

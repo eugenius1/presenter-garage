@@ -58,11 +58,11 @@ export { DOUBLE, type TypedNode } from "@presenter-garage/core/lib/database-stru
 const isDouble = (v: unknown): v is Record<string, number> => isObject(v) && Object.keys(v).length === 1 && typeof v[DOUBLE] === "number";
 
 /** Whether a value holds a whole number, the one kind of number whose kind JavaScript cannot tell. */
-const holdsWhole = (v: unknown): boolean =>
+export const holdsWhole = (v: unknown): boolean =>
   typeof v === "number" ? Number.isInteger(v) : Array.isArray(v) ? v.some(holdsWhole) : isObject(v) ? Object.values(v).some(holdsWhole) : false;
 
 /** A value with every whole number in it marked a double. */
-const allDoubles = (v: Json): Json =>
+export const allDoubles = (v: Json): Json =>
   typeof v === "number" && Number.isInteger(v) ? { [DOUBLE]: v } : Array.isArray(v) ? v.map(allDoubles) : isObject(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, allDoubles(x)])) : v;
 
 export { unmarked };
@@ -145,6 +145,17 @@ function markKinds(doc: LoroDoc, positions: readonly Position[]): void {
 }
 
 /**
+ * The values at `key` of each map, every whole double in them marked, read
+ * one position apiece rather than the whole map. Throws
+ * `FixError("newContainer")` for one holding both kinds of number at once.
+ */
+export function readValues(doc: LoroDoc, at: readonly { map: LoroMap; key: string }[]): unknown[] {
+  const positions: Position[] = at.map(({ map, key }) => ({ cid: map.id, key, node: { type: "Value", value: map.get(key) } }));
+  markKinds(doc, positions.filter((p) => holdsWhole(p.node.value)));
+  return positions.map((p) => p.node.value);
+}
+
+/**
  * Containers of `doc` and everything in each, every whole double marked: all
  * read in one go, a whole document's fork apiece being the cost. Throws
  * `FixError("newContainer")` for what cannot be told or copied so: a value
@@ -183,10 +194,20 @@ function readKindsNow(doc: LoroDoc, containers: readonly Container[]): TypedNode
   return trees;
 }
 
-/** A typed node in one spelling, its containers' ids left out: two that read the same hold the same values, of the same kinds, in containers of the same kinds. */
+const NODE_TYPES = new Set(["Map", "List", "MovableList", "Value"]);
+
+/** Whether `holder` is a typed node, not a map's nodes by key (whose `type` would be a node) nor a value. */
+const isTypedNode = (holder: any): boolean => isObject(holder) && NODE_TYPES.has(holder.type as string) && "value" in holder;
+
+/**
+ * A typed node in one spelling, its containers' ids left out: two that read
+ * the same hold the same values, of the same kinds, in containers of the
+ * same kinds. Only a typed node's own `cid` is its container's id; a map's
+ * key named `cid` holds a node, and a value's is a value, both spelled.
+ */
 export function typedSpelling(node: TypedNode): string {
-  return JSON.stringify(node, (key, v) => {
-    if (key === "cid") return undefined;
+  return JSON.stringify(node, function (this: any, key, v) {
+    if (key === "cid" && isTypedNode(this)) return undefined;
     if (ArrayBuffer.isView(v)) return `bytes:${Buffer.from(v.buffer, v.byteOffset, v.byteLength).toString("hex")}`;
     if (typeof v === "number") return Number.isInteger(v) ? `int:${v}` : `double:${v}`;
     if (isDouble(v)) return `double:${Object.is(v[DOUBLE], -0) ? "-0" : v[DOUBLE]}`;

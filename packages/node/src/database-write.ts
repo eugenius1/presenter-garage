@@ -8,7 +8,11 @@ import { createI18n } from "@presenter-garage/core/i18n/core";
 import { FixError, type FixRefusal } from "@presenter-garage/core/lib/fixes";
 import type { Edit } from "@presenter-garage/core/lib/edit";
 import { encodePresentation } from "@presenter-garage/core/lib/presentation";
-import { presentationFromDatabase } from "@presenter-garage/core/lib/database";
+import { playlistDocumentFromDatabase, presentationFromDatabase } from "@presenter-garage/core/lib/database";
+import { encodeDocument } from "@presenter-garage/core/lib/decode";
+import type { PlaylistChange } from "@presenter-garage/core/lib/playlist-change";
+import { playlistModel } from "@presenter-garage/core/lib/playlist-model";
+import { stillSeen } from "@presenter-garage/core/lib/playlist-plan";
 import { AttributeRangeError } from "@presenter-garage/core/lib/ranges";
 import {
   coversVersion,
@@ -20,9 +24,11 @@ import {
   type DatabaseEdit,
 } from "@presenter-garage/core/lib/database-edit";
 import { checkEdited, COMMIT, editDocument } from "./loro-edit";
+import { checkPlaylistWrite, editPlaylists, mediaBinEntries, mediaWanted, rehearsePlaylists, type MediaBin, type PlaylistEdited } from "./playlist-loro";
+import { hashed, restoredSince, showFolderOf, songChange, type SongDocument } from "./playlist-write";
 import { UserError, LossyFile, UnsyncedDocument, DatabaseRefused } from "./paths";
 import { backupPath, errorDetail, runFolder, same, sha256, writeBackups, type WriteOutcome } from "./write";
-import { hex, isOwnPath, openDatabase, type StoredDocument, type Database } from "./database";
+import { documentIdAt, hex, isOwnPath, openDatabase, type StoredDocument, type Database } from "./database";
 import { checkWritableDatabase, unverified, VERIFIED_USER_VERSION } from "./database-check";
 import { historyOf, isEdit, NOT_EDITS } from "./database-history";
 
@@ -50,6 +56,9 @@ import { historyOf, isEdit, NOT_EDITS } from "./database-history";
  */
 
 const refusals = createI18n("en").t.tools.presentations.refusals;
+
+/** A playlist change's commit, as a slide edit's says whose it is. */
+const PLAYLIST_COMMIT = { ...COMMIT, message: "Presenter Garage: playlist edits" };
 
 export const PROPRESENTER_OPEN =
   "ProPresenter has this workspace open, so nothing in it was written: a change made under it is lost the next " +
@@ -172,8 +181,25 @@ export async function readForPlanning(
   database: Database,
   document: StoredDocument
 ): Promise<{ bytes: Uint8Array; sha256: string; root: unknown; snapshot: Uint8Array; cloud: boolean }> {
-  const { cloud } = await checkWritableDatabase(database);
   if (document.kind !== "Presentation") throw new UserError(`Not a presentation: ${document.path}`);
+  const read = await readRowForPlanning(database, document);
+  const { message } = presentationFromDatabase(read.root);
+  return { bytes: encodePresentation(message), ...read };
+}
+
+/**
+ * A document's row as a plan is made from it, of any kind the write path
+ * takes: its hash, its `root` and its snapshot, refused as the apply would
+ * refuse it -- a store not checked, a document that fails the gate, or a
+ * Cloud one Cloud has not confirmed.
+ */
+export async function readRowForPlanning(
+  database: Database,
+  document: StoredDocument,
+  /** A row only read, never written (the media bin a media entry is taken from): Cloud need not have confirmed it. */
+  { onlyRead = false } = {}
+): Promise<{ sha256: string; root: unknown; snapshot: Uint8Array; cloud: boolean }> {
+  const { cloud } = await checkWritableDatabase(database);
   if (!(await isOwnPath(database.store))) {
     throw new UserError(`Could not read ${database.store}: it is reached through a symlink`);
   }
@@ -201,7 +227,7 @@ export async function readForPlanning(
         "so it is not written to. Nothing was planned."
     );
   }
-  if (cloud) {
+  if (cloud && !onlyRead) {
     try {
       syncedWithCloud(row, version);
     } catch {
@@ -209,8 +235,7 @@ export async function readForPlanning(
       throw new UnsyncedDocument(`${document.path}: ${refusals.unsynced}.${what ? ` ${what}` : ""} Nothing was planned.`);
     }
   }
-  const { message } = presentationFromDatabase(root);
-  return { bytes: encodePresentation(message), sha256: hex(row.sha256), root, snapshot: row.snapshot, cloud };
+  return { sha256: hex(row.sha256), root, snapshot: row.snapshot, cloud };
 }
 
 /** Refuse a document store of a version this has not been checked against. */
@@ -275,6 +300,19 @@ export interface DatabaseReplacement {
   /** The edits chosen: lines of text, and structural changes, a group renamed, a macro swapped. */
   edits: Edit[];
   /**
+   * For the workspace's playlist library instead of a presentation: the
+   * playlist changes chosen, and what the person saw of each playlist they
+   * touch. Its row may have changed elsewhere since the plan; only those
+   * playlists must read as they were (docs/adr/0006-playlist-edits.md).
+   */
+  playlists?: {
+    changes: PlaylistChange[];
+    seen: Record<string, string>;
+    songs?: SongDocument[];
+    /** The workspace's `PlaylistMedia` document, by id, where a media entry is added: read, never written, so never backed up. */
+    media?: Uint8Array;
+  };
+  /**
    * Whether the plan read the workspace as a Cloud one, and so whether the
    * person was shown the Cloud warning. One that has become Cloud since, or
    * stopped being, is refused as `stale`: what they chose from is not what
@@ -284,7 +322,7 @@ export interface DatabaseReplacement {
 }
 
 /** How many changes a presentation has chosen, lines and structure together. */
-const chosen = (r: DatabaseReplacement) => r.edits.length;
+const chosen = (r: DatabaseReplacement) => r.edits.length + (r.playlists?.changes.length ?? 0);
 
 /**
  * Why a presentation in a database was not written, beyond the refusals the
@@ -317,7 +355,12 @@ interface Ready {
   row: Row;
   root: unknown;
   version: Map<string, number>;
-  edit: DatabaseEdit;
+  /** A presentation's edit; none for the playlist library, whose changes are made one after another (`editPlaylists()`). */
+  edit?: DatabaseEdit;
+  /** The playlist library's changes as made, for the read-back. */
+  made?: PlaylistEdited;
+  /** The media bin entries its media entries are put in from, read inside the lock. */
+  media?: MediaBin;
 }
 
 /** Why a presentation failed once the transaction had begun, which rolls back the run. */
@@ -434,7 +477,7 @@ export async function stageDatabaseEdits(
     for (const [index, replacement] of replacements.entries()) {
       if (chosen(replacement) === 0) continue;
       try {
-        ready.push(prepare(db, index, replacement, cloud));
+        ready.push(prepare(db, database.root, index, replacement, cloud));
       } catch (e) {
         Object.assign(outcomes[index], refusalOf(e));
       }
@@ -541,16 +584,60 @@ function refusalOf(e: unknown): Pick<DatabaseOutcome, "reason" | "detail"> {
  * document passes the gate, Cloud has confirmed it if it is Cloud's, and it
  * takes the edit.
  */
-function prepare(db: Sqlite, index: number, replacement: DatabaseReplacement, cloud: boolean): Ready {
+function prepare(db: Sqlite, workspace: string, index: number, replacement: DatabaseReplacement, cloud: boolean): Ready {
   const row = db.prepare(SELECT_ROW).get(replacement.documentId) as Row | undefined;
-  if (!row?.snapshot || row.kind !== "Presentation" || Number(row.availability) !== 0) throw new FixError("stale");
-  if (hex(row.sha256) !== replacement.sha256) throw new FixError("stale");
+  const kind = replacement.playlists ? "PlaylistLibrary" : "Presentation";
+  if (!row?.snapshot || row.kind !== kind || Number(row.availability) !== 0) throw new FixError("stale");
+  // The playlist library may have changed elsewhere: only the playlists its changes touch are held to the plan, below.
+  if (!replacement.playlists && hex(row.sha256) !== replacement.sha256) throw new FixError("stale");
   if (replacement.cloud !== cloud) throw new FixError("stale");
   const { root, version } = gate(row);
   // Inside the lock, on the row about to be replaced: ProPresenter may have run since the plan.
   if (cloud) syncedWithCloud(row, version);
+  if (replacement.playlists) {
+    const { changes, seen } = replacement.playlists;
+    if (!stillSeen(playlistModel(playlistDocumentFromDatabase(root).message), changes, seen, hashed)) throw new FixError("stale");
+    const idAt = documentIdAt(db, workspace);
+    // Each song an entry is to play, as the store holds it now: gone, at another path, another presentation, or without the arrangement planned, the run is stale.
+    for (const song of replacement.playlists.songs ?? []) {
+      if (!song.id) throw new FixError("stale");
+      const found = db.prepare(SELECT_ROW).get(song.id) as Row | undefined;
+      if (!found?.snapshot || found.kind !== "Presentation" || Number(found.availability) !== 0) throw new FixError("stale");
+      // The entry plays it by path: renamed, or another document put in its place, that path no longer plays it.
+      const named = idAt(song.at);
+      if (!named || hex(named) !== hex(song.id)) throw new FixError("stale");
+      // The same presentation, not another put at its path with the same arrangements, still holding the one planned.
+      if (songChange(song, presentationFromDatabase(gate(found).root).message) !== undefined) throw new FixError("stale");
+    }
+    // An entry repointed from a missing song whose document is back, in the store as it is now, is stale too.
+    if (restoredSince(changes, workspace, showFolderOf(replacement), (file) => idAt(file) !== undefined) !== undefined) throw new FixError("stale");
+    const media = mediaBinOf(db, replacement.playlists);
+    rehearsePlaylists(row.snapshot, root, changes, media);
+    return { index, replacement, row, root, version, media };
+  }
   const edit = planDatabaseEdit(root, replacement.edits);
   return { index, replacement, row, root, version, edit };
+}
+
+/**
+ * The media bin entries a playlist library's media entries are put in from:
+ * the workspace's `PlaylistMedia` row, read inside the lock, gated as any
+ * row written is, never written itself. One gone, or no longer the media
+ * bin, makes the change `stale`; one the row no longer holds is left out,
+ * which makes its change `stale` too.
+ */
+function mediaBinOf(db: Sqlite, playlists: NonNullable<DatabaseReplacement["playlists"]>): MediaBin | undefined {
+  const wanted = mediaWanted(playlists.changes);
+  if (wanted.length === 0) return undefined;
+  const row = playlists.media && (db.prepare(SELECT_ROW).get(playlists.media) as Row | undefined);
+  if (!row?.snapshot || row.kind !== "PlaylistMedia" || Number(row.availability) !== 0) throw new FixError("stale");
+  // It passed at plan time: one that no longer does has changed since, and is no reason to call the playlists lossy.
+  try {
+    gate(row);
+  } catch {
+    throw new FixError("stale");
+  }
+  return mediaBinEntries(row.snapshot, wanted);
 }
 
 /**
@@ -565,10 +652,11 @@ function backupOf(copy: string, row: Row, root: unknown): { path: string; bytes:
       .map(([column, value]) => [column, ArrayBuffer.isView(value) ? hex(value) : value])
   );
   const bytes = (text: string) => new TextEncoder().encode(text);
+  const converted = row.kind === "PlaylistLibrary" ? encodeDocument(playlistDocumentFromDatabase(root).message) : encodePresentation(presentationFromDatabase(root).message);
   return [
     { path: `${copy}.loro`, bytes: row.snapshot },
     { path: `${copy}.row.json`, bytes: bytes(`${JSON.stringify(columns, (_k, v) => (typeof v === "bigint" ? String(v) : v), 2)}\n`) },
-    { path: copy, bytes: encodePresentation(presentationFromDatabase(root).message) },
+    { path: copy, bytes: converted },
   ];
 }
 
@@ -588,7 +676,8 @@ function checkSnapshot(item: Ready, snapshot: Uint8Array, peer: bigint): Uint8Ar
     doc.import(snapshot);
     const version = doc.version().toJSON();
     if (!onlyPeerAdded(item.version, version, String(peer))) throw new WriteFailed("verifyFailed", "version vector");
-    checkEdited(doc, item.root, item.edit, item.replacement.edits);
+    if (item.edit) checkEdited(doc, item.root, item.edit, item.replacement.edits);
+    else checkPlaylistWrite(doc, item.root, item.replacement.playlists!.changes, item.made!);
     return encodeVersionVector(version);
   } catch (e) {
     throw failure(e);
@@ -636,7 +725,8 @@ function writeOne(db: Sqlite, item: Ready, hooks: WriteHooks | undefined): Uint8
     doc.import(item.row.snapshot);
     doc.setPeerId(peer);
     // With a time and a message, as ProPresenter's own changes carry them.
-    editDocument(doc, item.edit, COMMIT);
+    if (item.edit) editDocument(doc, item.edit, COMMIT);
+    else item.made = editPlaylists(doc, item.replacement.playlists!.changes, PLAYLIST_COMMIT, item.media);
     snapshot = doc.export({ mode: "snapshot" });
   } catch (e) {
     throw failure(e);

@@ -2,9 +2,9 @@ import { showChanges } from "@presenter-garage/core/lib/change-view";
 import { visibleWhitespace } from "@presenter-garage/core/lib/whitespace";
 import { lineMarks } from "@presenter-garage/core/lib/word-diff";
 import { PAGE_CONTEXT_SLIDES, type PlannedFile } from "@presenter-garage/node/edits";
-import { needNewPlan, writtenIn, type Review } from "@presenter-garage/node/review";
+import { applyingNow, lockHolder, needNewPlan, planWrites, writtenIn, type Review } from "@presenter-garage/node/review";
 import type { ReviewData, ViewChange, ViewFile } from "@presenter-garage/core/lib/review-data";
-import { destinations, shownChanges, writingTo } from "./wording";
+import { destinations, shownChanges, writingTo, writtenFiles } from "./wording";
 
 /**
  * A review as its page draws it: every change, each among the slides around
@@ -46,14 +46,27 @@ export function reviewData(review: Review, { portable = false } = {}): ReviewDat
   const radius = review.plan.shown?.contextSlides ?? PAGE_CONTEXT_SLIDES;
   return {
     files: review.plan.files.map((file) => viewFile(file, radius)),
+    ...(review.plan.playlists && { playlists: { changes: review.plan.playlists.changes.map(({ view }) => view) } }),
     // Said on the page as in the form: where the client cannot ask, the page is all the person sees before a write.
-    writing: { to: destinations(review.plan.files, review, { portable }), ...writingTo(review.plan.files) },
+    writing: {
+      to: destinations(writtenFiles(review.plan), review, { portable }),
+      ...writingTo(writtenFiles(review.plan)),
+      ...(review.plan.playlists && { playlists: true }),
+    },
     choices: review.choices.changes,
     written: [...writtenIn(review)],
     needNewPlan: needNewPlan(review),
     runs: review.runs.map((run) => ({
       at: run.at,
+      ...(run.pending && pendingOf(review)),
       files: run.files.map(({ name, written, reason, detail }) => ({ name, written, reason, ...(!portable && detail && { detail }) })),
     })),
   };
+}
+
+/** A pending run as the page says it: under way here, in another server whose lock is there, or its outcome lost, and then what it may have written. */
+function pendingOf(review: Review): Pick<ReviewData["runs"][number], "pending" | "lock" | "writes"> {
+  if (applyingNow(review.folder)) return { pending: "running" };
+  const lock = lockHolder(review.folder);
+  return lock ? { pending: "elsewhere", lock } : { pending: "unsaved", writes: planWrites(review.plan) };
 }
