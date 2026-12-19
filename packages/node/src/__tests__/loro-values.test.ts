@@ -110,3 +110,31 @@ describe("a value whose field holds doubles", () => {
     expect(refusal(() => editDocument(groupDoc({}), edited([{ path: ["group"], key: "ratio", value: 0.5 }])))).toBeUndefined();
   });
 });
+
+describe("a colour the old write left with numbers of both kinds", () => {
+  it("is mended by a new colour, read back as four doubles, but never over a value of another shape", () => {
+    // Written through Loro's JavaScript API, as every colour was: its 1 an integer, its 0.5 a double.
+    const doc = groupDoc({ color: { red: 1, green: 0.5, blue: 0.25, alpha: 1 } });
+    expect(groupKinds(doc).color.value).toEqual({ red: 1, green: 0.5, blue: 0.25, alpha: 1 });
+    const values: ValueEdit[] = [{ path: ["group"], key: "color", value: { red: 1, green: 0, blue: 0, alpha: 1 }, doubles: true }];
+    editDocument(doc, edited(values));
+    expect(groupKinds(doc).color.value).toEqual({ red: d(1), green: d(0), blue: d(0), alpha: d(1) });
+    expect(refusal(() => checkValues(doc, values))).toBeUndefined();
+
+    // A key the colour held left out, or a string where a colour was: refused alike.
+    expect(refusal(() => editDocument(groupDoc({ color: { red: 1, green: 0.5, blue: 0.25, alpha: 1, extra: 1 } }), edited(values)))).toBe("documentShape");
+    expect(refusal(() => editDocument(groupDoc({ color: "red" }), edited(values)))).toBe("documentShape");
+  });
+});
+
+describe("an edit setting a number in a map it copies", () => {
+  it("is refused, since a copy reads its original before the number is set", () => {
+    const doc = groupDoc({ color: { red: 0.5, green: 0.25, blue: 0.75, alpha: 0.5 } });
+    const edit = {
+      boxes: [],
+      values: [{ path: ["group"], key: "color", value: { red: 1, green: 0.27, blue: 0, alpha: 1 }, doubles: true }],
+      ops: [{ op: "copyMap", from: ["group"], to: [], key: "copy", renames: [], sets: [] }],
+    } as unknown as DatabaseEdit;
+    expect(refusal(() => editDocument(doc, edit))).toBe("documentShape");
+  });
+});

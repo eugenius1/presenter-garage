@@ -117,8 +117,11 @@ export const addEntry: PlaylistKind<EntryAdd, Request> = {
       entry = plannedEntry(item, "presentation", source.song, arrangement);
     } else if ("header" in source) {
       checkName(source.header, request);
-      // A copy of a header the document holds, its colour and actions whole, as ProPresenter keeps them; a new one only where it holds none.
-      template = walkNodes(ctx.doc.root_node).flatMap(rawItems).find((item: any) => item?.header && item.uuid?.string);
+      // A copy of a header the document holds, its colour and actions whole, as ProPresenter keeps them, and none an earlier request
+      // changes or takes out; a new one only where it holds none, in a ProPresenter 7 library alone (a ProPresenter 22 one refuses it as `noTemplate`).
+      template = walkNodes(ctx.doc.root_node)
+        .flatMap(rawItems)
+        .find((item: any) => item?.header && item.uuid?.string && !ctx.changed.has(String(item.uuid.string).toUpperCase()));
       entry = plannedEntry(template ? headerLike(template, source.header) : headerEntry(source.header), "header");
     } else {
       let item;

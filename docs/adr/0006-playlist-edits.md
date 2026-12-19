@@ -154,18 +154,31 @@ locked, and so only while it is closed, as for presentations.
   its whole colour, never part of it, and its actions, under new uuids at
   every depth, as a media entry's; in ProPresenter 22 that very node is
   put in whole, as a media entry is, and must still hold what the plan
-  read. Only a document holding no header gets a new one, opaque black,
-  which ProPresenter 22 refuses as `noTemplate` anyway.
+  read. The template is never a header an earlier change of the plan
+  changes, moves or takes out; one a later change takes out leaves the
+  ProPresenter 22 write refused, failing closed. A new header, opaque
+  black, is made only in a ProPresenter 7 library holding none, written
+  through protobuf as floats; a ProPresenter 22 library holding none
+  refuses a header as `noTemplate`, so no colour is ever put in there
+  without a header's to copy.
 - **A value keeps its kind.** A value set over another keeps the kind of
   the one it replaces (`keepsKind()`): a number the same kind of number,
-  never null; a boolean a boolean; an object every key it held, the
-  default of its kind where the plan leaves one out. A value holding a
+  a string a string, never null but a group's colour taken away
+  (`clears`); a boolean a boolean; an object every key it held, a
+  template refused where the plan leaves one out. A value holding a
   whole number is written through Loro's JSON form, each number of the
   kind of the value it replaces (`kindsLike()`): the JavaScript API
   writes a whole double as an integer, which is how a group colour's 0
-  and 1 channels were written. The read-back compares each value set with
-  the value it replaced, in the document as it was before the edit, not
-  with the plan (`checkValues()`, `setsKeepKinds()`).
+  and 1 channels were written. Where the document held nothing to take a
+  kind from, the field's own kind is said (`ValueEdit.doubles`, a
+  colour's channels), and a whole number with no kind from either is
+  refused (`kindUnknown()`); a `doubles` field is written over whatever
+  kinds the old value held, so a colour the old write left integers is
+  mended, its shape alone compared. No edit sets a number in a map it
+  also copies, since a copy reads its original before the numbers are
+  set. The read-back compares each value set with the value it replaced,
+  in the document as it was before the edit, not with the plan
+  (`checkValues()`, `setsKeepKinds()`).
 - **A song entry only for a song in the workspace's libraries**, written as
   ProPresenter writes one: its path inside the ProPresenter folder and the
   absolute path, the folder worked out from where its playlists were found;

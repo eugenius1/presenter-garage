@@ -50,7 +50,7 @@ export type LoroEdit = Pick<DatabaseEdit, "boxes" | "values" | "ops">;
 /** The commit the write path makes, at plan time as when it writes. */
 export const COMMIT: CommitOptions = { message: "Presenter Garage: slide edits", timestamp: true };
 
-const isCopy = (op: StructureOp) => op.op === "copyMap" || op.op === "copyNode";
+const isCopy = (op: StructureOp): op is Extract<StructureOp, { op: "copyMap" | "copyNode" }> => op.op === "copyMap" || op.op === "copyNode";
 
 /** An op made through Loro's JSON form: one that writes numbers it did not read from the document it writes. */
 const throughJson = (op: StructureOp) => isCopy(op) || op.op === "put" || op.op === "putNode";
@@ -93,13 +93,35 @@ export function editDocument(doc: LoroDoc, edit: LoroEdit, commit: CommitOptions
 function withKindsKept(doc: LoroDoc, edit: LoroEdit): LoroEdit {
   const numeric = edit.values.filter(({ value }) => holdsWhole(value));
   if (numeric.length === 0) return edit;
-  const maps = numeric.map(({ path }) => containerAt(doc, path));
-  const at = maps.map((map, i) => (map instanceof LoroMap && !isContainer(track(map.get(numeric[i].key))) ? { map, key: numeric[i].key } : fail("documentShape")));
-  const was = readValues(doc, at);
+  // A copy reads its original before the puts are made, so would copy a value as it was before the edit set it: none copies one.
+  if (edit.ops.some((op) => isCopy(op) && numeric.some((v) => holds(copiedFrom(op), v.path)))) fail("documentShape");
+  const at = numeric.map(({ path, key }) => {
+    const map = containerAt(doc, path);
+    return map instanceof LoroMap && !isContainer(track(map.get(key))) ? { map, key } : fail("documentShape");
+  });
+  // A field the edit says holds doubles takes no kind from what was there, which the bug this mends may have left mixed: only its shape.
+  if (numeric.some((v, i) => v.doubles && !shapedLike(at[i].map.get(at[i].key), v.value))) fail("documentShape");
+  const kinded = numeric.flatMap((v, i) => (v.doubles ? [] : [i]));
+  const read = readValues(doc, kinded.map((i) => at[i]));
+  const was = (i: number) => read[kinded.indexOf(i)];
   // A whole number where the document holds nothing to take its kind from is written only where the edit says its field's kind.
-  if (numeric.some((v, i) => !v.doubles && kindUnknown(was[i], v.value))) fail("documentShape");
-  const puts = numeric.map((v, i): StructureOp => ({ op: "put", path: v.path, key: v.key, node: { type: "Value", value: v.doubles ? allDoubles(v.value) : kindsLike(was[i], v.value) } }));
+  if (kinded.some((i) => kindUnknown(was(i), numeric[i].value))) fail("documentShape");
+  const puts = numeric.map((v, i): StructureOp => ({ op: "put", path: v.path, key: v.key, node: { type: "Value", value: v.doubles ? allDoubles(v.value) : kindsLike(was(i), v.value) } }));
   return { ...edit, values: edit.values.filter((v) => !numeric.includes(v)), ops: [...puts, ...edit.ops] };
+}
+
+/** Where a copy's original is: a map's path, or a tree node's, as a value's path names it. */
+const copiedFrom = (op: Extract<StructureOp, { op: "copyMap" | "copyNode" }>): LoroKey[] =>
+  op.op === "copyMap" ? op.from : [op.tree ?? PLACEMENTS, { node: op.node }];
+
+/** Whether `path` is at or under `from`. */
+const holds = (from: readonly LoroKey[], path: readonly LoroKey[]): boolean =>
+  from.length <= path.length && from.every((key, i) => JSON.stringify(key) === JSON.stringify(path[i]));
+
+/** Whether a value a `doubles` field held may be set to `value`: nothing, or a map whose every key `value` keeps, whatever kinds its numbers are. */
+function shapedLike(held: unknown, value: unknown): boolean {
+  if (held === undefined || held === null) return true;
+  return isObject(held) && isObject(value) && Object.keys(held).every((k) => k in value);
 }
 
 /** What copies copy, and what they make, in an edit made through JSON. */
@@ -371,7 +393,9 @@ export function checkValues(doc: LoroDoc, values: readonly ValueEdit[]): void {
     const prior = was && containerAt(was, path);
     const held = prior instanceof LoroMap ? track(prior.get(key)) : undefined;
     if (isContainer(held)) throw new FixError("verifyFailed");
-    read.push({ at: { map, key }, prior: prior instanceof LoroMap && held !== undefined ? { map: prior, key } : undefined, doubles: doubles === true });
+    // A field holding doubles is read back as all doubles, whatever kinds the value it replaced held: only its shape is compared.
+    if (doubles && !shapedLike(held, value)) throw new FixError("verifyFailed");
+    read.push({ at: { map, key }, prior: !doubles && prior instanceof LoroMap && held !== undefined ? { map: prior, key } : undefined, doubles: doubles === true });
   }
   if (read.length === 0) return;
   try {

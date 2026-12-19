@@ -36,6 +36,8 @@ export interface PlaylistResolveContext {
   location?: ShowLocation;
   /** The entries, by uuid, whose song is gone. */
   missing: ReadonlySet<string>;
+  /** The entries, by uuid upper-cased, an earlier request changes, moves or takes out. */
+  changed: ReadonlySet<string>;
 }
 
 /** What a write learnt that the plan could not know: a ProPresenter 22 playlist copied from one of its own has that one's fields. */

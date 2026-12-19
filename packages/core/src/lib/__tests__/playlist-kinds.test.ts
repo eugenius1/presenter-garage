@@ -221,6 +221,16 @@ describe("a header added", () => {
     rawItems(rawNode(none, SUNDAY)).splice(0, 1);
     expect(planPlaylistChanges(none, [{ kind: "addEntry", playlist: "Later", source: { header: "Notes" } }], input())[0]).not.toHaveProperty("template");
   });
+
+  it("is never a copy of a header an earlier request takes out", () => {
+    const doc = decoded();
+    const header = rawItems(rawNode(doc, SUNDAY))[0] as any;
+    expect(header.header).toBeDefined();
+    const added = { kind: "addEntry", playlist: "Later", source: { header: "Notes" } } as const;
+    const removed = planPlaylistChanges(doc, [{ kind: "removeEntry", playlist: "Services / Sunday", at: 0, name: header.name }, added], input());
+    expect(removed[1]).not.toHaveProperty("template");
+    expect(planPlaylistChanges(doc, [added], input())[0]).toMatchObject({ template: header.uuid.string });
+  });
 });
 
 describe("the read-back's comparison of two playlist trees", () => {

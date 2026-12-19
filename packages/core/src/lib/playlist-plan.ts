@@ -90,6 +90,7 @@ export function planPlaylistChanges(doc: RawDoc, requests: readonly PlaylistRequ
     now,
     location: input.location,
     missing: input.missing,
+    changed,
     playlist: (ref, request) => findPlaylist(read, now, ref, request),
     entry(playlist, at, name, request) {
       const was = read.nodes.get(playlist.uuid);
