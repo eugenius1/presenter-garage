@@ -172,7 +172,7 @@ async function songsChanged(roots: readonly string[], planned: PlannedPlaylists,
  * written into it and checked (`applyPlaylistChanges()`), as a replacement
  * for the run to back up and write; or the outcome saying why not.
  * Refused if ProPresenter is running as the run starts, or when that cannot
- * be told; a file has no lock, so the person is told to keep it closed until
+ * be told; a file has no lock ProPresenter honours, so the person is told to keep it closed until
  * the run finishes.
  */
 export async function playlistReplacement(

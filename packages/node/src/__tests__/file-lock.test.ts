@@ -97,11 +97,27 @@ describe("lockFile", () => {
     await (lock as { release: () => Promise<void> }).release();
   });
 
+  it("takes over a lock of its own a failed release left behind, but never one it holds", async () => {
+    const file = song("Song.pro", "x");
+    const held = await lockFile(file);
+    expect(await lockFile(file)).toMatchObject({ heldBy: { pid: process.pid } });
+    // Its release fails to take the file away: the lock is no longer this process's, though its pid is.
+    const rm = vi.spyOn(fs.promises, "rm").mockRejectedValueOnce(Object.assign(new Error("EIO"), { code: "EIO" }));
+    await expect((held as { release: () => Promise<void> }).release()).rejects.toThrow("EIO");
+    rm.mockRestore();
+    expect(fs.readFileSync(lockOf(file), "utf8")).toMatch(new RegExp(`^${process.pid} `));
+    const again = await lockFile(file);
+    expect("release" in again).toBe(true);
+    await (again as { release: () => Promise<void> }).release();
+    expect(fs.existsSync(lockOf(file))).toBe(false);
+  });
+
   it("leaves a dead holder's lock while another takes it over, and says what to delete when that takeover died", async () => {
     const file = song("Song.pro", "x");
     const pid = deadPid();
     heldBy(file, pid);
-    fs.writeFileSync(`${lockOf(file)}.breaking`, `${process.pid} 2026-12-19T09:00:00.000Z\n`);
+    // Another live process taking it over: this test's parent, which is never this one.
+    fs.writeFileSync(`${lockOf(file)}.breaking`, `${process.ppid} 2026-12-19T09:00:00.000Z\n`);
     expect(await lockFile(file)).toMatchObject({ heldBy: { pid }, detail: expect.not.stringMatching(/delete/) });
     fs.writeFileSync(`${lockOf(file)}.breaking`, `${pid} 2026-12-19T09:00:00.000Z\n`);
     const stuck = await lockFile(file);

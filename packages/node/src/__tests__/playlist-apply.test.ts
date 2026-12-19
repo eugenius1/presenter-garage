@@ -182,7 +182,9 @@ describe("playlist changes in a folder of .pro files", () => {
   it("refuses as stale another presentation put at a song's path since the plan, its arrangements the same, but not the song itself", async () => {
     const dir = show();
     const song = path.join(dir, "Libraries", "Default", "Amazing Grace.pro");
-    const planned: any = decodePresentation(fs.readFileSync(song));
+    // A uuid with letters, so its case can differ.
+    const planned: any = { ...decodePresentation(fs.readFileSync(song)), uuid: { string: "ABCDEF01-0000-4000-8000-000000000003" } };
+    fs.writeFileSync(song, encodePresentation(planned));
     // Its own arrangement chosen, which any presentation at that path would have.
     const add = { add: [{ playlist: "Later", song: "Libraries/Default/Amazing Grace.pro" }] };
     const before = fs.readFileSync(path.join(dir, "Playlists", "Library"));
@@ -284,6 +286,15 @@ describe.skipIf(!sqlite)("playlist changes in a ProPresenter 22 workspace", () =
     );
     expect(run.files).toEqual([expect.objectContaining({ name: "Playlists", written: false, reason: "stale" })]);
     expect(stored(root)).toEqual(before);
+
+    // The song itself, its uuid in another case, is still the song.
+    const own = "dddddddd-0000-4000-8000-000000000002";
+    replacePresentation(root, "Default/Amazing Grace", workspacePresentation(proFile({ ...SONG, uuid: own.toUpperCase() })));
+    const same = await planChangeApply(root, { add: [{ playlist: "Later", song: "Libraries/Default/Amazing Grace.pro" }] }, () =>
+      replacePresentation(root, "Default/Amazing Grace", workspacePresentation(proFile({ ...SONG, uuid: own })))
+    );
+    expect(same.files).toEqual([expect.objectContaining({ name: "Playlists", written: true })]);
+    expect(names(stored(root), LATER)).toEqual(["Amazing Grace"]);
   });
 
   it("refuses as stale, inside the store's lock, an entry repointed from a missing song whose document is back, writing it otherwise", async () => {

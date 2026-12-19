@@ -119,7 +119,7 @@ locked, and so only while it is closed, as for presentations.
 - **ProPresenter 7 refused if it is running when the run starts**
   (`propresenterRunning()`, a look at the process list), and the person
   told, before they confirm, to quit it and keep it closed until the run
-  finishes: a library file has no lock, so nothing keeps ProPresenter out
+  finishes: a library file has no lock ProPresenter honours, so nothing keeps it out
   once the look is made, and no mechanism is added for that window. Its
   file's bytes are read again just before the write, as for any file.
   ProPresenter 22 only under the store's exclusive lock, never a process

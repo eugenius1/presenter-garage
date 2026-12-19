@@ -34,7 +34,8 @@ import { UserError } from "./workspace";
  *   if the name is taken, so a lock is taken by one process at most, and is
  *   never seen half written.
  * - **A dead holder's lock is taken over.** A holder is dead when no process
- *   has its pid (`process.kill(pid, 0)` fails with `ESRCH`); one that cannot
+ *   has its pid (`process.kill(pid, 0)` fails with `ESRCH`), or it is this
+ *   process and holds no such lock now (one a failed release left); one that cannot
  *   be told dead -- alive, another user's, or a pid reused since -- is taken
  *   as alive, and the file is left as it is. A dead lock is removed only
  *   while holding a second lock, the lock's `.breaking` file taken the same
@@ -141,14 +142,35 @@ export function alive(pid: number): boolean {
   }
 }
 
-/** Link a new file holding this process's pid and time to `name`, or say it is taken. */
+/**
+ * The locks this process holds, or is taking, by name, each with how many
+ * times. A lock under this process's own pid that is none of them was left
+ * behind by a release that failed: its holder is as gone as a dead one, or
+ * a long-running server would keep that file locked against itself until it
+ * ended.
+ */
+const heldHere = new Map<string, number>();
+const enter = (name: string) => heldHere.set(name, (heldHere.get(name) ?? 0) + 1);
+function leave(name: string): void {
+  const n = (heldHere.get(name) ?? 0) - 1;
+  if (n > 0) heldHere.set(name, n);
+  else heldHere.delete(name);
+}
+
+/** Whether a lock's holder is gone: no process has its pid, or it is this process, holding no such lock now. */
+const gone = (holder: LockHolder, name: string) => (holder.pid === process.pid ? !heldHere.has(name) : !alive(holder.pid));
+
+/** Link a new file holding this process's pid and time to `name`, or say it is taken. Held, it is this process's until `leave()`. */
 async function linkOwn(name: string): Promise<{ ino: bigint } | "taken"> {
   const own = `${name}.${process.pid}.${randomBytes(6).toString("hex")}`;
   await fs.writeFile(own, `${process.pid} ${new Date().toISOString()}\n`, { mode: 0o600, flag: "wx" });
+  // Counted before the link, so this process never takes the lock it is taking for one left behind.
+  enter(name);
   try {
     await fs.link(own, name);
     return { ino: (await fs.stat(own, { bigint: true })).ino };
   } catch (e) {
+    leave(name);
     if ((e as NodeJS.ErrnoException).code === "EEXIST") return "taken";
     throw e;
   } finally {
@@ -194,10 +216,18 @@ export async function lockFile(file: string): Promise<FileLock> {
   // Twice at most: once as it is, and once more after a dead holder's lock is taken away.
   for (let attempt = 0; attempt < 2; attempt++) {
     const taken = await linkOwn(name);
-    if (taken !== "taken") return { release: () => unlinkIf(name, taken.ino) };
+    if (taken !== "taken") {
+      return {
+        release: () => {
+          // No longer this process's, even if the file will not go: then it is taken over as left behind.
+          leave(name);
+          return unlinkIf(name, taken.ino);
+        },
+      };
+    }
     const seen = await readLock(name);
     if (!seen) continue;
-    if (alive(seen.holder.pid)) return { heldBy: seen.holder, detail: said(seen.holder) };
+    if (!gone(seen.holder, name)) return { heldBy: seen.holder, detail: said(seen.holder) };
     const broken = await breakDead(name, seen);
     if (broken !== true) return broken;
   }
@@ -216,7 +246,7 @@ async function breakDead(name: string, seen: { holder: LockHolder; text: string;
   const held = await linkOwn(guard);
   if (held === "taken") {
     const breaker = await readLock(guard);
-    if (breaker && !alive(breaker.holder.pid)) {
+    if (breaker && gone(breaker.holder, guard)) {
       return { heldBy: seen.holder, detail: `${said(seen.holder)}, and a takeover of its lock never finished: if no Presenter Garage is running, delete ${guard}` };
     }
     return { heldBy: seen.holder, detail: said(seen.holder) };
@@ -227,6 +257,7 @@ async function breakDead(name: string, seen: { holder: LockHolder; text: string;
     else if (now) return { heldBy: now.holder, detail: said(now.holder) };
     return true;
   } finally {
+    leave(guard);
     await unlinkIf(guard, held.ino);
   }
 }
