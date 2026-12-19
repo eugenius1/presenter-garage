@@ -32,7 +32,7 @@ import { appDataDir, sha256 } from "./write";
 
 /** What `plan.json` holds: the plan, and the workspace it was made in, which `refuseUnlessOpen()` compares. */
 /**
- * Version 8: a ProPresenter 22 media entry added holds its media bin entry's hash as planned (`EntryAdd.media.hash`), without which a version 7 one is refused as `stale`.
+ * Version 8: a ProPresenter 22 media entry added holds its media bin entry's hash as planned (`EntryAdd.media.hash`), which a version 7 one lacks and would be refused for as `stale` when written.
  * Version 7: changes to the presentation playlists (`Plan.playlists`), which an earlier server would neither show nor write, writing the presentations alone.
  * Version 6: a presentation moved to another library (`movePresentation` edits), which an earlier server would fail on as version 5 says.
  * Version 5: a presentation renamed (`renamePresentation` edits), each mark with the duplicate set it was planned from (`set`), which an earlier server would fail on only partway through drawing the page or applying.

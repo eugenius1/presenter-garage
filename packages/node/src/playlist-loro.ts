@@ -32,8 +32,9 @@ export const mediaWanted = (changes: readonly PlaylistChange[]): string[] => cha
 /**
  * The entries `uuids` name of a `PlaylistMedia` snapshot, each as the
  * document holds it: its map's JSON, the map with every container and
- * number of its kind (`readKinds()`), and that typed map's hash. One the document does not hold is left
- * out, which makes the change putting it in `stale`.
+ * number of its kind (`readKinds()`), and that typed map's hash. One the
+ * document does not hold is left out, which makes the change putting it in
+ * `stale`.
  */
 export function mediaBinEntries(snapshot: Uint8Array, uuids: readonly string[]): Map<string, MediaBinEntry> {
   const doc = new LoroDoc();
