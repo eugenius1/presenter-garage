@@ -34,8 +34,8 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-/** The media bin, `Playlists/Media`, holding one clip. */
-function writeMediaBin() {
+/** The media bin, `Playlists/Media`, holding one clip; with `twin`, a second playlist of the same name holding one of the same name. */
+function writeMediaBin({ twin = false } = {}) {
   const Document = messageType("rv.data.PlaylistDocument");
   const clip = {
     uuid: { string: "DDDDDDDD-0000-4000-8000-000000000001" },
@@ -53,7 +53,13 @@ function writeMediaBin() {
   };
   const doc = Document.fromObject({
     type: "TYPE_MEDIA",
-    root_node: { uuid: { string: "DDDDDDDD-0000-4000-8000-000000000010" }, playlists: { playlists: [{ uuid: { string: "DDDDDDDD-0000-4000-8000-000000000011" }, name: "Clips", items: { items: [clip, imported] } }] } },
+    root_node: { uuid: { string: "DDDDDDDD-0000-4000-8000-000000000010" }, playlists: {
+        playlists: [
+          { uuid: { string: "DDDDDDDD-0000-4000-8000-000000000011" }, name: "Clips", items: { items: [clip, imported] } },
+          ...(twin ? [{ uuid: { string: "DDDDDDDD-0000-4000-8000-000000000012" }, name: "Clips", items: { items: [{ ...clip, uuid: { string: "DDDDDDDD-0000-4000-8000-000000000013" }, cue: { ...clip.cue, uuid: { string: "DDDDDDDD-0000-4000-8000-000000000014" } } }] } }] : []),
+        ],
+      },
+    },
   });
   fs.writeFileSync(path.join(show, "Playlists", "Media"), encodeDocument(doc as RawDoc));
 }
@@ -100,6 +106,13 @@ describe("playlist changes planned from plan_edits", () => {
     const wrong = await refused({ add: [{ playlist: "Later", media: { playlist: "Clips", at: 0, name: "Other" } }] });
     expect(wrong).toBeInstanceOf(UserError);
     expect(wrong?.message).toMatch(/no entry "Other" there/);
+  });
+
+  it("refuses a media entry from a path two media playlists share, though each holds an entry of that name there", async () => {
+    writeMediaBin({ twin: true });
+    const twice = await refused({ add: [{ playlist: "Later", media: { playlist: "Clips", at: 0, name: "Clip" } }] });
+    expect(twice).toBeInstanceOf(UserError);
+    expect(twice?.message).toMatch(/Media bin Clips: 2 media playlists have that path, so which one the entry is in cannot be told\. .*Nothing was planned/);
   });
 
   it("adds a song playing one of its arrangements, found by name in the file", async () => {

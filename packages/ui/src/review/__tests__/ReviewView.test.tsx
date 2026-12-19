@@ -303,6 +303,13 @@ describe("the review page", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/an apply's outcome was not saved\. It may have written some of its presentations.*nothing more can be applied from this review/);
     expect(screen.queryByText(/presentations? written/)).not.toBeInTheDocument();
     cleanup();
+    served(data({ runs: [{ at: "2026-12-09T22:00:00Z", files: [], pending: "unsaved", writes: "playlists" }] }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/It may have written the playlist library, any of the changes it chose, so look at the playlists in ProPresenter/);
+    expect(screen.getByRole("alert")).not.toHaveTextContent(/presentation/);
+    cleanup();
+    served(data({ runs: [{ at: "2026-12-09T22:00:00Z", files: [], pending: "unsaved", writes: "both" }] }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/some of its presentations, and the playlist library.*look at both in ProPresenter/);
+    cleanup();
     served(data({ runs: [{ at: "2026-12-09T22:00:00Z", files: [], pending: "running" }] }));
     expect(screen.getByRole("alert")).toHaveTextContent(/an apply is under way/);    cleanup();
     // Another server's lock in the folder: possibly under way there, said with its process.

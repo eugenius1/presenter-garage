@@ -130,7 +130,7 @@ export const readReviewOp = defineOperation({
       ...(last && {
         // A pending run saved no counts, only that it started: said as under way, or as lost.
         lastApply: last.pending
-          ? { at: last.at, ...pendingOutcome(review.folder) }
+          ? { at: last.at, ...pendingOutcome(review.folder, review.plan) }
           : {
               at: last.at,
               written: last.written.length,
@@ -152,7 +152,7 @@ export const readReviewOp = defineOperation({
       ...summary,
       needNewPlan: described(review, new Set(needNewPlan(review))),
       runs: review.runs.map((run) =>
-        run.pending ? { at: run.at, ...pendingOutcome(review.folder) } : { ...run, files: sayRefusals(run, review.root).files }
+        run.pending ? { at: run.at, ...pendingOutcome(review.folder, review.plan) } : { ...run, files: sayRefusals(run, review.root).files }
       ),
       notes: reviewNotes(review),
     });

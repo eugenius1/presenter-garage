@@ -513,7 +513,7 @@ describe("reading and applying a review", () => {
     expect((await call("read_review", { folder: review })).json().lastApply).toEqual({
       at: expect.any(String),
       outcome: "unknown",
-      next: expect.stringMatching(/may have written some of its presentations.*Make a new plan/),
+      next: expect.stringMatching(/nothing more is applied from this review\. It may have written some of its presentations: look at them before making a new plan/),
     });
     // And so in the whole review, with `out`.
     const whole = (await call("read_review", { folder: review, out })).json();

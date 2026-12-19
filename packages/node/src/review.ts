@@ -349,24 +349,35 @@ export const markShown = (given: string, reviewsDir: string) =>
 /** Whether an apply of this review started and its outcome was never saved: nothing more is applied from it. */
 export const unsettled = (review: Pick<Review, "runs">) => review.runs.some((run) => run.pending);
 
-/** Why an apply of a review holding a pending run is refused. */
-export const UNSETTLED =
+/** What a plan writes: its presentations, the presentation playlists, or both. */
+export type PlanWrites = "presentations" | "playlists" | "both";
+export const planWrites = (plan: Pick<Plan, "files" | "playlists">): PlanWrites =>
+  (plan.playlists?.changes.length ?? 0) === 0 ? "presentations" : plan.files.length === 0 ? "playlists" : "both";
+
+/** What an apply whose outcome was lost may have written, and what to look at before planning again. */
+const mayHaveWritten: Record<PlanWrites, string> = {
+  presentations: "some of its presentations: look at them",
+  playlists: "the playlist library, any of the changes it chose: look at the playlists in ProPresenter",
+  both: "some of its presentations, and the playlist library, any of the changes it chose: look at both in ProPresenter",
+};
+
+/** Why an apply of a review holding a pending run is refused, naming what that run may have written. */
+export const unsettledRefusal = (plan: Pick<Plan, "files" | "playlists">) =>
   "An earlier apply of this review never saved its outcome, so this one wrote nothing. " +
-  "That apply may have written some of its presentations: look at them before making a new plan.";
+  `That apply may have written ${mayHaveWritten[planWrites(plan)]} before making a new plan.`;
 
 /**
  * A pending run as `read_review` says it: no counts, since it saved none,
- * but whether it is still under way in this server or its outcome is lost.
+ * but whether it is still under way in this server or its outcome is lost,
+ * and then what it may have written of `plan`.
  */
-export function pendingOutcome(folder: string) {
+export function pendingOutcome(folder: string, plan: Pick<Plan, "files" | "playlists">) {
   if (applyingNow(folder)) return { outcome: "under way" as const, next: "An apply of this review is under way: read the review again once it finishes." };
   const lock = lockHolder(folder);
   if (lock) return { outcome: "under way elsewhere" as const, lock, next: `${heldElsewhere(lock)} Read the review again once it finishes; if none is running, make a new plan.` };
   return {
     outcome: "unknown" as const,
-    next:
-      "Its outcome was never saved: it may have written some of its presentations, and nothing more is applied " +
-      "from this review. Make a new plan.",
+    next: `Its outcome was never saved, and nothing more is applied from this review. It may have written ${mayHaveWritten[planWrites(plan)]} before making a new plan.`,
   };
 }
 
@@ -400,7 +411,7 @@ const heldElsewhere = (lock: { pid: number; at: string }) =>
  */
 export const startRun = (given: string, reviewsDir: string, at: string, check: (review: Review) => void) =>
   update(given, reviewsDir, (review) => {
-    if (unsettled(review)) throw new UserError(UNSETTLED);
+    if (unsettled(review)) throw new UserError(unsettledRefusal(review.plan));
     check(review);
     return { runs: [...review.runs, { at, pending: true, written: [], files: [] }] };
   });

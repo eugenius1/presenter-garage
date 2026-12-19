@@ -88,8 +88,9 @@ describe("the write path", () => {
     // The new path worked out once: for the writer in apply.ts and the planner's refusals in renames.ts.
     expect(calling(/\bpathAfter\s*\(/)).toEqual(["packages/node/src/apply.ts", "packages/node/src/path-change.ts", "packages/node/src/renames.ts"]);
     // Nothing else removes, renames or links a file: new-file.ts only a file the write itself made (`removeMade()`), review.ts and
-    // rules.ts only their own, a review folder's and a team's rules.json.
+    // rules.ts only their own, a review folder's and a team's rules.json, file-lock.ts only its locks, outside every workspace.
     expect(calling(/\b(?:fs|fsp)\.(?:unlink|rename|link)\s*\(/)).toEqual([
+      "packages/node/src/file-lock.ts",
       "packages/node/src/new-file.ts",
       "packages/node/src/review.ts",
       "packages/node/src/rules.ts",

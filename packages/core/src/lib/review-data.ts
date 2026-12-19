@@ -69,7 +69,14 @@ export interface ReviewData {
    * while it is under way, `unsaved` once it is not, when nothing more can
    * be applied from the review.
    */
-  runs: { at: string; files: ViewRunFile[]; pending?: "running" | "elsewhere" | "unsaved"; lock?: { pid: number; at: string } }[];
+  runs: {
+    at: string;
+    files: ViewRunFile[];
+    pending?: "running" | "elsewhere" | "unsaved";
+    lock?: { pid: number; at: string };
+    /** For an outcome not saved: what the plan writes, so the page names what it may have written. */
+    writes?: "presentations" | "playlists" | "both";
+  }[];
 }
 
 /** What `review.html` holds: the review as it stood, and when. */

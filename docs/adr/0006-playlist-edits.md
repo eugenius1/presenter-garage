@@ -79,7 +79,16 @@ locked, and so only while it is closed, as for presentations.
   refused, as `stale`, if a playlist it touches no longer reads as the
   person saw it (`stillSeen()`), or if it, or a folder above it, has since
   been linked to Planning Center or made a smart folder: a change elsewhere
-  in the document since the plan is kept, not refused. A playlist made or
+  in the document since the plan is kept, not refused. In ProPresenter 7
+  every change rewrites `Playlists/Library` whole, so two reviews applied
+  at once by two servers, even to different playlists, could each read it,
+  each pass the last check before either rename, and the later rename lose
+  the first's write after it was read back; the file is replaced under a
+  lock every Presenter Garage process on the machine shares, from that
+  check through the read-back (`lockFile()` in
+  `packages/node/src/file-lock.ts`), so the second finds it changed and is
+  refused as `stale`, or finds it held and leaves it, as `locked`, to be
+  planned again. A playlist made or
   renamed touches its folder too, whose names its own was checked against.
   Every song an entry is to play is read again too, a `.pro` file inside
   the run and a ProPresenter 22 document's row inside the store's lock

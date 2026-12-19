@@ -172,12 +172,18 @@ Node cannot cheaply tell one from NTFS, so there that risk goes unreported.
 On a disk with no hard links the new file is written in place, so a crash
 while it is written can leave an incomplete file under the new name beside
 the old one, which is untouched and is the copy to keep: anyone recovering
-checks the new file against the backup before discarding the original. Nothing here locks a folder of `.pro` files against a second
-server: two writing into one workspace each check the file, and the copy
-kept, at the last moment, and only the instant between the old file's last
-check (`stillPlanned()`) and its unlink is unguarded, as it is for every
-replacement into such a folder: a save by another process in that instant
-is not in the backup. So is the instant between the new file's last check
+checks the new file against the backup before discarding the original. Each file
+replaced is locked against every other Presenter Garage process on the
+machine, from its last check through its read-back (`lockFile()` in
+`packages/node/src/file-lock.ts`, a file per real path under the system's
+temporary folder, a dead holder's taken over): two servers never replace
+one file at once, and one that finds it held leaves it as it is
+(`locked`). Nothing locks the folder, nor the copy kept, against a second
+server, nor any file against ProPresenter: each checks the file, and the
+copy kept, at the last moment, and only the instant between the old file's
+last check (`stillPlanned()`) and its unlink is unguarded, as it is for
+every replacement into such a folder: a save by ProPresenter in that
+instant is not in the backup. So is the instant between the new file's last check
 (`removeMade()`) and its unlink when a refused rename takes it away again:
 POSIX has no compare-and-unlink, so a save into the new file in that
 instant is lost, the backup holding the original (on Windows the handle is

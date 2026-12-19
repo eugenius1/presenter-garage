@@ -1,3 +1,4 @@
+import { messageType } from "./decode";
 import { decodeEntry, ROOT, type PlaylistChange, type PlaylistChangeKind } from "./playlist-change";
 import { playlistKind } from "./playlist-kinds";
 import { cloneModel, type ModelNode, type PlaylistModel } from "./playlist-model";
@@ -59,8 +60,8 @@ function songOf(file: string, arrangement?: string): NonNullable<PlaylistChangeV
   return { ...(library ? { library } : {}), name, ...(arrangement !== undefined ? { arrangement } : {}) };
 }
 
-/** An action's fields beside the one that says its kind. */
-const ACTION_FIELDS = new Set(["uuid", "name", "label", "delayTime", "delay_time", "oldType", "old_type", "isEnabled", "is_enabled", "layerIdentification", "layer_identification", "duration", "type"]);
+/** Every kind an action can be: the fields of ProPresenter's `ActionTypeData`, as an action decodes, one at most set. */
+export const ACTION_KINDS: readonly string[] = (messageType("rv.data.Action") as unknown as { oneofs: Record<string, { oneof: string[] }> }).oneofs.ActionTypeData.oneof;
 
 /** What a header added takes from its template, read from the entry as planned: what is written. */
 function headerOf(read: PlaylistModel, change: Extract<PlaylistChange, { kind: "addEntry" }>): NonNullable<PlaylistChangeView["header"]> {
@@ -68,7 +69,7 @@ function headerOf(read: PlaylistModel, change: Extract<PlaylistChange, { kind: "
   const channel = (v: unknown) => Math.round(Math.min(1, Math.max(0, Number(v ?? 0))) * 255).toString(16).padStart(2, "0").toUpperCase();
   const color = header.color ?? {};
   const alpha = Number(color.alpha ?? 0);
-  const actions = ((header.actions ?? []) as any[]).map((action) => Object.keys(action).find((k) => !ACTION_FIELDS.has(k)) ?? "");
+  const actions = ((header.actions ?? []) as any[]).map((action) => ACTION_KINDS.find((kind) => action[kind] != null) ?? "");
   const template = change.template && [...read.nodes.values()].flatMap((node) => node.items ?? []).find((item) => item.uuid === change.template!.toUpperCase());
   return {
     ...(template ? { template: nameOf(template.json) } : {}),

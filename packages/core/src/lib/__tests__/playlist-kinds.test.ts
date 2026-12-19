@@ -9,7 +9,7 @@ import { DOUBLE } from "../database-structure";
 import { insertInModel, loroNode, modelNode, plannedEntry, playingArrangement, rawNode, takeFromModel } from "../playlist-kinds/shared";
 import { cloneModel, fingerprint, foldUuids, linkedAbove, modelDifference, playlistModel } from "../playlist-model";
 import { applyPlaylistChanges, planPlaylistChanges, seenOf, type PlaylistPlanInput } from "../playlist-plan";
-import { viewPlaylistChanges } from "../playlist-view";
+import { ACTION_KINDS, viewPlaylistChanges } from "../playlist-view";
 import { playlistWords } from "../playlist-words";
 import { workspacePlaylists } from "./database-fixtures";
 import { AMAZING, document, FOLDER, LATER, MAC, SUNDAY, TIMER, TIMER_ACTION } from "./playlist-fixtures";
@@ -469,6 +469,31 @@ describe("an entry said by its place", () => {
     expect(playlistWords("fr").said(view).summary).toContain(template);
     const bare = { ...view, header: { colour: "#000000", opacity: 50, actions: [] } };
     expect(playlistWords("en").said(bare).summary).toBe("Add the header “Notes” to “Later”: colour #000000 at 50% opacity, no action");
+  });
+  it("says every kind of action a header can hold, by ProPresenter's own schema, in English and in French", () => {
+    // A template whose actions are a look and a transport control, kinds whose fields read nothing like their words.
+    const doc = decoded(document({ headerColor: { red: 1, green: 0.25, blue: 0.5, alpha: 1 }, headerTimer: true }));
+    const header = rawItems(rawNode(doc, SUNDAY))[0] as any;
+    header.header.actions = [
+      { uuid: { string: "5B0D1C77-1D41-4F43-9E0C-2C1E5A3F0A01" }, audience_look: {} },
+      { uuid: { string: "5B0D1C77-1D41-4F43-9E0C-2C1E5A3F0A02" }, transport_control: {} },
+    ];
+    const [view] = viewPlaylistChanges(playlistModel(doc), planPlaylistChanges(doc, [{ kind: "addEntry", playlist: "Later", source: { header: "Notes" } }], input()), 1);
+    expect(view.header!.actions).toEqual(["audience_look", "transport_control"]);
+    expect(playlistWords("en").said(view).summary).toContain("its 2 actions: a look and a transport control");
+    expect(playlistWords("fr").said(view).summary).toContain("un aspect et une commande de lecture");
+
+    // Every kind there is, each said in words of its own in both languages, never as its field.
+    expect(ACTION_KINDS).toHaveLength(26);
+    for (const lang of ["en", "fr"] as const) {
+      const kinds = createI18n(lang).t.playlistChange.actionKinds as Record<string, string>;
+      expect(Object.keys(kinds).sort()).toEqual([...ACTION_KINDS].sort());
+      for (const kind of ACTION_KINDS) {
+        const said = playlistWords(lang).said({ ...view, header: { colour: "#000000", actions: [kind] } }).summary;
+        expect(said).toContain(kinds[kind]);
+        if (kind.includes("_")) expect(said).not.toContain(kind);
+      }
+    }
   });
 });
 

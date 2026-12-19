@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { ElicitRequestSchema, type ElicitRequest, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import { decodePlaylistsDocument } from "@presenter-garage/core/lib/playlists";
 import { rawItems } from "@presenter-garage/core/lib/model";
-import { readReview } from "@presenter-garage/node/review";
+import { pendingOutcome, planWrites, readReview, unsettledRefusal } from "@presenter-garage/node/review";
 import { writeLibrary, writePlaylists } from "@presenter-garage/node/__tests__/songs";
 import { reviewData } from "../review-view";
 import { connect } from "./connect";
@@ -118,5 +118,28 @@ describe("changing playlists through the MCP server", () => {
     ]);
     expect(data.writing.playlists).toBe(true);
     expect(Object.keys(data.choices).sort()).toEqual(["1", "2"]);
+  });
+
+  it("names the playlist library, not presentations, as what an apply whose outcome was lost may have written", async () => {
+    const reviews = path.join(dir, "Reviews");
+    const call = await server(reviews);
+    const planned = (await call("plan_edits", { ...ASKS, review: path.join(dir, "review") })).json();
+    // An apply that started and never saved its outcome.
+    fs.writeFileSync(path.join(planned.review, "runs.json"), JSON.stringify([{ at: "2026-12-19T09:00:00.000Z", pending: true, written: [], files: [] }]));
+    const review = await readReview(planned.review, reviews);
+    const next = (await call("read_review", { folder: planned.review })).json().lastApply.next;
+    expect(next).toMatch(/It may have written the playlist library, any of the changes it chose: look at the playlists in ProPresenter before making a new plan/);
+    expect(next).not.toMatch(/presentation/);
+    expect(reviewData(review).runs).toEqual([expect.objectContaining({ pending: "unsaved", writes: "playlists" })]);
+    expect(unsettledRefusal(review.plan)).toMatch(/That apply may have written the playlist library.*look at the playlists in ProPresenter before making a new plan/);
+    expect(unsettledRefusal(review.plan)).not.toMatch(/presentation/);
+
+    // A plan writing both names both; one writing presentations alone, them alone.
+    const both = { ...review.plan, files: [{} as never] };
+    expect(pendingOutcome(planned.review, both).next).toMatch(/some of its presentations, and the playlist library.*look at both in ProPresenter/);
+    expect(planWrites(both)).toBe("both");
+    const songs = { ...review.plan, files: [{} as never], playlists: undefined };
+    expect(unsettledRefusal(songs)).toMatch(/some of its presentations: look at them before making a new plan/);
+    expect(unsettledRefusal(songs)).not.toMatch(/playlist/);
   });
 });

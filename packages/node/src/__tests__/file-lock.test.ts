@@ -1,0 +1,130 @@
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { sha256 } from "../hash";
+import { alive, lockFile, lockFolder } from "../file-lock";
+import { openRoots } from "../workspace";
+import { openBackupDir, replaceWithBackup, type Replacement } from "../write";
+
+/**
+ * One file replaced by one Presenter Garage process at a time: two reviews
+ * applied by two servers at once must not both pass the last check and lose
+ * one's write to the other's rename.
+ */
+
+let tmp: string;
+let library: string;
+let roots: string[];
+
+const bytes = (s: string) => new TextEncoder().encode(s);
+const lockOf = (file: string) => path.join(lockFolder(), `${sha256(bytes(file))}.lock`);
+/** A pid no process has: one that ran and ended. */
+const deadPid = () => spawnSync(process.execPath, ["-e", ""]).pid!;
+
+function song(name: string, content: string): string {
+  const file = path.join(library, "Libraries", "Default", name);
+  fs.writeFileSync(file, content);
+  return file;
+}
+const replacement = (file: string, updated: string): Replacement => ({ path: file, original: new Uint8Array(fs.readFileSync(file)), updated: bytes(updated) });
+const heldBy = (file: string, pid: number, at = "2026-12-19T09:00:00.000Z") => {
+  fs.mkdirSync(lockFolder(), { recursive: true });
+  fs.writeFileSync(lockOf(file), `${pid} ${at}\n`);
+};
+
+beforeEach(async () => {
+  tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-lock-")));
+  library = path.join(tmp, "ProPresenter");
+  fs.mkdirSync(path.join(library, "Libraries", "Default"), { recursive: true });
+  roots = await openRoots([library]);
+});
+
+afterEach(() => {
+  for (const name of fs.readdirSync(path.join(library, "Libraries", "Default"))) {
+    const lock = lockOf(path.join(library, "Libraries", "Default", name));
+    fs.rmSync(lock, { force: true });
+    fs.rmSync(`${lock}.breaking`, { force: true });
+  }
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+describe("lockFile", () => {
+  it("is taken by one holder at a time, and taken again once released", async () => {
+    const file = song("Song.pro", "x");
+    const first = await lockFile(file);
+    expect("release" in first).toBe(true);
+    expect(fs.readFileSync(lockOf(file), "utf8")).toMatch(new RegExp(`^${process.pid} \\d{4}-`));
+    const second = await lockFile(file);
+    expect(second).toEqual({ heldBy: { pid: process.pid, at: expect.any(String) }, detail: expect.stringMatching(`another Presenter Garage write holds it, process ${process.pid} since`) });
+    await (first as { release: () => Promise<void> }).release();
+    expect(fs.existsSync(lockOf(file))).toBe(false);
+    const third = await lockFile(file);
+    expect("release" in third).toBe(true);
+    await (third as { release: () => Promise<void> }).release();
+  });
+
+  it("tells a dead holder only by no process having its pid, and takes its lock over", async () => {
+    const pid = deadPid();
+    expect(alive(pid)).toBe(false);
+    expect(alive(process.pid)).toBe(true);
+    // A pid that cannot be read is never taken for dead.
+    expect(alive(Number.NaN)).toBe(true);
+    const file = song("Song.pro", "x");
+    heldBy(file, pid);
+    const lock = await lockFile(file);
+    expect("release" in lock).toBe(true);
+    expect(fs.readFileSync(lockOf(file), "utf8")).toMatch(new RegExp(`^${process.pid} `));
+    expect(fs.existsSync(`${lockOf(file)}.breaking`)).toBe(false);
+    await (lock as { release: () => Promise<void> }).release();
+  });
+
+  it("leaves a dead holder's lock while another takes it over, and says what to delete when that takeover died", async () => {
+    const file = song("Song.pro", "x");
+    const pid = deadPid();
+    heldBy(file, pid);
+    fs.writeFileSync(`${lockOf(file)}.breaking`, `${process.pid} 2026-12-19T09:00:00.000Z\n`);
+    expect(await lockFile(file)).toMatchObject({ heldBy: { pid }, detail: expect.not.stringMatching(/delete/) });
+    fs.writeFileSync(`${lockOf(file)}.breaking`, `${pid} 2026-12-19T09:00:00.000Z\n`);
+    const stuck = await lockFile(file);
+    expect(stuck).toMatchObject({ heldBy: { pid } });
+    expect((stuck as { detail: string }).detail).toContain(`delete ${lockOf(file)}.breaking`);
+    // Neither lock was taken away: only a takeover holding `.breaking` removes one.
+    expect(fs.readFileSync(lockOf(file), "utf8")).toMatch(new RegExp(`^${pid} `));
+  });
+});
+
+describe("replaceWithBackup under another process's lock", () => {
+  it("leaves a file a live process holds as it is, and writes the rest of the run", async () => {
+    const held = song("Held.pro", "before");
+    const free = song("Free.pro", "before");
+    // Another live process: this test's parent, which is never this one.
+    heldBy(held, process.ppid);
+    const run = await replaceWithBackup(roots, await openBackupDir(path.join(tmp, "Backups"), roots), [replacement(held, "after"), replacement(free, "after")]);
+    expect(run.outcomes).toEqual([
+      { path: held, written: false, backup: expect.any(String), reason: "locked", detail: `another Presenter Garage write holds it, process ${process.ppid} since 2026-12-19T09:00:00.000Z` },
+      { path: free, written: true, backup: expect.any(String) },
+    ]);
+    expect(fs.readFileSync(held, "utf8")).toBe("before");
+    expect(fs.readFileSync(lockOf(held), "utf8")).toMatch(new RegExp(`^${process.ppid} `));
+    expect(fs.existsSync(lockOf(free))).toBe(false);
+  });
+
+  it("writes a file a dead process held, and releases its lock after a write and after a refusal", async () => {
+    const file = song("Song.pro", "before");
+    heldBy(file, deadPid());
+    const backups = await openBackupDir(path.join(tmp, "Backups"), roots);
+    const run = await replaceWithBackup(roots, backups, [replacement(file, "after")]);
+    expect(run.outcomes[0]).toMatchObject({ written: true });
+    expect(fs.readFileSync(file, "utf8")).toBe("after");
+    expect(fs.existsSync(lockOf(file))).toBe(false);
+
+    // Changed since it was planned: refused as stale, its lock released all the same.
+    const planned = replacement(file, "again");
+    fs.writeFileSync(file, "saved meanwhile");
+    const stale = await replaceWithBackup(roots, backups, [planned]);
+    expect(stale.outcomes[0]).toMatchObject({ written: false, reason: "stale" });
+    expect(fs.existsSync(lockOf(file))).toBe(false);
+  });
+});

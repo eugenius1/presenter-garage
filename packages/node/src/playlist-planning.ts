@@ -77,8 +77,12 @@ async function mediaAt(roots: readonly string[], ask: MediaAsk): Promise<unknown
   if (!target) throw new UserError("No media bin found, so no media entry can be added. Nothing was planned.");
   const { bytes } = await readWorkspaceFile(roots, target);
   const doc: any = decodeMediaDocument(bytes);
-  const found = playlistsWithEntries(doc).find(({ path: p }) => p === ask.playlist);
-  const item = found?.node && rawItems(found.node)[ask.at];
+  // Two media playlists can share a path: the entry is taken only from the one the request can name.
+  const found = playlistsWithEntries(doc).filter(({ path: p }) => p === ask.playlist);
+  if (found.length > 1) {
+    throw new UserError(`Media bin ${ask.playlist}: ${found.length} media playlists have that path, so which one the entry is in cannot be told. Rename one in ProPresenter first. Nothing was planned.`);
+  }
+  const item = found[0]?.node && rawItems(found[0].node)[ask.at];
   // A media bin labels a file without the prefix ProPresenter gives an imported one, as read_media shows it: either is taken, in either Unicode form.
   const unprefixed = (name: string) => entryNames(item).some((n) => stripImportPrefix(n).normalize("NFC") === name.normalize("NFC"));
   if (!item || !(entryNamed(item, ask.name) || unprefixed(ask.name))) {

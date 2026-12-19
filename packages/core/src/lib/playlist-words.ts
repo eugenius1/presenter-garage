@@ -27,7 +27,7 @@ export function playlistWords(lang: Lang) {
     // What a header copies or is made with: its colour, then its actions by kind.
     const look = (h: NonNullable<PlaylistChangeView["header"]>) => {
       const colour = h.opacity === undefined ? f(p.colour, { colour: h.colour }) : f(p.colourOpacity, { colour: h.colour, opacity: String(h.opacity) });
-      const actions = h.actions.length === 0 ? p.noActions : plural(p.actions, h.actions.length, { kinds: list(h.actions.map((k) => (p.actionKinds as Record<string, string>)[k] ?? k)) });
+      const actions = h.actions.length === 0 ? p.noActions : plural(p.actions, h.actions.length, { kinds: list(h.actions.map((k) => (p.actionKinds as Record<string, string>)[k] ?? p.unknownAction)) });
       return f(p.look, { colour, actions });
     };
     const summary = (() => {

@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { UserError } from "@presenter-garage/node/workspace";
-import { changeNumbers, chosenNow, claimApply, defaultReviewsDir, finishRun, needNewPlan, readReview, startRun, UNSETTLED, unsettled, writeSnapshot, writtenIn, type Review } from "@presenter-garage/node/review";
+import { changeNumbers, chosenNow, claimApply, defaultReviewsDir, finishRun, needNewPlan, readReview, startRun, unsettled, unsettledRefusal, writeSnapshot, writtenIn, type Review } from "@presenter-garage/node/review";
 import type { PageShown } from "@presenter-garage/node/operations/catalogue";
 import { reviewNotes, sayRefusals } from "@presenter-garage/node/operations/review-ops";
 import { CONFIRM_TIMEOUT_MS } from "./answer";
@@ -124,7 +124,7 @@ export function reviewSurface(server: McpServer, session: WorkspaceSession, opti
       );
     }
     // What an apply whose outcome was lost wrote is unknown: nothing more is written from the review.
-    if (unsettled(review)) throw new UserError(UNSETTLED);
+    if (unsettled(review)) throw new UserError(unsettledRefusal(review.plan));
     const shown = chosenNow(review);
     const notes = reviewNotes(review);
     // The root its notes' paths are relative to, said beside them.

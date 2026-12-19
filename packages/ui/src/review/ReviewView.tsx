@@ -209,7 +209,7 @@ export function ReviewView(props: ReviewViewProps) {
             <p className="review-problem" role="alert">
               {run.pending === "elsewhere"
                 ? f(r.runElsewhere, { at: when(run.at), lockAt: run.lock?.at ? when(run.lock.at) : r.unknownTime, pid: String(run.lock?.pid || r.unknownProcess) })
-                : f(run.pending === "running" ? r.runRunning : r.runUnsaved, { at: when(run.at) })}
+                : f(run.pending === "running" ? r.runRunning : run.writes === "playlists" ? r.runUnsavedPlaylists : run.writes === "both" ? r.runUnsavedBoth : r.runUnsaved, { at: when(run.at) })}
             </p>
           ) : (
             <p>{plural(r.run, run.files.length, { at: when(run.at), written: run.files.filter((file) => file.written).length })}</p>
