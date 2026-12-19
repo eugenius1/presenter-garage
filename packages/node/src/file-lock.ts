@@ -2,7 +2,9 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { appDataUnder } from "./backup-dir";
 import { sha256 } from "./hash";
+import { UserError } from "./workspace";
 
 /**
  * One file replaced by one Presenter Garage process at a time, on this
@@ -16,10 +18,16 @@ import { sha256 } from "./hash";
  * process takes, from that last check through the read-back, closes it.
  *
  * Kept outside the workspace, never in ProPresenter's folders: one file per
- * real path under the system's temporary folder, named by the path's
- * SHA-256, holding the pid and time of the process that took it. That
- * folder is the user's own on a Mac and on Windows; where it is shared, as
- * `/tmp` is, a lock folder another user made is refused rather than used.
+ * real path in the app's own `Locks` folder, named by the path's SHA-256,
+ * holding the pid and time of the process that took it. That folder is
+ * found from the user's home as the system's user database records it
+ * (`os.userInfo()`), never from `TMPDIR`, `HOME`, `APPDATA` or
+ * `XDG_DATA_HOME`: a lock keeps two processes apart only if both find the
+ * same folder, and two servers started from two shells, an editor and a
+ * terminal say, can each have their own environment. So no environment
+ * variable may move it. A folder that is not this user's own is refused
+ * rather than used, and a run checks it can lock there before it backs
+ * anything up (`checkLockFolder()`).
  *
  * - **Taken atomically.** The holder's pid and time are written to a file of
  *   its own first, which is then hard-linked to the lock's name: a link fails
@@ -38,6 +46,42 @@ import { sha256 } from "./hash";
  *   file to delete.
  */
 
+/** The lock folder, made if need be; throws unless it is a folder of this user's own, not a link. */
+async function ownFolder(): Promise<string> {
+  const folder = lockFolder();
+  await fs.mkdir(folder, { recursive: true, mode: 0o700 });
+  // Another user's folder could hold a lock planted to keep every file locked: refused, as a lock that cannot be taken.
+  const stat = await fs.lstat(folder);
+  if (!stat.isDirectory() || (process.getuid && stat.uid !== process.getuid())) throw new Error(`${folder} is not a folder of this user's`);
+  return folder;
+}
+
+/**
+ * Whether a run can lock the files it replaces, checked once before
+ * anything is backed up: the lock folder made, this user's own folder, and
+ * a hard link made in it and taken away again. A run that could not lock
+ * would back everything up and then write nothing; this refuses it first,
+ * naming the folder. Never a way round the lock.
+ */
+export async function checkLockFolder(): Promise<void> {
+  const folder = lockFolder();
+  const probe = path.join(folder, `probe.${process.pid}.${randomBytes(6).toString("hex")}`);
+  try {
+    await ownFolder();
+    await fs.writeFile(probe, "", { mode: 0o600, flag: "wx" });
+    await fs.link(probe, `${probe}.link`);
+  } catch (e) {
+    throw new UserError(
+      `Nothing was written, and no backup made: the files a run replaces are locked against any other Presenter Garage write, in ${folder}, ` +
+        `and no lock can be made there (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}). ` +
+        "It must be a folder of this user's own, on a disk that takes hard links: put that right, and apply again."
+    );
+  } finally {
+    await fs.rm(`${probe}.link`, { force: true }).catch(() => undefined);
+    await fs.rm(probe, { force: true }).catch(() => undefined);
+  }
+}
+
 /** Who holds a file's lock, as the lock says. */
 export interface LockHolder {
   pid: number;
@@ -46,8 +90,8 @@ export interface LockHolder {
 
 export type FileLock = { release: () => Promise<void> } | { heldBy: LockHolder | undefined; detail: string };
 
-/** Where every Presenter Garage process on this machine keeps its file locks. */
-export const lockFolder = () => path.join(os.tmpdir(), "presenter-garage-locks");
+/** Where every Presenter Garage process of this user keeps its file locks, whatever its environment. */
+export const lockFolder = () => appDataUnder(os.userInfo().homedir, "Locks");
 
 const lockPath = (file: string) => path.join(lockFolder(), `${sha256(new TextEncoder().encode(file))}.lock`);
 
@@ -110,12 +154,7 @@ const said = (holder: LockHolder) =>
  * is dead is taken over, as the module says; any other is left held.
  */
 export async function lockFile(file: string): Promise<FileLock> {
-  await fs.mkdir(lockFolder(), { recursive: true, mode: 0o700 });
-  // Another user's folder could hold a lock planted to keep every file locked: refused, as a lock that cannot be taken.
-  const folder = await fs.lstat(lockFolder());
-  if (!folder.isDirectory() || (process.getuid && folder.uid !== process.getuid())) {
-    throw new Error(`${lockFolder()} is not a folder of this user's`);
-  }
+  await ownFolder();
   const name = lockPath(file);
   // Twice at most: once as it is, and once more after a dead holder's lock is taken away.
   for (let attempt = 0; attempt < 2; attempt++) {

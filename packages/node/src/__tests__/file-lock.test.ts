@@ -2,7 +2,8 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { appDataUnder } from "../backup-dir";
 import { sha256 } from "../hash";
 import { alive, lockFile, lockFolder } from "../file-lock";
 import { openRoots } from "../workspace";
@@ -11,7 +12,9 @@ import { openBackupDir, replaceWithBackup, type Replacement } from "../write";
 /**
  * One file replaced by one Presenter Garage process at a time: two reviews
  * applied by two servers at once must not both pass the last check and lose
- * one's write to the other's rename.
+ * one's write to the other's rename. The locks are this user's real ones,
+ * in the app's own folder: each test's are of files in a folder of its own,
+ * and are taken away after it.
  */
 
 let tmp: string;
@@ -48,6 +51,20 @@ afterEach(() => {
     fs.rmSync(`${lock}.breaking`, { force: true });
   }
   fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+describe("the lock folder", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("is found from the user's home in the user database, whatever the environment says", () => {
+    const found = lockFolder();
+    expect(found).toBe(appDataUnder(os.userInfo().homedir, "Locks"));
+    // Two servers started from two shells: no variable of either moves it.
+    for (const name of ["TMPDIR", "TEMP", "TMP", "HOME", "USERPROFILE", "APPDATA", "XDG_DATA_HOME"]) vi.stubEnv(name, path.join(tmp, "elsewhere", name));
+    expect(os.tmpdir().startsWith(tmp)).toBe(true);
+    expect(lockFolder()).toBe(found);
+    expect(found.startsWith(tmp)).toBe(false);
+  });
 });
 
 describe("lockFile", () => {

@@ -175,10 +175,13 @@ the old one, which is untouched and is the copy to keep: anyone recovering
 checks the new file against the backup before discarding the original. Each file
 replaced is locked against every other Presenter Garage process on the
 machine, from its last check through its read-back (`lockFile()` in
-`packages/node/src/file-lock.ts`, a file per real path under the system's
-temporary folder, a dead holder's taken over): two servers never replace
-one file at once, and one that finds it held leaves it as it is
-(`locked`). Nothing locks the folder, nor the copy kept, against a second
+`packages/node/src/file-lock.ts`, a file per real path in the app's own
+`Locks` folder, found from the user's home in the system's user database
+and never from an environment variable, so every server of the user finds
+the same one; a dead holder's taken over): two servers never replace one
+file at once, and one that finds it held leaves it as it is (`locked`).
+A run that could not lock there is refused before anything is backed up
+(`checkLockFolder()` in `applyPlan()`). Nothing locks the folder, nor the copy kept, against a second
 server, nor any file against ProPresenter: each checks the file, and the
 copy kept, at the last moment, and only the instant between the old file's
 last check (`stillPlanned()`) and its unlink is unguarded, as it is for

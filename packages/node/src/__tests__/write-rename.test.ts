@@ -10,7 +10,7 @@ import { openBackupDir, replaceWithBackup, type Replacement } from "../write";
 import { sha256 } from "../hash";
 import { lockFolder } from "../file-lock";
 
-/** Whether `to` is a file lock's: those are on the system's temporary disk, never the workspace's, and keep their hard links. */
+/** Whether `to` is a file lock's: those are in the app's own folder, never the workspace's disk, and keep their hard links. */
 const inLocks = (to: unknown) => String(to).startsWith(lockFolder());
 /** The workspace's disk takes no hard links (exFAT, SMB); the lock folder's still does. */
 function noHardLinks() {

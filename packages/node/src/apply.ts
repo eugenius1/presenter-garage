@@ -7,6 +7,7 @@ import { UserError, readFoundFile } from "./workspace";
 import { tickedEdits, type Plan } from "./plans";
 import { databaseAt } from "./database";
 import { stageDatabaseEdits, type StagedDatabaseWrite } from "./database-write";
+import { checkLockFolder } from "./file-lock";
 import { backUpReplacements, backupFailed, openBackupDir, replaceBackedUp, sha256, type Replacement } from "./write";
 import { pathAfter } from "./path-change";
 import { keptStill, playedNow, quoted } from "./renames";
@@ -129,6 +130,11 @@ async function applyPlanNow(
   if (playlistFile && playlistChanges!.changes.length === 0) playlistFile.reason = playlistChanges!.dropped.length > 0 ? "needsChange" : "unchanged";
   const dropped = playlistChanges && playlistChanges.changes.length > 0 && playlistChanges.dropped.length > 0 ? droppedDetail(playlistChanges.why) : undefined;
   const playlistsIn = playlists?.database && !playlistFile!.reason ? playlists.database.root : undefined;
+  // A run that replaces any file locks each one as it does (`lockFile()`): one that could not would back everything up and then
+  // write nothing, so it is refused first, before any database is taken or backup made.
+  const replacesFiles =
+    plan.files.some((file) => !file.database && tickedEdits(file, ticked).length > 0) || (!!playlists && !playlists.database && !playlistFile!.reason);
+  if (replacesFiles) await checkLockFolder();
   /** The playlist document's outcome, wherever it is: said last, after the presentations'. */
   const playlistFiles = playlistFile ? [playlistFile] : [];
   try {
