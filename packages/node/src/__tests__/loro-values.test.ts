@@ -124,6 +124,12 @@ describe("a colour the old write left with numbers of both kinds", () => {
     // A key the colour held left out, or a string where a colour was: refused alike.
     expect(refusal(() => editDocument(groupDoc({ color: { red: 1, green: 0.5, blue: 0.25, alpha: 1, extra: 1 } }), edited(values)))).toBe("documentShape");
     expect(refusal(() => editDocument(groupDoc({ color: "red" }), edited(values)))).toBe("documentShape");
+    // A lone number its field holds as a double, written over an integer the same way.
+    const ratio = groupDoc({ ratio: 1 });
+    const set: ValueEdit[] = [{ path: ["group"], key: "ratio", value: 2, doubles: true }];
+    editDocument(ratio, edited(set));
+    expect(groupKinds(ratio).ratio.value).toEqual(d(2));
+    expect(refusal(() => checkValues(ratio, set))).toBeUndefined();
   });
 });
 

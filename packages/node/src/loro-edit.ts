@@ -118,9 +118,10 @@ const copiedFrom = (op: Extract<StructureOp, { op: "copyMap" | "copyNode" }>): L
 const holds = (from: readonly LoroKey[], path: readonly LoroKey[]): boolean =>
   from.length <= path.length && from.every((key, i) => JSON.stringify(key) === JSON.stringify(path[i]));
 
-/** Whether a value a `doubles` field held may be set to `value`: nothing, or a map whose every key `value` keeps, whatever kinds its numbers are. */
+/** Whether a value a `doubles` field held may be set to `value`: nothing, a number by a number, or a map whose every key `value` keeps, whatever kinds its numbers are. */
 function shapedLike(held: unknown, value: unknown): boolean {
   if (held === undefined || held === null) return true;
+  if (typeof held === "number") return typeof value === "number";
   return isObject(held) && isObject(value) && Object.keys(held).every((k) => k in value);
 }
 
