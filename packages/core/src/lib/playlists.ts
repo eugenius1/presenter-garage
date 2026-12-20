@@ -166,14 +166,18 @@ const ENTRY_OWNS_ITS_UUID = new Set([".rv.data.PlaylistItem", ".rv.data.Cue", ".
  * Fields of an entry, as its document holds it, that name something its
  * copy names too: a file in the media store (`asset_id`), a kind of effect
  * (`render_id`), a saved transition (`favorite_uuid`), downloaded content
- * (`download_identifier`), the cue or action a cue goes on to, an effect
- * preset, or a timer. Each held alike by many entries of one workspace.
+ * (`download_identifier`), an item of ProContent's catalogue (`item_id`, in
+ * the `provider` ProPresenter 22 keeps beside a downloaded file: one it adds
+ * from the media bin by hand keeps it), the cue or action a cue goes on to,
+ * an effect preset, or a timer. Each held alike by many entries of one
+ * workspace.
  */
 export const ENTRY_REFERENCES: ReadonlySet<string> = new Set([
   "asset_id",
   "render_id",
   "favorite_uuid",
   "download_identifier",
+  "item_id",
   "completion_target_uuid",
   "completion_action_uuid",
   "selected_effect_preset_uuid",

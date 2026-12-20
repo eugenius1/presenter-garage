@@ -184,7 +184,7 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
       const uuid = changes[0].kind === "addEntry" ? changes[0].uuid : "";
       const meta = treeOf(rootOf(doc)).byUuid.get(uuid.toUpperCase())!.meta;
       expect(element(meta).TypeProperties.video.source.SourceType.file.url.absolute_string).toBe(DAWN.url);
-      expect(element(meta).provider).toEqual({ name: "ProContent", identifier: "dawn-01" });
+      expect(element(meta).provider).toEqual({ parent_id: null, rendition_id: null, provider: "procontent", item_id: DAWN.item, content_version: null });
       const cue = meta.Kind.item.ItemType.cue;
       // The entry, its cue, its action and its media, the media's too: none the bin's.
       const owned = [meta.uuid, cue.uuid, cue.actions[0].uuid, element(meta).uuid];

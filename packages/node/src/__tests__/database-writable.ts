@@ -297,6 +297,8 @@ export const DAWN = {
   action: "EEEEEEEE-0000-4000-8000-000000000003",
   element: "EEEEEEEE-0000-4000-8000-000000000004",
   url: "file:///Users/me/Movies/Dawn%2001.mov",
+  // ProContent's, lower case as it gives them.
+  item: "eeeeeeee-0000-4000-8000-000000000006",
 };
 
 /** The one entry of a `mediaBin()`'s playlist, its map as the document holds it. */
@@ -316,7 +318,8 @@ export function mediaBin(name = "Dawn 01", { cue = DAWN.cue, action = DAWN.actio
     // Names the file in ProPresenter 22's media store, as every entry holding it does: a copy names it too.
     asset_id: "EEEEEEEE-0000-5000-8000-000000000005",
     TypeProperties: { __tag: "video", video: { source: { SourceType: { __tag: "file", file: { url: { absolute_string: url } } } }, frame_rate: 29.97 } },
-    provider: { name: "ProContent", identifier: "dawn-01" },
+    // As ProPresenter 22 keeps a ProContent download's: `item_id` names the item in the catalogue, the same in every entry that holds it.
+    provider: { parent_id: null, rendition_id: null, provider: "procontent", item_id: DAWN.item, content_version: null },
   };
   // A label colour no 32-bit float holds exactly, as a Loro double holds it.
   const act = { ...(action !== null && { uuid: action }), name, type: 2, label: { text: "Dawn", color: { red: 0.2, green: 0.4, blue: 0.6, alpha: 1 } }, ActionTypeData: { __tag: "media", media: { element } } };
