@@ -538,6 +538,39 @@ describe("whether a song's playlists can be read from a root", () => {
       fs.rmSync(path.dirname(real), { recursive: true, force: true });
     }
   });
+  it("refuses a song whose library holds a folder that looks like a ProPresenter folder, hiding the real one above the root", async () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-hidden-")));
+    try {
+      const show = path.join(dir, "S");
+      const library = path.join(show, "Libraries", "L");
+      writeLibrary(library, { "Libraries/Song.pro": { name: "Song", groups: [{ name: "Verse 1", slides: [["Amazing grace"]] }] } });
+      // An ordinary folder a person made in the library, named as ProPresenter names one of its own.
+      fs.mkdirSync(path.join(library, "Themes"));
+      writePlaylists(show, { Sunday: [{ path: "Libraries/L/Libraries/Song.pro", recordedAt: show, absoluteOnly: true }] });
+      const [root] = await openRoots([library]);
+      await expect(showReadable(root, path.join(root, "Libraries", "Song.pro"))).rejects.toThrow(
+        `is under ${show}, a ProPresenter folder whose playlists could play it and are not read from the folder given (or its ProPresenter folder inside); give the ProPresenter folder itself`
+      );
+      await expect(planFiles([root], [], [{ path: "Libraries/Song.pro", kind: "renamePresentation", name: "Grace" } as RequestedChange])).rejects.toThrow(/the playlists could not be read/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("reads a show's playlists though it sits inside a folder named Libraries that is no ProPresenter folder", async () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-inside-")));
+    try {
+      const show = path.join(dir, "Libraries", "R");
+      fs.mkdirSync(path.join(show, "Playlists"), { recursive: true });
+      const song = path.join(show, "Libraries", "L", "Song.pro");
+      fs.mkdirSync(path.dirname(song), { recursive: true });
+      fs.writeFileSync(song, "");
+      expect(await showReadable(show, song)).toBe(show);
+      expect(await playlistLibraries([show], [song])).toEqual(new Map([[song, [path.join(show, "Playlists", "Library")]]]));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("the show a rename's playlists are locked and checked in", () => {

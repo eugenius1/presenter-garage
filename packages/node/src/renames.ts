@@ -10,7 +10,7 @@ import { nameTakenBy, pathAfter } from "./path-change";
 import { playlistUses, readPresentationPlaylists, type PlaylistUse } from "./playlists";
 import { keptChange } from "./write";
 import { isInside, showFileIn, UserError } from "./workspace";
-import { libraryPlace } from "./library-place";
+import { libraryPlace, showsAbove } from "./library-place";
 
 /**
  * What a plan renaming presentations, or moving them to another library, is
@@ -174,20 +174,33 @@ export async function checkRenames(roots: readonly string[], files: readonly Pla
  * read from every ProPresenter folder of its root, as for any song whose
  * show cannot be told. Throws where the folder holding its `Libraries` is
  * not where playlists are read from, the root or its `ProPresenter` folder,
- * as when the root is the library folder itself, or the `Libraries` folder:
+ * as when the root is the library folder itself, or the `Libraries` folder;
+ * and where any other ProPresenter folder above it (`showsAbove()`) is not,
+ * as when a folder a person made inside the library given looks like one:
  * that show is never read, since only the roots are, so whether a playlist
  * plays the song cannot be told, and the rename is refused rather than
- * taken as unplayed.
+ * taken as unplayed. `seen` as `libraryPlace()` takes it.
  */
-export async function showReadable(root: string, file: string, seen?: Map<string, Promise<boolean>>): Promise<string | undefined> {
+export async function showReadable(root: string, file: string, seen = new Map<string, Promise<boolean>>()): Promise<string | undefined> {
   const place = await libraryPlace(file, seen);
   if (place === undefined) return undefined;
   const { show, library } = place;
-  if (show === root || show === path.join(root, "ProPresenter")) return library === undefined ? undefined : show;
-  throw new UserError(
-    `${path.relative(root, file) || path.basename(file)} is ${library === undefined ? "under a Libraries folder" : "in a library"} whose ProPresenter folder, holding its playlists, is not the folder given ` +
-      "(or its ProPresenter folder inside), so its playlists cannot be read; give the ProPresenter folder itself"
-  );
+  const read = (folder: string) => folder === root || folder === path.join(root, "ProPresenter");
+  const named = path.relative(root, file) || path.basename(file);
+  if (!read(show)) {
+    throw new UserError(
+      `${named} is ${library === undefined ? "under a Libraries folder" : "in a library"} whose ProPresenter folder, holding its playlists, is not the folder given ` +
+        "(or its ProPresenter folder inside), so its playlists cannot be read; give the ProPresenter folder itself"
+    );
+  }
+  const unread = (await showsAbove(file, seen)).find((folder) => !read(folder));
+  if (unread !== undefined) {
+    throw new UserError(
+      `${named} is under ${isInside(root, unread) ? path.relative(root, unread) : unread}, a ProPresenter folder whose playlists could play it and are not read from ` +
+        "the folder given (or its ProPresenter folder inside); give the ProPresenter folder itself"
+    );
+  }
+  return library === undefined ? undefined : show;
 }
 
 /**
