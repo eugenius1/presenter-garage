@@ -167,17 +167,21 @@ export async function checkRenames(roots: readonly string[], files: readonly Pla
 
 /**
  * The ProPresenter folder whose playlists could play `file`, the one
- * holding the `Libraries` it is under, as `libraryPlace()` tells it from the
- * workspace, or undefined for a song under no `Libraries`, a loose folder of
- * `.pro` files. Throws where that folder is not where playlists are read
+ * holding the `Libraries` its library is in, as `libraryPlace()` tells it
+ * from the workspace, or undefined for a song in no library, whether under
+ * no `Libraries` (a loose folder of `.pro` files) or straight inside one:
+ * its playlists are read from every ProPresenter folder of its root, as for
+ * any song whose show cannot be told. Throws where that folder is not where playlists are read
  * from, the root or its `ProPresenter` folder, as when the root is the
  * library folder itself: that show is never read, since only the roots
  * are, so whether a playlist plays the song cannot be told, and the rename
  * is refused rather than taken as unplayed.
  */
 export async function showReadable(root: string, file: string, seen?: Map<string, Promise<boolean>>): Promise<string | undefined> {
-  const show = (await libraryPlace(file, seen))?.show;
-  if (show === undefined || show === root || show === path.join(root, "ProPresenter")) return show;
+  const place = await libraryPlace(file, seen);
+  if (place?.library === undefined) return undefined;
+  const { show } = place;
+  if (show === root || show === path.join(root, "ProPresenter")) return show;
   throw new UserError(
     `${path.relative(root, file) || path.basename(file)} is in a library whose ProPresenter folder, holding its playlists, is not the folder given ` +
       "(or its ProPresenter folder inside), so its playlists cannot be read; give the ProPresenter folder itself"

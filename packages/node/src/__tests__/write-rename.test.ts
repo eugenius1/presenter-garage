@@ -9,6 +9,8 @@ import { openRoots, showFileIn } from "../workspace";
 import { openBackupDir, replaceWithBackup, type Replacement } from "../write";
 import { sha256 } from "../hash";
 import { lockFolder } from "../file-lock";
+import { planFiles, type RequestedChange } from "../planning";
+import { writeLibrary, writePlaylists } from "./songs";
 
 /** Whether `to` is a file lock's: those are in the app's own folder, never the workspace's disk, and keep their hard links. */
 const inLocks = (to: unknown) => String(to).startsWith(lockFolder());
@@ -557,6 +559,29 @@ describe("the show a rename's playlists are locked and checked in", () => {
       await expect(playedNow([real], [nested], seen)).rejects.toThrow(/give the ProPresenter folder itself/);
     } finally {
       fs.rmSync(path.dirname(real), { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a song straight inside a Libraries folder, in no library of its own", () => {
+  // As loose as a song under no Libraries: no show can be told for it, so every ProPresenter folder of its root is read.
+  it.each([
+    { song: "Libraries/Song.pro", recordedIn: "", playlistsIn: "ProPresenter", other: "ProPresenter folder" },
+    { song: "ProPresenter/Libraries/Song.pro", recordedIn: "ProPresenter", playlistsIn: "", other: "own folder" },
+  ])("$song is played by a playlist in its root's $other too, and never renamed", async ({ song, recordedIn, playlistsIn }) => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-loose-")));
+    try {
+      writeLibrary(dir, { [song]: { name: "Song", groups: [{ name: "Verse 1", slides: [["Amazing grace"]] }] } });
+      // Named by its absolute path alone, as an entry for a song outside its own show keeps it.
+      writePlaylists(path.join(dir, playlistsIn), { Sunday: [{ path: path.relative(recordedIn, song), recordedAt: path.join(dir, recordedIn), absoluteOnly: true }] });
+      const [root] = await openRoots([dir]);
+      const file = path.join(root, song);
+      expect(await showReadable(root, file)).toBeUndefined();
+      expect(await playlistLibraries([root], [file])).toEqual(new Map([[file, [path.join(root, "Playlists", "Library"), path.join(root, "ProPresenter", "Playlists", "Library")]]]));
+      expect(await playedNow([root], [file])).toEqual(new Map([[file, ["Sunday"]]]));
+      await expect(planFiles([root], [], [{ path: song, kind: "renamePresentation", name: "Grace" } as RequestedChange])).rejects.toThrow(/a playlist plays it \(“Sunday”\)/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 });
