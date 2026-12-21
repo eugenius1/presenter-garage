@@ -584,6 +584,20 @@ describe("a song straight inside a Libraries folder, in no library of its own", 
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+  it("is refused where the folder holding its Libraries is a ProPresenter folder above the root, whose playlists are never read", async () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-loose-")));
+    try {
+      // A workspace named Libraries, given by its own Libraries folder: the playlists beside that are the song's.
+      const show = path.join(dir, "Libraries");
+      writeLibrary(show, { "Libraries/Song.pro": { name: "Song", groups: [{ name: "Verse 1", slides: [["Amazing grace"]] }] } });
+      writePlaylists(show, { Sunday: [{ path: "Libraries/Song.pro", recordedAt: show, absoluteOnly: true }] });
+      const [root] = await openRoots([path.join(show, "Libraries")]);
+      await expect(showReadable(root, path.join(root, "Song.pro"))).rejects.toThrow(/Song\.pro is under a Libraries folder whose ProPresenter folder.*give the ProPresenter folder itself/);
+      await expect(planFiles([root], [], [{ path: "Song.pro", kind: "renamePresentation", name: "Grace" } as RequestedChange])).rejects.toThrow(/the playlists could not be read/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("the playlists file of one ProPresenter folder, for a rename", () => {
