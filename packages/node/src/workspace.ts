@@ -199,7 +199,7 @@ export async function libraryPlace(file: string, seen = new Map<string, Promise<
   const database = await databaseOf(real);
   if (database) {
     const libraries = path.join(database.root, "Libraries");
-    if (!isInside(libraries, real) || real === libraries) return undefined;
+    if (!isInside(libraries, real)) return undefined;
     const [first, ...rest] = path.relative(libraries, real).split(path.sep);
     return { show: database.root, ...(rest.length > 0 && { library: path.join(libraries, first) }) };
   }

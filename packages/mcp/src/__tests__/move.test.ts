@@ -534,7 +534,7 @@ describe("a song's library, where folders are named Libraries", () => {
       expect([planned.isError, planned.text]).toEqual([true, expect.stringMatching(/its library: the presentation is not straight inside a library's folder/)]);
     } else if (move === "unread") {
       // Its playlists are not read, so it is refused rather than taken as unplayed.
-      expect([planned.isError, planned.text]).toEqual([true, expect.stringMatching(/give the ProPresenter folder itself/)]);
+      expect([planned.isError, planned.text]).toEqual([true, expect.stringMatching(/its playlists cannot be read; give the ProPresenter folder itself/)]);
     } else {
       expect(planned.isError, planned.text).toBe(false);
       expect(planned.json().files[0].changes[0].summary).toBe(

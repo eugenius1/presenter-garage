@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { messageType } from "@presenter-garage/core/lib/decode";
 import { DEFAULT_RULES, styleKey, type RuleSet } from "@presenter-garage/core/lib/rules";
 import { findRules, libraryOf, loadRules, rulesConfiguration, rulesSearchDirs, saveRules, saveRulesInto, unusableStyles } from "../rules";
-import { openRoots } from "../workspace";
+import { libraryPlace, openRoots } from "../workspace";
 import { styleProblem, themeStyle } from "../themes";
 import { StyleError } from "@presenter-garage/core/lib/style";
 import { readSource } from "../commands/source";
@@ -246,7 +246,12 @@ describe("a song's library", () => {
     expect(await libraryOf(path.join(dir, "pp"), holy)).toBe("Songs");
     for (const root of rootsDown(dir, advent)) expect(await libraryOf(root, advent)).toBe("Songs");
     // A folder of songs that is no workspace: by the folders under the one read.
-    const [copy, loose] = workspace("copy", ["copy/Songs/Holy.pro", "copy/Holy.pro"]);
+    const [copy, loose] = ["copy/Songs/Holy.pro", "copy/Holy.pro"].map((song) => {
+      const file = path.join(dir, song);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, "");
+      return file;
+    });
     expect(await libraryOf(path.join(dir, "copy"), copy)).toBe("Songs");
     // A library read on its own keeps its name, so rules kept to it still run.
     expect(await libraryOf(path.join(dir, "copy", "Songs"), copy)).toBe("Songs");
@@ -274,6 +279,8 @@ describe("a song's library", () => {
     for (const from of [root, path.join(libraries, "Songs"), path.join(libraries, "Songs", "Libraries", "Advent")]) {
       expect(await libraryOf(from, path.join(libraries, "Songs", "Libraries", "Advent", "Holy.pro"))).toBe("Songs");
     }
+    // A document of the workspace outside Libraries is in no library of it.
+    expect(await libraryPlace(path.join(root, "Playlists", "Library"))).toBeUndefined();
   });
 });
 
