@@ -503,7 +503,7 @@ describe("moving a presentation through the MCP server", () => {
 describe("a song's library, where folders are named Libraries", () => {
   // Issue #178's cases, each in its ProPresenter folder `show`. `other` is the library a move would go to, beside the song's own;
   // where the song is not straight inside its library (`move: "nested"`), a folder of that name is put beside the one it is in,
-  // which a library read from folder names would take. `move: "unread"`: its ProPresenter folder is not the one read.
+  // which a library read from folder names would take.
   const CASES = [
     { root: "pp", show: "pp", song: "pp/Libraries/Libraries/Holy.pro", library: "Libraries", other: "pp/Libraries/Other", move: "shown" },
     { root: "pp", show: "pp", song: "pp/Libraries/Libraries/Advent/Holy.pro", library: "Libraries", other: "pp/Libraries/Libraries/Other", move: "nested" },
@@ -511,7 +511,7 @@ describe("a song's library, where folders are named Libraries", () => {
     { root: "pp", show: "pp", song: "pp/Libraries/Songs/Libraries/Song.pro", library: "Songs", other: "pp/Libraries/Songs/Other", move: "nested" },
     { root: "pp", show: "pp", song: "pp/Libraries/Songs/Libraries/Advent/Holy.pro", library: "Songs", other: "pp/Libraries/Songs/Libraries/Other", move: "nested" },
     { root: "archive/Libraries", show: "archive/Libraries", song: "archive/Libraries/Libraries/Songs/Holy.pro", library: "Songs", other: "archive/Libraries/Libraries/Other", move: "shown" },
-    { root: "x", show: "x/Libraries/pp", song: "x/Libraries/pp/Libraries/Songs/a.pro", library: "Songs", other: "x/Libraries/pp/Libraries/Other", move: "unread" },
+    { root: "x", show: "x/Libraries/pp", song: "x/Libraries/pp/Libraries/Songs/a.pro", library: "Songs", other: "x/Libraries/pp/Libraries/Other", move: "shown" },
   ];
 
   it.each(CASES)("is $library for $song read from $root, in the check and in a move alike", async ({ root, show, song, library, other, move }) => {
@@ -532,9 +532,6 @@ describe("a song's library, where folders are named Libraries", () => {
     if (move === "nested") {
       // Never read as a library of the folder it is in.
       expect([planned.isError, planned.text]).toEqual([true, expect.stringMatching(/its library: the presentation is not straight inside a library's folder/)]);
-    } else if (move === "unread") {
-      // Its playlists are not read, so it is refused rather than taken as unplayed.
-      expect([planned.isError, planned.text]).toEqual([true, expect.stringMatching(/its playlists cannot be read; give the ProPresenter folder itself/)]);
     } else {
       expect(planned.isError, planned.text).toBe(false);
       expect(planned.json().files[0].changes[0].summary).toBe(

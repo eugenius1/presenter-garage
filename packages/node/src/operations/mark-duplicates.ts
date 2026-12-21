@@ -4,7 +4,7 @@ import { looseName, type RuleSet } from "@presenter-garage/core/lib/rules";
 import type { RequestedChange } from "../edits";
 import type { MarkedCopy, MarkedSet } from "@presenter-garage/core/lib/marked-set";
 import { againstKept, findDuplicates, markersOf, MIN_SIMILARITY, type Copy } from "../commands/duplicates";
-import { playlistUsesByShow, showReadable } from "../renames";
+import { playlistUsesByShow, showsToRead } from "../renames";
 import { songPath, type Source } from "../commands/source";
 import { findRules, libraryOf, loadRules } from "../rules";
 import { resolveInRoots, UserError } from "../workspace";
@@ -127,7 +127,7 @@ export async function duplicatesMarked(
     // marked neither, since shown with no playlists it reads as safe to delete.
     for (const copy of copies.filter((copy) => copy.role === "renamed" || copy.role === "marked")) {
       try {
-        await showReadable(root, copy.file, shows);
+        await showsToRead(root, copy.file, shows);
       } catch (e) {
         throw new UserError(`The playlists could not be read (${(e as Error).message}), so which copies they play cannot be told. Nothing was planned.`);
       }
@@ -171,17 +171,17 @@ export async function duplicatesMarked(
 }
 
 /**
- * Which playlists play each song, by its `file`, each read from its own
- * show's (`playlistUsesByShow()`); refused, as a rename is, when they cannot
- * be read. A song whose show is not read is left out here, and refused if it
- * is to be renamed.
+ * Which playlists play each song, by its `file`, each read from every
+ * ProPresenter folder that could play it (`playlistUsesByShow()`); refused,
+ * as a rename is, when they cannot be read. A song one of whose ProPresenter
+ * folders is not read is left out here, and refused if it is to be renamed.
  */
 async function playedBy(root: string, source: Source, shows: Map<string, Promise<boolean>>) {
   const readable: { song: string; file: string }[] = [];
   for (const song of source.songs) {
     const file = songPath(source, song);
     try {
-      await showReadable(root, file, shows);
+      await showsToRead(root, file, shows);
       readable.push({ song: song.file, file });
     } catch {
       // Left out: refused if it is to be renamed.

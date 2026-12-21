@@ -6,8 +6,9 @@ import { isInside } from "./paths";
 /**
  * Which library a song is in, and which ProPresenter folder holds it, told
  * from the workspace on disk rather than from folder names (#178): what the
- * team's rules (`libraryOf()` in rules.ts), a move (`moving()`) and the
- * playlists a rename is checked against (`showReadable()`) all ask.
+ * team's rules (`libraryOf()` in rules.ts) and a move (`moving()`) ask;
+ * the playlists a rename is checked against (`showsToRead()`) ask it and
+ * `showsAbove()` too.
  */
 
 /** Where a file is in a workspace: its ProPresenter folder, and the library folder holding it at any depth, none for a file straight inside `Libraries`. */
@@ -50,6 +51,24 @@ export async function libraryPlace(file: string, seen = new Map<string, Promise<
   const found = librariesAbove(real);
   for (const place of [...found].reverse()) if (await isShowFolder(place.show, seen)) return place;
   return found[0];
+}
+
+/**
+ * Every ProPresenter folder above `file` that holds a `Libraries` it is
+ * under, nearest first: each of `librariesAbove()`'s shows that holds one of
+ * ProPresenter's own folders (`SHOW_FOLDERS`). A playlist in any of them can
+ * play the song, not only in the one `libraryPlace()` takes: no one pick is
+ * right both for a folder a person made inside a library and named Themes
+ * and for a real ProPresenter folder kept inside a folder named Libraries.
+ * None for a file of a ProPresenter 22 workspace, whose root is the only
+ * one. `seen` as `libraryPlace()` takes it.
+ */
+export async function showsAbove(file: string, seen = new Map<string, Promise<boolean>>()): Promise<string[]> {
+  const real = path.resolve(file);
+  if (await databaseOf(real)) return [];
+  const shows: string[] = [];
+  for (const { show } of librariesAbove(real)) if (await isShowFolder(show, seen)) shows.push(show);
+  return shows;
 }
 
 /**

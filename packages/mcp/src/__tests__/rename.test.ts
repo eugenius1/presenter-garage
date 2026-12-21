@@ -399,16 +399,26 @@ describe("marking duplicates through the MCP server", () => {
     expect(box.description).toContain("already carries the mark, so not renamed again, but a playlist uses it (“Sunday”): don't delete it until it doesn't.");
   });
 
-  it("plans no marks when a copy already marked is in a library whose playlists cannot be read, rather than show it unplayed", async () => {
-    // A ProPresenter folder inside the one given: its playlists are never read.
-    const elsewhere = path.join(show, "Elsewhere", "Libraries", "Default");
-    fs.mkdirSync(elsewhere, { recursive: true });
-    fs.renameSync(at("Grace copy"), path.join(elsewhere, "zz delete - Grace copy.pro"));
-    const call = await server();
-    const refused = await call("plan_edits", MARK);
-    expect(refused.isError).toBe(true);
-    expect(refused.text).toMatch(/The playlists could not be read \(Elsewhere[\\/]Libraries[\\/]Default[\\/]zz delete - Grace copy\.pro is in a library whose ProPresenter folder.*Nothing was planned/);
-  });
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "plans no marks when a copy already marked is in a library whose playlists cannot be read, rather than show it unplayed",
+    async () => {
+      // A ProPresenter folder inside the one given, whose playlists folder cannot be looked into.
+      const elsewhere = path.join(show, "Elsewhere", "Libraries", "Default");
+      fs.mkdirSync(elsewhere, { recursive: true });
+      fs.renameSync(at("Grace copy"), path.join(elsewhere, "zz delete - Grace copy.pro"));
+      const playlists = path.join(show, "Elsewhere", "Playlists");
+      fs.mkdirSync(playlists);
+      fs.chmodSync(playlists, 0o000);
+      try {
+        const call = await server();
+        const refused = await call("plan_edits", MARK);
+        expect(refused.isError).toBe(true);
+        expect(refused.text).toMatch(/The playlists could not be read \(EACCES.*Nothing was planned/);
+      } finally {
+        fs.chmodSync(playlists, 0o755);
+      }
+    }
+  );
 
   it("names a copy already marked that a playlist plays even when there is nothing left to rename", async () => {
     fs.renameSync(at("Grace copy"), at("zz delete - Grace copy"));

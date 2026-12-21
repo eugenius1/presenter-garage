@@ -379,7 +379,11 @@ the `Libraries` it is under beside `Playlists`, `Configuration` or
 `Themes`, since ProPresenter never keeps a workspace inside a library) and takes the folder directly under that `Libraries`. Never tell
 it from folder names: a library can be named Libraries, a library can hold
 a folder named Libraries, and so can the folders above a workspace, and no
-rule on names alone tells those apart (#178).
+rule on names alone tells those apart (#178). The playlists a rename or a
+move is checked against are not that one folder's alone: they are those of
+every such folder above the song (`showsToRead()` in `renames.ts`), since
+no single pick is right both for a library holding a folder named Themes
+and for a workspace kept inside another's `Libraries`.
 
 The sample in [`docs/rules/`](docs/rules/) is in English and uses no team's
 names; a test holds its `rules.json` compiled from its `RULES.md`, so change
