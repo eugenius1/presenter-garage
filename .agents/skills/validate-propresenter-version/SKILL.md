@@ -336,6 +336,18 @@ the store will not match the backup again, because ProPresenter writes to the
 presentation it reopens and to its own settings document. Say in the record
 what you restored and what ProPresenter then changed.
 
+In a Cloud workspace, copying the files back undoes only changes that never
+reached Cloud. ProPresenter 22 syncs as it runs, so once it has opened the
+workspace after a write, the restored store is just behind Cloud, and the
+next sync brings every change back. Seen in 22.0.1: a write that ProPresenter
+never opened stayed undone (#179), while #181's checks, after two launches
+with Sync Status "Active", came back on the first launch after the restore.
+Holding sync off until the restore keeps the change local. That only suits a
+check with one write per document, though: a second write to the same
+document is refused as `UnsyncedDocument` until ProPresenter has synced the
+first. Otherwise, undo the changes as edits, planned and written like any
+other, and say in the record which way was taken.
+
 Add an entry to
 [docs/propresenter-versions.md](../../../docs/propresenter-versions.md) under
 the version's heading, adding the heading if it is new: the date, the
