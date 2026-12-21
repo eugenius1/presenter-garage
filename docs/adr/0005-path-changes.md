@@ -95,9 +95,7 @@ is there, a song saved under it meanwhile included.
   read (`showReadable()`: in a library whose ProPresenter folder, found from
   the workspace rather than from folder names (`libraryPlace()`), is not the
   folder given or the `ProPresenter` folder in it, as when the folder given
-  is the library itself; under any other ProPresenter folder that is not
-  (`showsAbove()`), though a folder inside the library looks like one; or a
-  playlists folder that cannot be looked into,
+  is the library itself; or a playlists folder that cannot be looked into,
   which is never taken as empty), and any rename in a ProPresenter 22
   workspace, whose presentations have no files.
 - **A move is refused alike, and for its library** (`moving()` and

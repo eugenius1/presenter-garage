@@ -374,9 +374,9 @@ A rule or an exception kept to a library covers the songs `libraryOf()`
 in `packages/node/src/rules.ts` places in it, and a move says the library
 it leaves by the same answer (`moving()` in `renames.ts`): both ask
 `libraryPlace()` in `library-place.ts`, which finds the song's ProPresenter
-folder (a ProPresenter 22 workspace's root, or the nearest folder holding
+folder (a ProPresenter 22 workspace's root, or the outermost folder holding
 the `Libraries` it is under beside `Playlists`, `Configuration` or
-`Themes`) and takes the folder directly under that `Libraries`. Never tell
+`Themes`, since ProPresenter never keeps a workspace inside a library) and takes the folder directly under that `Libraries`. Never tell
 it from folder names: a library can be named Libraries, a library can hold
 a folder named Libraries, and so can the folders above a workspace, and no
 rule on names alone tells those apart (#178).

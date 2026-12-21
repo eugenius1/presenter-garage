@@ -242,6 +242,17 @@ describe("a song's library", () => {
     for (const root of [dir, ...rootsDown(dir, file)]) expect([root, await libraryOf(root, file)]).toEqual([root, library]);
   });
 
+  it("is the outermost workspace's, though a library holds a folder named as one of ProPresenter's own, or is named so", async () => {
+    // A library holding a Themes folder of a person's, and its own Libraries: still a library, whichever folder is read.
+    const [song, themed] = workspace("pp", ["pp/Libraries/L/Libraries/Song.pro", "pp/Libraries/Themes/x.pro"]);
+    fs.mkdirSync(path.join(dir, "pp", "Libraries", "L", "Themes"));
+    for (const root of [dir, ...rootsDown(dir, song)]) expect([root, await libraryOf(root, song)]).toEqual([root, "L"]);
+    expect(await libraryPlace(song)).toEqual({ show: path.join(dir, "pp"), library: path.join(dir, "pp", "Libraries", "L") });
+    // A library named Themes.
+    expect(await libraryPlace(themed)).toEqual({ show: path.join(dir, "pp"), library: path.join(dir, "pp", "Libraries", "Themes") });
+    expect(await libraryOf(path.join(dir, "pp"), themed)).toBe("Themes");
+  });
+
   it("is the folder under its workspace's Libraries, at any depth, or under the root when there is no Libraries, or the root itself", async () => {
     const [holy, advent] = workspace("pp", ["pp/Libraries/Songs/Holy.pro", "pp/Libraries/Songs/Advent/Holy.pro"]);
     expect(await libraryOf(path.join(dir, "pp"), holy)).toBe("Songs");
