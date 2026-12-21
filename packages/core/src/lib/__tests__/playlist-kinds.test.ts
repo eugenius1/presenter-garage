@@ -469,6 +469,12 @@ describe("an entry said by its place", () => {
     expect(playlistWords("fr").said(view).summary).toContain(template);
     const bare = { ...view, header: { colour: "#000000", opacity: 50, actions: [] } };
     expect(playlistWords("en").said(bare).summary).toBe("Add the header “Notes” to “Later”: colour #000000 at 50% opacity, no action");
+
+    // A see-through template's opacity is said with its colour, as the copy will have it.
+    const faint = decoded(document({ headerColor: { red: 0, green: 0, blue: 1, alpha: 0.4 } }));
+    const [copy] = viewPlaylistChanges(playlistModel(faint), planPlaylistChanges(faint, [{ kind: "addEntry", playlist: "Later", source: { header: "Notes" } }], input()), 1);
+    expect(copy.header).toEqual({ template, colour: "#0000FF", opacity: 40, actions: [] });
+    expect(playlistWords("en").said(copy).summary).toContain("colour #0000FF at 40% opacity, no action");
   });
   it("says every kind of action a header can hold, by ProPresenter's own schema, in English and in French", () => {
     // A template whose actions are a look and a transport control, kinds whose fields read nothing like their words.

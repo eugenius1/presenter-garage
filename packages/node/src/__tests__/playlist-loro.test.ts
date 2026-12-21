@@ -317,6 +317,23 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
     expect(() => editPlaylists(documentOf(workspacePlaylists(read)), changes, {})).not.toThrow();
   });
 
+  it("refuses a header copied from one the same plan takes away, or from one gone since the plan was made", () => {
+    const read = document({ headerColor: { red: 1, green: 0.25, blue: 0.5, alpha: 1 } });
+    const message = playlistDocumentFromDatabase(rootOf(documentOf(workspacePlaylists(read)))).message;
+    const plan = (requests: PlaylistRequest[]) =>
+      withTemplateHashes(planPlaylistChanges(message, requests, { location: MAC, missing: new Set() }), documentOf(workspacePlaylists(read)).export({ mode: "snapshot" }));
+    const added = plan([{ kind: "addEntry", playlist: "Later", source: { header: "Notes" } }]);
+    const removed = plan([{ kind: "removeEntry", playlist: "Services / Sunday", at: 0, name: "Welcome" }]);
+    const welcome = String((rawItems(rawNode(message, SUNDAY))[0] as any).uuid.string).toUpperCase();
+    expect(String((added[0] as any).template).toUpperCase()).toBe(welcome);
+    // Planned apart and put in one plan: the copy would be made from the node the next change deletes.
+    expect(() => editPlaylists(documentOf(workspacePlaylists(read)), [...added, ...removed], {})).toThrow(expect.objectContaining({ reason: "newContainer" }));
+    // Its template deleted since, by another hand: nothing is copied.
+    const gone = documentOf(workspacePlaylists(read));
+    editPlaylists(gone, removed, {});
+    expect(() => editPlaylists(gone, added, {})).toThrow(expect.objectContaining({ reason: "stale" }));
+  });
+
   it("refuses a header in a library holding none to copy, saying so", () => {
     const root = workspacePlaylists(document());
     const drop = (nodes: any[]): any[] => nodes.filter((n) => n.meta?.Kind?.item?.ItemType?.__tag !== "header").map((n) => ({ ...n, children: drop(n.children ?? []) }));

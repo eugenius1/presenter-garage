@@ -9,6 +9,7 @@ import type { ClientCapabilities } from "@modelcontextprotocol/sdk/types.js";
 import { syntheticTextPresentation, textLines } from "@presenter-garage/core/lib/__tests__/synthetic";
 import { sqlite } from "@presenter-garage/node/__tests__/database-db";
 import { createWritableWorkspace, presentationRoot, putPresentation } from "@presenter-garage/node/__tests__/database-writable";
+import { claimApply } from "@presenter-garage/node/review";
 import { openInBrowser } from "../loopback";
 import { connect, byFile } from "./connect";
 
@@ -464,6 +465,20 @@ describe("reading and applying a review", () => {
     expect(JSON.parse(fs.readFileSync(path.join(review, "runs.json"), "utf8"))).toEqual([]);
   });
 
+  it("writes nothing when the confirmation fails rather than being answered", async () => {
+    const before = [fs.readFileSync(song), fs.readFileSync(other)];
+    const { call } = await server({ elicitation: { form: {} } }, () => {
+      throw new Error("the client closed the question");
+    });
+    const { review } = await planReview(call);
+    const result = await call("apply_edits", { review });
+    expect([result.isError, result.text]).toEqual([true, expect.stringMatching(/No answer came back from the confirmation \(.*the client closed the question.*\), so nothing was written/)]);
+    expect([fs.readFileSync(song), fs.readFileSync(other)]).toEqual(before);
+    // Refused before the run was saved as pending, and its lock released: the review applies as it was.
+    expect(JSON.parse(fs.readFileSync(path.join(review, "runs.json"), "utf8"))).toEqual([]);
+    expect(fs.existsSync(path.join(review, ".apply.lock"))).toBe(false);
+  });
+
   it("refuses a second apply of one review while the first waits on its confirmation", async () => {
     let review = "";
     let second: Promise<{ isError?: boolean; text: string }> | undefined;
@@ -548,9 +563,29 @@ describe("reading and applying a review", () => {
     expect(JSON.parse((await request(`${url}review.json`)).body).runs).toEqual([
       expect.objectContaining({ pending: "elsewhere", lock: { pid: 4242, at: "2026-12-19T09:00:00.000Z" } }),
     ]);
+    // A lock whose words cannot be read still refuses, its holder said as unknown rather than as what it holds.
+    fs.writeFileSync(path.join(review, ".apply.lock"), "\n");
+    const unread = await call("apply_edits", { review });
+    expect([unread.isError, unread.text]).toEqual([true, expect.stringMatching(/its lock was taken at an unknown time by process unknown\. Nothing was written/)]);
+    expect([fs.readFileSync(song), fs.readFileSync(other)]).toEqual(before);
+
     // Its lock gone, the same run's outcome is unknown.
     fs.rmSync(path.join(review, ".apply.lock"));
     expect((await call("read_review", { folder: review })).json().lastApply).toMatchObject({ outcome: "unknown" });
+  });
+
+  // Windows makes a link to a folder only with a right most accounts lack.
+  it.skipIf(process.platform === "win32")("refuses to hold a review whose folder is now reached through a link, and leaves no lock in it", async () => {
+    const { call } = await server();
+    const { review } = await planReview(call);
+    const link = `${review}-link`;
+    fs.symlinkSync(review, link, "dir");
+    await expect(claimApply(link)).rejects.toThrow(`${link} has moved, so nothing was written.`);
+    expect(fs.existsSync(path.join(review, ".apply.lock"))).toBe(false);
+    // Nothing of the refused claim is left behind: the folder by its own name is held, and released, at once.
+    const release = await claimApply(review);
+    await release();
+    expect(fs.existsSync(path.join(review, ".apply.lock"))).toBe(false);
   });
 
   it("takes away a lock it made but could not write, so the review is not closed by it", async () => {

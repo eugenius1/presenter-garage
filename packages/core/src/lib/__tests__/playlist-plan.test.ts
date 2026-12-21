@@ -119,6 +119,22 @@ describe("playlist changes in a .pro workspace", () => {
     expect(fingerprint(playlistModel(doc), FOLDER)).toBe(fingerprint(playlistModel(elsewhere), FOLDER));
   });
 
+  it("refuses a document holding a field the schema does not declare, which writing it would drop", () => {
+    const bytes = document();
+    const changes = plan(bytes, [{ kind: "addEntry", playlist: "Later", source: { header: "Notes" } }]);
+    const seen = seenOf(playlistModel(decodeDocument(bytes, "presentation")), changes, hash);
+    // Field 999, a varint of 1: what a later ProPresenter could add, and protobuf.js would silently lose.
+    const unknown = new Uint8Array([...bytes, 0xb8, 0x3e, 0x01]);
+    let refused: unknown;
+    try {
+      applyPlaylistChanges(unknown, changes, seen, hash);
+    } catch (e) {
+      refused = e;
+    }
+    expect(refused).toBeInstanceOf(FixError);
+    expect((refused as FixError).reason).toBe("lossy");
+  });
+
   it("refuses a rename once a playlist beside it took the name", () => {
     const bytes = document();
     const changes = plan(bytes, [{ kind: "renamePlaylist", playlist: "Later", name: "Next week" }]);

@@ -135,6 +135,22 @@ describe("a rename and a playlist entry for its song, applied at once", () => {
     expect(fs.existsSync(song)).toBe(true);
   });
 
+  // No permission is refused to root, and Windows has no mode to take reading away.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("refuses the rename, backing nothing up, while the playlists' lock cannot even be read", async () => {
+    const rename = await planRename();
+    await heldElsewhere(library);
+    const lock = await lockOf(library);
+    fs.chmodSync(lock, 0o000);
+    try {
+      const run = await apply(rename);
+      expect(run.files).toEqual([expect.objectContaining({ written: false, reason: "writeFailed", detail: expect.stringMatching(/playlists that could play it could not be locked: .*EACCES/) })]);
+      expect(run.backupFolder).toBeUndefined();
+      expect(fs.existsSync(song)).toBe(true);
+    } finally {
+      fs.chmodSync(lock, 0o600);
+    }
+  });
+
   it.skipIf(!canSymlink)("locks a Library reached through a link as the file it leads to, whichever side names it", async () => {
     // Beside `Playlists`, so the file it leads to is in the same ProPresenter folder.
     const store = path.join(root, "Store");

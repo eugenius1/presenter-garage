@@ -65,6 +65,24 @@ describe("the lock folder", () => {
     expect(lockFolder()).toBe(found);
     expect(found.startsWith(tmp)).toBe(false);
   });
+
+  it("is in each platform's own place for an application's data, so every server of one user finds the same", () => {
+    const platform = process.platform;
+    const on = (value: NodeJS.Platform) => Object.defineProperty(process, "platform", { value });
+    const home = path.join(tmp, "home");
+    try {
+      on("darwin");
+      expect(appDataUnder(home, "Locks")).toBe(path.join(home, "Library", "Application Support", "Presenter Garage", "Locks"));
+      on("win32");
+      expect(appDataUnder(home, "Locks")).toBe(path.join(home, "AppData", "Roaming", "Presenter Garage", "Locks"));
+      expect(appDataUnder(home, "Locks", { appData: path.join(tmp, "Roaming") })).toBe(path.join(tmp, "Roaming", "Presenter Garage", "Locks"));
+      on("linux");
+      expect(appDataUnder(home, "Locks")).toBe(path.join(home, ".local", "share", "presenter-garage", "locks"));
+      expect(appDataUnder(home, "Locks", { xdgData: path.join(tmp, "share") })).toBe(path.join(tmp, "share", "presenter-garage", "locks"));
+    } finally {
+      on(platform);
+    }
+  });
 });
 
 describe("lockFile", () => {
@@ -196,6 +214,25 @@ describe("replaceWithBackup under another process's lock", () => {
     expect(fs.readFileSync(held, "utf8")).toBe("before");
     expect(fs.readFileSync(lockOf(held), "utf8")).toMatch(new RegExp(`^${process.ppid} `));
     expect(fs.existsSync(lockOf(free))).toBe(false);
+  });
+
+  // No permission is refused to root, and Windows has no mode to take reading away.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("leaves a file whose lock cannot be read as it is, as not written, and writes the rest of the run", async () => {
+    const held = song("Held.pro", "before");
+    const free = song("Free.pro", "before");
+    heldBy(held, process.ppid);
+    fs.chmodSync(lockOf(held), 0o000);
+    try {
+      const run = await replaceWithBackup(roots, await openBackupDir(path.join(tmp, "Backups"), roots), [replacement(held, "after"), replacement(free, "after")]);
+      expect(run.outcomes).toEqual([
+        { path: held, written: false, backup: expect.any(String), reason: "writeFailed", detail: expect.stringMatching(/^its lock could not be taken: .*EACCES/) },
+        { path: free, written: true, backup: expect.any(String) },
+      ]);
+      expect(fs.readFileSync(held, "utf8")).toBe("before");
+      expect(fs.existsSync(lockOf(held))).toBe(true);
+    } finally {
+      fs.chmodSync(lockOf(held), 0o600);
+    }
   });
 
   it("writes a file a dead process held, and releases its lock after a write and after a refusal", async () => {
