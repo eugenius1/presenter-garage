@@ -9,7 +9,8 @@ import type { PlannedFile } from "./plans";
 import { nameTakenBy, pathAfter } from "./path-change";
 import { playlistUses, readPresentationPlaylists, type PlaylistUse } from "./playlists";
 import { keptChange } from "./write";
-import { isInside, libraryPlace, showFileIn, UserError } from "./workspace";
+import { isInside, showFileIn, UserError } from "./workspace";
+import { libraryPlace } from "./library-place";
 
 /**
  * What a plan renaming presentations, or moving them to another library, is
@@ -189,11 +190,13 @@ export async function showReadable(root: string, file: string, seen?: Map<string
  * library, each ProPresenter folder of its root's. A file whose show is not
  * one read has none: whether a playlist plays it cannot be told, and its
  * rename is refused for that (`playedNow()`). Locked by a run that renames
- * or moves them (`applyPlan()`), whether or not each is there.
+ * or moves them (`applyPlan()`), whether or not each is there. `seen` holds
+ * which folders were taken for ProPresenter's (`libraryPlace()`): the run
+ * passes the same map to `playedNow()`, so the playlists it checks are the
+ * ones locked here even if a folder appears or goes in between.
  */
-export async function playlistLibraries(roots: readonly string[], files: readonly string[]): Promise<Map<string, string[]>> {
+export async function playlistLibraries(roots: readonly string[], files: readonly string[], seen = new Map<string, Promise<boolean>>()): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>();
-  const seen = new Map<string, Promise<boolean>>();
   for (const file of files) {
     const shows: string[] = [];
     // Every root it is in, as `playedNow()` reads each.
@@ -219,14 +222,13 @@ export async function playlistLibraries(roots: readonly string[], files: readonl
  * where a song's show is not one read, or its playlists cannot be looked at
  * or read.
  */
-export async function playlistUsesByShow(root: string, files: readonly string[]): Promise<Map<string, PlaylistUse[]>> {
+export async function playlistUsesByShow(root: string, files: readonly string[], seen = new Map<string, Promise<boolean>>()): Promise<Map<string, PlaylistUse[]>> {
   const shows = new Map<string, { file: string; relative: string }[]>();
   const add = (show: string, file: string, relative: string) => {
     let songs = shows.get(show);
     if (!songs) shows.set(show, (songs = []));
     songs.push({ file, relative });
   };
-  const seen = new Map<string, Promise<boolean>>();
   for (const file of files) {
     const show = await showReadable(root, file, seen);
     if (show !== undefined) add(show, file, path.relative(show, file));
@@ -273,14 +275,15 @@ export const quoted = (names: readonly string[]) => names.map((name) => `“${na
  * its own as well.
  * Asked when a rename is planned and again just before it is written
  * (`applyPlan()`), since ProPresenter 7 saves its playlists when it quits.
- * Throws where a workspace's playlists cannot be read.
+ * Throws where a workspace's playlists cannot be read. `seen` as
+ * `playlistLibraries()` takes it.
  */
-export async function playedNow(roots: readonly string[], files: readonly string[]): Promise<Map<string, string[]>> {
+export async function playedNow(roots: readonly string[], files: readonly string[], seen = new Map<string, Promise<boolean>>()): Promise<Map<string, string[]>> {
   const played = new Map<string, string[]>();
   for (const root of roots) {
     const inRoot = files.filter((file) => isInside(root, file));
     if (inRoot.length === 0) continue;
-    const uses = await playlistUsesByShow(root, inRoot);
+    const uses = await playlistUsesByShow(root, inRoot, seen);
     for (const file of inRoot) {
       const playing = uses.get(file);
       if (playing?.length) played.set(file, [...new Set(playing.map((use) => use.playlist))]);

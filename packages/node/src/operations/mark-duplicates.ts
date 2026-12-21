@@ -74,7 +74,10 @@ export async function duplicatesMarked(
     (prefix !== undefined && nfc(name).startsWith(nfc(prefix))) || (suffix !== undefined && nfc(name).endsWith(nfc(suffix)));
   const source = await readWhole(ctx, root, { hashes: true });
   const rules = await loadRules(await findRules(undefined, ctx.rulesDirs));
-  const options = { minSimilarity: entry.minSimilarity, markers: markersOf(rules.set), uses: await playedBy(root, source) };
+  // Which folders are ProPresenter's, asked once for the whole plan (`libraryPlace()`): the playlists read for each copy, whether
+  // they can be read, and its library are then one answer, even if a folder appears or goes meanwhile.
+  const shows = new Map<string, Promise<boolean>>();
+  const options = { minSimilarity: entry.minSimilarity, markers: markersOf(rules.set), uses: await playedBy(root, source, shows) };
   const { sets } = findDuplicates(source.songs, options);
   const setOf = new Map(sets.flatMap((set, i) => set.copies.map((copy) => [songPath(source, copy), i] as const)));
 
@@ -98,8 +101,6 @@ export async function duplicatesMarked(
   const inPlaylists: { path: string; playlists: string[] }[] = [];
   let setsLeft = 0;
   const inRoot = (file: string) => path.relative(root, file).split(path.sep).join("/");
-  // Whether each folder above the copies is a ProPresenter folder, asked once for them all (`libraryPlace()`).
-  const shows = new Map<string, Promise<boolean>>();
   // Empty where a song has none, which no file's hash is, so it is refused rather than taken as unchanged.
   const hashOf = (song: string) => source.hashes?.get(song) ?? "";
   const changedWhileCompared = (file: string) =>
@@ -175,9 +176,8 @@ export async function duplicatesMarked(
  * be read. A song whose show is not read is left out here, and refused if it
  * is to be renamed.
  */
-async function playedBy(root: string, source: Source) {
+async function playedBy(root: string, source: Source, shows: Map<string, Promise<boolean>>) {
   const readable: { song: string; file: string }[] = [];
-  const shows = new Map<string, Promise<boolean>>();
   for (const song of source.songs) {
     const file = songPath(source, song);
     try {
@@ -189,7 +189,7 @@ async function playedBy(root: string, source: Source) {
   }
   let uses;
   try {
-    uses = await playlistUsesByShow(root, readable.map(({ file }) => file));
+    uses = await playlistUsesByShow(root, readable.map(({ file }) => file), shows);
   } catch (e) {
     // As `checkRenames()` refuses a rename: unread, no copy can be told unplayed.
     throw new UserError(`The playlists could not be read (${(e as Error).message}), so which copies they play cannot be told. Nothing was planned.`);

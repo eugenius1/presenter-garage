@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nameTakenBy, pathAfter } from "../path-change";
-import { showReadable } from "../renames";
+import { playedNow, playlistLibraries, showReadable } from "../renames";
 import { openRoots, showFileIn } from "../workspace";
 import { openBackupDir, replaceWithBackup, type Replacement } from "../write";
 import { sha256 } from "../hash";
@@ -532,6 +532,29 @@ describe("whether a song's playlists can be read from a root", () => {
       expect(await showReadable(real, nested)).toBe(real);
       // Read from the library, whose own playlists there are none of: never taken as unplayed.
       await expect(showReadable(path.join(real, "Libraries", "Default"), nested)).rejects.toThrow(/give the ProPresenter folder itself/);
+    } finally {
+      fs.rmSync(path.dirname(real), { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the show a rename's playlists are locked and checked in", () => {
+  it("stays the one locked, though a folder that makes a library look like a show goes in between", async () => {
+    const real = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-show-lock-"))), "ProPresenter");
+    try {
+      fs.mkdirSync(path.join(real, "Playlists"), { recursive: true });
+      const nested = path.join(real, "Libraries", "Songs", "Libraries", "Advent", "Song.pro");
+      fs.mkdirSync(path.dirname(nested), { recursive: true });
+      fs.writeFileSync(nested, "");
+      // Songs holds Playlists at lock time, so it is taken for the song's show: not the root, so nothing is locked for it.
+      const inner = path.join(real, "Libraries", "Songs", "Playlists");
+      fs.mkdirSync(inner);
+      const seen = new Map<string, Promise<boolean>>();
+      expect(await playlistLibraries([real], [nested], seen)).toEqual(new Map([[nested, []]]));
+      fs.rmSync(inner, { recursive: true });
+      // Read afresh, the root's playlists would be read now, unlocked; with the lock's answer it is still refused.
+      expect(await playedNow([real], [nested])).toEqual(new Map());
+      await expect(playedNow([real], [nested], seen)).rejects.toThrow(/give the ProPresenter folder itself/);
     } finally {
       fs.rmSync(path.dirname(real), { recursive: true, force: true });
     }

@@ -373,7 +373,7 @@ out.
 A rule or an exception kept to a library covers the songs `libraryOf()`
 in `packages/node/src/rules.ts` places in it, and a move says the library
 it leaves by the same answer (`moving()` in `renames.ts`): both ask
-`libraryPlace()` in `workspace.ts`, which finds the song's ProPresenter
+`libraryPlace()` in `library-place.ts`, which finds the song's ProPresenter
 folder (a ProPresenter 22 workspace's root, or the nearest folder holding
 the `Libraries` it is under beside `Playlists`, `Configuration` or
 `Themes`) and takes the folder directly under that `Libraries`. Never tell

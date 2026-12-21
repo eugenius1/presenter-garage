@@ -75,14 +75,14 @@ function stopIfCancelled(signal?: AbortSignal): void {
  * backups, as the files are; where the playlists cannot be read, every
  * rename is refused and the other changes go ahead.
  */
-async function notPlayed(roots: readonly string[], replacements: Replacement[], files: AppliedFile[]): Promise<Replacement[]> {
+async function notPlayed(roots: readonly string[], replacements: Replacement[], files: AppliedFile[], shows: Map<string, Promise<boolean>>): Promise<Replacement[]> {
   const renamed = replacements.filter((r) => r.to !== undefined).map((r) => r.path);
   if (renamed.length === 0) return replacements;
   const refuse = (p: string, reason: "inPlaylist" | "playlistsUnread", detail: string) =>
     Object.assign(files.find((file) => file.path === p)!, { reason, detail });
   let played: Map<string, string[]>;
   try {
-    played = await playedNow(roots, renamed);
+    played = await playedNow(roots, renamed, shows);
   } catch (e) {
     // Its paths inside the workspace, as every answer gives them.
     const message = roots.reduce((text, root) => text.split(root + path.sep).join(""), (e as Error).message);
@@ -107,11 +107,12 @@ async function lockPlaylistsOf(
   roots: readonly string[],
   replacements: Replacement[],
   files: AppliedFile[],
-  held: { release: () => Promise<void> }[]
+  held: { release: () => Promise<void> }[],
+  shows: Map<string, Promise<boolean>>
 ): Promise<Replacement[]> {
   const renamed = replacements.filter((r) => r.to !== undefined).map((r) => r.path);
   if (renamed.length === 0) return replacements;
-  const libraries = await playlistLibraries(roots, renamed);
+  const libraries = await playlistLibraries(roots, renamed, shows);
   const refusals = new Map<string, Pick<AppliedFile, "reason" | "detail">>();
   for (const library of [...new Set([...libraries.values()].flat())].sort()) {
     try {
@@ -278,7 +279,10 @@ async function applyPlanNow(
       onDiskFiles.push(playlistFile!);
       if (replacement) written.push(replacement);
     }
-    const replacements = await notPlayed(roots, await lockPlaylistsOf(roots, written, onDiskFiles, playlistLocks), onDiskFiles);
+    // One answer to which folders are ProPresenter's for the lock and the check made under it, so the playlists checked are
+    // the ones locked even if a Playlists, Configuration or Themes folder appears or goes in between (`libraryPlace()`).
+    const shows = new Map<string, Promise<boolean>>();
+    const replacements = await notPlayed(roots, await lockPlaylistsOf(roots, written, onDiskFiles, playlistLocks, shows), onDiskFiles, shows);
     const backedUp = replacements.length > 0 ? await backUpReplacements(roots, await openBackups(), replacements) : undefined;
     /** These files' outcomes from the writer's, matched by path. */
     const record = (files: AppliedFile[], outcomes: readonly { path: string }[]) => {

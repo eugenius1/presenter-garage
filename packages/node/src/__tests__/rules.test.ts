@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { messageType } from "@presenter-garage/core/lib/decode";
 import { DEFAULT_RULES, styleKey, type RuleSet } from "@presenter-garage/core/lib/rules";
 import { findRules, libraryOf, loadRules, rulesConfiguration, rulesSearchDirs, saveRules, saveRulesInto, unusableStyles } from "../rules";
-import { libraryPlace, openRoots } from "../workspace";
+import { openRoots } from "../workspace";
+import { librariesAbove, libraryPlace } from "../library-place";
 import { styleProblem, themeStyle } from "../themes";
 import { StyleError } from "@presenter-garage/core/lib/style";
 import { readSource } from "../commands/source";
@@ -264,6 +265,14 @@ describe("a song's library", () => {
     fs.writeFileSync(song, "");
     for (const root of rootsDown(dir, song)) expect(await libraryOf(root, song)).toBe("Songs");
     expect(await libraryOf(dir, path.join(dir, "copy", "Libraries", "Holy.pro"))).toBeUndefined();
+  });
+
+  it("looks at a root too, as a Windows share named Libraries is one", () => {
+    const share = "\\\\server\\Libraries\\";
+    expect(librariesAbove("\\\\server\\Libraries\\Songs\\Advent\\Holy.pro", path.win32)).toEqual([{ show: share, library: `${share}Songs` }]);
+    expect(librariesAbove("C:\\pp\\Libraries\\Songs\\Holy.pro", path.win32)).toEqual([{ show: "C:\\pp", library: "C:\\pp\\Libraries\\Songs" }]);
+    expect(librariesAbove("/Libraries/Holy.pro", path.posix)).toEqual([{ show: "/" }]);
+    expect(librariesAbove("/pp/Songs/Holy.pro", path.posix)).toEqual([]);
   });
 
   it.skipIf(!sqlite)("is the folder under a ProPresenter 22 workspace's Libraries, whatever the folders above it are named", async () => {

@@ -15,7 +15,8 @@ import {
 } from "@presenter-garage/core/lib/rules";
 import type { SlideStyle } from "@presenter-garage/core/lib/style";
 import { themeStyle } from "./themes";
-import { findGroups, findMacros, libraryPlace, UserError, readWorkspaceFile } from "./workspace";
+import { findGroups, findMacros, UserError, readWorkspaceFile } from "./workspace";
+import { libraryPlace } from "./library-place";
 import { databaseAt, isInDatabase } from "./database";
 import { sha256 } from "./write";
 
