@@ -61,7 +61,11 @@ export function ReviewView(props: ReviewViewProps) {
         ? f(r.pageTitle, { name: p.atTop })
         : plural(r.pageTitleMany, data.files.length, { n: data.files.length });
   // Told from the changes themselves, as the form tells it from the plan's.
-  const before = words.beforeWriting({ ...data.writing, paths: data.files.some((file) => file.changes.some((change) => changesPath(change.kind))) });
+  const before = words.beforeWriting({
+    ...data.writing,
+    paths: data.files.some((file) => file.changes.some((change) => changesPath(change.kind))),
+    presentations: data.files.length > 0,
+  });
   /** The presentations' part of a count, and the playlists' after it, as the form says them. */
   const withPlaylists = (inFiles: string, playlists: number) =>
     playlists === 0 ? inFiles : data.files.length === 0 ? plural(p.playlistChanges, playlists) : f(p.withPlaylists, { changes: inFiles, playlists: plural(p.playlistChanges, playlists) });

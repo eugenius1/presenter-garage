@@ -11,6 +11,7 @@ import { MAX_NOTE, type Choice } from "@presenter-garage/core/lib/review-data";
 import type { AppliedFile } from "./apply";
 import { everyChange, type Plan } from "./plans";
 import { appDataDir, sha256 } from "./write";
+import { lockFile } from "./file-lock";
 
 /**
  * A review folder: a plan kept on disk, beside the person's choices about
@@ -22,7 +23,8 @@ import { appDataDir, sha256 } from "./write";
  * files are replaced as the review goes on -- `choices.json`, `runs.json`
  * and the snapshot `review.html` -- each written whole beside itself and
  * renamed over the last, so a reader never finds half of one, and each read, changed and
- * written in one turn of the review's queue, so two saves never build on
+ * written in one turn of the review's queue, and under the folder's lock
+ * (`lockFile()`), so no two saves, of this server or another, ever build on
  * the same old copy. Nothing else in the folder, or outside it, is ever
  * replaced.
  *
@@ -330,21 +332,69 @@ async function replace(folder: string, name: ReplacedFile, content: string): Pro
   }
 }
 
-/** Read the review, change it, and write what changed, all in one turn, so no other save lands in between. */
-async function update(given: string, reviewsDir: string, change: (review: Review) => Partial<Pick<Review, "choices" | "runs">>): Promise<Review> {
+/** How often, and how far apart, a save tries again for a folder another server holds: a save holds it for milliseconds. */
+export const FOLDER_LOCK = { tries: 20, waitMs: 25 };
+
+/**
+ * Hold the review folder against every other Presenter Garage process of
+ * this user (`lockFile()`), trying again for a moment while another holds
+ * it. One that cannot be had refuses, `unsaved` saying what that leaves
+ * undone: a save is never dropped without a word. Resolves to the release.
+ */
+async function holdFolder(folder: string, unsaved: string): Promise<() => Promise<void>> {
+  for (let tries = 1; ; tries++) {
+    let lock;
+    try {
+      lock = await lockFile(folder);
+    } catch (e) {
+      throw new UserError(`The review's lock could not be taken (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}), ${unsaved}.`);
+    }
+    if ("release" in lock) return lock.release;
+    if (tries >= FOLDER_LOCK.tries) throw new UserError(`Another server is saving this review (${lock.detail}), ${unsaved}. Try again in a moment.`);
+    await new Promise((resolve) => setTimeout(resolve, FOLDER_LOCK.waitMs));
+  }
+}
+
+/**
+ * Read the review, change it, and write what changed, all in one turn and
+ * under the folder's lock, so no other save, of this server or another,
+ * lands in between: two that read the same choices would each put back the
+ * other's old tick, and a change the person unticked could be written.
+ */
+async function update(
+  given: string,
+  reviewsDir: string,
+  change: (review: Review) => Partial<Pick<Review, "choices" | "runs">>,
+  unsaved = "so the review was not saved"
+): Promise<Review> {
   const folder = await reviewFolder(given);
   return inTurn(folder, async () => {
-    const review = await readNow(folder, reviewsDir);
-    const { choices, runs } = change(review);
-    if (choices) await replace(folder, CHOICES, JSON.stringify(choices));
-    if (runs) await replace(folder, RUNS, JSON.stringify(runs, null, 1));
-    return { ...review, ...(choices && { choices }), ...(runs && { runs }) };
+    const release = await holdFolder(folder, unsaved);
+    try {
+      const review = await readNow(folder, reviewsDir);
+      const { choices, runs } = change(review);
+      if (choices) await replace(folder, CHOICES, JSON.stringify(choices));
+      if (runs) await replace(folder, RUNS, JSON.stringify(runs, null, 1));
+      return { ...review, ...(choices && { choices }), ...(runs && { runs }) };
+    } finally {
+      await release();
+    }
   });
 }
 
-/** Save the choices the page sent, checked against the plan as it is on disk now. */
+/**
+ * Save the choices the page sent, checked against the plan as it is on disk
+ * now. Refused while an apply is under way, from the moment it read the
+ * choices it writes (`startRun()`): a choice saved after would be said saved
+ * and not be what was written.
+ */
 export const saveChoices = (given: string, reviewsDir: string, sent: unknown) =>
-  update(given, reviewsDir, (review) => ({ choices: mergeChoices(review, sent) }));
+  update(given, reviewsDir, (review) => {
+    if (unsettled(review)) {
+      throw new UserError("An apply of this review is under way, or one stopped before saving its outcome, so this choice was not saved.");
+    }
+    return { choices: mergeChoices(review, sent) };
+  });
 
 /** Record that the page has shown the review, the first time it does. */
 export const markShown = (given: string, reviewsDir: string) =>
@@ -414,11 +464,16 @@ const heldElsewhere = (lock: { pid: number; at: string }) =>
  * Returns the review as `check` saw it, its pending run added.
  */
 export const startRun = (given: string, reviewsDir: string, at: string, check: (review: Review) => void) =>
-  update(given, reviewsDir, (review) => {
-    if (unsettled(review)) throw new UserError(unsettledRefusal(review.plan));
-    check(review);
-    return { runs: [...review.runs, { at, pending: true, written: [], files: [] }] };
-  });
+  update(
+    given,
+    reviewsDir,
+    (review) => {
+      if (unsettled(review)) throw new UserError(unsettledRefusal(review.plan));
+      check(review);
+      return { runs: [...review.runs, { at, pending: true, written: [], files: [] }] };
+    },
+    "so nothing was written"
+  );
 
 /**
  * Put an apply's outcome in place of the pending run it started as, so the

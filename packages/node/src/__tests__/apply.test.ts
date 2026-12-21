@@ -104,8 +104,13 @@ describe("a run whose files cannot be locked", () => {
     const roots = await openRoots([folder("Songs")]);
     const before = fs.readFileSync(songIn(roots[0]));
     failing.noLinks = true;
+    const locks = lockFolder().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     await expect(changeEverySong(roots)).rejects.toThrow(
-      new RegExp(`^Nothing was written, and no backup made: .* in ${lockFolder().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}, and no lock can be made there \\(EPERM\\)\\. It must be a folder of this user's own, on a disk that takes hard links`)
+      new RegExp(
+        `^Nothing was written, and no backup made: .* no lock can be made in ${locks} \\(EPERM\\)\\. ` +
+          "That folder must be one this user owns and can write in, on a disk that can make hard links\\. " +
+          `To put it right, free space on that disk, or, while no other Presenter Garage is running, delete ${locks} so the next apply makes it again`
+      )
     );
     expect(fs.existsSync(failing.backups)).toBe(false);
     expect(fs.readFileSync(songIn(roots[0]))).toEqual(before);

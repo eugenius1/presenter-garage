@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReviewData } from "@presenter-garage/core/lib/review-data";
 import type { PlaylistChangeView } from "@presenter-garage/core/lib/playlist-view";
+import { createI18n } from "@presenter-garage/core/i18n/core";
 import { I18nProvider } from "../../i18n";
 import { ReviewView, type ReviewConnection } from "../ReviewView";
 import { SAVE_DELAY_MS } from "../saving";
@@ -92,5 +93,21 @@ describe("playlist changes on the review page", () => {
     served(withFile);
     expect(screen.getByText(/1 change in 1 presentation, and 2 changes to the playlists/)).toBeInTheDocument();
     expect(box(1).disabled).toBe(true);
+  });
+
+  it("tells a Cloud workspace what the check before a write cannot see of its playlists, once for songs and playlists together", () => {
+    const cloud = { to: [{ name: "Sunday", database: true, cloud: true }], cloud: true, database: true, playlists: true as const };
+    const song = { name: "Song", changes: [{ n: 3, kind: "line" as const, slideIndex: 0, group: "Verse", boxIndex: 0, lineIndex: 0, before: "a", after: "b" }], runs: [], stray: [3] };
+    for (const lang of ["en", "fr"] as const) {
+      const { t } = createI18n(lang);
+      const page = served(data({ writing: cloud }), lang);
+      expect(document.body.textContent).toContain(`${t.tools.presentations.cloudIntro} ${t.playlistChange.cloudWrite}`);
+      expect(document.body.textContent).not.toContain(t.tools.presentations.cloudWrite);
+      page.unmount();
+      const both = served(data({ writing: cloud, files: [song], choices: { 1: { ticked: true }, 2: { ticked: true }, 3: { ticked: true } } }), lang);
+      expect(document.body.textContent).toContain(`${t.tools.presentations.cloudIntro} ${t.playlistChange.cloudWriteBoth}`);
+      expect(document.body.textContent).not.toContain(t.playlistChange.cloudWrite);
+      both.unmount();
+    }
   });
 });

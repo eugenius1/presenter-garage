@@ -1042,6 +1042,10 @@ export const fr: Dictionary = {
     atTop: "Listes de lecture",
     quitFirst:
       "Quittez d'abord ProPresenter, et gardez-le fermé jusqu'à ce que les modifications soient écrites : il garde ses listes de lecture ouvertes et les enregistre en quittant, par-dessus ces modifications. L'opération est refusée si ProPresenter est ouvert quand elle commence, mais rien ne l'empêche d'être ouvert pendant qu'elle s'exécute.",
+    cloudWrite:
+      "Avant d'écrire, Presenter Garage vérifie que ProPresenter a envoyé les listes de lecture de cet espace de travail vers Cloud, mais il ne voit pas les modifications de listes de lecture faites sur un autre ordinateur qui ne sont pas encore arrivées sur celui-ci. Si quelqu'un peut modifier ces listes de lecture ailleurs, ouvrez ProPresenter ici et laissez-le d'abord synchroniser cet espace de travail.",
+    cloudWriteBoth:
+      "Si la même zone de texte a été modifiée sur un autre ordinateur et que cette modification n’est pas encore synchronisée ici, une seule des deux modifications survit à la prochaine synchronisation : la zone de texte entière d’un côté remplace celle de l’autre, et l’autre modification est perdue sans que ProPresenter ne dise rien. La plus récente ne survit pas forcément. Avant d'écrire, Presenter Garage vérifie que ProPresenter a envoyé les listes de lecture de cet espace de travail vers Cloud, mais il ne voit pas les modifications de listes de lecture faites sur un autre ordinateur qui ne sont pas encore arrivées sur celui-ci. Si quelqu'un peut modifier ces chants ou ces listes de lecture ailleurs, ouvrez ProPresenter ici et laissez-le d'abord synchroniser cet espace de travail.",
     refusals: {
       noPlaylist: "aucune liste de lecture ni aucun dossier n'a cet uuid ou ce chemin ; read_playlists les liste",
       twoPlaylists: "deux listes de lecture ou dossiers ont ce chemin ; désignez-le par son uuid tiré de read_playlists",

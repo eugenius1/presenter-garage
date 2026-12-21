@@ -221,7 +221,15 @@ presentations as not yet written, and the later save of `runs.json` would
 drop the other's pending run. A server that stops before it takes the lock
 away leaves the review closed, which costs a new plan, as a lost outcome
 does. The choices and the presentations written are read again, in the turn
-that saves the apply as pending, just before the write. An apply whose
+that saves the apply as pending, just before the write. Every save of the
+review -- a choice, the page first shown, an apply started or settled --
+reads, changes and writes its file under the folder's own lock
+(`lockFile()`, as playlists are locked: ADR 0006), so two servers serving
+one review never both build on the same old choices and put back a tick
+the person took off. A save that cannot have the lock after a moment is
+refused, and the page says the choice was not saved; so is a choice sent
+once an apply has saved itself as pending, since that apply writes the set
+it read. An apply whose
 outcome then cannot be saved leaves that pending run behind, so what it
 wrote is unknown: every later apply of the review is refused, saying that
 the lost apply may have written some of its presentations, and its page and

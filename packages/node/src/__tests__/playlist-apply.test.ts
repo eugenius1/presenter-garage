@@ -104,6 +104,32 @@ describe("playlist changes in a folder of .pro files", () => {
     expect(fs.readdirSync(run.backupFolder!, { recursive: true }).some((f) => String(f).endsWith("Library"))).toBe(true);
   });
 
+  it("writes a playlist made, one renamed, an entry taken out and one rearranged, in one run", async () => {
+    const dir = path.join(tmp, "ProPresenter");
+    writeLibrary(dir, { "Libraries/Default/Amazing Grace.pro": SONG });
+    const song = path.join(dir, "Libraries", "Default", "Amazing Grace.pro");
+    const arranged: any = decodePresentation(fs.readFileSync(song));
+    arranged.arrangements = [{ uuid: { string: "EEEEEEEE-0000-4000-8000-000000000001" }, name: "Short" }];
+    fs.writeFileSync(song, encodePresentation(arranged));
+    const entry = { path: "Libraries/Default/Amazing Grace.pro" };
+    writePlaylists(dir, { "Services / Sunday": [entry, entry], Later: [], Old: [] });
+    const { run } = await planAndApply(dir, {
+      create: [{ playlist: "Evening" }],
+      rename: [{ playlist: "Old", name: "Earlier" }],
+      remove: [{ playlist: "Services / Sunday", at: 0, name: "Amazing Grace" }],
+      arrange: [{ playlist: "Services / Sunday", at: 1, name: "Amazing Grace", arrangement: "Short" }],
+    });
+    expect(run.files).toEqual([expect.objectContaining({ name: "Playlists", written: true })]);
+    const top = read(dir).root_node.playlists.playlists;
+    expect(top.map((p: any) => p.name)).toEqual(["Services", "Later", "Earlier", "Evening"]);
+    expect(rawItems(top[3])).toEqual([]);
+    // The first entry gone; the second, the one left, playing the arrangement chosen.
+    const sunday = rawItems(top[0].playlists.playlists[0]);
+    expect(sunday.map((item: any) => [item.name, item.presentation.arrangement?.string, item.presentation.arrangement_name])).toEqual([
+      ["Amazing Grace", "EEEEEEEE-0000-4000-8000-000000000001", "Short"],
+    ]);
+  });
+
   it("refuses while ProPresenter runs, writing nothing", async () => {
     const dir = show();
     const before = fs.readFileSync(path.join(dir, "Playlists", "Library"));
@@ -268,6 +294,29 @@ describe.skipIf(!sqlite)("playlist changes in a ProPresenter 22 workspace", () =
     const message = stored(root);
     expect(names(message, LATER)).toEqual(["Amazing Grace", "Welcome"]);
     expect(names(message, SUNDAY)).toEqual(["Be Thou My Vision"]);
+  });
+
+  it("writes a playlist made, one renamed, an entry taken out and one rearranged, in one run, read back from the store", async () => {
+    const root = workspace();
+    const arranged: any = decodePresentation(proFile(SONG));
+    arranged.arrangements = [{ uuid: { string: "EEEEEEEE-0000-4000-8000-000000000001" }, name: "Short" }];
+    putPresentation(root, "Be Thou My Vision", workspacePresentation(encodePresentation(arranged)), { library: "Songs" });
+    const { run } = await planAndApply(root, {
+      create: [{ playlist: "Evening" }],
+      rename: [{ playlist: "Later", name: "Afterwards" }],
+      remove: [{ playlist: "Services / Sunday", at: 0, name: "Welcome" }],
+      arrange: [{ playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", arrangement: "Short" }],
+    });
+    expect(run.files).toEqual([expect.objectContaining({ name: "Playlists", written: true })]);
+    const top = stored(root).root_node.playlists.playlists;
+    expect(top.map((p: any) => p.name)).toEqual(["Services", "Afterwards", "Evening"]);
+    expect(top[1].uuid.string.toUpperCase()).toBe(LATER);
+    expect(rawItems(top[2])).toEqual([]);
+    // Welcome gone; the song left playing the arrangement chosen, by its uuid as ProPresenter 22 writes it.
+    const sunday = rawItems(top[0].playlists.playlists[0]);
+    expect(sunday.map((item: any) => [item.name, item.presentation.arrangement?.string.toUpperCase(), item.presentation.arrangement_name])).toEqual([
+      ["Be Thou My Vision", "EEEEEEEE-0000-4000-8000-000000000001", "Short"],
+    ]);
   });
 
   it("refuses, inside the store's lock, a song whose document is gone since the plan", async () => {

@@ -1052,6 +1052,11 @@ export const en = {
     atTop: "Playlists",
     quitFirst:
       "Quit ProPresenter first, and keep it closed until the changes are written: it keeps its playlists open and saves them when it quits, over these changes. The run is refused if ProPresenter is running when it starts, but nothing stops it being opened during the run.",
+    // A ProPresenter Cloud workspace's warning, after `cloudIntro`, for a plan that changes its playlists, alone or with its songs (`cloudWriteBoth`, said once for both).
+    cloudWrite:
+      "Before writing, Presenter Garage checks that ProPresenter has sent this workspace's playlists to Cloud, but it cannot see playlist changes made on another computer that have not reached this one. If anyone may be changing these playlists elsewhere, open ProPresenter here and let it sync this workspace first.",
+    cloudWriteBoth:
+      "If the same text box was changed on another computer and that change has not synced here yet, only one of the two changes survives the next sync: one side's whole text box replaces the other's, and the other change is lost without a word from ProPresenter. The one made later does not necessarily survive. Before writing, Presenter Garage checks that ProPresenter has sent this workspace's playlists to Cloud, but it cannot see playlist changes made on another computer that have not reached this one. If anyone may be editing these songs or playlists elsewhere, open ProPresenter here and let it sync this workspace first.",
     // Why a playlist change could not be planned.
     refusals: {
       noPlaylist: "no playlist or folder has that uuid or path; read_playlists lists them",

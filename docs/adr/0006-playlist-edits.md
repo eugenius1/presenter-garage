@@ -222,6 +222,13 @@ locked, and so only while it is closed, as for presentations.
   ProPresenter workspace is one person's, and a lock folder every account
   could write in would let one account delete another's lock, or plant one
   to keep every file locked.
+- Every run that replaces a file -- any `.pro` edit, not only a playlist
+  change or a path change -- now needs the lock folder: one this user owns
+  and can write in, on a disk that can make hard links. A run that cannot
+  lock there is refused before anything is backed up, naming the folder
+  (`checkLockFolder()`); freeing the disk, or deleting the folder while no
+  Presenter Garage is running so the next apply makes it again, puts it
+  right. Never a way round the lock.
 - Every Presenter Garage that can write -- each MCP server, the desktop
   app -- must be restarted on a version that takes the playlists' lock
   before playlist edits are used in a workspace: that lock binds only the

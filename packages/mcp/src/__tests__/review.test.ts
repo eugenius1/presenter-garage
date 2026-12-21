@@ -10,6 +10,8 @@ import { syntheticTextPresentation, textLines } from "@presenter-garage/core/lib
 import { sqlite } from "@presenter-garage/node/__tests__/database-db";
 import { createWritableWorkspace, presentationRoot, putPresentation } from "@presenter-garage/node/__tests__/database-writable";
 import { claimApply } from "@presenter-garage/node/review";
+import { lockFolder, lockKey } from "@presenter-garage/node/file-lock";
+import { sha256 } from "@presenter-garage/node/hash";
 import { openInBrowser } from "../loopback";
 import { connect, byFile } from "./connect";
 
@@ -123,6 +125,14 @@ const put = (url: string, changes: unknown, headers: Record<string, string> = {}
 
 const choicesOf = (review: string) => JSON.parse(fs.readFileSync(path.join(review, "choices.json"), "utf8"));
 
+/** Hold a review folder's lock as another server would, process `ppid` (alive, so never taken over); returns its release. */
+async function heldElsewhere(review: string): Promise<() => void> {
+  const lock = path.join(lockFolder(), `${sha256(new TextEncoder().encode(await lockKey(review)))}.lock`);
+  fs.mkdirSync(lockFolder(), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(lock, `${process.ppid} 2026-12-21T09:00:00.000Z\n`);
+  return () => fs.rmSync(lock, { force: true });
+}
+
 describe("planning into a review folder", () => {
   it("keeps the plan in a new folder inside the one named, answers counts rather than lines, and opens the page", async () => {
     const before = [fs.readFileSync(song), fs.readFileSync(other)];
@@ -233,6 +243,53 @@ describe("the page", () => {
     await put(url, { 1: { note: "" } });
     expect(choicesOf(review).changes[1]).toEqual({ ticked: false });
     expect((await put(url, { 3: {} })).body).toBe("Nothing was sent for change 3.");
+  });
+
+  it("waits for another server saving the same review, and keeps what each unticked", async () => {
+    const { call } = await server();
+    const { review, url } = await planReview(call);
+    // Another server mid-save: it read the choices before this one, holds the review's lock, and lands change 2 unticked before letting go.
+    const read = choicesOf(review);
+    const release = await heldElsewhere(review);
+    const theirs = setTimeout(() => {
+      fs.writeFileSync(path.join(review, "choices.json"), JSON.stringify({ ...read, changes: { ...read.changes, 2: { ticked: false } } }));
+      release();
+    }, 100);
+    try {
+      expect((await put(url, { 1: { ticked: false } })).status).toBe(200);
+    } finally {
+      clearTimeout(theirs);
+      release();
+    }
+    // Read only once theirs landed: neither save put back the tick the other took off.
+    expect(choicesOf(review).changes).toEqual({ 1: { ticked: false }, 2: { ticked: false }, 3: { ticked: true } });
+  });
+
+  it("says a choice was not saved while another server holds the review for more than a moment", async () => {
+    const { call } = await server();
+    const { review, url } = await planReview(call);
+    const release = await heldElsewhere(review);
+    try {
+      const refused = await put(url, { 1: { ticked: false } });
+      expect([refused.status, refused.body]).toEqual([
+        409,
+        `Another server is saving this review (another Presenter Garage write holds it, process ${process.ppid} since 2026-12-21T09:00:00.000Z), so the review was not saved. Try again in a moment.`,
+      ]);
+      expect(choicesOf(review).changes[1]).toEqual({ ticked: true });
+    } finally {
+      release();
+    }
+    expect((await put(url, { 1: { ticked: false } })).status).toBe(200);
+    expect(choicesOf(review).changes[1]).toEqual({ ticked: false });
+  });
+
+  it("saves no choice once an apply has saved itself as pending: that apply writes the set it read", async () => {
+    const { call } = await server();
+    const { review, url } = await planReview(call);
+    fs.writeFileSync(path.join(review, "runs.json"), JSON.stringify([{ at: "2026-12-21T09:00:01.000Z", pending: true, written: [], files: [] }]));
+    const refused = await put(url, { 1: { ticked: false } });
+    expect([refused.status, refused.body]).toEqual([409, "An apply of this review is under way, or one stopped before saving its outcome, so this choice was not saved."]);
+    expect(choicesOf(review).changes[1]).toEqual({ ticked: true });
   });
 
   it("answers only at 127.0.0.1, only with the review's token, and saves only JSON from itself", async () => {
@@ -350,6 +407,23 @@ describe("the read-only snapshot", () => {
 });
 
 describe("reading and applying a review", () => {
+  it("writes nothing while another server holds the review past a moment, reading the choices only under its lock", async () => {
+    const before = [fs.readFileSync(song), fs.readFileSync(other)];
+    const { call } = await server();
+    const { review } = await planReview(call);
+    const release = await heldElsewhere(review);
+    try {
+      const result = await call("apply_edits", { review });
+      expect(result.isError).toBe(true);
+      expect(result.text).toContain(`Another server is saving this review (another Presenter Garage write holds it, process ${process.ppid} since 2026-12-21T09:00:00.000Z), so nothing was written.`);
+    } finally {
+      release();
+    }
+    expect([fs.readFileSync(song), fs.readFileSync(other)]).toEqual(before);
+    expect(JSON.parse(fs.readFileSync(path.join(review, "runs.json"), "utf8"))).toEqual([]);
+    expect(fs.existsSync(path.join(review, ".apply.lock"))).toBe(false);
+  });
+
   it("reads the notes back with the change each is on, and whether it was left ticked", async () => {
     const { call } = await server();
     const { review, url } = await planReview(call);

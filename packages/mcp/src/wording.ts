@@ -191,7 +191,9 @@ export function beforeWriting(
   const { closed } = words.beforeWriting({ cloud, database, paths, playlists });
   // A sentence each, in a message of sentences.
   const to = destinations(files, made).map((d) => `${words.writingTo(d)}. `).join("");
-  return { to, cloud: cloud ? `${words.t.tools.presentations.cloudWrite} ` : "", closed };
+  // The playlist document is one more file, with no edits of its own (`writtenFiles()`): every presentation has some.
+  const presentations = files.some((file) => file.edits.length > 0);
+  return { to, cloud: cloud ? `${words.cloudWarning(presentations, playlists)} ` : "", closed };
 }
 
 /**
