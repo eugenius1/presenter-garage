@@ -125,6 +125,14 @@ const put = (url: string, changes: unknown, headers: Record<string, string> = {}
 
 const choicesOf = (review: string) => JSON.parse(fs.readFileSync(path.join(review, "choices.json"), "utf8"));
 
+/** Folders `which` names will not flush, as on a disk that can rename but not flush a folder: opening one to flush it fails. */
+function noFlush(which: (folder: string) => boolean) {
+  const open = fs.promises.open;
+  return vi.spyOn(fs.promises, "open").mockImplementation((file, ...rest) =>
+    rest[0] === "r" && which(String(file)) ? Promise.reject(Object.assign(new Error("EIO: i/o error, fsync"), { code: "EIO" })) : open(file, ...rest)
+  );
+}
+
 /** Hold a review folder's lock as another server would, process `ppid` (alive, so never taken over); returns its release. */
 async function heldElsewhere(review: string): Promise<() => void> {
   const lock = path.join(lockFolder(), `${sha256(new TextEncoder().encode(await lockKey(review)))}.lock`);
@@ -149,6 +157,24 @@ describe("planning into a review folder", () => {
     // The plan's hash recorded outside out, so a plan changed since is known.
     expect(fs.readdirSync(reviewsDir)).toHaveLength(1);
     expect([fs.readFileSync(song), fs.readFileSync(other)]).toEqual(before);
+  });
+
+  // Windows flushes no folder, so there is nothing to refuse.
+  it.skipIf(process.platform === "win32")("makes no review where the folder's disk cannot flush it, saying where to plan instead", async () => {
+    const { call } = await server();
+    const spy = noFlush((folder) => path.dirname(folder) === out);
+    let result;
+    try {
+      result = await call("plan_edits", byFile({ edits: EDITS, review: out }));
+    } finally {
+      spy.mockRestore();
+    }
+    expect(result.isError).toBe(true);
+    expect(result.text).toMatch(
+      /^The disk of .*review-[^ ]+ cannot flush a folder \(EIO\), which a review needs before it writes, so no review was made\. Plan again with `review` set to a folder on a local disk\.$/
+    );
+    expect(fs.readdirSync(out)).toEqual([]);
+    expect(fs.readdirSync(reviewsDir)).toEqual([]);
   });
 
   it("never makes the folder inside the workspace, nor anywhere a relative path would land", async () => {
@@ -253,6 +279,19 @@ describe("the page", () => {
     expect(said[at - 1]).toBe("sync");
     // The folder, but where Windows journals its entries and cannot open one.
     if (process.platform !== "win32") expect(said[at + 1]).toBe("sync");
+  });
+
+  it("loads the page, and keeps it shown, though the review's folder will not flush after the save", async () => {
+    const { call } = await server();
+    const { review, url } = await planReview(call, { shown: false });
+    const spy = noFlush((folder) => folder === review);
+    try {
+      expect((await request(`${url}review.json`)).status).toBe(200);
+      expect((await put(url, { 1: { ticked: false } })).status).toBe(200);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(choicesOf(review)).toMatchObject({ shown: expect.any(String), changes: { 1: { ticked: false } } });
   });
 
   it("keeps every choice a save does not name, so a second tab's save cannot undo the first's", async () => {
@@ -484,6 +523,58 @@ describe("reading and applying a review", () => {
     expect([fs.readFileSync(song), fs.readFileSync(other)]).toEqual(before);
     expect(JSON.parse(fs.readFileSync(path.join(review, "runs.json"), "utf8"))).toEqual([]);
     expect(fs.existsSync(path.join(review, ".apply.lock"))).toBe(false);
+  });
+
+  it.skipIf(process.platform === "win32")("writes nothing when the record that an apply is under way cannot be flushed, and takes that record back", async () => {
+    const before = [fs.readFileSync(song), fs.readFileSync(other)];
+    const { call } = await server();
+    const { review } = await planReview(call);
+    const runs = fs.readFileSync(path.join(review, "runs.json"), "utf8");
+    const spy = noFlush((folder) => folder === review);
+    let result;
+    try {
+      result = await call("apply_edits", { review });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain(
+      `The disk of the review folder ${review} could not flush the record that an apply is under way (EIO), so nothing was written. Plan again with \`review\` set to a folder on a local disk.`
+    );
+    expect([fs.readFileSync(song), fs.readFileSync(other)]).toEqual(before);
+    expect(fs.readFileSync(path.join(review, "runs.json"), "utf8")).toBe(runs);
+    expect(fs.existsSync(path.join(review, ".apply.lock"))).toBe(false);
+    // Once the disk flushes again, the review applies as if nothing had happened.
+    expect((await call("apply_edits", { review })).json()).toMatchObject({ files: [{ path: rel(song), written: true }, { path: rel(other), written: true }] });
+  });
+
+  it.skipIf(process.platform === "win32")("leaves the review closed when that record can neither be flushed nor taken back, nothing written", async () => {
+    const before = [fs.readFileSync(song), fs.readFileSync(other)];
+    const { call } = await server();
+    const { review } = await planReview(call);
+    const spy = noFlush((folder) => folder === review);
+    // The pending run renamed into place, and putting the old one back failing.
+    const rename = fs.promises.rename;
+    let renames = 0;
+    const renamed = vi.spyOn(fs.promises, "rename").mockImplementation((from, to) =>
+      path.basename(String(to)) === "runs.json" && ++renames === 2 ? Promise.reject(Object.assign(new Error("EIO: i/o error, rename"), { code: "EIO" })) : rename(from, to)
+    );
+    let result;
+    try {
+      result = await call("apply_edits", { review });
+    } finally {
+      spy.mockRestore();
+      renamed.mockRestore();
+    }
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain(
+      "so nothing was written, though that record could not be taken back, so the review now reads as an apply whose outcome is unknown. Plan again with `review` set to a folder on a local disk."
+    );
+    expect([fs.readFileSync(song), fs.readFileSync(other)]).toEqual(before);
+    expect(JSON.parse(fs.readFileSync(path.join(review, "runs.json"), "utf8"))).toEqual([expect.objectContaining({ pending: true })]);
+    // The safe way round: nothing more is applied from it.
+    expect((await call("apply_edits", { review })).text).toMatch(/An earlier apply of this review never saved its outcome, so this one wrote nothing\./);
+    expect([fs.readFileSync(song), fs.readFileSync(other)]).toEqual(before);
   });
 
   it("reads the notes back with the change each is on, and whether it was left ticked", async () => {

@@ -153,6 +153,15 @@ export async function createReview(
   const hash = sha256(new TextEncoder().encode(bytes));
   const choices: Choices = { plan: hash, changes: Object.fromEntries(changeNumbers(plan).map((n) => [n, { ticked: true }])) };
   return writeOut(out, "review", roots, async (folder) => {
+    // Before any of the review is in it: an apply's start needs its folder flushed (`savePending()`), so a disk that cannot is refused now, not then.
+    await syncDir(folder.dir).catch(async (e: NodeJS.ErrnoException) => {
+      // Empty, and made a moment ago by this plan: `rmdir` removes nothing else.
+      await fs.rmdir(folder.dir).catch(() => undefined);
+      throw new UserError(
+        `The disk of ${folder.dir} cannot flush a folder (${e.code ?? e.message}), which a review needs before it writes, so no review was made. ` +
+          "Plan again with `review` set to a folder on a local disk."
+      );
+    });
     await folder.put(PLAN, bytes);
     await folder.put(CHOICES, JSON.stringify(choices));
     await folder.put(RUNS, "[]");
@@ -320,7 +329,7 @@ function inTurn<T>(folder: string, work: () => Promise<T>): Promise<T> {
  * link left in the file's place rather than following it. Called in the
  * folder's turn.
  */
-async function replace(folder: string, name: ReplacedFile, content: string): Promise<void> {
+async function replace(folder: string, name: ReplacedFile, content: string, flush: "required" | "tried" = "tried"): Promise<void> {
   const temp = path.join(folder, `.${name}.${randomBytes(6).toString("hex")}.tmp`);
   const handle = await fs.open(temp, "wx");
   try {
@@ -337,8 +346,41 @@ async function replace(folder: string, name: ReplacedFile, content: string): Pro
     await fs.rm(temp, { force: true });
     throw e;
   }
-  // On disk before this returns, the rename too: an apply saved as pending is so before it writes, and a power cut cannot keep its write and lose that.
-  await syncDir(folder);
+  // The rename on disk too, so it survives a power cut. Required only where a write follows (`savePending()`): elsewhere a
+  // save on disk is never said to have failed, and one whose folder would not flush is no worse off than the rename alone.
+  try {
+    await syncDir(folder);
+  } catch (e) {
+    if (flush === "required") throw new NotFlushed((e as NodeJS.ErrnoException).code ?? (e as Error).message);
+  }
+}
+
+/** A save renamed into place whose folder could not be flushed after. */
+class NotFlushed extends Error {}
+
+/**
+ * Save `runs.json` holding an apply's pending run, on disk with its folder
+ * before the apply writes, so a power cut cannot keep the write and lose
+ * that record. One that cannot be flushed is taken back, best effort, and
+ * the apply refused with nothing written; one that cannot be taken back
+ * either stands, and the review reads as an apply whose outcome is unknown.
+ */
+async function savePending(folder: string, text: string): Promise<void> {
+  const before = await fs.readFile(path.join(folder, RUNS), "utf8");
+  try {
+    await replace(folder, RUNS, text, "required");
+  } catch (e) {
+    if (!(e instanceof NotFlushed)) throw e;
+    const back = await replace(folder, RUNS, before).then(
+      () => true,
+      () => false
+    );
+    throw new UserError(
+      `The disk of the review folder ${folder} could not flush the record that an apply is under way (${e.message}), so nothing was written` +
+        `${back ? "" : ", though that record could not be taken back, so the review now reads as an apply whose outcome is unknown"}. ` +
+        "Plan again with `review` set to a folder on a local disk."
+    );
+  }
 }
 
 /** How often, and how far apart, a save tries again for a folder another server holds: a save holds it for milliseconds. */
@@ -376,7 +418,8 @@ async function update(
   given: string,
   reviewsDir: string,
   change: (review: Review) => Partial<Pick<Review, "choices" | "runs">>,
-  unsaved = "so the review was not saved"
+  unsaved = "so the review was not saved",
+  startsRun = false
 ): Promise<Review> {
   const folder = await reviewFolder(given);
   return inTurn(folder, async () => {
@@ -385,7 +428,8 @@ async function update(
       const review = await readNow(folder, reviewsDir);
       const { choices, runs } = change(review);
       if (choices) await replace(folder, CHOICES, JSON.stringify(choices));
-      if (runs) await replace(folder, RUNS, JSON.stringify(runs, null, 1));
+      if (runs && startsRun) await savePending(folder, JSON.stringify(runs, null, 1));
+      else if (runs) await replace(folder, RUNS, JSON.stringify(runs, null, 1));
       return { ...review, ...(choices && { choices }), ...(runs && { runs }) };
     } finally {
       // What was saved stands: a lock whose file would not go is taken over as this process's own left behind.
@@ -469,8 +513,9 @@ const heldElsewhere = (lock: { pid: number; at: string }) =>
   `An apply of this review may be under way in another server: its lock was taken at ${lock.at || "an unknown time"} by process ${lock.pid || "unknown"}.`;
 
 /**
- * Save that an apply is about to write, before it does, so an outcome that
- * then cannot be saved still closes the review (`unsettled()`). `check` is
+ * Save that an apply is about to write, before it does, on disk with its
+ * folder (`savePending()`), so an outcome that then cannot be saved still
+ * closes the review (`unsettled()`). `check` is
  * given the review as it is now, in the same turn, and refuses by throwing,
  * saving nothing; a review already holding a pending run is refused too.
  * Returns the review as `check` saw it, its pending run added.
@@ -484,7 +529,8 @@ export const startRun = (given: string, reviewsDir: string, at: string, check: (
       check(review);
       return { runs: [...review.runs, { at, pending: true, written: [], files: [] }] };
     },
-    "so nothing was written"
+    "so nothing was written",
+    true
   );
 
 /**

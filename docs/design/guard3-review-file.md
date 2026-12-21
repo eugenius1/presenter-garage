@@ -223,8 +223,14 @@ away leaves the review closed, which costs a new plan, as a lost outcome
 does. The choices and the presentations written are read again, in the turn
 that saves the apply as pending, just before the write, and that pending
 run is flushed to disk, the file and its folder, before anything is
-written, as every save of the review is (`replace()`): a power cut cannot
-keep the write and lose the record that it may have happened. Every save of the
+written (`savePending()`): a power cut cannot keep the write and lose the
+record that it may have happened. That flush alone is required: a folder
+whose disk cannot flush one is refused when the review is made, and a flush
+that fails at an apply's start takes the record back and refuses the apply,
+nothing written. Every other save flushes its file and tries to flush its
+folder. On Windows no folder is flushed (NTFS journals its entries), and a
+FAT or exFAT disk is weaker still, as in
+[ADR 0005](../adr/0005-path-changes.md). Every save of the
 review -- a choice, the page first shown, an apply started or settled --
 reads, changes and writes its file under the folder's own lock
 (`lockFile()`, as playlists are locked: ADR 0006), so two servers serving
