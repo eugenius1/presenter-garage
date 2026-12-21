@@ -101,7 +101,8 @@ describe("an edit made on the Loro document", () => {
     const doc = new LoroDoc();
     const group = doc.getMap("root").setContainer("group", new LoroMap());
     const color = { red: 1, green: 0.5, blue: 0, alpha: 1 };
-    const values: ValueEdit[] = [{ path: ["group"], key: "color", value: color }];
+    // A colour's channels are doubles, which the edit says, since nothing was there to take the kind from.
+    const values: ValueEdit[] = [{ path: ["group"], key: "color", value: color, doubles: true }];
     editDocument(doc, edit({ values }));
     expect(isContainer(group.get("color"))).toBe(false);
     expect(group.get("color")).toEqual(color);

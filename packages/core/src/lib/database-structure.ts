@@ -35,6 +35,18 @@ export interface ValueEdit {
   path: LoroKey[];
   key: string;
   value: string | number | boolean | null | Rgba;
+  /**
+   * The value is null where the document held one, as ProPresenter keeps
+   * that field when it holds nothing: the one null a value may set over
+   * another (`keepsKind()` refuses any other).
+   */
+  clears?: true;
+  /**
+   * Every number in the value is a double, as its field is: a colour's
+   * channels. Said where the document may hold nothing to take the kind
+   * from, as a group with no colour holds null.
+   */
+  doubles?: true;
 }
 
 export const CHANNELS = ["red", "green", "blue", "alpha"] as const;
@@ -121,6 +133,49 @@ export interface TypedNode {
 }
 
 const isDouble = (v: unknown): v is Record<string, number> => isObject(v) && Object.keys(v).length === 1 && typeof v[DOUBLE] === "number";
+
+/** What kind of plain value a document holds: a number told integer or double, as `readKinds()` marks them. */
+const valueKind = (v: Json): string =>
+  isDouble(v) ? "double" : typeof v === "number" ? (Number.isInteger(v) ? "integer" : "double") : v === null || v === undefined ? "none" : Array.isArray(v) ? "list" : ArrayBuffer.isView(v) ? "bytes" : typeof v;
+
+/**
+ * Whether `value`, set over `was`, keeps the kind of value it held: a number
+ * the same kind of number, a string a string, a boolean a boolean, never
+ * null; an object every key it held, each kept so. Anything may be set
+ * where nothing was. ProPresenter 22 holds every number it writes as the
+ * kind its field is, and a value whose kind changed reads back through the
+ * conversion, and in `toJSON()`, as the same, while ProPresenter reads a
+ * value it does not expect.
+ */
+export function keepsKind(was: Json, value: Json): boolean {
+  const kind = valueKind(was);
+  if (kind === "none") return true;
+  if (kind === "object" && valueKind(value) === "object") return Object.keys(was).every((k) => k in value && keepsKind(was[k], value[k]));
+  return kind === valueKind(value);
+}
+
+/**
+ * Whether `value`, set over `was`, holds a whole number where `was` holds
+ * nothing to take its kind from: one only the field's kind, declared by the
+ * edit (`ValueEdit.doubles`), can say integer or double.
+ */
+export function kindUnknown(was: Json, value: Json): boolean {
+  if (valueKind(was) === "none") return holdsWholeNumber(value);
+  if (valueKind(was) === "object" && valueKind(value) === "object") return Object.keys(value).some((k) => kindUnknown(was[k], value[k]));
+  return false;
+}
+
+const holdsWholeNumber = (v: Json): boolean =>
+  isDouble(v) ? Number.isInteger(v[DOUBLE]) : typeof v === "number" ? Number.isInteger(v) : Array.isArray(v) ? v.some(holdsWholeNumber) : isObject(v) ? Object.values(v).some(holdsWholeNumber) : false;
+
+/** A value to set over `was`, every number of the kind `was` holds it where it holds one: a double marked, whole or not. */
+export function kindsLike(was: Json, value: Json): Json {
+  if (typeof value === "number" && ((isObject(was) && DOUBLE in was) || (typeof was === "number" && !Number.isInteger(was)))) return { [DOUBLE]: value };
+  if (isObject(value) && !(DOUBLE in value) && isObject(was) && !(DOUBLE in was)) {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, kindsLike(was[k], v)]));
+  }
+  return value;
+}
 
 /** A value with its doubles unmarked, as JavaScript gives Loro one. */
 export const unmarked = (v: Json): Json =>
@@ -268,14 +323,15 @@ export function treePlace(root: Json, place: SlidePlace, copy = false): { parent
  * when the map is not there or holds something else, a container above all.
  */
 export function valueSetter(root: Json, edits: ValueEdit[]) {
-  return (path: LoroKey[], key: string, was: unknown, value: ValueEdit["value"]): void => {
+  /** `clears`: a null `value` is how ProPresenter keeps the field holding nothing, the one null set over a value (`ValueEdit.clears`). */
+  return (path: LoroKey[], key: string, was: unknown, value: ValueEdit["value"], clears = false): void => {
     const map = valueAt(root, path);
     if (!isObject(map)) throw new FixError("documentShape");
     const now = map[key];
     const empty = (v: unknown) => v === null || v === undefined || v === "";
     const holds = now === was || (was === undefined && empty(now)) || (was === "" && now === undefined);
     if (!holds || isObject(now) || Array.isArray(now)) throw new FixError("documentShape");
-    if (now !== value && !(empty(now) && empty(value))) edits.push({ path, key, value });
+    if (now !== value && !(empty(now) && empty(value))) edits.push(clears && value === null ? { path, key, value, clears: true } : { path, key, value });
   };
 }
 
