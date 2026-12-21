@@ -1,11 +1,15 @@
+// Kept whole: one job, an edit made on a ProPresenter 22 document and read
+// back. Each kind of op is written here and checked here, side by side, so
+// that what is made and what is verified cannot drift apart; split, the
+// read-back of an op would live away from the write it checks.
 import { isContainer, LoroDoc, LoroList, LoroMap, LoroMovableList, LoroTree, type Container, type LoroTreeNode, type TreeID } from "loro-crdt/base64";
 import { FixError } from "@presenter-garage/core/lib/fixes";
 import type { Edit } from "@presenter-garage/core/lib/edit";
 import { isObject } from "@presenter-garage/core/lib/database";
 import { checkDatabaseEdit, type CopySet, type LoroKey, type StructureOp, type ValueEdit, type DatabaseEdit } from "@presenter-garage/core/lib/database-edit";
-import { namesUuid, renamed } from "@presenter-garage/core/lib/database-structure";
+import { keepsKind, kindsLike, kindUnknown, namesUuid, renamed } from "@presenter-garage/core/lib/database-structure";
 import { sameUuid } from "@presenter-garage/core/lib/structure";
-import { jsonText, readKinds, scoped, track, typedSpelling, unmarked, type TypedNode } from "./loro-kinds";
+import { allDoubles, holdsWhole, jsonText, readKinds, readValues, scoped, track, typedSpelling, unmarked, type TypedNode } from "./loro-kinds";
 
 /**
  * An edit made on a ProPresenter 22 presentation's Loro document itself,
@@ -42,7 +46,7 @@ export interface CommitOptions {
 /** The commit the write path makes, at plan time as when it writes. */
 export const COMMIT: CommitOptions = { message: "Presenter Garage: slide edits", timestamp: true };
 
-const isCopy = (op: StructureOp) => op.op === "copyMap" || op.op === "copyNode";
+const isCopy = (op: StructureOp): op is Extract<StructureOp, { op: "copyMap" | "copyNode" }> => op.op === "copyMap" || op.op === "copyNode";
 
 /** An op made through Loro's JSON form: one that writes numbers it did not read from the document it writes. */
 const throughJson = (op: StructureOp) => isCopy(op) || op.op === "put";
@@ -68,8 +72,53 @@ const throughJson = (op: StructureOp) => isCopy(op) || op.op === "put";
  */
 export function editDocument(doc: LoroDoc, edit: DatabaseEdit, commit: CommitOptions = {}): void {
   doc.setRecordTimestamp(commit.timestamp ?? false);
-  scoped(() => (edit.ops.some(throughJson) ? copyThroughJson(doc, edit, commit) : makeEdit(doc, edit)));
+  scoped(() => {
+    const kept = withKindsKept(doc, edit);
+    return kept.ops.some(throughJson) ? copyThroughJson(doc, kept, commit) : makeEdit(doc, kept);
+  });
   doc.commit({ message: commit.message });
+}
+
+/**
+ * The edit with every value holding a whole number set as a `put`, through
+ * Loro's JSON form, each number of the kind of the value it replaces
+ * (`kindsLike()`): Loro's JavaScript API writes a whole double, a group
+ * colour's 0 or 1, as an integer, which ProPresenter never holds there.
+ * What the edit makes is the same JSON; only the kinds differ.
+ */
+function withKindsKept(doc: LoroDoc, edit: DatabaseEdit): DatabaseEdit {
+  const numeric = edit.values.filter(({ value }) => holdsWhole(value));
+  if (numeric.length === 0) return edit;
+  // A copy reads its original before the puts are made, so would copy a value as it was before the edit set it: none copies one.
+  if (edit.ops.some((op) => isCopy(op) && numeric.some((v) => holds(copiedFrom(op), v.path)))) fail("documentShape");
+  const at = numeric.map(({ path, key }) => {
+    const map = containerAt(doc, path);
+    return map instanceof LoroMap && !isContainer(track(map.get(key))) ? { map, key } : fail("documentShape");
+  });
+  // A field the edit says holds doubles takes no kind from what was there, which the bug this mends may have left mixed: only its shape.
+  if (numeric.some((v, i) => v.doubles && !shapedLike(at[i].map.get(at[i].key), v.value))) fail("documentShape");
+  const kinded = numeric.flatMap((v, i) => (v.doubles ? [] : [i]));
+  const read = readValues(doc, kinded.map((i) => at[i]));
+  const was = (i: number) => read[kinded.indexOf(i)];
+  // A whole number where the document holds nothing to take its kind from is written only where the edit says its field's kind.
+  if (kinded.some((i) => kindUnknown(was(i), numeric[i].value))) fail("documentShape");
+  const puts = numeric.map((v, i): StructureOp => ({ op: "put", path: v.path, key: v.key, node: { type: "Value", value: v.doubles ? allDoubles(v.value) : kindsLike(was(i), v.value) } }));
+  return { ...edit, values: edit.values.filter((v) => !numeric.includes(v)), ops: [...puts, ...edit.ops] };
+}
+
+/** Where a copy's original is: a map's path, or a tree node's, as a value's path names it. */
+const copiedFrom = (op: Extract<StructureOp, { op: "copyMap" | "copyNode" }>): LoroKey[] =>
+  op.op === "copyMap" ? op.from : ["cue_group_placements", { node: op.node }];
+
+/** Whether `path` is at or under `from`. */
+const holds = (from: readonly LoroKey[], path: readonly LoroKey[]): boolean =>
+  from.length <= path.length && from.every((key, i) => JSON.stringify(key) === JSON.stringify(path[i]));
+
+/** Whether a value a `doubles` field held may be set to `value`: nothing, a number by a number, or a map whose every key `value` keeps, whatever kinds its numbers are. */
+function shapedLike(held: unknown, value: unknown): boolean {
+  if (held === undefined || held === null) return true;
+  if (typeof held === "number") return typeof value === "number";
+  return isObject(held) && isObject(value) && Object.keys(held).every((k) => k in value);
 }
 
 /** What copies copy, and what they make, in an edit made through JSON. */
@@ -315,14 +364,54 @@ function setValue(map: Container | undefined, key: string, value: unknown): void
 /**
  * Guard 4's half that the JSON cannot see: every value an edit set is a
  * plain value in the document read back, not a container, which `toJSON()`
- * would give the same. Throws `FixError("verifyFailed")` otherwise. Where
- * the value is, and what it holds, is `checkDatabaseEdit()`'s to compare.
+ * would give the same, and of the kind the value it replaced was in the
+ * document as it was before the edit (`keepsKind()`): a number the same
+ * kind of number, never null but where the edit `clears` it, an object
+ * every key it held. Where that held nothing to take a number's kind from,
+ * the kind is the one the edit declares (`doubles`), and a whole number it
+ * declares none for is refused (`kindUnknown()`). Throws
+ * `FixError("verifyFailed")` otherwise. Where the value is, and what it
+ * holds, is `checkDatabaseEdit()`'s to compare.
  */
 export function checkValues(doc: LoroDoc, values: readonly ValueEdit[]): void {
-  for (const { path, key } of values) {
+  if (values.length === 0) return;
+  const was = values.some(({ path }) => containerAt(doc, path) instanceof LoroMap) ? track(beforeEdit(doc)) : undefined;
+  const read: { at: { map: LoroMap; key: string }; prior?: { map: LoroMap; key: string }; doubles: boolean }[] = [];
+  for (const { path, key, value, clears, doubles } of values) {
     const map = containerAt(doc, path);
     if (map instanceof LoroMap && isContainer(track(map.get(key)))) throw new FixError("verifyFailed");
+    if ((clears && value === null) || !(map instanceof LoroMap)) continue;
+    const prior = was && containerAt(was, path);
+    const held = prior instanceof LoroMap ? track(prior.get(key)) : undefined;
+    if (isContainer(held)) throw new FixError("verifyFailed");
+    // A field holding doubles is read back as all doubles, whatever kinds the value it replaced held: only its shape is compared.
+    if (doubles && !shapedLike(held, value)) throw new FixError("verifyFailed");
+    read.push({ at: { map, key }, prior: !doubles && prior instanceof LoroMap && held !== undefined ? { map: prior, key } : undefined, doubles: doubles === true });
   }
+  if (read.length === 0) return;
+  try {
+    const now = readValues(doc, read.map(({ at }) => at));
+    const before = read.filter(({ prior }) => prior);
+    const held = readValues(was!, before.map(({ prior }) => prior!));
+    const then = read.map((r) => (r.prior ? held[before.indexOf(r)] : undefined));
+    for (const [i, value] of now.entries()) {
+      // A value its field holds as doubles, every number one whatever was there before: a colour given to a group with none.
+      if (read[i].doubles ? JSON.stringify(value) !== JSON.stringify(allDoubles(unmarked(value as never))) : kindUnknown(then[i] as never, value as never)) {
+        throw new FixError("verifyFailed");
+      }
+      if (!keepsKind(then[i] as never, value as never)) throw new FixError("verifyFailed");
+    }
+  } catch (e) {
+    // A value holding both kinds of number, which no value ProPresenter writes does.
+    throw e instanceof FixError ? new FixError("verifyFailed") : e;
+  }
+}
+
+/** The document as it was before the edit it was read back with: the edit's one new peer's first change's dependencies. */
+function beforeEdit(doc: LoroDoc): LoroDoc {
+  const head = doc.frontiers();
+  if (head.length !== 1) throw new FixError("verifyFailed");
+  return doc.forkAt(doc.getChangeAt({ peer: head[0].peer, counter: 0 }).deps);
 }
 
 /**

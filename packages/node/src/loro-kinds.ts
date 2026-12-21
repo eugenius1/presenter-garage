@@ -58,11 +58,11 @@ export { DOUBLE, type TypedNode } from "@presenter-garage/core/lib/database-stru
 const isDouble = (v: unknown): v is Record<string, number> => isObject(v) && Object.keys(v).length === 1 && typeof v[DOUBLE] === "number";
 
 /** Whether a value holds a whole number, the one kind of number whose kind JavaScript cannot tell. */
-const holdsWhole = (v: unknown): boolean =>
+export const holdsWhole = (v: unknown): boolean =>
   typeof v === "number" ? Number.isInteger(v) : Array.isArray(v) ? v.some(holdsWhole) : isObject(v) ? Object.values(v).some(holdsWhole) : false;
 
 /** A value with every whole number in it marked a double. */
-const allDoubles = (v: Json): Json =>
+export const allDoubles = (v: Json): Json =>
   typeof v === "number" && Number.isInteger(v) ? { [DOUBLE]: v } : Array.isArray(v) ? v.map(allDoubles) : isObject(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, allDoubles(x)])) : v;
 
 export { unmarked };
@@ -142,6 +142,17 @@ function markKinds(doc: LoroDoc, positions: readonly Position[]): void {
     probe.free();
     check?.free();
   }
+}
+
+/**
+ * The values at `key` of each map, every whole double in them marked, read
+ * one position apiece rather than the whole map. Throws
+ * `FixError("newContainer")` for one holding both kinds of number at once.
+ */
+export function readValues(doc: LoroDoc, at: readonly { map: LoroMap; key: string }[]): unknown[] {
+  const positions: Position[] = at.map(({ map, key }) => ({ cid: map.id, key, node: { type: "Value", value: map.get(key) } }));
+  markKinds(doc, positions.filter((p) => holdsWhole(p.node.value)));
+  return positions.map((p) => p.node.value);
 }
 
 /**
