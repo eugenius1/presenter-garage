@@ -111,7 +111,7 @@ async function lockPlaylistsOf(
 ): Promise<Replacement[]> {
   const renamed = replacements.filter((r) => r.to !== undefined).map((r) => r.path);
   if (renamed.length === 0) return replacements;
-  const libraries = playlistLibraries(roots, renamed);
+  const libraries = await playlistLibraries(roots, renamed);
   const refusals = new Map<string, Pick<AppliedFile, "reason" | "detail">>();
   for (const library of [...new Set([...libraries.values()].flat())].sort()) {
     try {

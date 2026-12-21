@@ -92,7 +92,8 @@ is there, a song saved under it meanwhile included.
   where the folder given holds playlists of its own as well the nested
   show's are still the ones read), a
   song whose playlists cannot be
-  read (`showReadable()`: in a library whose ProPresenter folder is not the
+  read (`showReadable()`: in a library whose ProPresenter folder, found from
+  the workspace rather than from folder names (`libraryPlace()`), is not the
   folder given or the `ProPresenter` folder in it, as when the folder given
   is the library itself; or a playlists folder that cannot be looked into,
   which is never taken as empty), and any rename in a ProPresenter 22

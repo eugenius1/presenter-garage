@@ -98,21 +98,25 @@ export async function duplicatesMarked(
   const inPlaylists: { path: string; playlists: string[] }[] = [];
   let setsLeft = 0;
   const inRoot = (file: string) => path.relative(root, file).split(path.sep).join("/");
+  // Whether each folder above the copies is a ProPresenter folder, asked once for them all (`libraryPlace()`).
+  const shows = new Map<string, Promise<boolean>>();
   // Empty where a song has none, which no file's hash is, so it is refused rather than taken as unchanged.
   const hashOf = (song: string) => source.hashes?.get(song) ?? "";
   const changedWhileCompared = (file: string) =>
     new UserError(`${inRoot(file)} changed while its duplicates were compared, so what they would show is not what it holds. Mark them again. Nothing was planned.`);
   for (const [set, keep] of keptIn) {
     const keepFile = sets[set].copies.find((copy) => songPath(source, copy) === keep)!.file;
-    const copies = againstKept(sets[set], source.songs, keepFile, options).map((copy) => {
-      const file = songPath(source, copy);
-      const name = path.basename(file, path.extname(file));
-      const playlists = [...new Set(copy.playlists.map((use) => use.playlist))];
-      const role = file === keep ? "kept" : marked(name) ? "marked" : playlists.length > 0 ? "played" : "renamed";
-      // A copy already marked keeps its playlists in sight too: the person deletes marked copies in ProPresenter.
-      const shownPlaylists = role === "played" || role === "marked" ? playlists : [];
-      return { file, song: copy.file, name, role, shown: markedCopy(copy, name, libraryOf(root, file), shownPlaylists, role === "marked") };
-    });
+    const copies = await Promise.all(
+      againstKept(sets[set], source.songs, keepFile, options).map(async (copy) => {
+        const file = songPath(source, copy);
+        const name = path.basename(file, path.extname(file));
+        const playlists = [...new Set(copy.playlists.map((use) => use.playlist))];
+        const role = file === keep ? "kept" : marked(name) ? "marked" : playlists.length > 0 ? "played" : "renamed";
+        // A copy already marked keeps its playlists in sight too: the person deletes marked copies in ProPresenter.
+        const shownPlaylists = role === "played" || role === "marked" ? playlists : [];
+        return { file, song: copy.file, name, role, shown: markedCopy(copy, name, await libraryOf(root, file, shows), shownPlaylists, role === "marked") };
+      })
+    );
     for (const copy of copies) {
       if (copy.role === "marked") alreadyMarked.push(inRoot(copy.file));
       if (copy.shown.playlists && copy.role !== "kept") inPlaylists.push({ path: inRoot(copy.file), playlists: copy.shown.playlists });
@@ -122,7 +126,7 @@ export async function duplicatesMarked(
     // marked neither, since shown with no playlists it reads as safe to delete.
     for (const copy of copies.filter((copy) => copy.role === "renamed" || copy.role === "marked")) {
       try {
-        showReadable(root, copy.file);
+        await showReadable(root, copy.file, shows);
       } catch (e) {
         throw new UserError(`The playlists could not be read (${(e as Error).message}), so which copies they play cannot be told. Nothing was planned.`);
       }
@@ -172,15 +176,17 @@ export async function duplicatesMarked(
  * is to be renamed.
  */
 async function playedBy(root: string, source: Source) {
-  const readable = source.songs.flatMap((song) => {
+  const readable: { song: string; file: string }[] = [];
+  const shows = new Map<string, Promise<boolean>>();
+  for (const song of source.songs) {
     const file = songPath(source, song);
     try {
-      showReadable(root, file);
-      return [{ song: song.file, file }];
+      await showReadable(root, file, shows);
+      readable.push({ song: song.file, file });
     } catch {
-      return [];
+      // Left out: refused if it is to be renamed.
     }
-  });
+  }
   let uses;
   try {
     uses = await playlistUsesByShow(root, readable.map(({ file }) => file));
@@ -245,11 +251,11 @@ export async function withExceptions(ctx: Pick<OperationContext, "rulesDirs">, r
       const file = await resolveInRoots([root], request.path);
       const song = path.basename(file, path.extname(file));
       if (request.kind === "movePresentation") {
-        const exceptions = exceptionsIn(set, song, libraryOf(root, file));
+        const exceptions = exceptionsIn(set, song, await libraryOf(root, file));
         const exceptionsThere = exceptionsIn(set, song, request.library);
         return { ...request, ...(exceptions.length > 0 && { exceptions }), ...(exceptionsThere.length > 0 && { exceptionsThere }) };
       }
-      const exceptions = exceptionsNaming(set, song, libraryOf(root, file));
+      const exceptions = exceptionsNaming(set, song, await libraryOf(root, file));
       return exceptions.length > 0 ? { ...request, exceptions } : request;
     })
   );

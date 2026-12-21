@@ -370,6 +370,17 @@ comparison leaves it out of a workspace lacking the style, and says so
 browser and the desktop app read no themes, and say which rules that leaves
 out.
 
+A rule or an exception kept to a library covers the songs `libraryOf()`
+in `packages/node/src/rules.ts` places in it, and a move says the library
+it leaves by the same answer (`moving()` in `renames.ts`): both ask
+`libraryPlace()` in `workspace.ts`, which finds the song's ProPresenter
+folder (a ProPresenter 22 workspace's root, or the nearest folder holding
+the `Libraries` it is under beside `Playlists`, `Configuration` or
+`Themes`) and takes the folder directly under that `Libraries`. Never tell
+it from folder names: a library can be named Libraries, a library can hold
+a folder named Libraries, and so can the folders above a workspace, and no
+rule on names alone tells those apart (#178).
+
 The sample in [`docs/rules/`](docs/rules/) is in English and uses no team's
 names; a test holds its `rules.json` compiled from its `RULES.md`, so change
 both together. A team's own `RULES.md` and `rules.json` stay out of the

@@ -508,18 +508,33 @@ describe("whether a song's playlists can be read from a root", () => {
   const show = path.join(path.sep, "show", "ProPresenter");
   const song = path.join(show, "Libraries", "Default", "Song.pro");
 
-  it("reads them from its ProPresenter folder or the folder above, and needs none for a song in no library", () => {
-    expect(showReadable(show, song)).toBe(show);
-    expect(showReadable(path.dirname(show), song)).toBe(show);
-    expect(showReadable(path.join(path.sep, "loose"), path.join(path.sep, "loose", "Songs", "Song.pro"))).toBeUndefined();
+  it("reads them from its ProPresenter folder or the folder above, and needs none for a song in no library", async () => {
+    expect(await showReadable(show, song)).toBe(show);
+    expect(await showReadable(path.dirname(show), song)).toBe(show);
+    expect(await showReadable(path.join(path.sep, "loose"), path.join(path.sep, "loose", "Songs", "Song.pro"))).toBeUndefined();
   });
 
-  it("refuses a root inside the show, whose playlists it never reads", () => {
-    expect(() => showReadable(path.join(show, "Libraries", "Default"), song)).toThrow(/Song\.pro is in a library whose ProPresenter folder/);
-    expect(() => showReadable(path.join(show, "LIBRARIES"), path.join(show, "LIBRARIES", "Default", "Song.pro"))).toThrow(/give the ProPresenter folder itself/);
+  it("refuses a root inside the show, whose playlists it never reads", async () => {
+    await expect(showReadable(path.join(show, "Libraries", "Default"), song)).rejects.toThrow(/Song\.pro is in a library whose ProPresenter folder/);
+    await expect(showReadable(path.join(show, "LIBRARIES"), path.join(show, "LIBRARIES", "Default", "Song.pro"))).rejects.toThrow(/give the ProPresenter folder itself/);
     const deeper = path.join(show, "Libraries", "Default", "Old", "Song.pro");
-    expect(() => showReadable(path.join(show, "Libraries", "Default"), deeper)).toThrow(/Old[\\/]Song\.pro is in a library/);
-    expect(showReadable(show, deeper)).toBe(show);
+    await expect(showReadable(path.join(show, "Libraries", "Default"), deeper)).rejects.toThrow(/Old[\\/]Song\.pro is in a library/);
+    expect(await showReadable(show, deeper)).toBe(show);
+  });
+
+  it("finds the show from the workspace, not from a folder named Libraries inside a library", async () => {
+    const real = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-show-"))), "ProPresenter");
+    try {
+      fs.mkdirSync(path.join(real, "Playlists"), { recursive: true });
+      const nested = path.join(real, "Libraries", "Default", "Libraries", "Advent", "Song.pro");
+      fs.mkdirSync(path.dirname(nested), { recursive: true });
+      fs.writeFileSync(nested, "");
+      expect(await showReadable(real, nested)).toBe(real);
+      // Read from the library, whose own playlists there are none of: never taken as unplayed.
+      await expect(showReadable(path.join(real, "Libraries", "Default"), nested)).rejects.toThrow(/give the ProPresenter folder itself/);
+    } finally {
+      fs.rmSync(path.dirname(real), { recursive: true, force: true });
+    }
   });
 });
 
