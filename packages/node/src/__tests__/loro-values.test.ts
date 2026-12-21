@@ -144,3 +144,69 @@ describe("an edit setting a number in a map it copies", () => {
     expect(refusal(() => editDocument(doc, edit))).toBe("documentShape");
   });
 });
+
+describe("a value set where the document holds something else", () => {
+  const colour = { red: 1, green: 0.27, blue: 0, alpha: 1 };
+
+  it("is refused over a container, or in a map that is not there, before anything is written", () => {
+    const doc = groupDoc({});
+    (doc.getMap("root").get("group") as LoroMap).setContainer("color", new LoroMap());
+    doc.commit();
+    expect(refusal(() => editDocument(doc, edited([{ path: ["group"], key: "color", value: colour, doubles: true }])))).toBe("documentShape");
+    expect(refusal(() => editDocument(groupDoc({}), edited([{ path: ["missing"], key: "color", value: colour, doubles: true }])))).toBe("documentShape");
+  });
+
+  it("is refused on reading back over a container, and a colour over a value of another shape", () => {
+    // A colour set by hand where the group held a map, as no write lets through.
+    const overMap = groupDoc({});
+    overMap.setPeerId(3);
+    (overMap.getMap("root").get("group") as LoroMap).setContainer("color", new LoroMap());
+    overMap.commit();
+    overMap.setPeerId(2);
+    (overMap.getMap("root").get("group") as LoroMap).set("color", colour);
+    overMap.commit();
+    expect(refusal(() => checkValues(overMap, [{ path: ["group"], key: "color", value: colour, doubles: true }]))).toBe("verifyFailed");
+
+    // A fractional colour is set as it is, through the JavaScript API: only reading back sees it replaced a string.
+    const fractional = { red: 0.5, green: 0.25, blue: 0.75, alpha: 0.5 };
+    const overString = groupDoc({ color: "red" });
+    const values: ValueEdit[] = [{ path: ["group"], key: "color", value: fractional, doubles: true }];
+    editDocument(overString, edited(values));
+    expect(refusal(() => checkValues(overString, values))).toBe("verifyFailed");
+  });
+
+  it("is refused on reading back where the value it replaced held both kinds of number", () => {
+    // A colour of a 1.0 and a 0 put by peer 3 through Loro's JSON form, as no ProPresenter colour is.
+    const doc = groupDoc({});
+    doc.setPeerId(3);
+    editDocument(doc, { boxes: [], values: [], ops: [{ op: "put", path: ["group"], key: "color", node: { type: "Value", value: { red: d(1), green: 0 } } }] } as unknown as DatabaseEdit);
+    expect(() => groupKinds(doc)).toThrow(FixError);
+    doc.setPeerId(2);
+    (doc.getMap("root").get("group") as LoroMap).set("color", { red: 0.5, green: 0.5, blue: 0.5, alpha: 0.5 });
+    doc.commit();
+    expect(refusal(() => checkValues(doc, [{ path: ["group"], key: "color", value: { red: 0.5, green: 0.5, blue: 0.5, alpha: 0.5 } }]))).toBe("verifyFailed");
+  });
+
+  it("is refused on reading back a document with more than one head, which is not an edit made alone", () => {
+    const doc = groupDoc({ name: "Verse" });
+    const other = doc.fork();
+    other.setPeerId(3);
+    (other.getMap("root").get("group") as LoroMap).set("name", "Bridge");
+    other.commit();
+    (doc.getMap("root").get("group") as LoroMap).set("name", "Chorus");
+    doc.commit();
+    doc.import(other.export({ mode: "update" }));
+    other.free();
+    expect(doc.frontiers()).toHaveLength(2);
+    expect(refusal(() => checkValues(doc, [{ path: ["group"], key: "name", value: "Chorus" }]))).toBe("verifyFailed");
+  });
+});
+
+describe("a value whose map is not in the document", () => {
+  it("is left to the JSON's comparison, which finds nothing where the plan put it", () => {
+    const doc = groupDoc({ name: "Verse" });
+    (doc.getMap("root").get("group") as LoroMap).set("name", "Chorus");
+    doc.commit();
+    expect(refusal(() => checkValues(doc, [{ path: ["missing"], key: "name", value: "Chorus" }]))).toBeUndefined();
+  });
+});

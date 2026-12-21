@@ -6,7 +6,7 @@ import { readStructure, type StructureConfiguration, type StructureRequest } fro
 import { planStructure } from "../structure-plan";
 import { presentationFromDatabase } from "../database";
 import { checkDatabaseEdit, editedRoot, planDatabaseEdit, valueAt } from "../database-edit";
-import { comparable } from "../database-structure";
+import { comparable, DOUBLE, keepsKind, kindsLike, kindUnknown } from "../database-structure";
 import { MACROS, syntheticGroupsFile, syntheticMacroSong, syntheticMacrosFile } from "./synthetic";
 import { workspacePresentation } from "./database-fixtures";
 
@@ -211,5 +211,52 @@ describe("comparing a tree Loro reordered", () => {
     expect(comparable(before, tied, ops).cue_group_placements.map((n: { fractional_index: unknown }) => n.fractional_index)).toEqual([null, null]);
     const backwards = { cue_group_placements: [node("1@1", "81"), node("2@1", "80")] };
     expect(refusal(() => comparable(before, backwards, ops))).toBe("verifyFailed");
+  });
+});
+
+describe("the kinds of a value set over one a document holds", () => {
+  const d = (n: number) => ({ [DOUBLE]: n });
+
+  it("keeps a value's kind: a number the same kind of number, and every other kind as it is", () => {
+    expect(keepsKind(d(1), d(2))).toBe(true);
+    expect(keepsKind(0.5, 2)).toBe(false);
+    expect(keepsKind(3, 4)).toBe(true);
+    expect(keepsKind("Verse", "Chorus")).toBe(true);
+    expect(keepsKind("Verse", null)).toBe(false);
+    expect(keepsKind(true, "yes")).toBe(false);
+    expect(keepsKind([1], [2])).toBe(true);
+    expect(keepsKind(new Uint8Array([1]), "bytes")).toBe(false);
+    expect(keepsKind(new Uint8Array([1]), new Uint8Array([2]))).toBe(true);
+    // Anything where nothing was; an object every key it held, each kept so.
+    expect(keepsKind(undefined, 3)).toBe(true);
+    expect(keepsKind({ red: d(1), green: 0.5 }, { red: d(0), green: 0.25, alpha: d(1) })).toBe(true);
+    expect(keepsKind({ red: d(1), green: 0.5 }, { red: 0, green: 0.25 })).toBe(false);
+    expect(keepsKind({ red: d(1), green: 0.5 }, { red: d(0) })).toBe(false);
+    expect(keepsKind({ red: d(1) }, "red")).toBe(false);
+  });
+
+  it("tells a whole number written where nothing is there to take its kind from", () => {
+    expect(kindUnknown(null, 1)).toBe(true);
+    expect(kindUnknown(undefined, d(1))).toBe(true);
+    expect(kindUnknown(null, d(0.5))).toBe(false);
+    expect(kindUnknown(null, [0.5, 2])).toBe(true);
+    expect(kindUnknown(null, { red: 0.5, green: [1] })).toBe(true);
+    expect(kindUnknown(null, "Chorus")).toBe(false);
+    // Each key as the value it replaces holds it: a key it lacks is nothing.
+    expect(kindUnknown({ red: d(1) }, { red: 0 })).toBe(false);
+    expect(kindUnknown({ red: d(1) }, { red: 0, green: 1 })).toBe(true);
+    // Over a value of another kind, it is `keepsKind()` that refuses it.
+    expect(kindUnknown("red", { red: 1 })).toBe(false);
+  });
+
+  it("marks a number a double where the value it replaces holds one, whole or not", () => {
+    expect(kindsLike(d(1), 0)).toEqual(d(0));
+    expect(kindsLike(0.5, 1)).toEqual(d(1));
+    expect(kindsLike(3, 4)).toBe(4);
+    expect(kindsLike({ red: d(1), green: 0.5, blue: 2 }, { red: 0, green: 1, blue: 3 })).toEqual({ red: d(0), green: d(1), blue: 3 });
+    // Nothing else is changed: a string, an object over another kind, an object already marked.
+    expect(kindsLike("Verse", "Chorus")).toBe("Chorus");
+    expect(kindsLike(null, { red: 1 })).toEqual({ red: 1 });
+    expect(kindsLike({ red: 1 }, d(1))).toEqual(d(1));
   });
 });
