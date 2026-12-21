@@ -34,8 +34,12 @@ export type FileRefusal =
   | "playlistsUnread"
   /** A duplicate to be marked whose copy kept has changed, gone or been renamed since its set was shown: `detail` says which. */
   | "keptChanged"
+  /** Another Presenter Garage process was replacing the same file at that moment (two reviews applied at once): left as it is, `detail` naming that process. */
+  | "locked"
   /** Written, renamed or moved, but its folder not flushed (a disk that cannot, or a flush that failed after the old file went): a power cut just after could keep both names or neither, the backup holding it. */
-  | "notFlushed";
+  | "notFlushed"
+  /** ProPresenter's presentation playlists, in a folder of `.pro` files, while ProPresenter runs: it keeps them open and saves them when it quits. */
+  | "propresenterRunning";
 
 export interface FileOutcome {
   path: string;

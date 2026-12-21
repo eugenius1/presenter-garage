@@ -5,6 +5,7 @@ import { isInDatabase, DATABASE_READ_ONLY } from "./database";
 import { PRIVATE_DIR, syncDir } from "./backup-dir";
 import { nameTakenBy } from "./path-change";
 import { sha256 } from "./hash";
+import { lockFile } from "./file-lock";
 import { createExclusive, errorDetail, type Made, notMine, removeMade, stagedBeside, stillMade, unchecked, writeNew } from "./new-file";
 
 // Kept here for the write path's callers; an operation imports them from their own modules, never this one.
@@ -33,6 +34,11 @@ export { appDataDir, defaultBackupDir, openBackupDir } from "./backup-dir";
  *   saves -- so a crash or a full disk leaves the old file or the new one,
  *   never half of either.
  * - **Read back from disk** once replaced, and compared with what was meant.
+ * - **One writer at a time.** From that last check through the read-back,
+ *   the file is locked against every other Presenter Garage process of the
+ *   same user on the machine (`lockFile()`), so two reviews applied at once cannot both pass
+ *   the check and lose one's write to the other's rename; a file another
+ *   holds is left as it is (`locked`).
  * - **A file whose path changes** (a presentation renamed or moved) is made anew at
  *   its new path, never over anything there, read back, and only then is
  *   the old one taken away; any step that fails takes the new one away
@@ -52,6 +58,12 @@ export interface Replacement {
   to?: string;
   /** For a rename marking a duplicate: the copy kept, as its set was shown, checked again just before the old file goes (`keptChange()`). */
   keep?: { path: string; sha256: string };
+  /**
+   * Why the file may no longer be written, asked inside its lock after the
+   * last check and just before the rename: what else the change was planned
+   * against, as the playlists' songs (`playlistReplacement()`).
+   */
+  check?: () => Promise<Pick<WriteOutcome, "reason" | "detail"> | undefined>;
 }
 
 /**
@@ -66,10 +78,11 @@ export interface Replacement {
  * - `nameTaken`: the name a file was to be renamed or moved to is taken in the folder it would go in now.
  * - `notRemoved`: the file was made at its new path, and the old one would not go, so the new one went instead.
  * - `keptChanged`: a duplicate was to be marked, and the copy kept of its set is no longer as the set was shown.
+ * - `locked`: another Presenter Garage process was replacing it at that moment, so it was left as it is.
  * - `notFlushed`: written, at its new path, but its folder not flushed (a disk that cannot, or a flush that failed after
  *   the old file went), so a power cut just after could keep both names, or neither.
  */
-export type WriteRefusal = "stale" | "moved" | "backupFailed" | "writeFailed" | "readBackFailed" | "nameTaken" | "notRemoved" | "keptChanged" | "notFlushed";
+export type WriteRefusal = "stale" | "moved" | "backupFailed" | "writeFailed" | "readBackFailed" | "nameTaken" | "notRemoved" | "keptChanged" | "locked" | "notFlushed";
 
 export interface WriteOutcome {
   path: string;
@@ -241,7 +254,24 @@ export async function replaceWithBackup(
   return { backupFolder, outcomes: await replaceBackedUp(roots, replacements, backups) };
 }
 
+/** `replaceOne()` holding the file's lock: one held by another process leaves the file as it is, and the run goes on, as for a stale file. */
 async function replaceOne(roots: readonly string[], r: Replacement): Promise<Pick<WriteOutcome, "written" | "renamedTo" | "reason" | "detail">> {
+  let lock;
+  try {
+    lock = await lockFile(r.path);
+  } catch (e) {
+    return { written: false, reason: "writeFailed", detail: `its lock could not be taken: ${errorDetail(e)}` };
+  }
+  if (!("release" in lock)) return { written: false, reason: "locked", detail: lock.detail };
+  try {
+    return await replaceLocked(roots, r);
+  } finally {
+    // Best effort: the file is written or not either way, and a lock left behind is taken over once this process ends.
+    await lock.release().catch(() => undefined);
+  }
+}
+
+async function replaceLocked(roots: readonly string[], r: Replacement): Promise<Pick<WriteOutcome, "written" | "renamedTo" | "reason" | "detail">> {
   // Again, right before the rename: the backup took time, and ProPresenter
   // saves whenever it likes.
   const refused = await stillPlanned(roots, r);
@@ -255,7 +285,7 @@ async function replaceOne(roots: readonly string[], r: Replacement): Promise<Pic
     await writeNew(temp, r.updated, mode & 0o777);
     // Once more after staging, which took time too: a save made meanwhile
     // is in neither the backup nor the replacement, so it must not be replaced.
-    const late = await stillPlanned(roots, r);
+    const late = (await stillPlanned(roots, r)) ?? (await r.check?.());
     if (late) {
       await fs.rm(temp, { force: true }).catch(() => undefined);
       return { written: false, ...late };

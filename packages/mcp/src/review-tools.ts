@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { UserError } from "@presenter-garage/node/workspace";
-import { changeNumbers, chosenNow, defaultReviewsDir, needNewPlan, readReview, recordRun, writeSnapshot, writtenIn, type Review } from "@presenter-garage/node/review";
+import { changeNumbers, chosenNow, claimApply, defaultReviewsDir, finishRun, needNewPlan, readReview, startRun, unsettled, unsettledRefusal, writeSnapshot, writtenIn, type Review } from "@presenter-garage/node/review";
 import type { PageShown } from "@presenter-garage/node/operations/catalogue";
 import { reviewNotes, sayRefusals } from "@presenter-garage/node/operations/review-ops";
 import { CONFIRM_TIMEOUT_MS } from "./answer";
@@ -11,7 +11,9 @@ import { openInBrowser } from "./loopback";
 import { reviewHost } from "./review-server";
 import { nextAfter, showPage } from "./show-page";
 import { wordsFor } from "@presenter-garage/core/lib/change-words";
-import { beforeWriting, osLanguage, presentationsNamed } from "./wording";
+import { beforeWriting, osLanguage, presentationsNamed, writtenFiles } from "./wording";
+import { everyChange } from "@presenter-garage/node/edits";
+import { tickedPlaylistChanges } from "@presenter-garage/node/playlist-write";
 
 /**
  * Choosing slide edits on a review page rather than in a form: the page
@@ -61,11 +63,19 @@ export function summaryRequest(review: Review, chosen: ReadonlySet<number>) {
   const openFiles = review.plan.files.filter((file) => file.edits.some(({ n }) => !shut.has(n)));
   const touched = review.plan.files.filter((f) => f.edits.some(({ n }) => chosen.has(n)));
   const { libraries, names: named } = presentationsNamed(review.root, touched);
-  const { to, cloud, closed } = beforeWriting(touched, review, lang);
-  const what = words.chosenIn({ chosen: chosen.size, changes: open, chosenPresentations: touched.length, presentations: openFiles.length });
+  // The playlists' changes chosen, said after the presentations': the playlist document is no presentation to name.
+  const playlists = review.plan.playlists;
+  const playlistsChosen = playlists?.changes.filter(({ n }) => chosen.has(n)).length ?? 0;
+  const writtenTo = writtenFiles({ files: touched, playlists: playlistsChosen > 0 ? playlists : undefined });
+  const { to, cloud, closed } = beforeWriting(writtenTo, review, lang, playlistsChosen > 0);
+  const counted = words.chosenIn({ chosen: chosen.size - playlistsChosen, changes: open - (playlists?.changes.filter(({ n }) => !shut.has(n)).length ?? 0), chosenPresentations: touched.length, presentations: openFiles.length });
+  const toPlaylists = plural(t.playlistChange.playlistChanges, playlistsChosen);
+  const what = playlistsChosen === 0 ? counted : touched.length === 0 ? toPlaylists : f(t.playlistChange.withPlaylists, { changes: counted, playlists: toPlaylists });
   const where = libraries.length > 0 ? f(c.inLibraries, { libraries: words.list(libraries) }) : "";
   const write =
-    named.length > 2
+    named.length === 0
+      ? f(t.playlistChange.write, { what })
+      : named.length > 2
       ? f(c.writeChosenSome, { what, libraries: where, first: named[0], last: named[named.length - 1] })
       : f(c.writeChosen, { what, libraries: where, names: words.list(named) });
   return {
@@ -102,6 +112,84 @@ export function reviewSurface(server: McpServer, session: WorkspaceSession, opti
   /** The read-only snapshot, written beside the review; a snapshot that cannot be written costs nothing but itself. */
   const snapshot = (folder: string) => writeSnapshot(folder, reviewsDir, snapshotHtml).catch(() => undefined);
 
+  async function applyReview(review: Review, signal: AbortSignal): Promise<ReviewApplyResult> {
+    const made = { root: review.root, backupDir: review.backupDir };
+    // Refused before the person is asked anything when another workspace is open already.
+    refuseUnlessOpen(made, await session.get().catch(() => undefined));
+    // Every change starts ticked: a review nobody has opened would otherwise be applied whole, unseen.
+    if (!review.choices.shown) {
+      throw new UserError(
+        "The person has not opened this review's page yet, so nothing was written. Open it with open_review, " +
+          "and apply once they say they are done."
+      );
+    }
+    // What an apply whose outcome was lost wrote is unknown: nothing more is written from the review.
+    if (unsettled(review)) throw new UserError(unsettledRefusal(review.plan));
+    const shown = chosenNow(review);
+    const notes = reviewNotes(review);
+    // The root its notes' paths are relative to, said beside them.
+    const noted = { ...(notes.length > 0 && { root: review.root }), notes };
+    if (shown.size === 0) return { answer: "nothingChosen", ...noted };
+
+    let asked = false;
+    if (server.server.getClientCapabilities()?.elicitation?.form) {
+      let reply;
+      try {
+        reply = await server.server.elicitInput(summaryRequest(review, shown), { timeout: CONFIRM_TIMEOUT_MS, signal });
+      } catch (e) {
+        throw new UserError(`No answer came back from the confirmation (${(e as Error).message}), so nothing was written.`);
+      }
+      if (reply.action !== "accept") {
+        return { answer: reply.action, ...noted, next: "Nothing was written. The person's choices are as they left them: open_review shows them the page again." };
+      }
+      asked = true;
+    }
+    if (signal.aborted) throw new UserError("The call was cancelled before anything was written, so nothing was.");
+
+    // Read again and saved as pending in one turn, just before the write: the choices and the presentations
+    // written as they are now, and an outcome that cannot be saved afterwards still closes the review.
+    const at = new Date().toISOString();
+    let chosen = shown;
+    await startRun(review.folder, reviewsDir, at, (now) => {
+      chosen = chosenNow(now);
+      // The page can still save while the question waits: the person confirmed the set they were shown, so
+      // the set saved now must be that one, or what they unticked meanwhile would be written all the same.
+      if (asked && (chosen.size !== shown.size || [...chosen].some((n) => !shown.has(n)))) {
+        throw new UserError(
+          "The choices on the review's page changed while the confirmation was open, so nothing was written. " +
+            "Apply again to confirm them as they are now."
+        );
+      }
+    });
+
+    let run;
+    try {
+      run = await session.apply(made, review.plan, chosen, signal);
+    } catch (e) {
+      // A run throws only while nothing is written: the review is as it was, its pending run taken away.
+      // One that cannot be taken away keeps the review closed, which costs a new plan and nothing else.
+      await finishRun(review.folder, reviewsDir, at, undefined).catch(() => undefined);
+      throw e;
+    }
+    // Each change of a file that was written, so a later apply never writes it again.
+    const writtenPaths = new Set(run.files.filter((file) => file.written).map((file) => file.path));
+    // A playlist change left out because the one it needs was unticked was not written with its document.
+    const left = new Set(review.plan.playlists ? tickedPlaylistChanges(review.plan.playlists, chosen).dropped : []);
+    const written = everyChange(review.plan)
+      .filter(({ n, path: p }) => writtenPaths.has(p) && chosen.has(n) && !left.has(n))
+      .map(({ n }) => n);
+    let unrecorded: string | undefined;
+    try {
+      await finishRun(review.folder, reviewsDir, at, { at, written, files: run.files });
+    } catch (e) {
+      // Written all the same, and said so. The run stays pending, so nothing more is applied from this review.
+      unrecorded =
+        `The outcome could not be saved in the review (${(e as Error).message}), so nothing more can be applied ` +
+        "from it, and its page says so. Make a new plan.";
+    }
+    return { answer: asked ? "accept" : "notAsked", ...sayRefusals(run, review.root), notes, ...(unrecorded && { unrecorded }) };
+  }
+
   return {
     reviewsDir,
 
@@ -121,62 +209,17 @@ export function reviewSurface(server: McpServer, session: WorkspaceSession, opti
 
     async apply(folder, signal) {
       const review = await readReview(folder, reviewsDir);
-      const made = { root: review.root, backupDir: review.backupDir };
-      // Refused before the person is asked anything when another workspace is open already.
-      refuseUnlessOpen(made, await session.get().catch(() => undefined));
-      // Every change starts ticked: a review nobody has opened would otherwise be applied whole, unseen.
-      if (!review.choices.shown) {
-        throw new UserError(
-          "The person has not opened this review's page yet, so nothing was written. Open it with open_review, " +
-            "and apply once they say they are done."
-        );
-      }
-      const chosen = chosenNow(review);
-      const notes = reviewNotes(review);
-      // The root its notes' paths are relative to, said beside them.
-      const noted = { ...(notes.length > 0 && { root: review.root }), notes };
-      if (chosen.size === 0) return { answer: "nothingChosen", ...noted };
-
-      let asked = false;
-      if (server.server.getClientCapabilities()?.elicitation?.form) {
-        let reply;
-        try {
-          reply = await server.server.elicitInput(summaryRequest(review, chosen), { timeout: CONFIRM_TIMEOUT_MS, signal });
-        } catch (e) {
-          throw new UserError(`No answer came back from the confirmation (${(e as Error).message}), so nothing was written.`);
-        }
-        if (reply.action !== "accept") {
-          return { answer: reply.action, ...noted, next: "Nothing was written. The person's choices are as they left them: open_review shows them the page again." };
-        }
-        asked = true;
-        // The page can still save while the question waits: the person confirmed the set they were shown, so
-        // the set saved now must be that one, or what they unticked meanwhile would be written all the same.
-        const now = chosenNow(await readReview(folder, reviewsDir));
-        if (now.size !== chosen.size || [...now].some((n) => !chosen.has(n))) {
-          throw new UserError(
-            "The choices on the review's page changed while the confirmation was open, so nothing was written. " +
-              "Apply again to confirm them as they are now."
-          );
-        }
-      }
-      if (signal.aborted) throw new UserError("The call was cancelled before anything was written, so nothing was.");
-
-      const run = await session.apply(made, review.plan, chosen, signal);
-      // Each change of a file that was written, so a later apply never writes it again.
-      const byPath = new Map(review.plan.files.map((file) => [file.path, file]));
-      const written = run.files
-        .filter((file) => file.written)
-        .flatMap((file) => byPath.get(file.path)!.edits.map(({ n }) => n))
-        .filter((n) => chosen.has(n));
-      let unrecorded: string | undefined;
+      // One apply of a review at a time: two would read the same presentations as not yet written.
+      const release = await claimApply(review.folder);
+      let result;
       try {
-        await recordRun(review.folder, reviewsDir, { at: new Date().toISOString(), written, files: run.files });
-      } catch (e) {
-        // Written all the same, and said so. A file written has a new hash, so applying again cannot write it twice.
-        unrecorded = `The outcome could not be saved in the review (${(e as Error).message}): its page will not show it.`;
+        result = await applyReview(review, signal);
+      } finally {
+        await release();
       }
-      await snapshot(review.folder);
-      return { answer: asked ? "accept" : "notAsked", ...sayRefusals(run, review.root), notes, ...(unrecorded && { unrecorded }) };
+      // Once released, so a run whose outcome was not saved is drawn as that, not as one under way.
+      if (result.files) await snapshot(review.folder);
+      return result;
     },
   };
 }

@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
 import { applyPlan, planSlideEdits, PlanStore } from "../edits";
+import { lockFolder } from "../file-lock";
 import { openRoots } from "../workspace";
 import { sqlite, storeOf } from "./database-db";
 import { createWritableWorkspace, presentationRoot, putPresentation, UUID } from "./database-writable";
@@ -25,6 +26,8 @@ const failing = vi.hoisted(() => ({
   marker: undefined as string | undefined,
   cancel: undefined as AbortController | undefined,
   fired: 0,
+  /** No hard link can be made: what a lock folder on a disk without them gives. */
+  noLinks: false,
 }));
 
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -38,7 +41,9 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     }
     return (actual.open as (...args: unknown[]) => ReturnType<typeof actual.open>)(file, ...rest);
   }) as typeof actual.open;
-  return { ...actual, open, default: { ...actual, open } };
+  const link = ((from: string, to: string) =>
+    failing.noLinks ? Promise.reject(Object.assign(new Error("EPERM: operation not permitted, link"), { code: "EPERM" })) : actual.link(from, to)) as typeof actual.link;
+  return { ...actual, open, link, default: { ...actual, open, link } };
 });
 
 let tmp: string;
@@ -49,6 +54,7 @@ beforeEach(() => {
   failing.marker = undefined;
   failing.cancel = undefined;
   failing.fired = 0;
+  failing.noLinks = false;
 });
 
 afterEach(() => {
@@ -92,6 +98,38 @@ async function changeEverySong(roots: string[], signal?: AbortSignal) {
   const plan = store.take(planned.planId)!;
   return applyPlan(roots, plan, new Set(plan.files.flatMap((file) => file.edits.map(({ n }) => n))), failing.backups, signal);
 }
+
+describe("a run whose files cannot be locked", () => {
+  it("makes no backup and writes nothing, naming the lock folder and what it must be", async () => {
+    const roots = await openRoots([folder("Songs")]);
+    const before = fs.readFileSync(songIn(roots[0]));
+    failing.noLinks = true;
+    const locks = lockFolder().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    await expect(changeEverySong(roots)).rejects.toThrow(
+      new RegExp(
+        `^Nothing was written, and no backup made: .* no lock can be made in ${locks} \\(EPERM\\)\\. ` +
+          "That folder must be one this user owns and can write in, on a disk that can make hard links\\. " +
+          `To put it right, free space on that disk, or, while no other Presenter Garage is running, delete ${locks} so it is made again; then try again\\.$`
+      )
+    );
+    expect(fs.existsSync(failing.backups)).toBe(false);
+    expect(fs.readFileSync(songIn(roots[0]))).toEqual(before);
+    // No probe left behind in it.
+    expect(fs.readdirSync(lockFolder()).filter((name) => name.startsWith(`probe.${process.pid}.`))).toEqual([]);
+    // Lockable again, the same call writes.
+    failing.noLinks = false;
+    expect((await changeEverySong(roots)).files.map((file) => file.written)).toEqual([true]);
+  });
+
+  it.skipIf(!sqlite)("takes no database and backs none up either, beside a .pro file", async () => {
+    const roots = await openRoots([workspace("Church"), folder("Songs")]);
+    const rows = snapshots(roots[0]);
+    failing.noLinks = true;
+    await expect(changeEverySong(roots)).rejects.toThrow(/no backup made/);
+    expect(fs.existsSync(failing.backups)).toBe(false);
+    expect(snapshots(roots[0])).toEqual(rows);
+  });
+});
 
 describe.skipIf(!sqlite)("a plan that spans several roots", () => {
   it("writes nothing in a database when the backup of a .pro file in another root cannot be made", async () => {

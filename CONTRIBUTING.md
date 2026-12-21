@@ -747,7 +747,11 @@ their new path, `path-change.ts` saying which, `renames.ts` what is refused, `ne
   plans made in it), `database-revisions.ts` to read a presentation's revisions and
   check a copy of it out at any of them (read only, with `database-history.ts`
   reading the changes and `database-peer.ts` finding this computer's
-  ProPresenter peer), `playlists.ts` to read the presentation playlists, `rules.ts` to find, load and save a team's rules, `database-write.ts` to write slide text into one, and `planning.ts`
+  ProPresenter peer), `playlists.ts` to read the presentation playlists, `playlist-planning.ts`,
+  `playlist-write.ts` and `playlist-loro.ts` to plan and write changes to
+  them (docs/adr/0006-playlist-edits.md; their kinds are core's
+  `playlist-kinds/`), `propresenter-running.ts` to tell whether a
+  ProPresenter runs, `rules.ts` to find, load and save a team's rules, `database-write.ts` to write slide text into one, and `planning.ts`
   and `apply.ts` (with `plans.ts` and `styling.ts`, all re-exported as
   `edits.ts`) to plan and apply an edit through them, `folder-reads.ts`,
   the calls of the desktop bridge that only read, which the desktop app and

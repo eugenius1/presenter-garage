@@ -441,12 +441,10 @@ export function planLineEdits(doc: PresentationDoc, changes: readonly LineChange
  * `documentShape`: a ProPresenter 22 document does not hold what a change
  * edits where, or as, the plan read it: a map missing, a node not where the
  * conversion found it, a plain value where a map was expected or the reverse.
- * `unsynced`: a document of a ProPresenter Cloud workspace has changes Cloud
- * has not confirmed (its `last_shared_version_vector` lags its version
- * vector), so ProPresenter has to sync it first.
- * `needsChange`: a structural change chosen needs another that was not
- * chosen: a group dropped once its slides are moved or removed, with one of
- * those left out.
+ * `unsynced`: a ProPresenter Cloud workspace's document has changes Cloud has
+ * not confirmed (`last_shared_version_vector` lags), for ProPresenter to sync.
+ * `needsChange`: a structural change chosen needs another not chosen: a
+ * group dropped once its slides are moved or removed, one of those left out.
  */
 export type FixRefusal =
   | "lossy"
@@ -456,6 +454,8 @@ export type FixRefusal =
   | "stale"
   | "attributeRanges"
   | "newContainer"
+  /** A ProPresenter 22 playlist library holds nothing the plan leaves alone of the kind a new playlist or entry, only ever a copy, is to be. */
+  | "noTemplate"
   | "documentShape"
   | "unsynced"
   | "needsChange"

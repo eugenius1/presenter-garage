@@ -93,7 +93,7 @@ describe("a copy made through Loro's JSON form", () => {
   it("sets plain values in a copy, in a map it holds too, and never over a container", () => {
     const { doc } = cueDoc({ a: 1 });
     const op = (sets: { path: (string | number)[]; key: string; value: Json }[]): StructureOp => ({ op: "copyMap", from: ["cue"], to: ["cues"], key: "c", renames: [], sets });
-    editDocument(doc, copies([op([{ path: ["nested"], key: "deep", value: "set" }, { path: [], key: "a", value: "b" }])]));
+    editDocument(doc, copies([op([{ path: ["nested"], key: "deep", value: "set" }, { path: [], key: "a", value: 2 }])]));
     const copy = (doc.getMap("root").get("cues") as LoroMap).get("c") as LoroMap;
     expect((copy.get("nested") as LoroMap).get("deep")).toBe("set");
     // Through a list too, as a new slide's ranges are set on its attributes.
@@ -101,10 +101,50 @@ describe("a copy made through Loro's JSON form", () => {
     editDocument(listed, copies([op([{ path: ["elements", 0], key: "name", value: "listed" }])]));
     const item = (((listed.getMap("root").get("cues") as LoroMap).get("c") as LoroMap).get("elements") as LoroMovableList).get(0) as LoroMap;
     expect(item.get("name")).toBe("listed");
-    expect(copy.get("a")).toBe("b");
+    expect(copy.get("a")).toBe(2);
     const again = cueDoc({ a: 1 }).doc;
+    // Never a number made null, a string, or a double: ProPresenter reads a value of the kind it wrote.
+    for (const value of [null, "1", 1.5]) expect(refusal(() => editDocument(again, copies([op([{ path: [], key: "a", value }])])))).toBe("documentShape");
     expect(refusal(() => editDocument(again, copies([op([{ path: [], key: "nested", value: "x" }])])))).toBe("documentShape");
     expect(refusal(() => editDocument(again, copies([op([{ path: ["missing"], key: "a", value: "x" }])])))).toBe("documentShape");
+  });
+
+  it("reads back a node put in from another document as refused when it shares a uuid with it, but one naming something else", () => {
+    const uuid = (n: number) => `EEEEEEEE-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    const node: TypedNode = {
+      type: "Map",
+      value: {
+        uuid: { type: "Value", value: uuid(1) },
+        // A file in the media store, which every copy names alike.
+        asset_id: { type: "Value", value: uuid(3) },
+        element: { type: "Map", value: { uuid: { type: "Value", value: uuid(2) } } },
+      },
+    };
+    const put = (renames: [string, string][]): StructureOp => ({ op: "putNode", parent: "", node, renames });
+    for (const [renames, reason] of [
+      [[[uuid(1), uuid(11)], [uuid(2), uuid(12)]], undefined],
+      // The element's own uuid kept, as the entry ProPresenter 22 could not open held it.
+      [[[uuid(1), uuid(11)]], "verifyFailed"],
+    ] as [[string, string][], string | undefined][]) {
+      const { doc, group } = cueDoc({ a: 1 });
+      const op = { ...put(renames), parent: group };
+      editDocument(doc, copies([op]));
+      expect(refusal(() => checkCopies(doc, [op]))).toBe(reason);
+    }
+  });
+
+  it("reads back a node put in as refused when a uuid of its own is held anywhere else in the document, the same tree included", () => {
+    const uuid = (n: number) => `EEEEEEEE-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    const node: TypedNode = { type: "Map", value: { uuid: { type: "Value", value: uuid(1) }, element: { type: "Map", value: { uuid: { type: "Value", value: uuid(2) } } } } };
+    const { doc, group } = cueDoc({ a: 1 });
+    // A node of the same tree, as a copy left where its source was, already holding the element's new uuid.
+    const tree = doc.getMap("root").get("cue_group_placements") as LoroTree;
+    tree.createNode(group).data.setContainer("element", new LoroMap()).set("uuid", uuid(12).toLowerCase());
+    doc.commit();
+    doc.setPeerId(3);
+    const op: StructureOp = { op: "putNode", parent: group, node, renames: [[uuid(1), uuid(11)], [uuid(2), uuid(12)]] };
+    editDocument(doc, copies([op]));
+    expect(refusal(() => checkCopies(doc, [op]))).toBe("verifyFailed");
   });
 
   it("refuses to copy a container no copy makes: a tree, a text", () => {

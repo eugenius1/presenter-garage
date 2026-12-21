@@ -1,12 +1,18 @@
+// Kept whole: one thing, a review folder over its life -- written, read,
+// chosen in, claimed for one apply and settled -- each step guarding the
+// next, so they are read together.
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { absoluteFolder, realPath, writeOut } from "./commands/out-folder";
 import { isInside, UserError } from "./workspace";
 import { MAX_NOTE, type Choice } from "@presenter-garage/core/lib/review-data";
 import type { AppliedFile } from "./apply";
-import type { Plan } from "./plans";
+import { everyChange, type Plan } from "./plans";
 import { appDataDir, sha256 } from "./write";
+import { syncDir } from "./backup-dir";
+import { lockFile, lockFolder, lockFolderNeeds } from "./file-lock";
 
 /**
  * A review folder: a plan kept on disk, beside the person's choices about
@@ -18,7 +24,8 @@ import { appDataDir, sha256 } from "./write";
  * files are replaced as the review goes on -- `choices.json`, `runs.json`
  * and the snapshot `review.html` -- each written whole beside itself and
  * renamed over the last, so a reader never finds half of one, and each read, changed and
- * written in one turn of the review's queue, so two saves never build on
+ * written in one turn of the review's queue, and under the folder's lock
+ * (`lockFile()`), so no two saves, of this server or another, ever build on
  * the same old copy. Nothing else in the folder, or outside it, is ever
  * replaced.
  *
@@ -32,13 +39,19 @@ import { appDataDir, sha256 } from "./write";
 
 /** What `plan.json` holds: the plan, and the workspace it was made in, which `refuseUnlessOpen()` compares. */
 /**
+ * Version 12: a song an entry plays carries the uuid it held when planned (`PlannedEntry.songUuid`), which an earlier server would not hold the song read at apply time to, writing an entry for whatever presentation is at its path.
+ * Version 11: a header's template carries its fingerprint (`EntryAdd.templateHash`), which an earlier server would not hold the node to, and a playlist change's view says a song by its library and arrangement and a header by what it copies, which an earlier page would not show.
+ * Version 10: a media entry added holds new uuids at every depth, and a header added is a copy of one the document holds (`EntryAdd.template`), which an earlier server would write as the media bin's uuids, or as a header with no actions and part of a colour.
+ * Version 9: an apply saved in `runs.json` as pending before it writes (`ReviewRun.pending`), which an earlier server would take for a finished run that wrote nothing, and apply the review again.
+ * Version 8: a ProPresenter 22 media entry added holds its media bin entry's hash as planned (`EntryAdd.media.hash`), which a version 7 one lacks and would be refused for as `stale` when written.
+ * Version 7: changes to the presentation playlists (`Plan.playlists`), which an earlier server would neither show nor write, writing the presentations alone.
  * Version 6: a presentation moved to another library (`movePresentation` edits), which an earlier server would fail on as version 5 says.
  * Version 5: a presentation renamed (`renamePresentation` edits), each mark with the duplicate set it was planned from (`set`), which an earlier server would fail on only partway through drawing the page or applying.
  * Version 4: the workspace's name (`PlanFile.name`), which the page and the confirmation say a write goes into.
  * Version 3: a line's styling as notes rather than English sentences, and how the plan is shown (`Plan.shown`).
  * Version 2 put each file's edits in one list (`PlannedFile.edits`), a line among them by `kind`.
  */
-const PLAN_VERSION = 6;
+const PLAN_VERSION = 12;
 
 interface PlanFile {
   version: typeof PLAN_VERSION;
@@ -61,6 +74,12 @@ export interface Choices {
 /** One apply of the review, as `runs.json` keeps it. */
 export interface ReviewRun {
   at: string;
+  /**
+   * Saved before the apply writes, with nothing written, and replaced by its
+   * outcome once it has: a run still pending is an apply whose outcome was
+   * never saved, so what it wrote is unknown.
+   */
+  pending?: true;
   /** The changes this run wrote, by number. */
   written: number[];
   files: Omit<AppliedFile, "rangeReason">[];
@@ -85,6 +104,8 @@ const CHOICES = "choices.json";
 const RUNS = "runs.json";
 /** A read-only page of the review as it stands, to open from the disk. */
 export const SNAPSHOT = "review.html";
+/** Held while an apply of the review is under way, by any server: see `claimApply()`. */
+const APPLY_LOCK = ".apply.lock";
 /** The only files a review ever replaces. */
 type ReplacedFile = typeof CHOICES | typeof RUNS | typeof SNAPSHOT;
 
@@ -110,7 +131,7 @@ const reviver = (_key: string, value: unknown) => {
 };
 
 /** Every change a plan names, by number. */
-export const changeNumbers = (plan: Plan) => plan.files.flatMap((file) => file.edits.map(({ n }) => n));
+export const changeNumbers = (plan: Plan) => everyChange(plan).map(({ n }) => n);
 
 /**
  * Make a review folder for `plan` inside `out`, every change ticked, and
@@ -132,11 +153,20 @@ export async function createReview(
   const hash = sha256(new TextEncoder().encode(bytes));
   const choices: Choices = { plan: hash, changes: Object.fromEntries(changeNumbers(plan).map((n) => [n, { ticked: true }])) };
   return writeOut(out, "review", roots, async (folder) => {
+    // Before any of the review is in it: an apply's start needs its folder flushed (`savePending()`), so a disk that cannot is refused now, not then.
+    await syncDir(folder.dir).catch(async (e: NodeJS.ErrnoException) => {
+      // Empty, and made a moment ago by this plan: `rmdir` removes nothing else.
+      await fs.rmdir(folder.dir).catch(() => undefined);
+      throw new UserError(
+        `The disk of ${folder.dir} cannot flush a folder (${e.code ?? e.message}), which a review needs before it writes, so no review was made. ` +
+          "Plan again with `review` set to a folder on a local disk."
+      );
+    });
     await folder.put(PLAN, bytes);
     await folder.put(CHOICES, JSON.stringify(choices));
     await folder.put(RUNS, "[]");
     for (const [name, text] of Object.entries(extra)) {
-      if ([PLAN, CHOICES, RUNS, SNAPSHOT].includes(name)) throw new Error(`${name} is a review's own file.`);
+      if ([PLAN, CHOICES, RUNS, SNAPSHOT, APPLY_LOCK].includes(name)) throw new Error(`${name} is a review's own file.`);
       await folder.put(name, text);
     }
     const real = await fs.realpath(folder.dir);
@@ -238,7 +268,7 @@ export const closedIn = (review: Pick<Review, "runs">) =>
   new Set(review.runs.flatMap((run) => run.files.filter((file) => file.written).map((file) => file.path)));
 
 /** Each change's number, with the presentation it is in. */
-const changesByFile = (plan: Plan) => plan.files.flatMap((file) => file.edits.map(({ n }) => ({ n, path: file.path })));
+const changesByFile = everyChange;
 
 /** The changes an apply would write now: left ticked, in a presentation no earlier run wrote. */
 export function chosenNow(review: Review): Set<number> {
@@ -299,10 +329,16 @@ function inTurn<T>(folder: string, work: () => Promise<T>): Promise<T> {
  * link left in the file's place rather than following it. Called in the
  * folder's turn.
  */
-async function replace(folder: string, name: ReplacedFile, content: string): Promise<void> {
+async function replace(folder: string, name: ReplacedFile, content: string, flush: "required" | "tried" = "tried"): Promise<void> {
   const temp = path.join(folder, `.${name}.${randomBytes(6).toString("hex")}.tmp`);
-  await fs.writeFile(temp, content, { flag: "wx" });
+  const handle = await fs.open(temp, "wx");
   try {
+    try {
+      await handle.writeFile(content);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
     // The folder itself checked again: a folder swapped for a link would put the file elsewhere.
     if ((await fs.realpath(folder)) !== folder) throw new UserError(`${folder} has moved, so the review was not saved.`);
     await fs.rename(temp, path.join(folder, name));
@@ -310,31 +346,273 @@ async function replace(folder: string, name: ReplacedFile, content: string): Pro
     await fs.rm(temp, { force: true });
     throw e;
   }
+  // The rename on disk too, so it survives a power cut. Required only where a write follows (`savePending()`): elsewhere a
+  // save on disk is never said to have failed, and one whose folder would not flush is no worse off than the rename alone.
+  try {
+    await syncDir(folder);
+  } catch (e) {
+    if (flush === "required") throw new NotFlushed((e as NodeJS.ErrnoException).code ?? (e as Error).message);
+  }
 }
 
-/** Read the review, change it, and write what changed, all in one turn, so no other save lands in between. */
-async function update(given: string, reviewsDir: string, change: (review: Review) => Partial<Pick<Review, "choices" | "runs">>): Promise<Review> {
+/** A save renamed into place whose folder could not be flushed after. */
+class NotFlushed extends Error {}
+
+/**
+ * Save `runs.json` holding an apply's pending run, on disk with its folder
+ * before the apply writes, so a power cut cannot keep the write and lose
+ * that record. One that cannot be flushed is taken back, best effort, and
+ * the apply refused with nothing written; one that cannot be taken back
+ * either stands, and the review reads as an apply whose outcome is unknown.
+ */
+async function savePending(folder: string, text: string): Promise<void> {
+  const before = await fs.readFile(path.join(folder, RUNS), "utf8");
+  try {
+    await replace(folder, RUNS, text, "required");
+  } catch (e) {
+    if (!(e instanceof NotFlushed)) throw e;
+    const back = await replace(folder, RUNS, before).then(
+      () => true,
+      () => false
+    );
+    throw new UserError(
+      `The disk of the review folder ${folder} could not flush the record that an apply is under way (${e.message}), so nothing was written` +
+        `${back ? "" : ", though that record could not be taken back, so the review now reads as an apply whose outcome is unknown"}. ` +
+        "Plan again with `review` set to a folder on a local disk."
+    );
+  }
+}
+
+/** How often, and how far apart, a save tries again for a folder another server holds: a save holds it for milliseconds. */
+export const FOLDER_LOCK = { tries: 20, waitMs: 25 };
+
+/**
+ * Hold the review folder against every other Presenter Garage process of
+ * this user (`lockFile()`), trying again for a moment while another holds
+ * it. One that cannot be had refuses, `unsaved` saying what that leaves
+ * undone: a save is never dropped without a word. Resolves to the release.
+ */
+async function holdFolder(folder: string, unsaved: string): Promise<() => Promise<void>> {
+  for (let tries = 1; ; tries++) {
+    let lock;
+    try {
+      lock = await lockFile(folder);
+    } catch (e) {
+      throw new UserError(
+        `The review's lock could not be taken in ${lockFolder()} (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}), ${unsaved}. ${lockFolderNeeds()}`
+      );
+    }
+    if ("release" in lock) return lock.release;
+    if (tries >= FOLDER_LOCK.tries) throw new UserError(`Another server is saving this review (${lock.detail}), ${unsaved}. Try again in a moment.`);
+    await new Promise((resolve) => setTimeout(resolve, FOLDER_LOCK.waitMs));
+  }
+}
+
+/**
+ * Read the review, change it, and write what changed, all in one turn and
+ * under the folder's lock, so no other save, of this server or another,
+ * lands in between: two that read the same choices would each put back the
+ * other's old tick, and a change the person unticked could be written.
+ */
+async function update(
+  given: string,
+  reviewsDir: string,
+  change: (review: Review) => Partial<Pick<Review, "choices" | "runs">>,
+  unsaved = "so the review was not saved",
+  startsRun = false
+): Promise<Review> {
   const folder = await reviewFolder(given);
   return inTurn(folder, async () => {
-    const review = await readNow(folder, reviewsDir);
-    const { choices, runs } = change(review);
-    if (choices) await replace(folder, CHOICES, JSON.stringify(choices));
-    if (runs) await replace(folder, RUNS, JSON.stringify(runs, null, 1));
-    return { ...review, ...(choices && { choices }), ...(runs && { runs }) };
+    const release = await holdFolder(folder, unsaved);
+    try {
+      const review = await readNow(folder, reviewsDir);
+      const { choices, runs } = change(review);
+      if (choices) await replace(folder, CHOICES, JSON.stringify(choices));
+      if (runs && startsRun) await savePending(folder, JSON.stringify(runs, null, 1));
+      else if (runs) await replace(folder, RUNS, JSON.stringify(runs, null, 1));
+      return { ...review, ...(choices && { choices }), ...(runs && { runs }) };
+    } finally {
+      // What was saved stands: a lock whose file would not go is taken over as this process's own left behind.
+      await release().catch(() => undefined);
+    }
   });
 }
 
-/** Save the choices the page sent, checked against the plan as it is on disk now. */
+/**
+ * Save the choices the page sent, checked against the plan as it is on disk
+ * now. Refused while an apply is under way, from the moment it read the
+ * choices it writes (`startRun()`): a choice saved after would be said saved
+ * and not be what was written.
+ */
 export const saveChoices = (given: string, reviewsDir: string, sent: unknown) =>
-  update(given, reviewsDir, (review) => ({ choices: mergeChoices(review, sent) }));
+  update(given, reviewsDir, (review) => {
+    if (unsettled(review)) {
+      throw new UserError("An apply of this review is under way, or one stopped before saving its outcome, so this choice was not saved.");
+    }
+    return { choices: mergeChoices(review, sent) };
+  });
 
 /** Record that the page has shown the review, the first time it does. */
 export const markShown = (given: string, reviewsDir: string) =>
   update(given, reviewsDir, (review) => (review.choices.shown ? {} : { choices: { ...review.choices, shown: new Date().toISOString() } }));
 
-/** Record an apply's outcome, so the page can show it and a later apply writes nothing twice. */
-export const recordRun = (given: string, reviewsDir: string, run: ReviewRun) =>
-  update(given, reviewsDir, (review) => ({ runs: [...review.runs, run] }));
+/** Whether an apply of this review started and its outcome was never saved: nothing more is applied from it. */
+export const unsettled = (review: Pick<Review, "runs">) => review.runs.some((run) => run.pending);
+
+/** What a plan writes: its presentations, the presentation playlists, or both. */
+export type PlanWrites = "presentations" | "playlists" | "both";
+export const planWrites = (plan: Pick<Plan, "files" | "playlists">): PlanWrites =>
+  (plan.playlists?.changes.length ?? 0) === 0 ? "presentations" : plan.files.length === 0 ? "playlists" : "both";
+
+/** What an apply whose outcome was lost may have written, and what to look at before planning again. */
+const mayHaveWritten: Record<PlanWrites, string> = {
+  presentations: "some of its presentations: look at them",
+  playlists: "the playlist library, any of the changes it chose: look at the playlists in ProPresenter",
+  both: "some of its presentations, and the playlist library, any of the changes it chose: look at both in ProPresenter",
+};
+
+/** Why an apply of a review holding a pending run is refused, naming what that run may have written. */
+export const unsettledRefusal = (plan: Pick<Plan, "files" | "playlists">) =>
+  "An earlier apply of this review never saved its outcome, so this one wrote nothing. " +
+  `That apply may have written ${mayHaveWritten[planWrites(plan)]} before making a new plan.`;
+
+/**
+ * A pending run as `read_review` says it: no counts, since it saved none,
+ * but whether it is still under way in this server or its outcome is lost,
+ * and then what it may have written of `plan`.
+ */
+export function pendingOutcome(folder: string, plan: Pick<Plan, "files" | "playlists">) {
+  if (applyingNow(folder)) return { outcome: "under way" as const, next: "An apply of this review is under way: read the review again once it finishes." };
+  const lock = lockHolder(folder);
+  if (lock) return { outcome: "under way elsewhere" as const, lock, next: `${heldElsewhere(lock)} Read the review again once it finishes; if none is running, make a new plan.` };
+  return {
+    outcome: "unknown" as const,
+    next: `Its outcome was never saved, and nothing more is applied from this review. It may have written ${mayHaveWritten[planWrites(plan)]} before making a new plan.`,
+  };
+}
+
+/**
+ * Who holds a review's apply lock, as its file says, where this process
+ * does not: an apply in another server, or one that stopped and left it,
+ * which cannot be told apart from here.
+ */
+export function lockHolder(folder: string): { pid: number; at: string } | undefined {
+  if (applyingNow(folder)) return undefined;
+  let text: string;
+  try {
+    text = readFileSync(path.join(folder, APPLY_LOCK), "utf8");
+  } catch {
+    return undefined;
+  }
+  const [pid, at] = text.trim().split(/\s+/);
+  return { pid: Number.parseInt(pid ?? "", 10) || 0, at: at ?? "" };
+}
+
+/** Who may be applying a review whose lock another process holds: that lock's time and process. */
+const heldElsewhere = (lock: { pid: number; at: string }) =>
+  `An apply of this review may be under way in another server: its lock was taken at ${lock.at || "an unknown time"} by process ${lock.pid || "unknown"}.`;
+
+/**
+ * Save that an apply is about to write, before it does, on disk with its
+ * folder (`savePending()`), so an outcome that then cannot be saved still
+ * closes the review (`unsettled()`). `check` is
+ * given the review as it is now, in the same turn, and refuses by throwing,
+ * saving nothing; a review already holding a pending run is refused too.
+ * Returns the review as `check` saw it, its pending run added.
+ */
+export const startRun = (given: string, reviewsDir: string, at: string, check: (review: Review) => void) =>
+  update(
+    given,
+    reviewsDir,
+    (review) => {
+      if (unsettled(review)) throw new UserError(unsettledRefusal(review.plan));
+      check(review);
+      return { runs: [...review.runs, { at, pending: true, written: [], files: [] }] };
+    },
+    "so nothing was written",
+    true
+  );
+
+/**
+ * Put an apply's outcome in place of the pending run it started as, so the
+ * page can show it and a later apply writes nothing twice; or, with no
+ * outcome, take the pending run away, for an apply that threw having
+ * written nothing.
+ */
+export const finishRun = (given: string, reviewsDir: string, at: string, run: ReviewRun | undefined) =>
+  update(given, reviewsDir, (review) => ({ runs: review.runs.flatMap((r) => (r.pending && r.at === at ? (run ? [run] : []) : [r])) }));
+
+/** The reviews an apply is under way of in this process, by folder. */
+const applying = new Set<string>();
+
+const CLAIMED =
+  "Another apply of this review is under way, or one stopped before it finished, so nothing was written. " +
+  "If none is running, make a new plan.";
+
+/**
+ * Hold a review for one apply, refusing a second while the first runs --
+ * while its confirmation waits, say -- since both would read the same
+ * presentations as not yet written, and the later save of `runs.json` would
+ * drop the other's pending run. Held by a lock file in the review folder,
+ * made exclusively, so two servers on one review are refused alike; and by
+ * this process's own set, so `applyingNow()` can tell an apply under way
+ * here. A server that stops before it releases leaves the lock behind, and
+ * the review stays closed: the same cost as a pending run whose outcome was
+ * never saved, a new plan, and accepted for the same reason, since what
+ * that apply wrote is unknown. Resolves to the release, which never throws.
+ */
+export async function claimApply(folder: string): Promise<() => Promise<void>> {
+  if (applying.has(folder)) throw new UserError(CLAIMED);
+  applying.add(folder);
+  const lock = path.join(folder, APPLY_LOCK);
+  try {
+    await makeApplyLock(lock);
+  } catch (e) {
+    applying.delete(folder);
+    if ((e as NodeJS.ErrnoException).code === "EEXIST") {
+      const held = lockHolder(folder);
+      throw new UserError(held ? `${heldElsewhere(held)} Nothing was written. If none is running, make a new plan.` : CLAIMED);
+    }
+    throw e;
+  }
+  const release = async () => {
+    await fs.rm(lock, { force: true }).catch(() => undefined);
+    applying.delete(folder);
+  };
+  // The folder itself checked again, as `replace()` does: one swapped for a link would hold the lock elsewhere.
+  if ((await fs.realpath(folder).catch(() => undefined)) !== folder) {
+    await release();
+    throw new UserError(`${folder} has moved, so nothing was written.`);
+  }
+  return release;
+}
+
+/**
+ * Make a review's apply lock, exclusively, and write who holds it through
+ * that same handle. A lock made and then not written whole is taken away
+ * again -- only while it is still the file made here, by inode -- before the
+ * error goes on: left, it would refuse every later apply of the review.
+ */
+async function makeApplyLock(lock: string): Promise<void> {
+  const handle = await fs.open(lock, "wx");
+  let ino: bigint | undefined;
+  try {
+    try {
+      // By path where the handle cannot say: made exclusively a moment ago, it is still this one but for a hand deleting it.
+      ino = (await handle.stat({ bigint: true }).catch(() => fs.stat(lock, { bigint: true }))).ino;
+      await handle.writeFile(`${process.pid} ${new Date().toISOString()}\n`);
+    } finally {
+      await handle.close();
+    }
+  } catch (e) {
+    const now = ino === undefined ? undefined : await fs.stat(lock, { bigint: true }).catch(() => undefined);
+    if (now !== undefined && now.ino === ino) await fs.rm(lock, { force: true }).catch(() => undefined);
+    throw e;
+  }
+}
+
+/** Whether an apply of this review is under way in this process. */
+export const applyingNow = (folder: string) => applying.has(folder);
 
 /** Write the review's read-only snapshot as `render` draws it from the review as it is now. Returns the file. */
 export async function writeSnapshot(given: string, reviewsDir: string, render: (review: Review) => string): Promise<string> {

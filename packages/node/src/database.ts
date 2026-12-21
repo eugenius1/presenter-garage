@@ -105,6 +105,29 @@ function legacyPath(kind: string, corePath: string | null): string | undefined {
   return undefined;
 }
 
+/**
+ * The id of the document the store open as `db` holds at an old-layout
+ * path, of any kind and availability, as `find()` would tell it: for a write
+ * to ask on its own connection, inside its lock, where `find()` would open
+ * another. The store is read once, at the first question.
+ */
+export function documentIdAt(db: Sqlite, root: string): (file: string) => Uint8Array | undefined {
+  let ids: Map<string, Uint8Array> | undefined;
+  return (file) => {
+    if (!ids) {
+      ids = new Map();
+      for (const row of db.prepare("SELECT document_id, kind, core_path FROM workspace_streams WHERE scope = 0").all()) {
+        const relative = legacyPath(String(row.kind), row.core_path as string | null);
+        if (relative === undefined) continue;
+        const full = path.join(root, relative);
+        // Held to the root, and the last row for a path kept, as `readList()` does.
+        if (isInside(root, full) && full !== root) ids.set(keyOf(full), row.document_id as Uint8Array);
+      }
+    }
+    return ids.get(keyOf(file));
+  };
+}
+
 const CONVERT: Record<string, (root: unknown) => Converted> = {
   Presentation: presentationFromDatabase,
   Theme: themeFromDatabase,

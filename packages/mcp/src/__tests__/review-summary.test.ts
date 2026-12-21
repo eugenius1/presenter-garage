@@ -5,7 +5,7 @@ import type { Lang } from "@presenter-garage/core/i18n/core";
 import type { Review } from "@presenter-garage/node/review";
 import type { PlannedFile } from "@presenter-garage/node/edits";
 import { summaryRequest } from "../review-tools";
-import { librariesNamed, libraryNamed, presentationsNamed } from "../wording";
+import { beforeWriting, librariesNamed, libraryNamed, presentationsNamed, writtenFiles } from "../wording";
 
 /**
  * The one question asked before a review is written, said short enough to
@@ -100,6 +100,40 @@ describe("the confirmation before a review is written", () => {
     expect(message).toContain(`(espace de travail Cloud). ${t.tools.presentations.cloudWrite} `);
     expect(message).not.toContain(t.tools.presentations.cloudIntro);
     expect(message).toMatch(/Écrire 3 sur 3 modifications dans 3 sur 3 présentations dans Chants et Concert, dont Chants\/44 et Chants\/Abondance \? /);
+  });
+
+  it("names no presentation where only the playlists are written", () => {
+    const playlists = { path: path.join(root, "Playlists", "Library"), sha256: "", changes: [{ n: 1 }, { n: 2 }], seen: {} };
+    const plan = review([]);
+    const message = summaryRequest({ ...plan, plan: { ...plan.plan, playlists } as Review["plan"] }, new Set([1, 2])).message;
+    expect(message).toMatch(/Write 2 changes to the playlists\? /);
+    expect(message).not.toContain("()");
+  });
+
+  it("tells a Cloud workspace what the check before a write cannot see of its playlists, once for songs and playlists together", () => {
+    const database = { root, documentId: new Uint8Array(), cloud: true as const };
+    const playlists = { path: path.join(root, "Playlists"), sha256: "", database, changes: [{ n: 9 }], seen: {} };
+    for (const lang of ["en", "fr"] as const) {
+      const { t } = createI18n(lang);
+      const withPlaylists = (files: PlannedFile[]) => {
+        const plan = review(files, lang);
+        return summaryRequest({ ...plan, plan: { ...plan.plan, playlists } as Review["plan"] }, new Set([...all(files), 9])).message;
+      };
+      const alone = withPlaylists([]);
+      expect(alone).toContain(` ${t.playlistChange.cloudWrite} `);
+      expect(alone).not.toContain(t.tools.presentations.cloudWrite);
+      const both = withPlaylists([song("Chants", "44", 1, 1, true)]);
+      expect(both).toContain(` ${t.playlistChange.cloudWriteBoth} `);
+      expect(both).not.toContain(t.playlistChange.cloudWrite);
+      expect(both).not.toContain(t.tools.presentations.cloudWrite);
+      // Songs alone keep the warning about text boxes, though the plan has playlists none of which is chosen.
+      const plan = review([song("Chants", "44", 1, 1, true)], lang);
+      expect(summaryRequest({ ...plan, plan: { ...plan.plan, playlists } as Review["plan"] }, new Set([1])).message).toContain(` ${t.tools.presentations.cloudWrite} `);
+      // The form before a plan is applied says it as the confirmation does.
+      const form = beforeWriting(writtenFiles({ files: [song("Chants", "44", 1, 1, true)], playlists } as Pick<Review["plan"], "files" | "playlists">), { root, name: "Sunday" }, lang, true);
+      expect(form.cloud).toBe(`${t.playlistChange.cloudWriteBoth} `);
+    }
+    expect(createI18n("en").t.playlistChange.cloudWriteBoth.match(/sync this workspace first/g)).toHaveLength(1);
   });
 });
 

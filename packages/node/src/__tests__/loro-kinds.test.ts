@@ -74,6 +74,18 @@ describe("the kind of each number in a Loro document", () => {
     expect(JSON.stringify([...doc.oplogVersion().toJSON()])).toBe(version);
   });
 
+  it("spells a map's own key named cid, leaving out only a container's id", () => {
+    const spell = (values: Record<string, Json>) => {
+      const doc = docWith(values);
+      return typedSpelling(readKinds(doc, [doc.getMap("root")])[0]);
+    };
+    expect(spell({ cid: "a" })).not.toBe(spell({ cid: "b" }));
+    expect(spell({ x: 1, nested: { cid: "a" } })).not.toBe(spell({ x: 1, nested: { cid: "b" } }));
+    expect(spell({ x: 1 })).not.toBe(spell({ x: 1, cid: "a" }));
+    // Two documents, their containers' ids apart, spell the same.
+    expect(spell({ x: 1, nested: { y: 2 } })).toBe(spell({ x: 1, nested: { y: 2 } }));
+  });
+
   it("spells two maps alike only when their numbers are of the same kinds", () => {
     const a = docWith({ x: d(1) });
     const b = docWith({ x: 1 });

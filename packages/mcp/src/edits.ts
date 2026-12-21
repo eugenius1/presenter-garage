@@ -10,7 +10,8 @@ import { lean } from "@presenter-garage/node/operations/lean";
 import { CONFIRM_TIMEOUT_MS } from "./answer";
 import { refuseUnlessOpen, type KeptIn, type WorkspaceSession } from "@presenter-garage/node/session";
 import type { ReviewApplyResult, ReviewSurface } from "./review-tools";
-import { beforeWriting, osLanguage, shownChanges } from "./wording";
+import { beforeWriting, changesAsked, osLanguage, shownChanges, writtenFiles } from "./wording";
+import { playlistWords } from "@presenter-garage/core/lib/playlist-words";
 
 export { MAX_PLAN_LINES, planSlideEdits, PlanStore, type Plan } from "@presenter-garage/node/edits";
 
@@ -50,12 +51,17 @@ export function confirmationRequest(plan: Plan, made: KeptIn) {
       properties[`${isLine(edit) ? "line" : "change"}${n}`] = { type: "boolean", title, description, default: true };
     }
   }
-  const changes = plan.files.reduce((sum, f) => sum + f.edits.length, 0);
-  const { to, cloud, closed } = beforeWriting(plan.files, made, lang);
+  // The playlists' changes after the presentations', each said as every surface says it.
+  const said = playlistWords(lang);
+  for (const { n, view } of plan.playlists?.changes ?? []) {
+    const { summary, details } = said.said(view);
+    properties[`playlist${n}`] = { type: "boolean", title: `${said.where(view)}: ${summary}`, description: (details ?? []).join("\n"), default: true };
+  }
+  const { to, cloud, closed } = beforeWriting(writtenFiles(plan), made, lang, plan.playlists !== undefined);
   const around = radius === 0 ? c.aroundNone : words.plural(c.around, radius, { n: radius });
   return {
     message: [
-      to + cloud + words.f(c.ask, { what: words.changesIn(changes, plan.files.length) }),
+      to + cloud + words.f(c.ask, { what: changesAsked(plan, lang) }),
       c.untick,
       words.f(c.backedUp, { dir: made.backupDir }),
       closed,
@@ -129,7 +135,7 @@ export function applyEdits(server: McpServer, session: WorkspaceSession, reviews
     const ticked = new Set(
       Object.entries(reply.content ?? {})
         .filter(([, value]) => value === true)
-        .map(([key]) => Number(key.replace(/^(line|change)/, "")))
+        .map(([key]) => Number(key.replace(/^(line|change|playlist)/, "")))
     );
     // Asked again once this apply's turn comes -- another workspace can have been opened while the person
     // read the lines, or while this waited behind another apply -- and no switch lands while it writes.

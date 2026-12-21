@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_NOTE, type ReviewData } from "@presenter-garage/core/lib/review-data";
 import { I18nProvider } from "../../i18n";
@@ -296,6 +296,25 @@ describe("the review page", () => {
     expect(screen.getByText("Third: not written (this file changed since it was scanned, so the fix no longer fits it: It changed since.)")).toBeInTheDocument();
     // Written as promised: counted, not listed.
     expect(screen.queryByText(/^Song:/)).not.toBeInTheDocument();
+  });
+
+  it("says an apply under way, or one whose outcome was not saved, as such rather than as a run that wrote nothing", () => {
+    served(data({ runs: [{ at: "2026-12-09T22:00:00Z", files: [], pending: "unsaved" }] }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/an apply's outcome was not saved\. It may have written some of its presentations.*nothing more can be applied from this review/);
+    expect(screen.queryByText(/presentations? written/)).not.toBeInTheDocument();
+    cleanup();
+    served(data({ runs: [{ at: "2026-12-09T22:00:00Z", files: [], pending: "unsaved", writes: "playlists" }] }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/It may have written the playlist library, any of the changes it chose, so look at the playlists in ProPresenter/);
+    expect(screen.getByRole("alert")).not.toHaveTextContent(/presentation/);
+    cleanup();
+    served(data({ runs: [{ at: "2026-12-09T22:00:00Z", files: [], pending: "unsaved", writes: "both" }] }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/some of its presentations, and the playlist library.*look at both in ProPresenter/);
+    cleanup();
+    served(data({ runs: [{ at: "2026-12-09T22:00:00Z", files: [], pending: "running" }] }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/an apply is under way/);    cleanup();
+    // Another server's lock in the folder: possibly under way there, said with its process.
+    served(data({ runs: [{ at: "2026-12-09T22:00:00Z", files: [], pending: "elsewhere", lock: { pid: 4242, at: "2026-12-09T21:59:00Z" } }] }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/an apply may be under way in another server: its lock was taken at .* by process 4242\..*If none is running, ask Claude to plan again/);
   });
 
   it("offers no tick on a change already written, or in a presentation written since, and counts neither", () => {

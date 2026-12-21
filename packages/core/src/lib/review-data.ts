@@ -2,6 +2,7 @@ import type { FileRefusal } from "./outcomes";
 import type { ChangesShown, ShownChange } from "./change-view";
 import type { Destination } from "./change-words";
 import type { Marked } from "./word-diff";
+import type { PlaylistChangeView } from "./playlist-view";
 
 /**
  * What a review page is sent, or its read-only snapshot holds: every
@@ -55,13 +56,27 @@ export interface ReviewData {
    * root; whether a Cloud workspace is written, and a database, which
    * ProPresenter must be quit for.
    */
-  writing: { to: Destination[]; cloud: boolean; database: boolean };
+  writing: { to: Destination[]; cloud: boolean; database: boolean; playlists?: boolean };
+  /** The plan's changes to ProPresenter's playlists, each said by `playlistWords()` in the page's language. */
+  playlists?: { changes: PlaylistChangeView[] };
   choices: Record<string, Choice>;
   /** Changes an apply wrote. */
   written: number[];
   /** Changes in a presentation an apply wrote, which only a new plan can make. */
   needNewPlan: number[];
-  runs: { at: string; files: ViewRunFile[] }[];
+  /**
+   * Every apply, `pending` for one whose outcome is not saved: `running`
+   * while it is under way, `unsaved` once it is not, when nothing more can
+   * be applied from the review.
+   */
+  runs: {
+    at: string;
+    files: ViewRunFile[];
+    pending?: "running" | "elsewhere" | "unsaved";
+    lock?: { pid: number; at: string };
+    /** For an outcome not saved: what the plan writes, so the page names what it may have written. */
+    writes?: "presentations" | "playlists" | "both";
+  }[];
 }
 
 /** What `review.html` holds: the review as it stood, and when. */
