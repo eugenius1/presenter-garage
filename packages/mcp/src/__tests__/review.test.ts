@@ -10,7 +10,7 @@ import { syntheticTextPresentation, textLines } from "@presenter-garage/core/lib
 import { sqlite } from "@presenter-garage/node/__tests__/database-db";
 import { createWritableWorkspace, presentationRoot, putPresentation } from "@presenter-garage/node/__tests__/database-writable";
 import { claimApply, FOLDER_LOCK } from "@presenter-garage/node/review";
-import { lockFolder, lockKey } from "@presenter-garage/node/file-lock";
+import { lockFolder, lockFolderNeeds, lockKey } from "@presenter-garage/node/file-lock";
 import { sha256 } from "@presenter-garage/node/hash";
 import { openInBrowser } from "../loopback";
 import { connect, byFile } from "./connect";
@@ -288,6 +288,32 @@ describe("the page", () => {
     }
     expect((await put(url, { 1: { ticked: false } })).status).toBe(200);
     expect(choicesOf(review).changes[1]).toEqual({ ticked: false });
+  });
+
+  it("does not load where the lock folder can make no lock, saying how to put it right, and changes no choice", async () => {
+    const { call } = await server();
+    const { review, url } = await planReview(call, { shown: false });
+    const before = fs.readFileSync(path.join(review, "choices.json"));
+    // No hard link made in the lock folder: what one on a disk without them, exFAT say, gives.
+    const link = fs.promises.link;
+    const spy = vi.spyOn(fs.promises, "link").mockImplementation((from, to) =>
+      String(to).startsWith(lockFolder()) ? Promise.reject(Object.assign(new Error("EPERM: operation not permitted, link"), { code: "EPERM" })) : link(from, to)
+    );
+    let refused;
+    try {
+      refused = await request(`${url}review.json`);
+    } finally {
+      spy.mockRestore();
+    }
+    expect([refused.status, refused.body]).toEqual([
+      409,
+      `The review's lock could not be taken in ${lockFolder()} (EPERM), so the review was not saved. ${lockFolderNeeds()}`,
+    ]);
+    expect(lockFolderNeeds()).toContain(`delete ${lockFolder()} so it is made again; then try again.`);
+    expect(fs.readFileSync(path.join(review, "choices.json"))).toEqual(before);
+    // Once a lock can be made there, the page loads and records it was shown.
+    expect((await request(`${url}review.json`)).status).toBe(200);
+    expect(choicesOf(review).shown).toEqual(expect.any(String));
   });
 
   it("saves no choice once an apply has saved itself as pending: that apply writes the set it read", async () => {

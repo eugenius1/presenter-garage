@@ -11,7 +11,7 @@ import { MAX_NOTE, type Choice } from "@presenter-garage/core/lib/review-data";
 import type { AppliedFile } from "./apply";
 import { everyChange, type Plan } from "./plans";
 import { appDataDir, sha256 } from "./write";
-import { lockFile, lockFolder } from "./file-lock";
+import { lockFile, lockFolder, lockFolderNeeds } from "./file-lock";
 
 /**
  * A review folder: a plan kept on disk, beside the person's choices about
@@ -348,8 +348,7 @@ async function holdFolder(folder: string, unsaved: string): Promise<() => Promis
       lock = await lockFile(folder);
     } catch (e) {
       throw new UserError(
-        `The review's lock could not be taken in ${lockFolder()} (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}), ${unsaved}. ` +
-          "That folder must be one this user owns and can write in, on a disk that can make hard links."
+        `The review's lock could not be taken in ${lockFolder()} (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}), ${unsaved}. ${lockFolderNeeds()}`
       );
     }
     if ("release" in lock) return lock.release;

@@ -89,15 +89,22 @@ export async function checkLockFolder(): Promise<void> {
   } catch (e) {
     throw new UserError(
       `Nothing was written, and no backup made: every file a run replaces is locked against any other Presenter Garage write, ` +
-        `and no lock can be made in ${folder} (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}). ` +
-        "That folder must be one this user owns and can write in, on a disk that can make hard links. " +
-        `To put it right, free space on that disk, or, while no other Presenter Garage is running, delete ${folder} so the next apply makes it again; then apply again.`
+        `and no lock can be made in ${folder} (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}). ${lockFolderNeeds()}`
     );
   } finally {
     await fs.rm(`${probe}.link`, { force: true }).catch(() => undefined);
     await fs.rm(probe, { force: true }).catch(() => undefined);
   }
 }
+
+/**
+ * What the lock folder must be, and how to put it right: said by every
+ * refusal for want of it, a run's (`checkLockFolder()`) and a review's save,
+ * in the same words.
+ */
+export const lockFolderNeeds = () =>
+  "That folder must be one this user owns and can write in, on a disk that can make hard links. " +
+  `To put it right, free space on that disk, or, while no other Presenter Garage is running, delete ${lockFolder()} so it is made again; then try again.`;
 
 /** Who holds a file's lock, as the lock says. */
 export interface LockHolder {

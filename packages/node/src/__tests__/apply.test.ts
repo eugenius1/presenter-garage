@@ -109,7 +109,7 @@ describe("a run whose files cannot be locked", () => {
       new RegExp(
         `^Nothing was written, and no backup made: .* no lock can be made in ${locks} \\(EPERM\\)\\. ` +
           "That folder must be one this user owns and can write in, on a disk that can make hard links\\. " +
-          `To put it right, free space on that disk, or, while no other Presenter Garage is running, delete ${locks} so the next apply makes it again`
+          `To put it right, free space on that disk, or, while no other Presenter Garage is running, delete ${locks} so it is made again; then try again\\.$`
       )
     );
     expect(fs.existsSync(failing.backups)).toBe(false);
