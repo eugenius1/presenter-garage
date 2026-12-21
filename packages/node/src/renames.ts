@@ -10,6 +10,7 @@ import { nameTakenBy, pathAfter } from "./path-change";
 import { playlistUses, readPresentationPlaylists, type PlaylistUse } from "./playlists";
 import { keptChange } from "./write";
 import { isInside, showFileIn, UserError } from "./workspace";
+import { databaseOf } from "./database";
 import { libraryPlace, showsAbove } from "./library-place";
 
 /**
@@ -172,47 +173,97 @@ export interface ShowToRead {
 }
 
 /**
- * The ProPresenter folders whose playlists could play `file`, each with the
- * song's path from it: every one above it that holds a `Libraries` it is
- * under (`showsAbove()`), and the one `libraryPlace()` takes, told from the
- * workspace. Not one alone, since no single pick is right both for a folder
- * a person made inside a library and named Themes and for a real
- * ProPresenter folder kept inside a folder named Libraries: reading them
- * all only reads more playlists. A song in no library, under no
- * `Libraries` (a loose folder of `.pro` files) or straight inside one, is
- * read from every ProPresenter folder of its root as well, by its path from
- * the root, as for any song whose show cannot be told. Throws where one of
- * them is outside the root, as when the root is the library folder itself,
- * or the `Libraries` folder: that folder is never read, since only what is
- * inside the roots is, so whether a playlist plays the song cannot be told,
- * and the rename is refused rather than taken as unplayed. `seen` as
- * `libraryPlace()` takes it.
+ * The folders whose playlists could play `file`, each with the song's path
+ * as looked up there: every folder from the one holding it up to the root,
+ * whether or not it looks like a ProPresenter folder, by the song's path
+ * from it, and the root's `ProPresenter` folder, by its path from the root
+ * where the song is not inside it. Which of them is the song's ProPresenter
+ * folder is never asked: a playlist matches an entry by any tail of its
+ * path (`playlistUses()`), so the path from a nearer folder matches every
+ * entry a longer one does, and a folder with no `Playlists/Library` is
+ * skipped (`showFileIn()`), so reading every one only reads more. Throws
+ * where a ProPresenter folder above it (`showsAbove()`) is outside the
+ * root, as when the root is the library folder itself, or the `Libraries`
+ * folder, or where any folder above the root holds a `Playlists/Library`
+ * or cannot be looked into for one: a folder outside the root is never
+ * read, since only what is inside the roots is, so whether a playlist
+ * plays the song cannot be told, and the rename is refused rather than
+ * taken as unplayed. Every playlists file below the root is read, and any
+ * one above it refuses. `seen` holds `libraryPlace()`'s answers and, under
+ * keys of their own (`playlistsAbove()`), whether each folder above the
+ * root holds playlists, so the lock and the check made under it give one
+ * answer. A song of a ProPresenter 22 workspace, which has one root and
+ * whose songs are never renamed, is read from that root
+ * (`databaseShowsToRead()`).
  */
 export async function showsToRead(root: string, file: string, seen = new Map<string, Promise<boolean>>()): Promise<ShowToRead[]> {
-  const place = await libraryPlace(file, seen);
-  const candidates = [...(await showsAbove(file, seen)), ...(place ? [place.show] : [])];
-  if (candidates.some((folder) => !isInside(root, folder))) {
-    throw new UserError(
-      `${path.relative(root, file) || path.basename(file)} is ${place?.library === undefined ? "under a Libraries folder" : "in a library"} whose ProPresenter folder, holding its playlists, is not the folder given ` +
-        "(or a folder inside it), so its playlists cannot be read; give the ProPresenter folder itself"
-    );
+  if (await databaseOf(path.resolve(file))) return databaseShowsToRead(root, file, seen);
+  if ((await showsAbove(file, seen)).some((folder) => !isInside(root, folder))) throw unread(root, file);
+  await playlistsAbove(root, file, seen);
+  const folders: string[] = [];
+  for (let folder = path.dirname(file); isInside(root, folder); folder = path.dirname(folder)) {
+    folders.push(folder);
+    if (path.relative(root, folder) === "" || path.dirname(folder) === folder) break;
   }
+  const own = path.join(root, "ProPresenter");
+  if (!folders.includes(own)) folders.push(own);
+  return folders.map((folder) => ({ folder, relative: path.relative(isInside(folder, file) ? folder : root, file) }));
+}
+
+/** Why a song's playlists cannot be read from `root`: the ProPresenter folder holding them is above it. */
+function unread(root: string, file: string): UserError {
+  return new UserError(
+    `${path.relative(root, file) || path.basename(file)} is in a ProPresenter folder, holding its playlists, that is not the folder given ` +
+      "(or a folder inside it), so its playlists cannot be read; give the ProPresenter folder itself"
+  );
+}
+
+/**
+ * Throws where a folder above `root`, up to the top of its disk or share,
+ * holds a `Playlists/Library`, or cannot be looked into for one. Each
+ * folder's answer is kept in `seen` under a key of its own, apart from
+ * `isShowFolder()`'s.
+ */
+async function playlistsAbove(root: string, file: string, seen: Map<string, Promise<boolean>>): Promise<void> {
+  for (let dir = path.dirname(root), below = root; dir !== below; below = dir, dir = path.dirname(dir)) {
+    const key = `${dir}\0playlists`;
+    let held = seen.get(key);
+    if (!held) seen.set(key, (held = showFileIn(dir, "Playlists", "Library").then((found) => found !== undefined)));
+    let found: boolean;
+    try {
+      found = await held;
+    } catch (e) {
+      throw new UserError(
+        `${path.relative(root, file) || path.basename(file)}: whether ${dir}, above the folder given, holds playlists that play it could not be looked at ` +
+          `(${(e as NodeJS.ErrnoException).code ?? (e as Error).message}), so its playlists cannot be read; give the ProPresenter folder itself`
+      );
+    }
+    if (found) throw unread(root, file);
+  }
+}
+
+/** `showsToRead()` for a song of a ProPresenter 22 workspace: its root's playlists, and the root's too for a song in no library. */
+async function databaseShowsToRead(root: string, file: string, seen: Map<string, Promise<boolean>>): Promise<ShowToRead[]> {
+  const place = await libraryPlace(file, seen);
+  if (place && !isInside(root, place.show)) throw unread(root, file);
   const loose = place?.library === undefined ? [root, path.join(root, "ProPresenter")].map((folder) => ({ folder, relative: path.relative(root, file) })) : [];
-  const all = [...loose, ...candidates.map((folder) => ({ folder, relative: path.relative(folder, file) }))];
-  // One a folder, as its path was first given.
+  const all = [...loose, ...(place ? [{ folder: place.show, relative: path.relative(place.show, file) }] : [])];
   return all.filter((show, i) => all.findIndex((other) => other.folder === show.folder) === i);
 }
 
 /**
  * The playlist documents `playlistUsesByShow()` reads for each of `files`,
  * by its path: the `Playlists/Library` of each folder `showsToRead()`
- * gives it. A file one of whose ProPresenter folders is not read has none:
- * whether a playlist plays it cannot be told, and its rename is refused for
- * that (`playedNow()`). Locked by a run that renames
- * or moves them (`applyPlan()`), whether or not each is there. `seen` holds
- * which folders were taken for ProPresenter's (`libraryPlace()`): the run
- * passes the same map to `playedNow()`, so the playlists it checks are the
- * ones locked here even if a folder appears or goes in between.
+ * gives it, every folder from the song up to the root and the root's
+ * `ProPresenter` folder. A file one of whose ProPresenter folders is
+ * outside the root has none: whether a playlist plays it cannot be told,
+ * and its rename is refused for that (`playedNow()`). Locked by a run that
+ * renames or moves them (`applyPlan()`), whether or not each is there, so
+ * a playlist that appears after the lock is still under it. `seen` holds
+ * which folders above the root were taken for ProPresenter's
+ * (`showsAbove()`): the run passes the same map to `playedNow()`, so a song
+ * refused here is refused there too even if such a folder appears or goes
+ * in between.
  */
 export async function playlistLibraries(roots: readonly string[], files: readonly string[], seen = new Map<string, Promise<boolean>>()): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>();
@@ -233,9 +284,10 @@ export async function playlistLibraries(roots: readonly string[], files: readonl
 
 /**
  * Which playlists play each of `files`, by its path, read from the
- * `Playlists/Library` of every ProPresenter folder that could play it
- * (`showsToRead()`), its path taken as each names it. Throws where one of
- * those folders is not read, or its playlists cannot be looked at or read.
+ * `Playlists/Library` of every folder that could play it
+ * (`showsToRead()`), its path taken from each. Throws where a ProPresenter
+ * folder above it is outside the root, or playlists cannot be looked at or
+ * read.
  */
 export async function playlistUsesByShow(root: string, files: readonly string[], seen = new Map<string, Promise<boolean>>()): Promise<Map<string, PlaylistUse[]>> {
   const shows = new Map<string, { file: string; relative: string }[]>();
@@ -281,9 +333,8 @@ export const quoted = (names: readonly string[]) => names.map((name) => `“${na
 
 /**
  * The playlists that play each of `files` as their workspaces read now, by
- * name, each once, for those any plays; each song's against every
- * ProPresenter folder above it (`playlistUsesByShow()`), even where the
- * root holds playlists of its own as well.
+ * name, each once, for those any plays; each song's against the playlists
+ * of every folder from it up to its root (`playlistUsesByShow()`).
  * Asked when a rename is planned and again just before it is written
  * (`applyPlan()`), since ProPresenter 7 saves its playlists when it quits.
  * Throws where a workspace's playlists cannot be read. `seen` as

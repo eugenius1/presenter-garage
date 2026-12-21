@@ -172,9 +172,9 @@ export async function duplicatesMarked(
 
 /**
  * Which playlists play each song, by its `file`, each read from every
- * ProPresenter folder that could play it (`playlistUsesByShow()`); refused,
- * as a rename is, when they cannot be read. A song one of whose ProPresenter
- * folders is not read is left out here, and refused if it is to be renamed.
+ * folder that could play it (`playlistUsesByShow()`); refused, as a rename
+ * is, when they cannot be read. A song with a ProPresenter folder above the
+ * root is left out here, and refused if it is to be renamed.
  */
 async function playedBy(root: string, source: Source, shows: Map<string, Promise<boolean>>) {
   const readable: { song: string; file: string }[] = [];

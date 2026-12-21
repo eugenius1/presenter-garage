@@ -7,8 +7,8 @@ import { isInside } from "./paths";
  * Which library a song is in, and which ProPresenter folder holds it, told
  * from the workspace on disk rather than from folder names (#178): what the
  * team's rules (`libraryOf()` in rules.ts) and a move (`moving()`) ask;
- * the playlists a rename is checked against (`showsToRead()`) ask it and
- * `showsAbove()` too.
+ * the playlists a rename is checked against (`showsToRead()`) ask only
+ * whether a ProPresenter folder is above the root (`showsAbove()`).
  */
 
 /** Where a file is in a workspace: its ProPresenter folder, and the library folder holding it at any depth, none for a file straight inside `Libraries`. */
@@ -35,7 +35,11 @@ const SHOW_FOLDERS = ["Playlists", "Configuration", "Themes"];
  * ProPresenter folder hiding the real one above it. Where no folder
  * above it is one, as in a copy of `Libraries` alone, the nearest
  * `Libraries` above it is taken for the workspace's, since nothing else says
- * which; undefined where there is none. Asks the disk above the folder
+ * which; undefined where there is none. A known limit of the outermost: a
+ * real ProPresenter folder kept inside another's library, whose parent
+ * holds one of those folders, gets the outer folder's library, for rules
+ * and moves alike, whichever folder is read; the playlists a rename is
+ * checked against do not depend on it (`showsToRead()`). Asks the disk above the folder
  * read, but only whether a few folders of fixed names are there; `seen`
  * keeps those answers across the files of one read.
  */
@@ -57,11 +61,9 @@ export async function libraryPlace(file: string, seen = new Map<string, Promise<
  * Every ProPresenter folder above `file` that holds a `Libraries` it is
  * under, nearest first: each of `librariesAbove()`'s shows that holds one of
  * ProPresenter's own folders (`SHOW_FOLDERS`). A playlist in any of them can
- * play the song, not only in the one `libraryPlace()` takes: no one pick is
- * right both for a folder a person made inside a library and named Themes
- * and for a real ProPresenter folder kept inside a folder named Libraries.
- * None for a file of a ProPresenter 22 workspace, whose root is the only
- * one. `seen` as `libraryPlace()` takes it.
+ * play the song, so a rename read from a root inside one is refused
+ * (`showsToRead()`). None for a file of a ProPresenter 22 workspace, whose
+ * root is the only one. `seen` as `libraryPlace()` takes it.
  */
 export async function showsAbove(file: string, seen = new Map<string, Promise<boolean>>()): Promise<string[]> {
   const real = path.resolve(file);

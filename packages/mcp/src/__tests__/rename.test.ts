@@ -233,9 +233,9 @@ describe("renaming a presentation through the MCP server", () => {
     writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Other.pro", recordedAt: show }] });
     const library = await server({ root: songs });
     const refused = await library("plan_edits", { files: [{ path: "Other.pro", renamePresentations: [{ name: "Something Else" }] }] });
-    expect(refused.text).toMatch(/Other\.pro, its name: the playlists could not be read \(Other\.pro is in a library whose ProPresenter folder.*give the ProPresenter folder itself\)/);
+    expect(refused.text).toMatch(/Other\.pro, its name: the playlists could not be read \(Other\.pro is in a ProPresenter folder, holding its playlists, that is not the folder given.*give the ProPresenter folder itself\)/);
     const marked = await library("plan_edits", { markDuplicates: { keep: ["Amazing Grace.pro"], prefix: "zz " } });
-    expect(marked.text).toMatch(/The playlists could not be read \((Amazing Grace 2|Grace copy)\.pro is in a library whose ProPresenter folder/);
+    expect(marked.text).toMatch(/The playlists could not be read \((Amazing Grace 2|Grace copy)\.pro is in a ProPresenter folder, holding its playlists, that is not the folder given/);
   });
 
   it("reads the playlists of the song's own ProPresenter folder where the folder given holds playlists too", async () => {
@@ -328,6 +328,15 @@ describe("marking duplicates through the MCP server", () => {
     // Asked for by name, it is still refused.
     const named = await call("plan_edits", rename("Grace copy", "Grace"));
     expect(named.text).toMatch(/a playlist plays it \(“Sunday 5 Jan”\)/);
+  });
+
+  it("leaves a copy a playlist plays from any folder above it, though that folder is no ProPresenter folder", async () => {
+    // Kept beside the songs and recorded on another computer: only the copy's path from that folder names it.
+    writePlaylists(songs, { Sunday: [{ path: "Grace copy.pro", recordedAt: path.join(path.sep, "elsewhere", "Renamed"), absoluteOnly: true }] });
+    const call = await server();
+    const planned = (await call("plan_edits", MARK)).json();
+    expect(planned.markedDuplicates).toEqual({ sets: 1, renamed: 1, inPlaylists: [{ path: "Libraries/Default/Grace copy.pro", playlists: ["Sunday"] }] });
+    expect((await call("plan_edits", rename("Grace copy", "Grace"))).text).toMatch(/a playlist plays it \(“Sunday”\)/);
   });
 
   it("drops a set left with no copy to rename, counting it, and plans nothing when none is left", async () => {

@@ -87,15 +87,15 @@ is there, a song saved under it meanwhile included.
   composition alone (ProPresenter itself does that), a name the library
   holds however cased or composed, two renames to one name, a rename beside
   any other change to the same presentation (`writtenAlone()`), a song a
-  playlist plays, naming the playlists (those of every ProPresenter folder
-  above it, found from the workspace rather than from folder names,
-  `playlistUsesByShow()`, never the first found, so where the folder given
-  holds playlists of its own as well the nested show's are still read), a
-  song whose playlists cannot be
-  read (`showsToRead()`: one of those ProPresenter folders, or the one
-  `libraryPlace()` takes, is outside the folder given, as when the folder
-  given is the library itself; or a playlists folder that cannot be looked into,
-  which is never taken as empty), and any rename in a ProPresenter 22
+  playlist plays, naming the playlists (those of every folder from the
+  song's up to the folder given, and of that folder's `ProPresenter`, each
+  looking the song up by its path from its own folder, whether or not it
+  looks like ProPresenter's, `playlistUsesByShow()`), a song whose
+  playlists cannot be read (`showsToRead()`: a ProPresenter folder above it
+  is outside the folder given, as when the folder given is the library
+  itself, or any folder above the folder given holds a `Playlists/Library`
+  or cannot be looked into for one; or a playlists folder that cannot be
+  looked into, which is never taken as empty), and any rename in a ProPresenter 22
   workspace, whose presentations have no files.
 - **A move is refused alike, and for its library** (`moving()` and
   `checkRenames()` in `renames.ts`, and the kind's `resolve()`): only into a
