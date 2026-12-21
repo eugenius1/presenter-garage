@@ -11,7 +11,7 @@ import { MAX_NOTE, type Choice } from "@presenter-garage/core/lib/review-data";
 import type { AppliedFile } from "./apply";
 import { everyChange, type Plan } from "./plans";
 import { appDataDir, sha256 } from "./write";
-import { lockFile } from "./file-lock";
+import { lockFile, lockFolder } from "./file-lock";
 
 /**
  * A review folder: a plan kept on disk, beside the person's choices about
@@ -347,7 +347,10 @@ async function holdFolder(folder: string, unsaved: string): Promise<() => Promis
     try {
       lock = await lockFile(folder);
     } catch (e) {
-      throw new UserError(`The review's lock could not be taken (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}), ${unsaved}.`);
+      throw new UserError(
+        `The review's lock could not be taken in ${lockFolder()} (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}), ${unsaved}. ` +
+          "That folder must be one this user owns and can write in, on a disk that can make hard links."
+      );
     }
     if ("release" in lock) return lock.release;
     if (tries >= FOLDER_LOCK.tries) throw new UserError(`Another server is saving this review (${lock.detail}), ${unsaved}. Try again in a moment.`);
@@ -377,7 +380,8 @@ async function update(
       if (runs) await replace(folder, RUNS, JSON.stringify(runs, null, 1));
       return { ...review, ...(choices && { choices }), ...(runs && { runs }) };
     } finally {
-      await release();
+      // What was saved stands: a lock whose file would not go is taken over as this process's own left behind.
+      await release().catch(() => undefined);
     }
   });
 }

@@ -9,7 +9,7 @@ import type { ClientCapabilities } from "@modelcontextprotocol/sdk/types.js";
 import { syntheticTextPresentation, textLines } from "@presenter-garage/core/lib/__tests__/synthetic";
 import { sqlite } from "@presenter-garage/node/__tests__/database-db";
 import { createWritableWorkspace, presentationRoot, putPresentation } from "@presenter-garage/node/__tests__/database-writable";
-import { claimApply } from "@presenter-garage/node/review";
+import { claimApply, FOLDER_LOCK } from "@presenter-garage/node/review";
 import { lockFolder, lockKey } from "@presenter-garage/node/file-lock";
 import { sha256 } from "@presenter-garage/node/hash";
 import { openInBrowser } from "../loopback";
@@ -251,6 +251,9 @@ describe("the page", () => {
     // Another server mid-save: it read the choices before this one, holds the review's lock, and lands change 2 unticked before letting go.
     const read = choicesOf(review);
     const release = await heldElsewhere(review);
+    // Long enough a wait that theirs always lands within it, however slow the machine.
+    const { tries } = FOLDER_LOCK;
+    FOLDER_LOCK.tries = 400;
     const theirs = setTimeout(() => {
       fs.writeFileSync(path.join(review, "choices.json"), JSON.stringify({ ...read, changes: { ...read.changes, 2: { ticked: false } } }));
       release();
@@ -260,6 +263,7 @@ describe("the page", () => {
     } finally {
       clearTimeout(theirs);
       release();
+      FOLDER_LOCK.tries = tries;
     }
     // Read only once theirs landed: neither save put back the tick the other took off.
     expect(choicesOf(review).changes).toEqual({ 1: { ticked: false }, 2: { ticked: false }, 3: { ticked: true } });
@@ -269,6 +273,8 @@ describe("the page", () => {
     const { call } = await server();
     const { review, url } = await planReview(call);
     const release = await heldElsewhere(review);
+    const { tries } = FOLDER_LOCK;
+    FOLDER_LOCK.tries = 2;
     try {
       const refused = await put(url, { 1: { ticked: false } });
       expect([refused.status, refused.body]).toEqual([
@@ -278,6 +284,7 @@ describe("the page", () => {
       expect(choicesOf(review).changes[1]).toEqual({ ticked: true });
     } finally {
       release();
+      FOLDER_LOCK.tries = tries;
     }
     expect((await put(url, { 1: { ticked: false } })).status).toBe(200);
     expect(choicesOf(review).changes[1]).toEqual({ ticked: false });
