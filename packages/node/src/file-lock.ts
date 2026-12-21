@@ -35,7 +35,8 @@ import { UserError } from "./workspace";
  *   never seen half written.
  * - **A dead holder's lock is taken over.** A holder is dead when no process
  *   has its pid (`process.kill(pid, 0)` fails with `ESRCH`), or it is this
- *   process and holds no such lock now (one a failed release left); one that cannot
+ *   process and holds, takes or releases no such lock now (one a failed
+ *   release left: a lock is its holder's until its release ends); one that cannot
  *   be told dead -- alive, another user's, or a pid reused since -- is taken
  *   as alive, and the file is left as it is. A dead lock is removed only
  *   while holding a second lock, the lock's `.breaking` file taken the same
@@ -161,10 +162,13 @@ export function alive(pid: number): boolean {
 }
 
 /**
- * The locks this process holds, or is taking, by name, each with how many
- * times. A lock under this process's own pid that is none of them was left
- * behind by a release that failed: its holder is as gone as a dead one, or
- * a long-running server would keep that file locked against itself until it
+ * The locks this process holds, or is taking, or is releasing, by name,
+ * each with how many times: a lock is counted until its release has removed
+ * its file or failed to, so no takeover in this process takes it for left
+ * behind while that removal is under way and has its own lock removed by it.
+ * A lock under this process's own pid that is none of them was left behind
+ * by a release that failed: its holder is as gone as a dead one, or a
+ * long-running server would keep that file locked against itself until it
  * ended.
  */
 const heldHere = new Map<string, number>();
@@ -251,9 +255,12 @@ export async function lockFile(file: string): Promise<FileLock> {
           // Once: a second call would undo the count of whoever holds the lock next in this process.
           if (released) return;
           released = true;
-          // No longer this process's, even if the file will not go: then it is taken over as left behind.
-          leave(name);
-          await unlinkIf(name, taken.ino);
+          // This process's until the removal ends, and no longer after, even if the file will not go: then it is taken over as left behind.
+          try {
+            await unlinkIf(name, taken.ino);
+          } finally {
+            leave(name);
+          }
         },
       };
     }
@@ -297,8 +304,9 @@ async function breakDead(name: string, seen: { holder: LockHolder; text: string;
     else if (now) return { heldBy: now.holder, detail: said(now.holder) };
     return true;
   } finally {
-    leave(guard);
     // Best effort: what the takeover found stands either way, and a guard of its own left here is taken away by its next one.
+    // Counted until the removal ends, as a lock is in its release.
     await unlinkIf(guard, held.ino).catch(() => undefined);
+    leave(guard);
   }
 }
