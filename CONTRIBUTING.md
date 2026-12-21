@@ -385,7 +385,8 @@ the outer folder's library: a known limit, which only scopes a rule. The
 playlists a rename or a move is checked against do not ask which folder is
 ProPresenter's at all: every `Playlists/Library` from the song's folder up
 to the folder given, and in that folder's `ProPresenter`, is read, each
-looking the song up by its path from its own folder, and any above the
+looking the song up by its path from its own folder, every song matched on
+its own so an entry that could name two counts for both, and any above the
 folder given, or any ProPresenter folder above it, refuses the rename
 (`showsToRead()` in `renames.ts`), since a playlist matches an entry by any
 tail of its path, so reading more folders only ever reads more.

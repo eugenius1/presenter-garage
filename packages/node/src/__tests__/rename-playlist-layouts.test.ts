@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { applyPlan, everyChange, newPlan, type PlannedFile } from "../edits";
 import { planFiles, type RequestedChange } from "../planning";
+import { playedNow } from "../renames";
 import { isInside, openRoots } from "../workspace";
 import { writeLibrary, writePlaylists, type SongSpec } from "./songs";
 
@@ -135,3 +136,72 @@ describe("a song renamed in a generated layout of folders", () => {
     expect(planned).toBeGreaterThan(10);
   }, 60_000);
 });
+
+/**
+ * Two or three songs of one root, their paths sharing a tail: the same path
+ * in different ProPresenter folders, one song's path a tail of another's,
+ * and entries cased otherwise than the songs. Each playlist entry is written
+ * in a folder holding its song, or in the root's ProPresenter folder, by the
+ * song's path from that folder as recorded on another computer.
+ */
+function songsLayouts(count: number, seed: number) {
+  const random = generator(seed);
+  const pick = <T>(of: readonly T[]) => of[Math.floor(random() * of.length)]!;
+  const segments = (most: number, least = 0) => Array.from({ length: least + Math.floor(random() * (most - least + 1)) }, () => pick(SEGMENTS));
+  return Array.from({ length: count }, () => {
+    const tail = [...segments(3, 1), "Song.pro"];
+    const songs = new Map<string, string[]>();
+    for (let i = 0, n = 2 + Math.floor(random() * 2); i < n; i++) {
+      const song = [...segments(2), ...tail];
+      songs.set(song.join("/"), song);
+    }
+    return { songs: [...songs.values()], random };
+  });
+}
+
+describe("songs of one root checked together", () => {
+  it("each find in a batch every playlist they find alone, and every playlist that names them", async () => {
+    for (const [n, { songs, random }] of songsLayouts(120, 182).entries()) {
+      const base = path.join(tmp, `songs-${n}`);
+      writeLibrary(base, Object.fromEntries(songs.map((song) => [song.join("/"), { name: "Song", groups: [{ name: "Verse 1", slides: [["Amazing grace"]] }] }])));
+      const [root] = await openRoots([base]);
+      const files = songs.map((song) => path.join(root!, ...song));
+      // The folders above every song, and the root's ProPresenter folder, each holding playlists or not.
+      const folders = [...new Set([...files.flatMap((file) => folderChain(root!, file)), path.join(root!, "ProPresenter")])];
+      const naming = new Map<string, string[]>(files.map((file) => [file, []]));
+      for (const [f, folder] of folders.entries()) {
+        if (random() < 0.5) continue;
+        const playlists: Record<string, ReturnType<typeof entryFor>[]> = {};
+        for (const [s, file] of files.entries()) {
+          if (!isInside(folder, file) && folder !== path.join(root!, "ProPresenter")) continue;
+          if (random() < 0.4) continue;
+          const name = `P${f}-${s}`;
+          const relative = path.relative(isInside(folder, file) ? folder : root!, file);
+          playlists[name] = [entryFor(random() < 0.3 ? relative.toLowerCase() : relative)];
+          naming.get(file)!.push(name);
+        }
+        writePlaylists(folder, playlists);
+      }
+      const described = `${songs.map((song) => song.join("/")).join(" + ")}`;
+      const batch = await playedNow([root!], files);
+      for (const file of files) {
+        const alone = (await playedNow([root!], [file])).get(file) ?? [];
+        const together = batch.get(file) ?? [];
+        expect([described, file, alone.filter((name) => !together.includes(name))]).toEqual([described, file, []]);
+        expect([described, file, naming.get(file)!.filter((name) => !together.includes(name))]).toEqual([described, file, []]);
+      }
+    }
+  }, 60_000);
+});
+
+/** Every folder from the one holding `file` up to `root`. */
+function folderChain(root: string, file: string): string[] {
+  const out: string[] = [];
+  for (let folder = path.dirname(file); isInside(root, folder); folder = path.dirname(folder)) {
+    out.push(folder);
+    if (folder === root) break;
+  }
+  return out;
+}
+
+const entryFor = (relative: string) => ({ path: relative, recordedAt: ELSEWHERE, absoluteOnly: true });

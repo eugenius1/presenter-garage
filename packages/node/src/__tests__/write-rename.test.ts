@@ -669,6 +669,38 @@ describe("playlists above the folder given", () => {
   });
 });
 
+describe("songs checked together", () => {
+  const SONG = { name: "Song", groups: [{ name: "Verse 1", slides: [["Amazing grace"]] }] };
+  const elsewhere = (relative: string) => ({ path: relative, recordedAt: path.join(path.sep, "elsewhere", "Renamed"), absoluteOnly: true });
+
+  it("count an entry for each song it could name, not only the one whose path it ends with the longest", async () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-batch-")));
+    try {
+      writeLibrary(dir, { "Show/Libraries/L/Song.pro": SONG, "ProPresenter/Libraries/L/Song.pro": SONG });
+      // Recorded where the ProPresenter folder was named Show: it may be this one's own song as well.
+      writePlaylists(path.join(dir, "ProPresenter"), { Sunday: [elsewhere("Show/Libraries/L/Song.pro")] });
+      const [root] = await openRoots([dir]);
+      const [show, own] = ["Show", "ProPresenter"].map((folder) => path.join(root, folder, "Libraries", "L", "Song.pro"));
+      expect(await playedNow([root], [show, own])).toEqual(new Map([[show, ["Sunday"]], [own, ["Sunday"]]]));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("count an entry naming two songs however cased for both, not for neither", async () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-batch-")));
+    try {
+      writeLibrary(dir, { "Libraries/L/Song.pro": SONG, "ProPresenter/Libraries/L/Song.pro": SONG });
+      writePlaylists(path.join(dir, "ProPresenter"), { Sunday: [elsewhere("libraries/l/song.pro")] });
+      const [root] = await openRoots([dir]);
+      const [loose, own] = [root, path.join(root, "ProPresenter")].map((folder) => path.join(folder, "Libraries", "L", "Song.pro"));
+      expect(await playedNow([root], [loose, own])).toEqual(new Map([[loose, ["Sunday"]], [own, ["Sunday"]]]));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("the ProPresenter folders a rename's playlists are locked and checked in", () => {
   it("stay the ones locked, though a ProPresenter folder above the root goes in between", async () => {
     const real = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-show-lock-"))), "ProPresenter");

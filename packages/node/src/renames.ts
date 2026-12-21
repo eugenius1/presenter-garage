@@ -285,7 +285,8 @@ export async function playlistLibraries(roots: readonly string[], files: readonl
 /**
  * Which playlists play each of `files`, by its path, read from the
  * `Playlists/Library` of every folder that could play it
- * (`showsToRead()`), its path taken from each. Throws where a ProPresenter
+ * (`showsToRead()`), its path taken from each, each song matched alone, so
+ * an entry any of them could be counts for every one. Throws where a ProPresenter
  * folder above it is outside the root, or playlists cannot be looked at or
  * read.
  */
@@ -301,9 +302,11 @@ export async function playlistUsesByShow(root: string, files: readonly string[],
   for (const [show, songs] of shows) {
     const at = await showFileIn(show, "Playlists", "Library");
     if (at === undefined) continue;
-    const found = playlistUses((await readPresentationPlaylists(root, at))?.playlists ?? [], songs.map((song) => song.relative));
+    const playlists = (await readPresentationPlaylists(root, at))?.playlists ?? [];
     for (const { file, relative } of songs) {
-      const playing = found.get(relative);
+      // Each song matched on its own: an entry that could name two songs counts for both, never taken by the one with the longer
+      // path, nor by neither where two differ only in case.
+      const playing = playlistUses(playlists, [relative]).get(relative);
       if (!playing?.length) continue;
       const all = uses.get(file);
       if (all) all.push(...playing);
