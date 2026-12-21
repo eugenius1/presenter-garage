@@ -46,7 +46,11 @@ import { UserError } from "./workspace";
  *   process that dies holding `.breaking`, for the instant it holds it,
  *   leaves the file locked for good rather than risk that, said with the
  *   file to delete; one this process left, its removal failing, it takes
- *   away itself at its next takeover.
+ *   away itself at its next takeover. Within one process a lock is taken
+ *   by one caller at a time (`oneAtATime()`), so two takeovers in it never
+ *   both find one of its own guards left behind and each remove the other's
+ *   new one; the turn covers only the taking, never the holding, and a
+ *   taking never waits on a holder, so no caller waits on another for long.
  * - **One key a file.** A lock is named by the file's real path, or, for a
  *   file not there yet, its folder's and its name (`lockKey()`): so a file
  *   not there yet is locked all the same, and a file or folder reached
@@ -238,6 +242,20 @@ async function unlinkIf(name: string, ino: bigint): Promise<void> {
 const said = (holder: LockHolder) =>
   `another Presenter Garage write holds it, process ${Number.isInteger(holder.pid) && holder.pid > 0 ? holder.pid : "unknown"} since ${holder.at || "an unknown time"}`;
 
+/** Each lock's takings in this process, by name: the last one queued. */
+const takings = new Map<string, Promise<unknown>>();
+
+/** Run `work` once every taking of `name` this process queued before it has ended, one at a time. */
+function oneAtATime<T>(name: string, work: () => Promise<T>): Promise<T> {
+  const run = (takings.get(name) ?? Promise.resolve()).then(work);
+  const settled = run.catch(() => undefined);
+  takings.set(name, settled);
+  void settled.then(() => {
+    if (takings.get(name) === settled) takings.delete(name);
+  });
+  return run;
+}
+
 /**
  * Take `file`'s lock (`lockKey()`), or say who holds it. A lock whose holder
  * is dead is taken over, as the module says; any other is left held.
@@ -245,6 +263,11 @@ const said = (holder: LockHolder) =>
 export async function lockFile(file: string): Promise<FileLock> {
   await ownFolder();
   const name = await lockPath(file);
+  return oneAtATime(name, () => take(name));
+}
+
+/** `lockFile()` for the lock `name`, in its turn. */
+async function take(name: string): Promise<FileLock> {
   // Twice at most: once as it is, and once more after a dead holder's lock is taken away.
   for (let attempt = 0; attempt < 2; attempt++) {
     const taken = await linkOwn(name);

@@ -226,6 +226,35 @@ describe("the page", () => {
     });
   });
 
+  it("puts a save on disk, the file and then its folder, before it answers", async () => {
+    const { call } = await server();
+    const { review, url } = await planReview(call);
+    const handle = await fs.promises.open(path.join(review, "choices.json"), "r");
+    const proto = Object.getPrototypeOf(handle) as { sync(): Promise<void> };
+    await handle.close();
+    const said: string[] = [];
+    const sync = proto.sync;
+    const synced = vi.spyOn(proto, "sync").mockImplementation(function (this: unknown) {
+      said.push("sync");
+      return sync.call(this);
+    });
+    const rename = fs.promises.rename;
+    const renamed = vi.spyOn(fs.promises, "rename").mockImplementation((from, to) => {
+      said.push(`rename ${path.basename(String(to))}`);
+      return rename(from, to);
+    });
+    try {
+      expect((await put(url, { 1: { ticked: false } })).status).toBe(200);
+    } finally {
+      synced.mockRestore();
+      renamed.mockRestore();
+    }
+    const at = said.indexOf("rename choices.json");
+    expect(said[at - 1]).toBe("sync");
+    // The folder, but where Windows journals its entries and cannot open one.
+    if (process.platform !== "win32") expect(said[at + 1]).toBe("sync");
+  });
+
   it("keeps every choice a save does not name, so a second tab's save cannot undo the first's", async () => {
     const { call } = await server();
     const { review, url } = await planReview(call);

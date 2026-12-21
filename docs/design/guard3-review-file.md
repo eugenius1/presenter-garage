@@ -221,7 +221,10 @@ presentations as not yet written, and the later save of `runs.json` would
 drop the other's pending run. A server that stops before it takes the lock
 away leaves the review closed, which costs a new plan, as a lost outcome
 does. The choices and the presentations written are read again, in the turn
-that saves the apply as pending, just before the write. Every save of the
+that saves the apply as pending, just before the write, and that pending
+run is flushed to disk, the file and its folder, before anything is
+written, as every save of the review is (`replace()`): a power cut cannot
+keep the write and lose the record that it may have happened. Every save of the
 review -- a choice, the page first shown, an apply started or settled --
 reads, changes and writes its file under the folder's own lock
 (`lockFile()`, as playlists are locked: ADR 0006), so two servers serving

@@ -202,6 +202,42 @@ describe("lockFile", () => {
     await (next as { release: () => Promise<void> }).release();
   });
 
+  it("takes a lock in one process one caller at a time, so two takeovers never both take away a guard of its own left behind", async () => {
+    const file = song("Song.pro", "x");
+    const guard = `${lockOf(file)}.breaking`;
+    const dead = deadPid();
+    heldBy(file, dead);
+    // A guard of this process's own that a failed removal left, counted by none of it.
+    fs.writeFileSync(guard, `${process.pid} 2026-12-19T09:00:00.000Z\n`);
+    const leftGuard = fs.statSync(guard).ino;
+    const deadLock = fs.statSync(lockOf(file)).ino;
+    const pause = pauseRemoval(guard);
+    let first, second;
+    try {
+      const firstTaking = lockFile(file);
+      await pause.reached;
+      let secondDone = false;
+      const secondTaking = lockFile(file).finally(() => (secondDone = true));
+      await new Promise((r) => setTimeout(r, 30));
+      // The second waits its turn: neither the guard nor the dead holder's lock touched while the first is between its check and its removal.
+      expect(secondDone).toBe(false);
+      expect(fs.statSync(guard).ino).toBe(leftGuard);
+      expect(fs.statSync(lockOf(file)).ino).toBe(deadLock);
+      pause.resume();
+      [first, second] = await Promise.all([firstTaking, secondTaking]);
+    } finally {
+      pause.restore();
+    }
+    expect("release" in first).toBe(true);
+    expect(second).toMatchObject({ heldBy: { pid: process.pid } });
+    expect(fs.existsSync(guard)).toBe(false);
+    expect(fs.readFileSync(lockOf(file), "utf8")).toMatch(new RegExp(`^${process.pid} `));
+    await (first as { release: () => Promise<void> }).release();
+    const next = await lockFile(file);
+    expect("release" in next).toBe(true);
+    await (next as { release: () => Promise<void> }).release();
+  });
+
   it("is still held while its release removes it, so a lock taken meanwhile in the same process is never removed by that release", async () => {
     const file = song("Song.pro", "x");
     const first = await lockFile(file);
@@ -222,33 +258,6 @@ describe("lockFile", () => {
     expect("release" in next).toBe(true);
     expect(await lockFile(file)).toMatchObject({ heldBy: { pid: process.pid } });
     await (next as { release: () => Promise<void> }).release();
-  });
-
-  it("holds its takeover lock until it is removed, so another takeover in the same process waits rather than takes it", async () => {
-    const file = song("Song.pro", "x");
-    const guard = `${lockOf(file)}.breaking`;
-    const dead = deadPid();
-    heldBy(file, dead);
-    const pause = pauseRemoval(guard);
-    let first;
-    try {
-      const taking = lockFile(file);
-      await pause.reached;
-      // A dead holder's lock again, for a second takeover to meet while the first still removes its guard.
-      heldBy(file, dead);
-      expect(await lockFile(file)).toMatchObject({ heldBy: { pid: dead }, detail: expect.not.stringMatching(/delete/) });
-      expect(fs.readFileSync(guard, "utf8")).toMatch(new RegExp(`^${process.pid} `));
-      // Gone again, so the first takes the lock it freed.
-      fs.rmSync(lockOf(file));
-      pause.resume();
-      first = await taking;
-    } finally {
-      pause.restore();
-    }
-    expect("release" in first).toBe(true);
-    expect(fs.existsSync(guard)).toBe(false);
-    await (first as { release: () => Promise<void> }).release();
-    expect(fs.existsSync(lockOf(file))).toBe(false);
   });
 
   it("leaves a dead holder's lock while another takes it over, and says what to delete when that takeover died", async () => {

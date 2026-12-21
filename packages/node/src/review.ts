@@ -11,6 +11,7 @@ import { MAX_NOTE, type Choice } from "@presenter-garage/core/lib/review-data";
 import type { AppliedFile } from "./apply";
 import { everyChange, type Plan } from "./plans";
 import { appDataDir, sha256 } from "./write";
+import { syncDir } from "./backup-dir";
 import { lockFile, lockFolder, lockFolderNeeds } from "./file-lock";
 
 /**
@@ -321,8 +322,14 @@ function inTurn<T>(folder: string, work: () => Promise<T>): Promise<T> {
  */
 async function replace(folder: string, name: ReplacedFile, content: string): Promise<void> {
   const temp = path.join(folder, `.${name}.${randomBytes(6).toString("hex")}.tmp`);
-  await fs.writeFile(temp, content, { flag: "wx" });
+  const handle = await fs.open(temp, "wx");
   try {
+    try {
+      await handle.writeFile(content);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
     // The folder itself checked again: a folder swapped for a link would put the file elsewhere.
     if ((await fs.realpath(folder)) !== folder) throw new UserError(`${folder} has moved, so the review was not saved.`);
     await fs.rename(temp, path.join(folder, name));
@@ -330,6 +337,8 @@ async function replace(folder: string, name: ReplacedFile, content: string): Pro
     await fs.rm(temp, { force: true });
     throw e;
   }
+  // On disk before this returns, the rename too: an apply saved as pending is so before it writes, and a power cut cannot keep its write and lose that.
+  await syncDir(folder);
 }
 
 /** How often, and how far apart, a save tries again for a folder another server holds: a save holds it for milliseconds. */
