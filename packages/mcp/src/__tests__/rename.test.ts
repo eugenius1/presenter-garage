@@ -319,19 +319,19 @@ describe("a renamed song's playlist entries", () => {
   });
 
   it("never take the entries of a song beside it whose name differs only in case, which a disk can keep apart", async () => {
+    // A disk ignoring case holds no second song of that name; one keeping case apart holds both.
+    const caseless = fs.existsSync(path.join(songs, "other.pro"));
+    if (!caseless) fs.copyFileSync(at("Other"), path.join(songs, "other.pro"));
     writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Other.pro", recordedAt: show }, { path: "Libraries/Default/other.pro", recordedAt: show }] });
     const read = (await readPresentationPlaylists(show))!;
     const places = (alike: string[]) => entriesPlaying(read.decoded, read.playlists, "Libraries/Default/Other.pro", alike).map(({ at }) => at);
     // Alone, a loose match takes both; beside a song of that name, each keeps its own.
     expect([places([]), places(["Libraries/Default/other.pro"])]).toEqual([[0, 1], [0]]);
-    // The song itself, however its name is spelled, is never one beside it.
-    expect(await songsAlike(show, at("Other"))).toEqual([]);
-    if (fs.existsSync(path.join(songs, "other.pro"))) {
-      // A disk ignoring case holds no second song of that name, and the song spelled otherwise is still itself.
-      expect(await songsAlike(show, path.join(songs, "other.pro"))).toEqual([]);
+    if (caseless) {
+      // The song itself, however its name is spelled, is never one beside it.
+      expect([await songsAlike(show, at("Other")), await songsAlike(show, path.join(songs, "other.pro"))]).toEqual([[], []]);
       return;
     }
-    fs.copyFileSync(at("Other"), path.join(songs, "other.pro"));
     expect(await songsAlike(show, at("Other"))).toEqual(["Libraries/Default/other.pro"]);
     const call = await server();
     const planned = (await call("plan_edits", rename("Other", "Something Else"))).json();
