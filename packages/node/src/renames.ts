@@ -7,7 +7,8 @@ import type { LineChange } from "@presenter-garage/core/lib/fixes";
 import type { StructureRequest } from "@presenter-garage/core/lib/structure";
 import type { PlannedFile } from "./plans";
 import { nameTakenBy, pathAfter } from "./path-change";
-import { playlistUses, readPresentationPlaylists, withoutOtherFiles, type PlaylistUse } from "./playlists";
+import { entryRule, usesOf } from "./entry-rule";
+import { playlistUses, readPresentationPlaylists, type PlaylistUse } from "./playlists";
 import { keptChange } from "./write";
 import { errorDetail } from "./new-file";
 import { isInside, showFileIn, UserError } from "./workspace";
@@ -187,7 +188,13 @@ export async function checkRenames(roots: readonly string[], files: readonly Pla
 
   let playing;
   try {
-    playing = await playedNow(roots, renamed.map(({ file }) => file), undefined, followIn);
+    playing = await playedNow(
+      roots,
+      renamed.map(({ file }) => file),
+      undefined,
+      followIn,
+      new Map(renamed.map(({ file, to }) => [file, to]))
+    );
   } catch (e) {
     throw new UserError(
       `${renamed[0].file}, ${renamed[0].site}: the playlists could not be read (${(e as Error).message}), so whether one plays it cannot be told. Nothing was planned.`
@@ -325,17 +332,22 @@ export async function playlistLibraries(roots: readonly string[], files: readonl
 /**
  * Which playlists play each of `files`, by its path, read from the
  * `Playlists/Library` of every folder that could play it
- * (`showsToRead()`), its path taken from each, each song matched alone, so
- * an entry any of them could be counts for every one. Throws where a ProPresenter
- * folder above it is outside the root, or playlists cannot be looked at or
- * read. The document at `except`, whose entries follow the songs, is not
- * read here.
+ * (`showsToRead()`), its path taken from each, each song looked up alone,
+ * so an entry any of them could be counts for every one: in a folder of
+ * `.pro` files, every entry the rule follows or refuses for it
+ * (`entryRule()`), with its destination in `to` where it is renamed or
+ * moved; in a ProPresenter 22 workspace, every entry a tail of whose path
+ * is the song's (`playlistUses()`). Throws where a ProPresenter folder
+ * above it is outside the root, or playlists cannot be looked at or read.
+ * The document at `except`, whose entries follow the songs, is not read
+ * here.
  */
 export async function playlistUsesByShow(
   root: string,
   files: readonly string[],
   seen = new Map<string, Promise<boolean>>(),
-  except?: string
+  except?: string,
+  to: ReadonlyMap<string, string> = new Map()
 ): Promise<Map<string, PlaylistUse[]>> {
   const shows = new Map<string, { file: string; relative: string }[]>();
   const add = (show: string, file: string, relative: string) => {
@@ -349,11 +361,14 @@ export async function playlistUsesByShow(
     const at = await showFileIn(show, "Playlists", "Library");
     if (at === undefined || (except !== undefined && (await samePath(at, except)))) continue;
     // Given its file, the reader reads it or throws.
-    const { playlists } = (await readPresentationPlaylists(root, at))!;
+    const read = (await readPresentationPlaylists(root, at))!;
+    const rule = (await documentAt(read.path)) ? undefined : entryRule(read, root);
     for (const { file, relative } of songs) {
-      // Each song matched on its own: an entry that could name two songs counts for both, never taken by the one with the longer
-      // path, nor by neither where two differ only in case; and none whose file is positively another, as planning leaves it.
-      const playing = playlistUses(await withoutOtherFiles(playlists, file, relative), [relative]).get(relative);
+      // Each song looked up on its own: an entry that could name two songs counts for both, never taken by the one with the
+      // longer path, nor by neither where two differ only in case.
+      const playing = rule
+        ? usesOf(await rule({ file, relative, ...(to.has(file) && { to: to.get(file)! }) }))
+        : playlistUses(read.playlists, [relative]).get(relative);
       if (!playing?.length) continue;
       const all = uses.get(file);
       if (all) all.push(...playing);
@@ -394,19 +409,21 @@ export const quoted = (names: readonly string[]) => names.map((name) => `“${na
  * Asked when a rename is planned and again just before it is written
  * (`applyPlan()`), since ProPresenter 7 saves its playlists when it quits.
  * Throws where a workspace's playlists cannot be read. `seen` as
- * `playlistLibraries()` takes it; `except` as `playlistUsesByShow()` does.
+ * `playlistLibraries()` takes it; `except` and `to` as
+ * `playlistUsesByShow()` does.
  */
 export async function playedNow(
   roots: readonly string[],
   files: readonly string[],
   seen = new Map<string, Promise<boolean>>(),
-  except?: string
+  except?: string,
+  to: ReadonlyMap<string, string> = new Map()
 ): Promise<Map<string, string[]>> {
   const played = new Map<string, string[]>();
   for (const root of roots) {
     const inRoot = files.filter((file) => isInside(root, file));
     if (inRoot.length === 0) continue;
-    const uses = await playlistUsesByShow(root, inRoot, seen, except);
+    const uses = await playlistUsesByShow(root, inRoot, seen, except, to);
     for (const file of inRoot) {
       const playing = uses.get(file);
       if (playing?.length) played.set(file, [...new Set(playing.map((use) => use.playlist))]);

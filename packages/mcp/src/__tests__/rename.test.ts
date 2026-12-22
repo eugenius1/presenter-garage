@@ -9,7 +9,8 @@ import { decodePlaylistsDocument } from "@presenter-garage/core/lib/playlists";
 import { encodeDocument } from "@presenter-garage/core/lib/decode";
 import { followsOutcome, unreadIn, type Review } from "@presenter-garage/node/review";
 import { renamesWithLibrary, type AppliedFile } from "@presenter-garage/node/apply";
-import { entriesPlaying, entriesPlayingOnDisk, entryMatcher, readPresentationPlaylists } from "@presenter-garage/node/playlists";
+import { entriesPlaying, entryMatcher, readPresentationPlaylists } from "@presenter-garage/node/playlists";
+import { entryRule } from "@presenter-garage/node/entry-rule";
 import { proFile, writeLibrary, writePlaylists } from "@presenter-garage/node/__tests__/songs";
 import { connect } from "./connect";
 
@@ -327,6 +328,12 @@ describe("a renamed song's playlist entries", () => {
       ],
     });
     const call = await server();
+    // Off a Mac, whose disks read either Unicode form as one file, the decomposed path the entry is followed to would name nothing.
+    if (process.platform !== "darwin") {
+      const refused = await call("plan_edits", rename("Other", "Élan ÜBER"));
+      expect([refused.isError, refused.text]).toEqual([true, expect.stringMatching(/“Sunday: Other \(1\)”.*cannot follow it to its new path/)]);
+      return;
+    }
     const planned = (await call("plan_edits", rename("Other", "Élan ÜBER"))).json();
     // Said under the rename's box, the entry's name as it is and as it would be.
     expect(planned.playlists.changes.map((c: { summary: string }) => c.summary.normalize("NFC"))).toEqual([
@@ -355,7 +362,8 @@ describe("a renamed song's playlist entries", () => {
     });
     const read = (await readPresentationPlaylists(show))!;
     expect(entriesPlaying(read.decoded, read.playlists, "Libraries/Default/Other.pro").map(({ at }) => at)).toEqual([0, 1]);
-    expect((await entriesPlayingOnDisk(read.decoded, read.playlists, show, at("Other"))).map(({ at }) => at)).toEqual([0]);
+    // The first is the song itself, by its own name in its own folder; the second another file, left alone.
+    expect((await entryRule(read, show)({ file: at("Other") })).map(({ at, verdict, rule }) => [at, verdict, rule])).toEqual([[0, "follow", "1a"]]);
     const before = playlistPaths().Sunday[1];
 
     const call = await server();
@@ -389,13 +397,14 @@ describe("a renamed song's playlist entries", () => {
     expect(fs.readFileSync(path.join(show, "Playlists", "Library"))).toEqual(before);
   });
 
-  it("still refuse, as a playlist plays it, a rename whose entry's absolute path names nothing on this computer", async () => {
+  it("refuse, naming the entry, a rename whose entry by its tail plays it from a path not on this computer and cannot be followed", async () => {
     const call = await server();
     const { planId } = (await call("plan_edits", rename("Other", "Something Else"))).json();
     // Come to play it since the plan, by a path in a folder that is not there: the apply's check counts it, as it cannot tell otherwise.
     writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Other.pro", recordedAt: path.join(dir, "Gone"), absoluteOnly: true }] });
     const result = (await call("apply_edits", { planId })).json();
-    expect(result.files[0]).toMatchObject({ written: false, reason: "inPlaylist" });
+    // Its tail is the song's exactly, but it cannot be followed (its other root's path names nothing): refused, the entry named.
+    expect(result.files[0]).toMatchObject({ written: false, reason: "stale", detail: expect.stringMatching(/Sunday: Other \(1\)/) });
   });
 
   it("refuse a rename, writing nothing, whose following entry has come to name another file since the plan", async () => {
@@ -458,8 +467,8 @@ describe("a renamed song's playlist entries", () => {
     writePlaylists(show, { Sunday: [{ path: "Libraries/default/Other.pro", recordedAt: linked, absoluteOnly: true, localPath: "Linked/Libraries/default/Other.pro" }] });
     const read = (await readPresentationPlaylists(show))!;
     expect(entriesPlaying(read.decoded, read.playlists, "Libraries/Default/Other.pro").map(({ loose }) => loose)).toEqual(["Libraries/default/Other.pro"]);
-    // Its own path is the song, so it plays it, whatever its spelling names in the show.
-    expect((await entriesPlayingOnDisk(read.decoded, read.playlists, show, at("Other"))).map(({ at }) => at)).toEqual([0]);
+    // Its own path is the song, but by another way than its own name in its own folder: the rule refuses it.
+    expect((await entryRule(read, show)({ file: at("Other") })).map(({ at, verdict, rule }) => [at, verdict, rule])).toEqual([[0, "refuse", "1b"]]);
 
     const song = fs.readFileSync(at("Other"));
     const playlists = fs.readFileSync(path.join(show, "Playlists", "Library"));
@@ -467,7 +476,7 @@ describe("a renamed song's playlist entries", () => {
     const answer = await call("plan_edits", rename("Other", "Something Else"));
     // Followed by its tail, it would name Linked/…/Something Else.pro, which the rename never makes.
     expect(answer.isError).toBe(true);
-    expect(answer.text).toMatch(/Libraries\/Default\/Other\.pro: its playlist entry “Sunday: Other \(1\)” names it by another path.*Nothing was planned\./);
+    expect(answer.text).toMatch(/Libraries\/Default\/Other\.pro: its playlist entry “Sunday: Other \(1\)” cannot follow it to its new path.*Nothing was planned\./);
     expect(listed()).toContain("Other.pro");
     expect(listed()).not.toContain("Something Else.pro");
     expect(fs.readFileSync(at("Other"))).toEqual(song);
@@ -512,7 +521,7 @@ describe("a renamed song's playlist entries", () => {
       [1, "Libraries/Default/other.pro"],
       [2, "Libraries/default/Other.pro"],
     ]);
-    const own = (await entriesPlayingOnDisk(read.decoded, read.playlists, show, at("Other"))).map(({ at }) => at);
+    const own = (await entryRule(read, show)({ file: at("Other") })).filter(({ verdict }) => verdict === "follow").map(({ at }) => at);
     expect(own).toEqual(caseless ? [0, 1, 2] : [0]);
     if (caseless) return;
     const call = await server();
@@ -613,6 +622,12 @@ describe("a renamed song's playlist entries", () => {
 
   it("follow a name its letters are composed otherwise, each segment as the entry spells it", async () => {
     const call = await server();
+    // Off a Mac, whose disks read either Unicode form as one file, the decomposed path the entry is followed to would name nothing.
+    if (process.platform !== "darwin") {
+      const refused = await call("plan_edits", rename("Other", "Été"));
+      expect([refused.isError, refused.text]).toEqual([true, expect.stringMatching(/cannot follow it to its new path/)]);
+      return;
+    }
     const { planId } = (await call("plan_edits", rename("Other", "Été")))
       .json();
     await call("apply_edits", { planId });

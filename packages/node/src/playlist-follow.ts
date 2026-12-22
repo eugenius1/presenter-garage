@@ -1,4 +1,3 @@
-import path from "node:path";
 import { FixError } from "@presenter-garage/core/lib/fixes";
 import type { RawDoc } from "@presenter-garage/core/lib/decode";
 import { rawItems } from "@presenter-garage/core/lib/model";
@@ -6,7 +5,8 @@ import { applyPlaylistChanges } from "@presenter-garage/core/lib/playlist-plan";
 import type { PlaylistChange } from "@presenter-garage/core/lib/playlist-change";
 import type { AppliedFile } from "./apply";
 import type { PlannedPlaylists } from "./plans";
-import { entriesPlayingOnDisk, followNames, playlistNodes, readPresentationPlaylists, type Playlist } from "./playlists";
+import { entryRule, entrySaid } from "./entry-rule";
+import { playlistNodes, readPresentationPlaylists, type Playlist } from "./playlists";
 import { hashed } from "./playlist-write";
 import { isInside } from "./workspace";
 import type { Replacement } from "./write";
@@ -34,19 +34,22 @@ export interface PlaylistWrite {
 export interface Followed {
   document: string;
   entries: Map<string, Set<string>>;
+  /** Set by `notFollowed()`: by song, its destination and the paths its follows of its own file name once followed, to be read back. */
+  lands?: Map<string, { to: string; entries: { said: string; lands: string }[] }>;
 }
 
 /**
- * How `follow`'s document, as it reads now, holds the entries playing each
- * of `files`, against those following it: by song, the playlists holding
- * an entry that plays it and is not among them (`unfollowed`: one put there
- * since the plan was made, say, or a song whose entries were left out with
- * it), each playlist once; and the entries following it that no longer play
- * it (`gone`: one whose own path has come to name another file since, say),
- * or whose path once followed no longer names its new path `to`
- * (`followNames()`, as planning asks it), each by its playlist and name,
- * which would be rewritten to follow a song they do not play, or to name
- * nothing.
+ * How `follow`'s document, as it reads now, holds the entries each song's
+ * rename or move touches, by the rule (`entryRule()`), against those
+ * following it: by song, the playlists holding an entry the rule follows
+ * that is not among them (`unfollowed`: one put there since the plan was
+ * made, say, or a song whose entries were left out with it), each playlist
+ * once; and the entries following it the rule no longer follows, and those
+ * it refuses (`gone`: one whose own path has come to name another file
+ * since, a link to the song, or one naming where it goes, say), each by its
+ * playlist and name. Each follow of the song's own file is kept in
+ * `follow.lands`, to be read back once the song is written
+ * (`astrayAfter()`).
  */
 export async function notFollowed(
   roots: readonly string[],
@@ -56,22 +59,22 @@ export async function notFollowed(
   const root = roots.find((r) => isInside(r, follow.document));
   const read = root === undefined ? undefined : await readPresentationPlaylists(root, follow.document);
   if (!read) throw new Error(`${follow.document} could not be read`);
-  const show = path.dirname(path.dirname(read.path));
+  const rule = entryRule(read, root!);
   const unfollowed = new Map<string, string[]>();
   const gone = new Map<string, string[]>();
-  const fromShow = (p: string) => path.relative(show, p).split(path.sep).join("/");
+  follow.lands = new Map();
   for (const { path: file, to } of songs) {
     const following = follow.entries.get(file) ?? new Set<string>();
-    const playing = await entriesPlayingOnDisk(read.decoded, read.playlists, show, file);
-    const left = playing.filter((entry) => !following.has(entry.entry.toUpperCase()));
+    const classed = await rule({ file, to });
+    const follows = classed.filter((entry) => entry.verdict === "follow");
+    const left = follows.filter((entry) => !following.has(entry.entry.toUpperCase()));
     if (left.length > 0) unfollowed.set(file, [...new Set(left.map((entry) => entry.path))]);
-    const still = new Set<string>();
-    for (const entry of playing) {
-      if (following.has(entry.entry.toUpperCase()) && !(await followNames(read.decoded, entry, show, fromShow(file), fromShow(to), to, true))) continue;
-      still.add(entry.entry.toUpperCase());
-    }
-    const lost = [...following].filter((uuid) => !still.has(uuid));
-    if (lost.length > 0) gone.set(file, lost.map((uuid) => entryNamed(read.decoded, read.playlists, uuid)));
+    const still = new Set(follows.map((entry) => entry.entry.toUpperCase()));
+    const lost = [...following].filter((uuid) => !still.has(uuid)).map((uuid) => entryNamed(read.decoded, read.playlists, uuid));
+    const refused = classed.filter((entry) => entry.verdict === "refuse" && !following.has(entry.entry.toUpperCase())).map(entrySaid);
+    if (lost.length + refused.length > 0) gone.set(file, [...lost, ...refused]);
+    const lands = follows.flatMap((entry) => (entry.lands !== undefined && following.has(entry.entry.toUpperCase()) ? [{ said: entrySaid(entry), lands: entry.lands }] : []));
+    if (lands.length > 0) follow.lands.set(file, { to, entries: lands });
   }
   return { unfollowed, gone };
 }

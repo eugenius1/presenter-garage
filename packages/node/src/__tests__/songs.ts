@@ -106,6 +106,8 @@ export interface EntrySpec {
   arrangement?: string;
   /** The entry's own name, where a person gave it one; the song's file name otherwise. */
   name?: string;
+  /** Its paths in the Unicode form given, where an entry is otherwise written decomposed, as ProPresenter writes one on a Mac. */
+  asWritten?: boolean;
 }
 
 /**
@@ -121,6 +123,10 @@ export function writePlaylists(show: string, playlists: Record<string, EntrySpec
       items: entries.map((entry) => {
         const recorded = entry.recordedAt ? { root: entry.recordedAt, platform: "PLATFORM_MACOS" as const } : undefined;
         const item = PlaylistItem.toObject(presentationEntry({ path: entry.path, location: recorded }), { enums: String }) as any;
+        if (entry.asWritten) {
+          item.presentation.document_path.local.path = entry.path;
+          if (recorded) item.presentation.document_path.absolute_string = `file://${encodeURI(`${recorded.root}/${entry.path}`).replace(/[?#]/g, encodeURIComponent)}`;
+        }
         if (entry.absoluteOnly) item.presentation.document_path.local = { root: "ROOT_USER_DOCUMENTS", path: entry.localPath ?? "Elsewhere" };
         if (entry.arrangement) item.presentation.arrangement_name = entry.arrangement;
         if (entry.name !== undefined) item.name = entry.name;

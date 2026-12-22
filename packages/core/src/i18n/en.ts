@@ -506,6 +506,7 @@ export const en = {
         playlistsUnread: "the playlists could not be read, so whether one plays it cannot be told, and it was left as it was",
         playlistsUnwritten: "the playlist entries that play it could not be made to follow it, so its path was not changed either",
         noneFollowed: "no song its entries were to follow was renamed or moved, so they were left as they were",
+        followsAstray: "an entry once followed would not have opened its song at its new path, so the playlists were left as they were",
         libraryUnwritten: "the workspace's library list could not take its new name with it, so it was left as it was",
         playlistsAway: "a playlist library of the workspace is not on this computer, so whether one plays it cannot be told, and it was left as it was",
         keptChanged: "the copy of the same song kept as it is is no longer as its set was shown, so this one was not marked; mark them again",

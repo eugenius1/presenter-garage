@@ -12,6 +12,7 @@ import { checkLockFolder, lockFile } from "./file-lock";
 import { backUpReplacements, backupFailed, errorDetail, openBackupDir, replaceBackedUp, sha256, type Replacement } from "./write";
 import { pathAfter } from "./path-change";
 import { keptStill, playedNow, playlistLibraries, quoted, samePath } from "./renames";
+import { astrayAfter } from "./entry-rule";
 import { brokenEntries, followedBy, notFollowed, playlistsAfter, withoutFollowed, type Followed, type PlaylistWrite } from "./playlist-follow";
 import { droppedDetail, playlistOutcome, playlistReplacement, songDocuments, tickedPlaylistChanges } from "./playlist-write";
 
@@ -114,7 +115,8 @@ async function notPlayed(
   const played = new Map<string, string[]>();
   let gone = new Map<string, string[]>();
   try {
-    for (const [p, names] of await playedNow(roots, renamed, shows, follow?.document)) played.set(p, names);
+    const to = new Map(replacements.flatMap((r) => (r.to === undefined ? [] : [[r.path, r.to] as const])));
+    for (const [p, names] of await playedNow(roots, renamed, shows, follow?.document, to)) played.set(p, names);
     if (follow) {
       const now = await notFollowed(
         roots,
@@ -452,7 +454,11 @@ async function applyPlanNow(
       const outcomes = await replaceBackedUp(roots, replacements.slice(0, last), backedUp.backups.slice(0, last));
       record(onDiskWaiting, outcomes);
       if (playlistWrite) {
-        const written = playlistsAfter(playlistWrite, outcomes, pathChangeOf, playlists!, playlistFile!);
+        // Each follow of a song's own file read back first: one whose new path does not open the song written leaves the playlists as they were.
+        const moved = new Set(outcomes.filter((o) => o.written && o.renamedTo !== undefined).map((o) => o.path));
+        const astray = follow?.lands ? await astrayAfter(follow.lands, moved) : [];
+        if (astray.length > 0) Object.assign(playlistFile!, { reason: "followsAstray", detail: quoted(astray) });
+        const written = astray.length > 0 ? undefined : playlistsAfter(playlistWrite, outcomes, pathChangeOf, playlists!, playlistFile!);
         if (written) record(onDiskWaiting, await replaceBackedUp(roots, [written], [backedUp.backups[last]]));
         brokenEntries(playlistWrite, outcomes, pathChangeOf, playlistFile!, onDiskFiles);
       }

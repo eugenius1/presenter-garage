@@ -517,6 +517,7 @@ export const fr: Dictionary = {
         playlistsUnread: "les listes n’ont pas pu être lues, on ne peut donc pas savoir si l’une la joue, et elle a été laissée telle quelle",
         playlistsUnwritten: "les entrées des listes qui la jouent n’ont pas pu la suivre, donc son chemin n’a pas changé non plus",
         noneFollowed: "aucun des chants que ses entrées devaient suivre n’a été renommé ni déplacé, donc elles sont restées telles quelles",
+        followsAstray: "une entrée, une fois suivie, n’aurait pas ouvert son chant à son nouveau chemin, donc les listes de lecture sont restées telles quelles",
         libraryUnwritten: "la liste des bibliothèques de l’espace de travail n’a pas pu prendre son nouveau nom avec elle, donc elle est restée telle quelle",
         playlistsAway: "une bibliothèque de listes de l’espace de travail n’est pas sur cet ordinateur, donc on ne peut pas savoir si une liste la joue, et elle est restée telle quelle",
         keptChanged: "la copie du même chant gardée telle quelle n’est plus comme son ensemble l’a montrée, donc celle-ci n’a pas été marquée ; marquez-les à nouveau",

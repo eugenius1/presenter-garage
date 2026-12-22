@@ -3,7 +3,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DecodeError, enumLabel, type RawDoc } from "@presenter-garage/core/lib/decode";
 import { LOCAL_ROOT, rawChildren, rawItems } from "@presenter-garage/core/lib/model";
-import { followedPath } from "@presenter-garage/core/lib/playlist-kinds/follow-song";
 import { decodePlaylistsDocument } from "@presenter-garage/core/lib/playlists";
 import { documentAt } from "./database";
 import { findPlaylists, isInside, readWorkspaceFile, UserError } from "./workspace";
@@ -214,7 +213,7 @@ export interface PlaylistUse {
 }
 
 /** One spelling for a path however it was composed, cased or separated. */
-const pathKey = (p: string) => p.normalize("NFC").toLowerCase().replaceAll("\\", "/");
+export const pathKey = (p: string) => p.normalize("NFC").toLowerCase().replaceAll("\\", "/");
 
 /**
  * Which playlists play each song, keyed by the song's path inside the
@@ -299,9 +298,9 @@ export interface EntryPlaying {
  * `playlistUses()` matches one, with the path its entry names (`file`) and
  * the tail of it that names the song where that tail is spelled otherwise
  * (`loose`); `playlists` is the document read
- * (`readPresentationPlaylists()`), in `playlistNodes()`' order. In a folder
- * of `.pro` files, `entriesPlayingOnDisk()`, which holds every match to the
- * disk.
+ * (`readPresentationPlaylists()`), in `playlistNodes()`' order: as a
+ * ProPresenter 22 workspace's playlists are matched. A folder of `.pro`
+ * files' are classed by `entryRule()` instead.
  */
 export function entriesPlaying(decoded: RawDoc, playlists: readonly Playlist[], relative: string): (EntryPlaying & { file: string; loose?: string })[] {
   const match = entryMatch([relative]);
@@ -323,137 +322,6 @@ export function entriesPlaying(decoded: RawDoc, playlists: readonly Playlist[], 
       });
     });
   });
-  return out;
-}
-
-/** A file's disk and inode, or undefined where nothing is at its path. Throws where whether anything is cannot be told. */
-async function identity(file: string): Promise<{ dev: number; ino: number } | undefined> {
-  try {
-    const { dev, ino } = await fs.stat(file);
-    return { dev, ino };
-  } catch (e) {
-    const code = (e as NodeJS.ErrnoException).code;
-    if (code === "ENOENT" || code === "ENOTDIR") return undefined;
-    throw e;
-  }
-}
-
-/**
- * The entries of a decoded playlists document playing the song `file`, from
- * ProPresenter's folder `show`, as `entriesPlaying()` finds them, each held
- * to the disk: an entry is the song's only where the file it names, as this
- * computer resolves it, is the song's own or nothing. So an entry naming,
- * by its absolute path, a song of another ProPresenter folder on this
- * computer with the same `Libraries/<library>/<name>.pro` tail is that
- * song's and never follows this one; nor does one whose path names the
- * song only however cased or composed, resolved in `show`, where a disk
- * keeping such names apart holds another song there (`Libraries/default`).
- * One naming a path not on this computer, as another computer's, keeps its
- * match. With no song on disk to tell another by, as a ProPresenter 22
- * workspace's rows, every match is kept.
- */
-export async function entriesPlayingOnDisk(decoded: RawDoc, playlists: readonly Playlist[], show: string, file: string): Promise<EntryPlaying[]> {
-  const found = entriesPlaying(decoded, playlists, path.relative(show, file).split(path.sep).join("/"));
-  const own = found.length > 0 ? await identity(file) : undefined;
-  // Whether `p` is the song's own file, another, or nothing (undefined).
-  const isOwn = async (p: string) => {
-    const named = await identity(p);
-    return named && named.dev === own!.dev && named.ino === own!.ino;
-  };
-  const out: EntryPlaying[] = [];
-  for (const { loose, file: named, ...entry } of found) {
-    if (own) {
-      const atNamed = path.isAbsolute(named) ? await isOwn(named) : undefined;
-      if (atNamed === false) continue;
-      // A path that is the song itself, a link to it say, needs no other proof; a missing one is held to its spelling in show.
-      if (atNamed !== true && loose !== undefined && (await isOwn(path.join(show, ...loose.split("/")))) === false) continue;
-    }
-    out.push(entry);
-  }
-  return out;
-}
-
-/**
- * Whether an entry playing a song names its new path once it follows it:
- * the entry `entry` of a decoded playlists document, its path followed
- * from `from` to `to` (both from ProPresenter's folder `show`, as
- * `followedPath()` takes them), resolved as this reader resolves an entry
- * (`playlistEntry()`), is `destination`, the song's path after its rename
- * or move. On disk, that is a file of that name, in either Unicode form,
- * in the destination's own folder, told by device and inode, so a folder
- * reached by a symbolic link or spelled in another case on a disk ignoring
- * case is the same; with no disk to ask (`disk` false, a ProPresenter 22
- * workspace, whose paths are rows), the same path however cased or
- * composed, as ProPresenter 22 finds one by its key. An entry naming the
- * song by another path, a hard link in another folder say, plays it now
- * but would follow by its tail into a folder the song is not in, and name
- * nothing: no follow is written for it, and its song is not renamed or
- * moved. Asked when the follows are planned (`planPlaylists()`) and again
- * just before they are written (`notFollowed()`).
- */
-export async function followNames(
-  decoded: RawDoc,
-  entry: Pick<EntryPlaying, "playlist" | "at" | "entry">,
-  show: string,
-  from: string,
-  to: string,
-  destination: string,
-  disk: boolean
-): Promise<boolean> {
-  const item = playlistNodes(decoded)
-    .filter(({ node }) => String(node.uuid?.string ?? "") === entry.playlist)
-    .map(({ node }) => rawItems(node)[entry.at])
-    .find((item: any) => String(item?.uuid?.string ?? "") === entry.entry);
-  const url = item?.presentation && followedPath(item.presentation.document_path, from, to);
-  if (!url) return false;
-  const named = playlistEntry({ ...item, presentation: { ...item.presentation, document_path: url } }, show).file;
-  if (!named || !path.isAbsolute(named)) return false;
-  if (!disk) return pathKey(named) === pathKey(destination);
-  if (path.basename(named).normalize("NFC") !== path.basename(destination).normalize("NFC")) return false;
-  try {
-    const [at, own] = await Promise.all([identity(path.dirname(named)), identity(path.dirname(destination))]);
-    return at !== undefined && own !== undefined && at.dev === own.dev && at.ino === own.ino;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * `playlists` without the entries playing the song `file`, at `relative`
- * from ProPresenter's folder as `playlistUses()` matches it, that are
- * positively another file: one whose path, as this computer resolves it,
- * is there and is not the song, by device and inode, plays another song
- * whatever its tail. Paths are matched first, so only those entries are
- * looked up on disk. Only such a match takes an entry out: one naming
- * nothing, or whose file cannot be told, is kept, so a check counting what
- * plays the song never counts less than it may (`playlistUsesByShow()`).
- */
-export async function withoutOtherFiles(playlists: readonly Playlist[], file: string, relative: string): Promise<Playlist[]> {
-  const plays = entryMatcher([relative]);
-  const candidates = new Set(playlists.flatMap(({ items }) => items).filter((entry) => plays(entry) !== undefined && path.isAbsolute(entry.file!)));
-  if (candidates.size === 0) return [...playlists];
-  let own;
-  try {
-    own = await identity(file);
-  } catch {
-    return [...playlists];
-  }
-  if (!own) return [...playlists];
-  const another = async (entry: PlaylistEntry) => {
-    if (!candidates.has(entry)) return false;
-    try {
-      const named = await identity(entry.file!);
-      return named !== undefined && (named.dev !== own.dev || named.ino !== own.ino);
-    } catch {
-      return false;
-    }
-  };
-  const out: Playlist[] = [];
-  for (const playlist of playlists) {
-    const items: PlaylistEntry[] = [];
-    for (const entry of playlist.items) if (!(await another(entry))) items.push(entry);
-    out.push({ ...playlist, items });
-  }
   return out;
 }
 

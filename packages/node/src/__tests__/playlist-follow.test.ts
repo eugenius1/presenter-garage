@@ -7,6 +7,7 @@ import { decodePlaylistsDocument } from "@presenter-garage/core/lib/playlists";
 import type { PlaylistChange } from "@presenter-garage/core/lib/playlist-change";
 import type { AppliedFile } from "../apply";
 import type { PlannedPlaylists } from "../plans";
+import { astrayAfter } from "../entry-rule";
 import { brokenEntries, notFollowed, playlistsAfter, type PlaylistWrite } from "../playlist-follow";
 import { sayRefusals } from "../operations/review-ops";
 import { createI18n } from "@presenter-garage/core/i18n/core";
@@ -93,5 +94,31 @@ describe("the entries a song's playlists hold that do not follow it", () => {
     const astray = [{ path: song, to: path.join(show, "Libraries", "Gone", "A.pro") }];
     expect(await notFollowed([show], following(uuid), astray)).toEqual({ unfollowed: new Map(), gone: new Map([[song, ["Sunday: A (1)"]]]) });
     fs.rmSync(show, { recursive: true, force: true });
+  });
+});
+
+describe("the follows of a song's own file, read back once it is written", () => {
+  it("names each whose new path does not open the file written, and none of a song not written", async () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-astray-")));
+    const written = path.join(dir, "Grace.pro");
+    fs.writeFileSync(written, "x");
+    fs.writeFileSync(path.join(dir, "Other.pro"), "y");
+    const lands = new Map([
+      [
+        "/Show/A.pro",
+        {
+          to: written,
+          entries: [
+            { said: "Sunday: Opens (1)", lands: written },
+            { said: "Sunday: Another (2)", lands: path.join(dir, "Other.pro") },
+            { said: "Sunday: Nothing (3)", lands: path.join(dir, "Gone.pro") },
+          ],
+        },
+      ],
+      ["/Show/B.pro", { to: path.join(dir, "Never.pro"), entries: [{ said: "Later: B (1)", lands: path.join(dir, "Never.pro") }] }],
+    ]);
+    expect(await astrayAfter(lands, new Set(["/Show/A.pro"]))).toEqual(["Sunday: Another (2)", "Sunday: Nothing (3)"]);
+    expect(await astrayAfter(lands, new Set())).toEqual([]);
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });

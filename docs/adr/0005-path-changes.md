@@ -140,14 +140,19 @@ is there, a song saved under it meanwhile included.
   computer resolves it, is the song's own or nothing, so an entry naming by
   its absolute path a song of another ProPresenter folder here with the same
   tail, or, by a path cased otherwise, another song a disk keeps apart,
-  never follows (`entriesPlayingOnDisk()` in `playlists.ts`). A follow is
-  planned only where the entry's new path, resolved as an entry is read,
-  is the song's new path (`followNames()`), asked again at apply time: an
-  entry playing the song by another path, a hard link in another folder
-  say, would follow by its tail into a folder the song is not in, so its
-  song's rename or move is refused with the entry named, never written with
-  that entry left on its old path or pointed at nothing. A song no
-  entry plays plans nothing in the playlists,
+  never follows. In a folder of `.pro` files which entries a change touches
+  is one rule, read by planning and by the apply alike
+  (`entryRule()` in `entry-rule.ts`, where it is written out case by case,
+  and `rename-entry-rule.test.ts`, which checks it on every layout of a
+  cross product against an oracle applying it to the layout's
+  description): an entry whose path is on this computer follows only
+  where it is the song's own file by its own name in its own folder, and
+  its new path then names the destination; one reaching the song any
+  other way, a symbolic link or a hard link, refuses the change, as one
+  would that is not on this computer and names the song only however
+  cased or composed, or names where it goes and would come to play it;
+  any other is left alone. Each refused entry is named, and nothing is
+  written. A song no entry plays plans nothing in the playlists,
   so they never hold its rename back (`followsPlayed()`). A follow has no
   tick box: its lines are shown
   under its rename's or move's, its playlist as it is and as it would be,
@@ -156,11 +161,14 @@ is there, a song saved under it meanwhile included.
   the same plan. In a folder of `.pro` files the presentations are written
   first, under the `Playlists/Library` lock taken for their check, then the
   playlists, from the path changes actually written (`playlistsAfter()` in
-  `playlist-follow.ts`); a rename whose entries cannot be written, or that a
-  playlist has come to play since the plan (`notFollowed()`), is not written
-  (`playlistsUnwritten`, `inPlaylist`), and one whose path changed before the
-  playlists then failed is said to leave its entries on the old path, with
-  the playlists' backup (`brokenEntries()`).
+  `playlist-follow.ts`), each follow of a song's own file read back first,
+  its new path opening the file written, or the playlists left as they were
+  (`astrayAfter()`, `followsAstray`); a rename whose entries cannot be
+  written, or that a playlist has come to play since the plan
+  (`notFollowed()`), is not written (`playlistsUnwritten`, `inPlaylist`),
+  and one whose path changed before the playlists then failed is said to
+  leave its entries on the old path, with the playlists' backup
+  (`brokenEntries()`).
 - **In a ProPresenter 22 workspace a rename is three writes in one
   transaction**, the ones ProPresenter makes
   ([propresenter-22-workspaces.md](../propresenter-22-workspaces.md), *A
@@ -207,7 +215,8 @@ is there, a song saved under it meanwhile included.
   kept is refused, and so is keeping a copy whose name carries the mark
   already, and a copy changed since the bytes it was compared from (`seen`). The lines only a copy has are
   never in what the model reads, `read_review` included. A rename
-  asked for by name of a song a playlist plays is still refused.
+  asked for by name of a song a playlist plays is refused but where the
+  entries of its own folder's or workspace's playlists follow it (above).
 
 ## Consequences
 
@@ -272,11 +281,12 @@ the old file is checked against the bytes planned from just before it goes
 and what a ProPresenter still open does at its next save is for
 ProPresenter itself to show.
 
-A playlist that plays a song blocks its rename or move for now,
-checked when the plan is made and again just before the backups, since
-ProPresenter 7 saves its playlists when it quits (`playedNow()`; refused
-then as `inPlaylist`, or `playlistsUnread`); changing the playlist entries
-with the song's path is left to a later change. That second check runs
+A playlist that plays a song blocks its rename or move, but where its
+entries are those of the song's own folder's or workspace's playlists,
+which follow it in the same plan (*A song's playlist entries follow it*,
+above): checked when the plan is made and again just before the backups,
+since ProPresenter 7 saves its playlists when it quits (`playedNow()`;
+refused then as `inPlaylist`, or `playlistsUnread`). That second check runs
 holding the lock of every `Playlists/Library` it reads, whether or not the
 file is there (`playlistLibraries()`, locked in `applyPlan()`), held until
 every rename and move of the run has settled; a playlist write takes the

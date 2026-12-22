@@ -17,7 +17,8 @@ import { LossyFile } from "./paths";
 import { mediaBinEntries, mediaWanted, rehearsePlaylists, withMediaHashes, withTemplateHashes, type MediaBin } from "./playlist-loro";
 import type { Plan, PlannedFile, PlannedPlaylists } from "./plans";
 import { pathAfter } from "./path-change";
-import { entriesPlayingOnDisk, followNames, playlistNodes, readPresentationPlaylists, type Playlist } from "./playlists";
+import { entryRule, entrySaid, type ClassedEntry } from "./entry-rule";
+import { entriesPlaying, playlistNodes, readPresentationPlaylists, type Playlist } from "./playlists";
 import { presentationName } from "./presentations";
 import { quoted } from "./renames";
 import { findMediaBin, readFoundFile, readWorkspaceFile, resolveInRoots, UserError } from "./workspace";
@@ -180,15 +181,36 @@ const followedPath = (show: string, root: string, file: string) => ({
  * Of `follows`, the songs an entry of `read`, the workspace's playlists as
  * they read now, plays: a song no entry plays has none to follow it, so its
  * rename or move plans nothing in the playlists, and is never refused for
- * them (`planPlaylists()` gates the whole document).
+ * them (`planPlaylists()` gates the whole document). In a folder of `.pro`
+ * files, a song any entry follows or refuses, by the rule (`entryRule()`),
+ * so `planPlaylists()` refuses it; in a ProPresenter 22 workspace, one a
+ * tail of whose path is the song's (`entriesPlaying()`).
  */
-export async function followsPlayed(read: { path: string; decoded: RawDoc; playlists: readonly Playlist[] }, follows: readonly FollowAsk[]): Promise<FollowAsk[]> {
-  const show = path.dirname(path.dirname(read.path));
+export async function followsPlayed(root: string, read: { path: string; decoded: RawDoc; playlists: readonly Playlist[] }, follows: readonly FollowAsk[]): Promise<FollowAsk[]> {
+  const touched = await touching(root, read, !!(await documentAt(read.path)));
   const played: FollowAsk[] = [];
-  for (const ask of follows) {
-    if ((await entriesPlayingOnDisk(read.decoded, read.playlists, show, ask.file)).length > 0) played.push(ask);
-  }
+  for (const ask of follows) if ((await touched(ask)).length > 0) played.push(ask);
   return played;
+}
+
+/**
+ * The entries of a playlists read a song's rename or move touches: in a
+ * folder of `.pro` files, as the rule classes them (`entryRule()`); in a
+ * ProPresenter 22 workspace (`stored`), every entry a tail of whose path
+ * is the song's, each followed.
+ */
+function touching(root: string, read: { path: string; decoded: RawDoc; playlists: readonly Playlist[] }, stored: boolean): (ask: FollowAsk) => Promise<ClassedEntry[]> {
+  const show = path.dirname(path.dirname(read.path));
+  if (stored) {
+    return async (ask) =>
+      entriesPlaying(read.decoded, read.playlists, path.relative(show, ask.file).split(path.sep).join("/")).map(({ file: _, loose: __, ...entry }) => ({
+        ...entry,
+        verdict: "follow" as const,
+        rule: "2b" as const,
+      }));
+  }
+  const rule = entryRule(read, root);
+  return (ask) => rule({ file: ask.file, to: ask.to });
 }
 
 /**
@@ -257,22 +279,24 @@ export async function planPlaylists(roots: readonly string[], root: string, asks
   // Each entry playing a song renamed or moved follows it, after the changes asked for (none, as `plan_edits` refuses both in one plan).
   const asked = requests.length;
   const followed: number[] = [];
+  const touched = touching(root, read, !!stored);
   for (const ask of follows) {
     const from = followedPath(show, root, ask.file);
     const to = followedPath(show, root, ask.to);
     // ProPresenter 7 renames an entry named as its song's file with the song; 22 leaves every entry's name.
     const names = [presentationName(ask.file), presentationName(ask.to)];
     const entryName = !stored && names[0] !== names[1] ? { from: names[0], to: names[1] } : undefined;
-    const playing = await entriesPlayingOnDisk(doc, read.playlists, show, ask.file);
-    // Each follow named its song's new path, as the reader resolves it, or the rename is refused, with its follows: never written with one naming nothing.
-    const astray: string[] = [];
-    for (const entry of playing) if (!(await followNames(doc, entry, show, from.path, to.path, ask.to, !stored))) astray.push(`${entry.path}: ${entry.name} (${entry.at + 1})`);
-    if (astray.length > 0) {
+    const classed = await touched(ask);
+    // Any entry the rule refuses refuses the rename or move, with its follows: never written with one left naming nothing, or come to play it.
+    const refused = classed.filter((entry) => entry.verdict === "refuse").map(entrySaid);
+    if (refused.length > 0) {
+      const one = refused.length === 1;
       throw new UserError(
-        `${from.file}: its playlist ${astray.length === 1 ? "entry" : "entries"} ${quoted(astray)} ${astray.length === 1 ? "names" : "name"} it by another path, a link in another folder say, which would name nothing once it is renamed or moved, so ${astray.length === 1 ? "it cannot" : "they cannot"} follow it. Point ${astray.length === 1 ? "that entry" : "those entries"} at the song in its library in ProPresenter first, or leave its name and library as they are. Nothing was planned.`
+        `${from.file}: its playlist ${one ? "entry" : "entries"} ${quoted(refused)} cannot follow it to its new path: ${one ? "it names" : "they name"} it by another path (a link, a copy of another name, another spelling), cannot be looked up, or would come to play it once it is there. ` +
+          `Point ${one ? "that entry" : "those entries"} at the song in its library in ProPresenter first, or leave its name and library as they are. Nothing was planned.`
       );
     }
-    for (const entry of playing) {
+    for (const entry of classed) {
       requests.push({ kind: "followSong", playlist: entry.playlist, at: entry.at, name: entry.name, from, to, ...(entryName && { entryName }) });
       followed.push(ask.n);
     }

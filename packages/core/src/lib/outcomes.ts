@@ -36,6 +36,8 @@ export type FileRefusal =
   | "playlistsUnwritten"
   /** The playlists, whose entries were to follow songs renamed or moved, when none of those songs was: left as they were. */
   | "noneFollowed"
+  /** The playlists, whose entries were to follow songs renamed or moved, when an entry once followed would not have opened its song at its new path, read just after the songs were written: left as they were, `detail` naming the entries. */
+  | "followsAstray"
   /** In a ProPresenter 22 workspace, renamed, and the workspace's library list could not take the new name with it: left as it was, `detail` the system's words. */
   | "libraryUnwritten"
   /** In a ProPresenter 22 workspace, to be renamed, and a playlist library is not on this computer, so whether one plays it cannot be told. */
