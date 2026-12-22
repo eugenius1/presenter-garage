@@ -118,6 +118,63 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
     expect(rawItems(rawNode(message, SUNDAY))[1].presentation.arrangement_name).toBe("Long");
   });
 
+  describe("an arrangement taken off an entry, as ProPresenter 22 takes it off (#185)", () => {
+    const BE_THOU = { ...AMAZING, path: "Libraries/Songs/Be Thou My Vision.pro", file: "Libraries/Songs/Be Thou My Vision.pro", name: "Be Thou My Vision" };
+    const LONG = AMAZING.arrangements[1].uuid;
+    const arrange = (arrangement: string | null): PlaylistRequest[] => [{ kind: "setArrangement", playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", arrangement, song: BE_THOU }];
+    /** The library with Be Thou My Vision's entry playing "Long" as ProPresenter 22 records it: its uuid in upper case, its name left "". */
+    function arranged() {
+      const root = workspacePlaylists(document());
+      const entry = treeOf(root).nodes.find((node) => node.meta?.name === "Be Thou My Vision")!;
+      Object.assign(entry.meta.Kind.item.ItemType.presentation, { arrangement: LONG.toUpperCase(), arrangement_name: "" });
+      return documentOf(root);
+    }
+    const song = (doc: LoroDoc) => treeOf(rootOf(doc)).nodes.find((node) => node.meta?.name === "Be Thou My Vision")!.meta.Kind.item.ItemType.presentation;
+    /** Every op the edit made, as Loro's JSON form gives them. */
+    function opsOf(requests: PlaylistRequest[], doc: LoroDoc) {
+      const from = doc.oplogVersion();
+      const { doc: again, message } = edited(requests, { doc });
+      return { ops: doc.exportJsonUpdates(from, undefined, false).changes.flatMap((change) => change.ops), again, message };
+    }
+
+    it("sets null over its uuid and nothing else: the key kept, its name left as it is", () => {
+      const doc = arranged();
+      expect(rawItems(rawNode(playlistDocumentFromDatabase(rootOf(doc)).message, SUNDAY))[1].presentation.arrangement.string.toUpperCase()).toBe(LONG);
+      const { ops, again, message } = opsOf(arrange(null), doc);
+      expect(ops).toHaveLength(1);
+      expect(ops[0].content).toEqual({ type: "insert", key: "arrangement", value: null });
+      expect(song(again)).toMatchObject({ arrangement: null, arrangement_name: "" });
+      expect("arrangement" in song(again)).toBe(true);
+      expect(rawItems(rawNode(message, SUNDAY))[1].presentation.arrangement).toBeFalsy();
+    });
+
+    it("reads its uuid in either case, to give it another", () => {
+      const { ops, message } = opsOf(arrange("Short"), arranged());
+      expect(rawItems(rawNode(message, SUNDAY))[1].presentation.arrangement.string.toUpperCase()).toBe(AMAZING.arrangements[0].uuid);
+      expect(ops.map((op) => (op.content as { key?: string }).key).sort()).toEqual(["arrangement", "arrangement_name"]);
+    });
+
+    it("takes off one Presenter Garage gave, its name made \"\" as ProPresenter keeps it", () => {
+      const first = edited(arrange("Long"));
+      expect(song(first.doc).arrangement_name).toBe("Long");
+      const { doc } = edited(arrange(null), { doc: first.doc, peer: 43n });
+      expect(song(doc)).toMatchObject({ arrangement: null, arrangement_name: "" });
+    });
+
+    it("refuses a read-back where the arrangement's key was taken out rather than set to null", () => {
+      const doc = arranged();
+      const before = rootOf(doc);
+      const changes = planPlaylistChanges(playlistDocumentFromDatabase(before).message, arrange(null), { location: MAC, missing: new Set() });
+      doc.setPeerId(42n);
+      const made = editPlaylists(doc, changes, {});
+      const tree = doc.getMap("root").get("playlists") as any;
+      const node = tree.getNodes().find((n: any) => n.data.get("name") === "Be Thou My Vision");
+      node.data.get("Kind").get("item").get("ItemType").get("presentation").delete("arrangement");
+      doc.commit();
+      expect(() => checkPlaylistWrite(doc, before, changes, made)).toThrow(FixError);
+    });
+  });
+
   it("refuses a read-back that finds anything but the plan", () => {
     const { doc } = library();
     const before = rootOf(doc);

@@ -3,6 +3,7 @@ import { applyOperationsInPlace } from "../operations";
 import { DOUBLE, type ValueEdit } from "../database-structure";
 import { decodeEntry, PlaylistError, type EntryReplace, type PlannedEntry, type PlaylistRequest } from "../playlist-change";
 import { entryJson, nodePath, setsToHold, workspaceForm } from "../playlist-database";
+import { foldUuids } from "../playlist-model";
 import { isObject } from "../database";
 import { messageType } from "../decode";
 import type { PlaylistKind, PlaylistResolveContext } from "../playlist-kinds";
@@ -39,6 +40,20 @@ const leaf = (value: unknown, keys: readonly string[]): unknown => keys.reduce<u
 
 /** Two values as a snapshot holds them, compared whole: a key held as null and one not held both nothing, as the node and the conversion say it. */
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** A leaf as the node holds it and as the plan read it, alike: a uuid in either case, as ProPresenter 22 holds an arrangement's in upper case and the conversion writes it in lower. */
+const sameAt = (held: unknown, read: unknown, key: string): boolean => same(foldUuids(held ?? null, key), foldUuids(read ?? null, key));
+
+/**
+ * The one leaf a replacement takes off by setting it to null, as ProPresenter
+ * 22 takes an arrangement off an entry ("Master"): `arrangement` alone, the key
+ * kept and `arrangement_name` left as it is (#185). Every other leaf taken off
+ * is set to its default, as `setsToHold()` sets it.
+ */
+const CLEARED = "arrangement";
+
+/** The name beside it, which an entry Presenter Garage gave an arrangement holds and ProPresenter 22 leaves "". */
+const NAMED = "arrangement_name";
 
 /** A scalar at its default, which the conversion leaves out as it leaves out a field not held: null, "", 0 or false. */
 const DEFAULTS: readonly unknown[] = [undefined, null, "", 0, false];
@@ -128,23 +143,33 @@ export const replaced = {
     // The node as it is, with only the leaves that differ set: never its song's URL made again from the conversion.
     const want = structuredClone(node.meta);
     if (!songIn(want)) throw new FixError("documentShape");
+    const cleared: ValueEdit[] = [];
     for (const { at: p, from, to } of changedLeaves(change)) {
+      const key = p[p.length - 1];
+      const held = leaf(want, p);
       // The node must hold each as the plan read it.
-      if (!(same(leaf(want, p), from) || (from === undefined && isDefault(leaf(want, p))))) throw new FixError("documentShape");
+      if (!(sameAt(held, from, key) || (from === undefined && isDefault(held)))) throw new FixError("documentShape");
+      // An arrangement taken off: null set over its uuid, as ProPresenter does, and left in `want` so no other set is made there.
+      if (to === undefined && key === CLEARED && p.length === SONG_AT.length + 1 && typeof held === "string") {
+        cleared.push({ path: [...nodePath(node), ...p.slice(0, -1)], key, value: null, clears: true });
+        continue;
+      }
       let holder: any = want;
-      for (const key of p.slice(0, -1)) {
-        if (holder[key] === undefined) holder[key] = {};
-        holder = holder[key];
+      for (const step of p.slice(0, -1)) {
+        if (holder[step] === undefined) holder[step] = {};
+        holder = holder[step];
         if (!isObject(holder)) throw new FixError("documentShape");
       }
-      if (to === undefined) delete holder[p[p.length - 1]];
-      else holder[p[p.length - 1]] = structuredClone(to);
+      // An arrangement's name taken off is "", as ProPresenter keeps it for an entry with none: never null over a string.
+      if (to === undefined && key === NAMED && typeof held === "string") holder[key] = "";
+      else if (to === undefined) delete holder[key];
+      else holder[key] = structuredClone(to);
     }
     const sets = typed && setsToHold(typed, want);
     if (!sets) throw new FixError("newContainer");
     // A value set is written through Loro's JavaScript API, which writes a whole double as an integer.
     if (sets.some(({ value }) => marked(value))) throw new FixError("newContainer");
-    return { values: sets.map(({ path, key, value }) => ({ path: [...nodePath(node), ...path], key, value: value as ValueEdit["value"] })), ops: [] };
+    return { values: [...sets.map(({ path, key, value }) => ({ path: [...nodePath(node), ...path], key, value: value as ValueEdit["value"] })), ...cleared], ops: [] };
   },
 };
 
@@ -166,7 +191,7 @@ export const setArrangement: PlaylistKind<EntryReplace, SetRequest> = {
       after.presentation.arrangement_name = chosen.name;
       arrangement = chosen.name;
     }
-    const before = plannedEntry(item, "presentation", request.song, playingArrangement(item));
+    const before = plannedEntry(item, "presentation", request.song, playingArrangement(item, request.song));
     return { kind: "setArrangement", playlist: playlist.id, entry: item.uuid.string, before, after: plannedEntry(after, "presentation", request.song, arrangement) };
   },
 };

@@ -22,7 +22,9 @@ import { playlistKind, type Made } from "./playlist-kinds";
  * would need a container made, emptied or added is refused for that node,
  * and the change refused where no node of its kind will do. A move is a
  * tree move, a removal a node deleted, and a value set over a plain value
- * only. What ProPresenter 22 itself writes for each has not been watched
+ * only, but for an arrangement taken off, null set over its uuid as
+ * ProPresenter 22 takes one off (`ValueEdit.clears`, ADR 0006). What
+ * ProPresenter 22 itself writes for each other has not been watched
  * yet: the read-back holds the result to the plan, not to ProPresenter.
  */
 

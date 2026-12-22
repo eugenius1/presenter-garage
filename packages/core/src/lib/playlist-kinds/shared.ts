@@ -83,9 +83,23 @@ export function plannedEntry(item: any, kind: PlannedEntry["kind"], song?: SongR
  * The name of the arrangement an entry plays, "" for one with no name; nothing
  * where it plays the song's own, which only an arrangement uuid tells: an
  * empty `arrangement` message is none, whatever name is beside it.
+ *
+ * The name is the one the entry holds; where it holds none, as ProPresenter 22
+ * leaves every entry it gives an arrangement (#188), the song's arrangement of
+ * that uuid, in any case, names it, when the song is given; and where the
+ * song has none of that uuid, the uuid itself, so an entry that plays an
+ * arrangement is never said as one that plays none (`arrangementNamed()`).
  */
-export const playingArrangement = (item: any): string | undefined =>
-  item.presentation?.arrangement?.string ? String(item.presentation.arrangement_name ?? "") : undefined;
+export function playingArrangement(item: any, song?: Pick<SongRef, "arrangements">): string | undefined {
+  const uuid = item.presentation?.arrangement?.string;
+  if (!uuid) return undefined;
+  const name = String(item.presentation.arrangement_name ?? "");
+  return name || !song ? name : arrangementNamed(song.arrangements, uuid);
+}
+
+/** The name of a song's arrangement by its uuid, in any case; the uuid itself where the song has none of that uuid. */
+export const arrangementNamed = (arrangements: readonly { uuid: string; name: string }[], uuid: string): string =>
+  arrangements.find((a) => up(a.uuid) === up(uuid))?.name ?? uuid;
 
 /**
  * A song's arrangement by name: the one named exactly; else the one alike as

@@ -544,4 +544,33 @@ describe("an entry's place and arrangement as said", () => {
     expect(playingArrangement({ presentation: { arrangement: { string: "EEEEEEEE-0000-4000-8000-000000000001" }, arrangement_name: "" } })).toBe("");
     expect(playingArrangement({ presentation: { arrangement: { string: "EEEEEEEE-0000-4000-8000-000000000001" }, arrangement_name: "Long" } })).toBe("Long");
   });
+
+  it("names an arrangement ProPresenter 22 keeps by its uuid alone from the song, in any case, and says plainly one the song no longer has (#188)", () => {
+    const long = AMAZING.arrangements[1];
+    const held = (uuid: string) => ({ presentation: { arrangement: { string: uuid }, arrangement_name: "" } });
+    expect(playingArrangement(held(long.uuid.toLowerCase()), AMAZING)).toBe("Long");
+    expect(playingArrangement(held("DDDDDDDD-0000-4000-8000-000000000009"), AMAZING)).toBe("DDDDDDDD-0000-4000-8000-000000000009");
+    // The name the entry holds is the one it plays, as before; without the song, "" as before.
+    expect(playingArrangement({ presentation: { arrangement: { string: long.uuid }, arrangement_name: "Stale" } }, AMAZING)).toBe("Stale");
+    expect(playingArrangement(held(long.uuid))).toBe("");
+
+    const song = { ...AMAZING, name: "Be Thou My Vision" };
+    const said = (uuid: string, arrangement: string | null) => {
+      const doc = decoded();
+      Object.assign(rawItems(rawNode(doc, SUNDAY))[1].presentation, { arrangement: { string: uuid }, arrangement_name: "" });
+      const changes = planPlaylistChanges(doc, [{ kind: "setArrangement", playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", arrangement, song }], input());
+      const [view] = viewPlaylistChanges(playlistModel(doc), changes, 1);
+      return { view, en: playlistWords("en").said(view).summary, fr: playlistWords("fr").said(view).summary };
+    };
+    const cleared = said(long.uuid.toUpperCase(), null);
+    expect(cleared.view).toMatchObject({ was: "Long", becomes: undefined });
+    expect(cleared.view.wasUnknown).toBeUndefined();
+    expect(cleared.en).toBe("“Be Thou My Vision” (entry 2) in “Services / Sunday” plays the song's own arrangement instead of “Long”");
+    expect(said(long.uuid.toUpperCase(), "Short").en).toContain("plays “Short” instead of “Long”");
+
+    const gone = said("DDDDDDDD-0000-4000-8000-000000000009", null);
+    expect(gone.view).toMatchObject({ was: "DDDDDDDD-0000-4000-8000-000000000009", wasUnknown: true });
+    expect(gone.en).toContain("instead of the arrangement DDDDDDDD-0000-4000-8000-000000000009, which the song no longer has");
+    expect(gone.fr).toContain("au lieu de l'arrangement DDDDDDDD-0000-4000-8000-000000000009, que le chant n'a plus");
+  });
 });

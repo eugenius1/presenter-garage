@@ -1042,6 +1042,7 @@ export const fr: Dictionary = {
     movedTo: "Déplacer {entry} de {where} vers {to}",
     arrangement: "{entry} dans {where} joue {becomes} au lieu de {was}",
     ownArrangement: "l'arrangement du chant lui-même",
+    unknownArrangement: "l'arrangement {uuid}, que le chant n'a plus",
     placed: "{entry} (entrée {place})",
     pointed: "Faire pointer l'entrée manquante {entry} de {where} vers le chant {song}, avec {arrangement}",
     // Une entrée qui suit son chant vers le chemin que lui donne un renommage ou un déplacement du même plan.
