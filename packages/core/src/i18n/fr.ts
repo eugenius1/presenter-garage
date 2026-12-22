@@ -507,8 +507,8 @@ export const fr: Dictionary = {
         renameInCloud:
           "une présentation d’un espace de travail ProPresenter 22 Cloud ne peut pas encore être renommée ici, car on n’a pas encore vu comment ses autres ordinateurs apprennent un nouveau nom ; renommez-la dans ProPresenter",
         moveAlone: "une présentation est déplacée seule, sans autre modification, donc rien n’a été écrit",
-        moveInDatabase:
-          "une présentation d’un espace de travail ProPresenter 22 ne peut pas encore être déplacée dans une autre bibliothèque ici ; déplacez-la dans ProPresenter",
+        moveInCloud:
+          "une présentation d’un espace de travail ProPresenter 22 Cloud ne peut pas encore être déplacée dans une autre bibliothèque ici, car on n’a pas encore vu comment ses autres ordinateurs apprennent un nouveau chemin ; déplacez-la dans ProPresenter",
         nameTaken: "une présentation de ce nom se trouve déjà dans la bibliothèque où elle irait, donc elle a été laissée telle quelle",
         notRemoved:
           "la présentation a été écrite à son nouveau chemin, mais l’ancien fichier n’a pas pu être retiré : le nouveau a donc été retiré à sa place et rien n’a changé",

@@ -497,7 +497,8 @@ export const en = {
         renameInCloud:
           "a presentation of a ProPresenter 22 Cloud workspace cannot be renamed here yet, since how its other computers learn of a new name has not been seen; rename it in ProPresenter",
         moveAlone: "a presentation is moved on its own, with no other change to it, so nothing was written",
-        moveInDatabase: "a presentation of a ProPresenter 22 workspace cannot be moved to another library here yet; move it in ProPresenter",
+        moveInCloud:
+          "a presentation of a ProPresenter 22 Cloud workspace cannot be moved to another library here yet, since how its other computers learn of a new path has not been seen; move it in ProPresenter",
         nameTaken: "a presentation of that name is already in the library it would be in, so it was left as it was",
         notRemoved:
           "the presentation was written at its new path, but the old file could not be taken away, so the new one was taken away instead and nothing changed",

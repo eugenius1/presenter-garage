@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { databaseAt } from "../database";
-import { checkLibraryForPlanning } from "../database-write";
+import { checkLibraryForPlanning } from "../database-library";
 import { sqlite, storeOf } from "./database-db";
 import { createWritableWorkspace, putLibraryData } from "./database-writable";
 

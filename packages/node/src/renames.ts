@@ -14,15 +14,15 @@ import { errorDetail } from "./new-file";
 import { isInside, showFileIn, UserError } from "./workspace";
 import { databaseOf, documentAt, isInDatabase, type Database } from "./database";
 import { corePathOf, type LibraryItemChange } from "./database-path";
-import { checkLibraryForPlanning } from "./database-write";
+import { checkLibraryForPlanning, librariesForPlanning } from "./database-library";
 import { libraryPlace, showsAbove } from "./library-place";
 
 /**
  * What a plan renaming presentations, or moving them to another library, is
  * refused for, beyond what the kinds themselves refuse (`renamePresentation`
- * and `movePresentation` in core's `edit-kinds/`): a move only in a folder
- * of `.pro` files, a rename in a ProPresenter 22 workspace only where it is
- * not a Cloud one, never beside another change to the same song, a move only
+ * and `movePresentation` in core's `edit-kinds/`): a rename or a move in a
+ * ProPresenter 22 workspace only where it is not a Cloud one, never beside
+ * another change to the same song, a move only
  * into a library already beside its own, never to a name the library it
  * would be in holds or another change of the plan gives, and never a song a
  * playlist plays but where the plan's playlist entries follow it, since
@@ -77,22 +77,24 @@ export async function pathFormOf(real: string, platform: NodeJS.Platform = proce
  * The file a move starts from, its library included where it is straight
  * inside one, and the move as asked with the library named as its folder is
  * spelled, where the requests for `real` move it; undefined where they do
- * not. Refuses a move in a ProPresenter 22 workspace, one asked for with any
- * other change to the same file, and one into a library that is not already
- * a folder beside its own inside the roots: a library is never made here.
- * One it is not straight inside a library folder of is left to the kind to
- * refuse (`noLibrary`).
+ * not. Refuses a move in a ProPresenter 22 Cloud workspace, one asked for
+ * with any other change to the same file, and one into a library that is
+ * not already beside its own inside the roots: a folder of `.pro` files',
+ * or in a ProPresenter 22 workspace one its library list holds, which keeps
+ * a library with no presentation in it too. A library is never made here.
+ * One it is not straight inside a library of is left to the kind to refuse
+ * (`noLibrary`).
  */
 export async function moving(
   roots: readonly string[],
   real: string,
   wanted: { lines: readonly LineChange[]; structure: readonly StructureRequest[] },
-  inDatabase: boolean
+  database: { cloud: boolean } | undefined
 ): Promise<{ file: PresentationFile; request: StructureRequest } | undefined> {
   const moves = wanted.structure.filter((request) => request.kind === "movePresentation");
   if (moves.length === 0) return undefined;
   const site = `${real}, its library`;
-  if (inDatabase) throw new UserError(`${site}: ${t.tools.presentations.refusals.moveInDatabase}. Nothing was planned.`);
+  if (database?.cloud) throw new UserError(`${site}: ${t.tools.presentations.refusals.moveInCloud}. Nothing was planned.`);
   if (wanted.lines.length === 0 && moves.length === wanted.structure.length && moves.length > 1) {
     throw new UserError(`${site}: a presentation is moved once in a plan, to one library. Nothing was planned.`);
   }
@@ -104,15 +106,7 @@ export async function moving(
   // The library as `check_presentations` tells it (`libraryOf()` in rules.ts), so the move says the one its rules use.
   if ((await libraryPlace(real))?.library !== own) return { file, request };
   const libraries = path.dirname(own);
-
-  let entries;
-  try {
-    entries = await fs.readdir(libraries, { withFileTypes: true });
-  } catch (e) {
-    throw new UserError(`${site}: its libraries could not be listed (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}). Nothing was planned.`);
-  }
-  // Folders only, never a link to one, which the writer would refuse to write through.
-  const folders = entries.filter((entry) => entry.isDirectory() && !entry.name.startsWith(".")).map((entry) => entry.name);
+  const folders = await librariesBeside(real, libraries, site);
   const named = folders.filter((name) => fileNameKey(name) === fileNameKey(request.library));
   // As spelled, or the one folder a disk ignoring case and composition reads it as.
   const library = named.includes(request.library) ? request.library : named.length === 1 ? named[0] : undefined;
@@ -130,6 +124,25 @@ export async function moving(
     throw new UserError(`${site}: the library “${library}” is outside the folder given; give the ProPresenter folder itself. Nothing was planned.`);
   }
   return { file: { ...file, library: path.basename(own) }, request: { ...request, library } };
+}
+
+/**
+ * The libraries a song at `real` could be moved into, by name as spelled:
+ * in a ProPresenter 22 workspace those its library list holds
+ * (`librariesForPlanning()`), its own among them; else the folders beside
+ * its library's, never a link to one, which the writer would refuse to
+ * write through, nor a hidden one.
+ */
+async function librariesBeside(real: string, libraries: string, site: string): Promise<string[]> {
+  const database = await databaseOf(real);
+  if (database) return librariesForPlanning(database);
+  let entries;
+  try {
+    entries = await fs.readdir(libraries, { withFileTypes: true });
+  } catch (e) {
+    throw new UserError(`${site}: its libraries could not be listed (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}). Nothing was planned.`);
+  }
+  return entries.filter((entry) => entry.isDirectory() && !entry.name.startsWith(".")).map((entry) => entry.name);
 }
 
 /** Where a path changes: a rename's new name, or a move's library, as a refusal names it. */

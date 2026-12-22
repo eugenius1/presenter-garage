@@ -248,18 +248,18 @@ async function applyPlanNow(
       const database = await databaseAt(root);
       if (!database) throw new UserError(`${root} is no longer a ProPresenter 22 workspace, so nothing in it was written.`);
       stopIfCancelled(signal);
-      // Each presentation renamed, by its path: the path it would have, and the number of its change, which its entries follow.
+      // Each presentation renamed or moved, by its path: the path it would have, and the number of its change, which its entries follow.
       const renamed = new Map<string, string>();
       const renameOf = new Map<string, number>();
       group.forEach((file, i) => {
         const to = pathAfter(file.path, chosen[i]);
-        const n = file.edits.find(({ edit }) => edit.kind === "renamePresentation")?.n;
+        const n = file.edits.find(({ edit }) => edit.kind === "renamePresentation" || edit.kind === "movePresentation")?.n;
         if (to === undefined || n === undefined) return;
         renamed.set(file.path, to);
         renameOf.set(file.path, n);
       });
       const follow = withPlaylists && renamed.size > 0 ? followedBy(playlists!, playlistChanges!, renameOf) : undefined;
-      // A rename, the library list's item and the playlist entries following it: written together or not at all (`bound`).
+      // A rename or move, the library list's item and the playlist entries following it: written together or not at all (`bound`).
       const bound = renamed.size > 0 ? { bound: true as const } : {};
       const cloud = group.some((file) => file.database!.cloud === true);
       // The library list has no path of its own: its outcome and backup go by this name, beside the workspace's folders.

@@ -1,0 +1,187 @@
+import { LoroDoc, LoroMap, LoroMovableList } from "loro-crdt/base64";
+import { describe, expect, it } from "vitest";
+import { FixError } from "@presenter-garage/core/lib/fixes";
+import { checkLibrary, isMove, libraryEdit, librariesListed, type LibraryItemChange } from "../database-path";
+import { containerAt, editDocument } from "../loro-edit";
+import { DOUBLE, jsonText, readKinds, typedSpelling, unmarked } from "../loro-kinds";
+
+/**
+ * The library list's change for a ProPresenter 22 rename or move, on lists
+ * built by hand: a rename sets an item's `url` in its place; a move takes
+ * the item out of its library and puts a new map holding only its `url` at
+ * the end of the other's, as ProPresenter 22.0.1 does, every number of the
+ * kind the old one held.
+ */
+
+type Json = any;
+
+const d = (n: number) => ({ [DOUBLE]: n });
+
+/**
+ * An item's `url`, as ProPresenter 22.0.1 keeps one: its numbers whole
+ * doubles where asked, which only Loro's JSON form writes, or, `mixed`, its
+ * `platform` alone, a value holding both kinds.
+ */
+const itemUrl = (corePath: string, double: false | true | "mixed" = false): Json => ({
+  RelativeFilePath: { local: { root: double === true ? d(10) : 10, path: `Libraries/${corePath}.pro` }, __tag: "local" },
+  Storage: null,
+  platform: double ? d(0) : 0,
+});
+
+/**
+ * A library list holding `libraries`, each item's `url` written through
+ * Loro's JSON form, so a marked double stays one; `extra` adds a key to
+ * the item of that path, as no item ProPresenter keeps holds.
+ */
+function libraryDoc(libraries: Record<string, Json[]>, extra?: string): LoroDoc {
+  const plain = new LoroDoc();
+  plain.setPeerId(1);
+  const children = plain.getMap("root").setContainer("rootLibrary", new LoroMap()).setContainer("ChildType", new LoroMap());
+  children.set("__tag", "libraryChildren");
+  const list = children.setContainer("libraryChildren", new LoroMap()).setContainer("libraries", new LoroMovableList());
+  const urls = new Map<string, Json>();
+  for (const [name, items] of Object.entries(libraries)) {
+    const library = list.pushContainer(new LoroMap());
+    const type = library.setContainer("ChildType", new LoroMap());
+    type.set("__tag", "libraryItems");
+    const inIt = type.setContainer("libraryItems", new LoroMap()).setContainer("items", new LoroMovableList());
+    for (const url of items) {
+      const item = inIt.pushContainer(new LoroMap());
+      item.set("url", unmarked(url));
+      urls.set(item.id, url);
+      if (extra !== undefined && url.RelativeFilePath.local.path === `Libraries/${extra}.pro`) item.set("bookmark", "kept");
+    }
+    library.set("url", { RelativeFilePath: { local: { root: 10, path: `Libraries/${name}` }, __tag: "local" }, Storage: null, platform: 1 });
+  }
+  plain.commit();
+  const json = plain.exportJsonUpdates(undefined, undefined, false);
+  plain.free();
+  const doc = new LoroDoc();
+  doc.importJsonUpdates(jsonText(json, (cid, at) => (at === "url" ? urls.get(cid) : undefined)));
+  return doc;
+}
+
+const rootOf = (doc: LoroDoc) => (doc.toJSON() as { root: unknown }).root;
+
+/** The library list's paths, by library. */
+const paths = (doc: LoroDoc): string[][] =>
+  (rootOf(doc) as Json).rootLibrary.ChildType.libraryChildren.libraries.map((library: Json) =>
+    library.ChildType.libraryItems.items.map((item: Json) => item.url.RelativeFilePath.local.path)
+  );
+
+/** The edit planned on `doc`, then made on it by a new peer and read back afresh as the writer does; the document it leaves. */
+function made(doc: LoroDoc, items: readonly LibraryItemChange[]): LoroDoc {
+  const edit = libraryEdit(doc, rootOf(doc), items);
+  doc.setPeerId(2);
+  editDocument(doc, { boxes: [], values: edit.values, ops: edit.ops }, { message: "test", timestamp: false });
+  const after = new LoroDoc();
+  after.import(doc.export({ mode: "snapshot" }));
+  checkLibrary(after, edit);
+  return after;
+}
+
+const refusal = (fn: () => unknown) => {
+  try {
+    fn();
+  } catch (e) {
+    if (e instanceof FixError) return e.reason;
+    throw e;
+  }
+  return undefined;
+};
+
+describe("a library list's item moved to another library", () => {
+  it("is taken out of its library and put, holding its url alone, at the end of the other's", () => {
+    const doc = libraryDoc({ Default: [itemUrl("Default/Song"), itemUrl("Default/Other")], Chants: [itemUrl("Chants/Hymn")] });
+    const edit = libraryEdit(doc, rootOf(doc), [{ from: "Default/Song", to: "Chants/Song" }]);
+    expect(edit.values).toEqual([]);
+    expect(edit.ops.map((op) => op.op)).toEqual(["deleteHolding", "put"]);
+    expect(edit.ops[1]).toMatchObject({ op: "put", key: 1 });
+    const after = made(doc, [{ from: "Default/Song", to: "Chants/Song" }]);
+    expect(paths(after)).toEqual([["Libraries/Default/Other.pro"], ["Libraries/Chants/Hymn.pro", "Libraries/Chants/Song.pro"]]);
+    expect(Object.keys((rootOf(after) as Json).rootLibrary.ChildType.libraryChildren.libraries[1].ChildType.libraryItems.items[1])).toEqual(["url"]);
+  });
+
+  it("keeps every number of its url of the kind it was, a whole double included", () => {
+    const doc = libraryDoc({ Default: [itemUrl("Default/Song", true)], Chants: [] });
+    const before = readKinds(doc, [containerAt(doc, ["rootLibrary", "ChildType", "libraryChildren", "libraries", 0, "ChildType", "libraryItems", "items", 0])!]);
+    const after = made(doc, [{ from: "Default/Song", to: "Chants/Song" }]);
+    const [moved] = readKinds(after, [containerAt(after, ["rootLibrary", "ChildType", "libraryChildren", "libraries", 1, "ChildType", "libraryItems", "items", 0])!]);
+    const want = structuredClone(before[0]) as Json;
+    want.value.url.value.RelativeFilePath.local.path = "Libraries/Chants/Song.pro";
+    expect(typedSpelling(moved)).toBe(typedSpelling(want));
+    expect((moved as Json).value.url.value.platform).toEqual(d(0));
+    expect((moved as Json).value.url.value.RelativeFilePath.local.root).toEqual(d(10));
+  });
+
+  it("goes into an empty library, and two go in, in the order planned", () => {
+    const doc = libraryDoc({ Default: [itemUrl("Default/Song"), itemUrl("Default/Other"), itemUrl("Default/Third")], Archive: [] });
+    const items = [
+      { from: "Default/Other", to: "Archive/Other" },
+      { from: "Default/Song", to: "Archive/Song" },
+    ];
+    expect(libraryEdit(doc, rootOf(doc), items).ops.filter((op) => op.op === "put").map((op) => (op as { key: number }).key)).toEqual([0, 1]);
+    expect(paths(made(doc, items))).toEqual([["Libraries/Default/Third.pro"], ["Libraries/Archive/Other.pro", "Libraries/Archive/Song.pro"]]);
+  });
+
+  it("reads a rename in the same library back where its item is once a move has taken another out before it", () => {
+    const doc = libraryDoc({ Default: [itemUrl("Default/Song"), itemUrl("Default/Other")], Chants: [itemUrl("Chants/Hymn")] });
+    const items = [
+      { from: "Default/Other", to: "Default/Renamed" },
+      { from: "Default/Song", to: "Chants/Song" },
+      { from: "Chants/Hymn", to: "Default/Hymn" },
+    ];
+    const edit = libraryEdit(doc, rootOf(doc), items);
+    expect(edit.values.map((v) => v.path.at(-1))).toEqual([1]);
+    expect(edit.readBack.map((v) => v.path.at(-1))).toEqual([0]);
+    expect(paths(made(doc, items))).toEqual([["Libraries/Default/Renamed.pro", "Libraries/Default/Hymn.pro"], ["Libraries/Chants/Song.pro"]]);
+  });
+
+  it.each<[string, Record<string, Json[]>, LibraryItemChange, string | undefined, string]>([
+    ["a library the list does not hold", { Default: [itemUrl("Default/Song")] }, { from: "Default/Song", to: "Chants/Song" }, undefined, "stale"],
+    ["a library the list holds twice", { Default: [itemUrl("Default/Song")], Chants: [], chants: [] }, { from: "Default/Song", to: "Chants/Song" }, undefined, "stale"],
+    ["an item the list does not hold", { Default: [itemUrl("Default/Other")], Chants: [] }, { from: "Default/Song", to: "Chants/Song" }, undefined, "stale"],
+    ["an item listed in another library than its path's", { Default: [], Chants: [itemUrl("Default/Song")] }, { from: "Default/Song", to: "Chants/Song" }, undefined, "stale"],
+    ["an item holding more than its url", { Default: [itemUrl("Default/Song")], Chants: [] }, { from: "Default/Song", to: "Chants/Song" }, "Default/Song", "documentShape"],
+    ["an item whose url holds both kinds of number, which cannot be put in again as it is", { Default: [itemUrl("Default/Song", "mixed")], Chants: [] }, { from: "Default/Song", to: "Chants/Song" }, undefined, "newContainer"],
+    ["a song not straight inside its library", { Default: [itemUrl("Default/Sub/Song")], Chants: [] }, { from: "Default/Sub/Song", to: "Chants/Sub/Song" }, undefined, "documentShape"],
+  ])("refuses %s", (_what, libraries, change, extra, reason) => {
+    const doc = libraryDoc(libraries, extra);
+    expect(refusal(() => libraryEdit(doc, rootOf(doc), [change]))).toBe(reason);
+  });
+
+  it("is told from a rename by its library, however cased", () => {
+    expect([isMove({ from: "Default/Song", to: "Chants/Song" }), isMove({ from: "Default/Song", to: "default/Grace" })]).toEqual([true, false]);
+  });
+
+  it("is never written where the item has gone from its library since it was planned", () => {
+    const doc = libraryDoc({ Default: [itemUrl("Default/Song")], Chants: [] });
+    const edit = libraryEdit(doc, rootOf(doc), [{ from: "Default/Song", to: "Chants/Song" }]);
+    const items = containerAt(doc, ["rootLibrary", "ChildType", "libraryChildren", "libraries", 0, "ChildType", "libraryItems", "items"]) as LoroMovableList;
+    items.delete(0, 1);
+    doc.commit();
+    expect(refusal(() => editDocument(doc, { boxes: [], values: [], ops: edit.ops }))).toBe("documentShape");
+  });
+
+  it("fails its read-back where the list does not hold what was planned", () => {
+    const doc = libraryDoc({ Default: [itemUrl("Default/Song")], Chants: [] });
+    const edit = libraryEdit(doc, rootOf(doc), [{ from: "Default/Song", to: "Chants/Song" }]);
+    // Not made at all: the list read back is the list as it was.
+    expect(refusal(() => checkLibrary(doc, edit))).toBe("verifyFailed");
+  });
+});
+
+describe("the libraries a library list holds", () => {
+  it("are named as each library's own path spells them, an empty one included", () => {
+    const doc = libraryDoc({ Default: [itemUrl("Default/Song")], "Été": [] });
+    expect(librariesListed(rootOf(doc))).toEqual(["Default", "Été"]);
+  });
+
+  it.each([
+    ["no list", {}],
+    ["a library whose path is not straight under Libraries", { rootLibrary: { ChildType: { libraryChildren: { libraries: [{ url: { RelativeFilePath: { local: { path: "Libraries/A/B" } } } }] } } } }],
+    ["a library with no path", { rootLibrary: { ChildType: { libraryChildren: { libraries: [{}] } } } }],
+  ])("refuses %s", (_what, root) => {
+    expect(refusal(() => librariesListed(root))).toBe("documentShape");
+  });
+});

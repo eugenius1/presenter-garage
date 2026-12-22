@@ -542,6 +542,9 @@ export function treeOf(doc: LoroDoc, key = PLACEMENTS): { tree: LoroTree; node: 
   };
 }
 
+/** What a plain value holds at `keys`, read through its objects; undefined where a step is not one. */
+const valueAtKeys = (value: unknown, keys: readonly string[]): unknown => keys.reduce<unknown>((v, key) => (isObject(v) ? (v as Record<string, unknown>)[key] : undefined), value);
+
 function structureOp(doc: LoroDoc, op: StructureOp): void {
   switch (op.op) {
     case "moveNode": {
@@ -574,6 +577,21 @@ function structureOp(doc: LoroDoc, op: StructureOp): void {
       const list = map instanceof LoroMap ? track(map.get(op.key)) : undefined;
       if (!(list instanceof LoroList || list instanceof LoroMovableList)) throw new FixError("documentShape");
       const at = itemsOwning(list, op.uuid);
+      if (at.length !== 1) throw new FixError("documentShape");
+      list.delete(at[0], 1);
+      return;
+    }
+    case "deleteHolding": {
+      const map = containerAt(doc, op.path);
+      const list = map instanceof LoroMap ? track(map.get(op.key)) : undefined;
+      if (!(list instanceof LoroList || list instanceof LoroMovableList)) throw new FixError("documentShape");
+      // Each item a map holding a plain value under the first key, never a container, read on through the rest.
+      const at: number[] = [];
+      for (let p = 0; p < list.length; p++) {
+        const item = track(list.get(p));
+        const first = item instanceof LoroMap ? track(item.get(op.holding[0])) : undefined;
+        if (!isContainer(first) && valueAtKeys(first, op.holding.slice(1)) === op.value) at.push(p);
+      }
       if (at.length !== 1) throw new FixError("documentShape");
       list.delete(at[0], 1);
       return;

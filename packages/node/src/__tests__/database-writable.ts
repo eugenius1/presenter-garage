@@ -424,7 +424,12 @@ export function putLibraryData(root: string, libraries: Record<string, string[]>
     type.set("__tag", "libraryItems");
     const items = type.setContainer("libraryItems", new LoroMap()).setContainer("items", new LoroMovableList());
     for (const p of paths) items.pushContainer(new LoroMap()).set("url", libraryUrl(p));
-    library.set("url", { ...libraryUrl(name), Storage: { __tag: "absolute_string", absolute_string: `file:///Users/me/Documents/ProPresenter/Libraries/${name}` } });
+    // A library's own path has no extension, as ProPresenter 22.0.1 keeps it.
+    library.set("url", {
+      RelativeFilePath: { local: { root: 10, path: `Libraries/${name}` }, __tag: "local" },
+      Storage: { __tag: "absolute_string", absolute_string: `file:///Users/me/Documents/ProPresenter/Libraries/${name}` },
+      platform: 1,
+    });
   }
   doc.commit();
   const snapshot = doc.export({ mode: "snapshot" });
