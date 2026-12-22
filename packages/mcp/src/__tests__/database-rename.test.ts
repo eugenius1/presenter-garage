@@ -402,6 +402,16 @@ describe.skipIf(!sqlite)("moving a presentation of a ProPresenter 22 workspace t
     expect(saved.filter((f) => f.endsWith("LibraryData.loro") || f.endsWith("LibraryData.json") || f.endsWith("Song.pro.loro"))).toHaveLength(3);
   });
 
+  it("lists, for a move to choose from, every library the library list holds, an empty one included, as the list spells it", async () => {
+    relist({ Default: ["Default/Song", "Default/Other"], chants: ["Chants/Hymn"], Archive: [] });
+    const call = await server();
+    expect((await call("list_libraries")).json().libraries).toEqual([
+      { name: "Archive", path: "Libraries/Archive", presentations: 0 },
+      { name: "chants", path: "Libraries/chants", presentations: 1 },
+      { name: "Default", path: "Libraries/Default", presentations: 2 },
+    ]);
+  });
+
   it("moves into a library the list holds with nothing in it, named however cased", async () => {
     relist({ Default: ["Default/Song", "Default/Other"], Chants: ["Chants/Hymn"], Archive: [] });
     const call = await server();

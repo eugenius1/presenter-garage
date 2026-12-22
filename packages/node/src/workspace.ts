@@ -3,7 +3,7 @@ import fs, { type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { isPresentationFile } from "@presenter-garage/core/lib/folder";
 import { isInside, UserError, type FoundFile, type FoundTheme } from "./paths";
-import { documentAt, databaseAt, databaseOf, workspacesIn } from "./database";
+import { documentAt, databaseAt, databaseOf, workspacesIn, type Database } from "./database";
 
 export { isInside, UserError, type FoundFile, type FoundTheme };
 
@@ -153,8 +153,13 @@ export async function librariesIn(root: string): Promise<Library[]> {
     const database = await databaseOf(libraries);
     if (database) {
       const parts = (await database.list("Presentation", libraries)).map((file) => path.relative(libraries, file).split(path.sep));
-      for (const folder of shown(await libraryFolders(libraries))) {
-        found.push({ folder, presentations: parts.filter((p) => p.length === 2 && p[0] === path.basename(folder)).length });
+      // Every library the workspace's library list holds, an empty one included, which a move may go into, as it spells
+      // them; then any other a presentation's path names. A list that cannot be read lists only the latter. Only for the
+      // workspace's own `Libraries`: the list's libraries are there, never under a folder inside it.
+      const listed = path.join(database.root, "Libraries") === libraries ? await libraryListOf(database) : [];
+      const fromPaths = (await libraryFolders(libraries)).map((folder) => path.basename(folder)).filter((name) => !listed.some((l) => nameKey(l) === nameKey(name)));
+      for (const folder of shown([...listed, ...fromPaths].map((name) => path.join(libraries, name)))) {
+        found.push({ folder, presentations: parts.filter((p) => p.length === 2 && nameKey(p[0]) === nameKey(path.basename(folder))).length });
       }
       continue;
     }
@@ -167,6 +172,24 @@ export async function librariesIn(root: string): Promise<Library[]> {
     }
   }
   return found.sort((a, b) => a.folder.localeCompare(b.folder));
+}
+
+/** A library's name as a workspace's paths are read: however cased or composed. */
+const nameKey = (name: string) => name.normalize("NFC").toLowerCase();
+
+/**
+ * The libraries a ProPresenter 22 workspace's library list holds, by name
+ * as it spells them (`librariesForPlanning()`); none where the list is not
+ * there or cannot be read as ProPresenter 22.0.1 keeps it, which a move
+ * into one refuses on its own.
+ */
+async function libraryListOf(database: Database): Promise<string[]> {
+  // Loaded here: the library list's reader reaches this module back through the playlists.
+  const { librariesForPlanning } = await import("./database-library");
+  return librariesForPlanning(database).catch((e: unknown) => {
+    if (e instanceof UserError) return [];
+    throw e;
+  });
 }
 
 /** The libraries under a workspace's `Libraries` folder, from its database where it has one. */
