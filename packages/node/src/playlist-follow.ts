@@ -1,0 +1,152 @@
+import path from "node:path";
+import { createI18n } from "@presenter-garage/core/i18n/core";
+import { FixError } from "@presenter-garage/core/lib/fixes";
+import { applyPlaylistChanges } from "@presenter-garage/core/lib/playlist-plan";
+import type { PlaylistChange } from "@presenter-garage/core/lib/playlist-change";
+import type { AppliedFile } from "./apply";
+import type { PlannedPlaylists } from "./plans";
+import { entriesPlaying, readPresentationPlaylists } from "./playlists";
+import { hashed } from "./playlist-write";
+import { isInside } from "./workspace";
+import type { Replacement } from "./write";
+
+/**
+ * The playlist entries of a folder of `.pro` files that follow a song
+ * renamed or moved in the same plan (#176): which they are as left ticked,
+ * which the playlists hold now that do not, and the playlists as written
+ * once the presentations are, with only the entries whose song's path did
+ * change. Used by `applyPlan()` alone, which keeps the four guards.
+ */
+
+const refusals = createI18n("en").t.tools.presentations.refusals;
+
+/** Why the playlists were not written, in English words: the refusal's sentence, then the system's own, if any. */
+function playlistsWhy(playlistFile: AppliedFile): string {
+  return [playlistFile.reason && refusals[playlistFile.reason], playlistFile.detail].filter(Boolean).join(": ");
+}
+
+/** The playlist changes of a run, as ticked, each with the rename or move it follows, if any. */
+export interface PlaylistWrite {
+  replacement: Replacement;
+  changes: PlaylistChange[];
+  follows: (number | undefined)[];
+}
+
+/**
+ * The entries of the plan's playlists document that follow the songs it
+ * renames or moves: the document, and for each song, by its path, the
+ * entries following it, by uuid upper-cased, as left ticked.
+ */
+export interface Followed {
+  document: string;
+  entries: Map<string, Set<string>>;
+}
+
+/**
+ * The playlists of `follow`'s document, as it reads now, holding an entry
+ * that plays one of `files` and is not among those following it: one put
+ * there since the plan was made, say, or a song whose entries were left out
+ * with it. By song, each playlist once.
+ */
+export async function notFollowed(roots: readonly string[], follow: Followed, files: readonly string[]): Promise<Map<string, string[]>> {
+  const root = roots.find((r) => isInside(r, follow.document));
+  const read = root === undefined ? undefined : await readPresentationPlaylists(root, follow.document);
+  if (!read) throw new Error(`${follow.document} could not be read`);
+  const show = path.dirname(path.dirname(read.path));
+  const out = new Map<string, string[]>();
+  for (const file of files) {
+    const relative = path.relative(show, file).split(path.sep).join("/");
+    const following = follow.entries.get(file) ?? new Set<string>();
+    const left = entriesPlaying(read.decoded, read.playlists, relative).filter((entry) => !following.has(entry.entry.toUpperCase()));
+    if (left.length > 0) out.set(file, [...new Set(left.map((entry) => entry.path))]);
+  }
+  return out;
+}
+
+/** The entries `playlists` makes follow each song renamed or moved, as left ticked, by the song's path. */
+export function followedBy(planned: PlannedPlaylists, ticked: { changes: readonly PlaylistChange[]; follows: readonly (number | undefined)[] }, pathChangeOf: ReadonlyMap<string, number>): Followed {
+  const byNumber = new Map([...pathChangeOf].map(([p, n]) => [n, p]));
+  const entries = new Map<string, Set<string>>([...pathChangeOf.keys()].map((p) => [p, new Set<string>()]));
+  ticked.changes.forEach((change, i) => {
+    const song = ticked.follows[i] === undefined ? undefined : byNumber.get(ticked.follows[i]!);
+    if (song !== undefined && change.kind === "followSong") entries.get(song)!.add(change.entry.toUpperCase());
+  });
+  return { document: planned.path, entries };
+}
+
+/**
+ * The replacements left once every rename or move whose song's entries were
+ * to follow it, and cannot, is taken out: the playlists could not be
+ * written, so its path is not changed either, and its outcome says why,
+ * the playlists' own reason in its detail.
+ */
+export function withoutFollowed(
+  replacements: readonly Replacement[],
+  pathChangeOf: ReadonlyMap<string, number>,
+  follows: readonly (number | undefined)[],
+  files: AppliedFile[],
+  playlistFile: AppliedFile
+): Replacement[] {
+  const followed = new Set(follows.filter((n): n is number => n !== undefined));
+  const refused = new Set(replacements.filter((r) => followed.has(pathChangeOf.get(r.path) ?? -1)).map((r) => r.path));
+  const why = `Playlists/Library: ${playlistsWhy(playlistFile)}`;
+  for (const p of refused) Object.assign(files.find((file) => file.path === p)!, { reason: "playlistsUnwritten", detail: why });
+  return replacements.filter((r) => !refused.has(r.path));
+}
+
+/**
+ * The playlists as they are written once the presentations are: as
+ * planned where every song their entries follow was renamed or moved, or
+ * made again with only the entries following those that were; nothing,
+ * said in the outcome, where none was. Made through the same
+ * `applyPlaylistChanges()`, gate and read-back, as the first.
+ */
+export function playlistsAfter(
+  write: PlaylistWrite,
+  outcomes: readonly { path: string; written: boolean; renamedTo?: string }[],
+  pathChangeOf: ReadonlyMap<string, number>,
+  planned: PlannedPlaylists,
+  outcome: AppliedFile
+): Replacement | undefined {
+  const moved = new Set(outcomes.filter((o) => o.written && o.renamedTo !== undefined && pathChangeOf.has(o.path)).map((o) => pathChangeOf.get(o.path)!));
+  const keep = write.follows.map((n) => n === undefined || moved.has(n));
+  if (keep.every(Boolean)) return write.replacement;
+  const changes = write.changes.filter((_, i) => keep[i]);
+  if (changes.length === 0) {
+    delete outcome.structural;
+    Object.assign(outcome, { reason: "needsChange", detail: "no song its entries were to follow was renamed or moved, so they were left as they were" });
+    return undefined;
+  }
+  outcome.structural = changes.length;
+  try {
+    return { ...write.replacement, updated: applyPlaylistChanges(write.replacement.original, changes, planned.seen, hashed), check: write.replacement.check };
+  } catch (e) {
+    if (!(e instanceof FixError)) throw e;
+    outcome.reason = e.reason;
+    return undefined;
+  }
+}
+
+/**
+ * Said beside each song renamed or moved whose playlist entries were to
+ * follow it and were not written after all: they still name its old path,
+ * so ProPresenter opens nothing from them, and the backup of the playlists
+ * is beside the outcome.
+ */
+export function brokenEntries(
+  write: Pick<PlaylistWrite, "follows">,
+  outcomes: readonly { path: string; written: boolean; renamedTo?: string }[],
+  pathChangeOf: ReadonlyMap<string, number>,
+  playlistFile: AppliedFile,
+  files: AppliedFile[]
+): void {
+  if (playlistFile.written) return;
+  const followed = new Set(write.follows.filter((n): n is number => n !== undefined));
+  for (const o of outcomes) {
+    if (!o.written || o.renamedTo === undefined || !followed.has(pathChangeOf.get(o.path) ?? -1)) continue;
+    const file = files.find((f) => f.path === o.path)!;
+    file.detail = [file.detail, `its playlist entries could not be made to follow it (Playlists/Library: ${playlistsWhy(playlistFile)}), so they still name its old path`]
+      .filter(Boolean)
+      .join("; ");
+  }
+}

@@ -502,6 +502,7 @@ export const en = {
         inPlaylist:
           "a playlist plays it now, and ProPresenter finds a playlist's songs by their path, so it was left as it was",
         playlistsUnread: "the playlists could not be read, so whether one plays it cannot be told, and it was left as it was",
+        playlistsUnwritten: "the playlist entries that play it could not be made to follow it, so its path was not changed either",
         keptChanged: "the copy of the same song kept as it is is no longer as its set was shown, so this one was not marked; mark them again",
         propresenterRunning: "ProPresenter is running, and saves its playlists over these changes when it quits; quit it and apply again",
         locked: "another Presenter Garage write was replacing it at the same moment, so it was left as it was; plan it again once that one finishes",
@@ -710,6 +711,8 @@ export const en = {
     copyFailed: "No copy was saved: {reason}",
     asOf: "Choices as of {at}. To change them, ask Claude to open this review.",
     change: "Change {n}: {where}",
+    // An entry following a song renamed or moved, which has no tick box of its own: chosen with that change.
+    withChange: "written with change {n}",
     written: "written",
     needNewPlan: "its presentation was written since: plan it again to make it",
     addedBefore: "added before",
@@ -1041,6 +1044,10 @@ export const en = {
     // An entry already in a playlist, with its place there, from 1: two entries can have one name.
     placed: "{entry} (entry {place})",
     pointed: "Point the missing entry {entry} in {where} at the song {song}, playing {arrangement}",
+    // An entry following its song to the path a rename or move of the same plan gives it.
+    followed: "{entry} in {where} follows its song: {was} becomes {song}",
+    // Under a rename or move of a song, before the playlist entries that follow it, which are written with it.
+    followsIt: "Its playlist entries follow it, written with it:",
     asIs: "As it is: {list}",
     wouldBe: "As it would be: {list}",
     otherAsIs: "{where} as it is: {list}",
@@ -1078,6 +1085,7 @@ export const en = {
       noLocation: "where ProPresenter's own folder is could not be worked out, so a song's entry would point nowhere",
       twice: "another change in the same plan already changes that entry, or puts one before it",
       createdHere: "that playlist is made by this plan, and has no entries yet",
+      notFollowed: "that entry names its song in a way that cannot be followed to its new path: point it at the song in ProPresenter first",
     },
   },
 

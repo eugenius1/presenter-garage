@@ -175,7 +175,9 @@ export async function planFiles(
   edits: readonly RequestedEdit[],
   requested: readonly RequestedChange[] = [],
   max = MAX_PLAN_LINES,
-  radius = CONTEXT_SLIDES
+  radius = CONTEXT_SLIDES,
+  /** The playlists document whose entries a rename or move of this plan follows (`planPlaylists()`): its entries refuse none. */
+  followIn?: string
 ): Promise<PlannedFile[]> {
   if (edits.length === 0 && requested.length === 0) throw new UserError("No edits given.");
   if (edits.length + requested.length > max) {
@@ -264,8 +266,9 @@ export async function planFiles(
     n += edits.length;
   }
 
-  // Every new path's name free in its library, no two the same, no copy kept renamed, and no playlist playing a song renamed or moved.
-  await checkRenames(roots, files);
+  // Every new path's name free in its library, no two the same, no copy kept renamed, and no playlist playing a song renamed or
+  // moved but those of `followIn`, whose entries follow it.
+  await checkRenames(roots, files, followIn);
   return files;
 }
 

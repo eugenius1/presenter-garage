@@ -513,6 +513,7 @@ export const fr: Dictionary = {
         inPlaylist:
           "une liste la joue désormais, et ProPresenter retrouve les chants d’une liste par leur chemin, donc elle a été laissée telle quelle",
         playlistsUnread: "les listes n’ont pas pu être lues, on ne peut donc pas savoir si l’une la joue, et elle a été laissée telle quelle",
+        playlistsUnwritten: "les entrées des listes qui la jouent n’ont pas pu la suivre, donc son chemin n’a pas changé non plus",
         keptChanged: "la copie du même chant gardée telle quelle n’est plus comme son ensemble l’a montrée, donc celle-ci n’a pas été marquée ; marquez-les à nouveau",
         propresenterRunning: "ProPresenter est ouvert, et enregistre ses listes de lecture par-dessus ces modifications en quittant ; quittez-le et appliquez de nouveau",
         locked: "une autre écriture de Presenter Garage le remplaçait au même moment, donc il a été laissé tel quel ; planifiez-le à nouveau une fois celle-ci terminée",
@@ -728,6 +729,8 @@ export const fr: Dictionary = {
     copyFailed: "Aucune copie n'a été enregistrée : {reason}",
     asOf: "Choix au {at}. Pour les changer, demandez à Claude d'ouvrir cette revue.",
     change: "Modification {n} : {where}",
+    // Une entrée qui suit un chant renommé ou déplacé, sans case à cocher à elle : choisie avec cette modification.
+    withChange: "écrite avec la modification {n}",
     written: "écrite",
     needNewPlan: "sa présentation a été écrite depuis : planifiez-la à nouveau pour la faire",
     addedBefore: "ajoutée avant",
@@ -1032,6 +1035,10 @@ export const fr: Dictionary = {
     ownArrangement: "l'arrangement du chant lui-même",
     placed: "{entry} (entrée {place})",
     pointed: "Faire pointer l'entrée manquante {entry} de {where} vers le chant {song}, avec {arrangement}",
+    // Une entrée qui suit son chant vers le chemin que lui donne un renommage ou un déplacement du même plan.
+    followed: "{entry} dans {where} suit son chant : {was} devient {song}",
+    // Sous le renommage ou le déplacement d'un chant, avant les entrées de listes qui le suivent, écrites avec lui.
+    followsIt: "Ses entrées de listes le suivent, écrites avec lui :",
     asIs: "Telle qu'elle est : {list}",
     wouldBe: "Telle qu'elle serait : {list}",
     otherAsIs: "{where} telle qu'elle est : {list}",
@@ -1066,6 +1073,7 @@ export const fr: Dictionary = {
       noLocation: "l'emplacement du dossier de ProPresenter n'a pas pu être déterminé, donc l'entrée d'un chant ne pointerait nulle part",
       twice: "une autre modification du même plan change déjà cette entrée, ou en place une avant elle",
       createdHere: "cette liste de lecture est créée par ce plan, et n'a pas encore d'entrées",
+      notFollowed: "cette entrée nomme son chant d'une façon qui ne peut pas être suivie jusqu'à son nouveau chemin : faites-la d'abord pointer vers le chant dans ProPresenter",
     },
   },
 

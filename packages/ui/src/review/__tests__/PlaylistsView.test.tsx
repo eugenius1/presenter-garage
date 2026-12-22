@@ -110,4 +110,33 @@ describe("playlist changes on the review page", () => {
       both.unmount();
     }
   });
+
+  it("shows an entry following a song renamed with that rename's choice, locked, with no note and no tick box of its own", () => {
+    const rename = { n: 1, kind: "renamePresentation" as const, before: "Other", after: "Grace" };
+    const follow: PlaylistChangeView = {
+      n: 2,
+      kind: "followSong",
+      where: "Sunday",
+      entry: "Other",
+      place: 1,
+      songWas: { library: "Default", name: "Other" },
+      song: { library: "Default", name: "Grace" },
+      follows: 1,
+      before: ["Other"],
+      after: ["Other"],
+    };
+    const followed = (ticked: boolean) =>
+      data({ files: [{ name: "Other", changes: [rename], runs: [], stray: [1] }], playlists: { changes: [follow] }, choices: { 1: { ticked } } });
+    const page = served(followed(true));
+    expect(screen.getByText(/“Other” \(entry 1\) in “Sunday” follows its song: “Other” from library “Default” becomes “Grace” from library “Default”/)).toBeInTheDocument();
+    expect(screen.getByText(/written with change 1/)).toBeInTheDocument();
+    expect([box(2).checked, box(2).disabled]).toEqual([true, true]);
+    // Nothing to select apart from the rename, nor a note to leave on it; counted as the rename is chosen.
+    expect(screen.queryByRole("button", { name: "Select every change to the playlists" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("textbox", { hidden: true })).toHaveLength(1);
+    expect(screen.getByText(/1 change in 1 presentation\b/)).toBeInTheDocument();
+    page.unmount();
+    served(followed(false));
+    expect([box(2).checked, box(2).disabled]).toEqual([false, true]);
+  });
 });

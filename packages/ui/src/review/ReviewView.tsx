@@ -53,7 +53,8 @@ export function ReviewView(props: ReviewViewProps) {
   const r = t.review;
   const words = useChangeWords();
   const p = t.playlistChange;
-  const playlistNs = data.playlists?.changes.map(({ n }) => n) ?? [];
+  // Counted by their own tick boxes: an entry following a song renamed or moved is chosen with that change.
+  const playlistNs = data.playlists?.changes.filter(({ follows }) => follows === undefined).map(({ n }) => n) ?? [];
   const title =
     data.files.length === 1
       ? f(r.pageTitle, { name: data.files[0].name })

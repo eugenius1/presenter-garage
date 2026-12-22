@@ -5,6 +5,8 @@ import path from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ElicitRequestSchema, type ElicitRequest, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import { decodePresentation } from "@presenter-garage/core/lib/presentation";
+import { decodePlaylistsDocument } from "@presenter-garage/core/lib/playlists";
+import { encodeDocument } from "@presenter-garage/core/lib/decode";
 import { proFile, writeLibrary, writePlaylists } from "@presenter-garage/node/__tests__/songs";
 import { connect } from "./connect";
 
@@ -175,16 +177,6 @@ describe("renaming a presentation through the MCP server", () => {
     expect(twice.text).toMatch(/its name: a presentation is renamed once in a plan, to one name\. Nothing was planned/);
   });
 
-  it("refuses to rename a presentation a playlist plays, naming the playlists", async () => {
-    writePlaylists(show, { "Sunday 5 Jan": [{ path: "Libraries/Default/Other.pro", recordedAt: show }] });
-    const call = await server();
-    const refused = await call("plan_edits", rename("Other", "Something Else"));
-    expect([refused.isError, refused.text]).toEqual([true, expect.stringMatching(/a playlist plays it \(“Sunday 5 Jan”\).*Nothing was planned/)]);
-    // One no playlist plays is renamed as ever.
-    const planned = await call("plan_edits", rename("Grace copy", "Grace"));
-    expect(planned.isError, planned.text).toBe(false);
-  });
-
   it("writes nothing over a name taken after the plan was made, and leaves the old file as it was", async () => {
     const call = await server();
     const before = fs.readFileSync(at("Other"));
@@ -276,6 +268,130 @@ describe("renaming a presentation through the MCP server", () => {
   });
 });
 
+/** The workspace's playlists as they read now: each playlist's name and the paths its entries name, local and absolute. */
+function playlistPaths() {
+  const doc: any = decodePlaylistsDocument(fs.readFileSync(path.join(show, "Playlists", "Library")));
+  return Object.fromEntries(
+    doc.root_node.playlists.playlists.map((p: any) => [
+      p.name,
+      (p.items?.items ?? []).map((item: any) => [item.presentation.document_path.local?.path, decodeURI(item.presentation.document_path.absolute_string)]),
+    ])
+  );
+}
+const entryAt = (file: string) => [`Libraries/Default/${file}.pro`, `file://${path.join(songs, `${file}.pro`)}`];
+
+describe("a renamed song's playlist entries", () => {
+  beforeEach(() =>
+    writePlaylists(show, {
+      "Sunday 5 Jan": [
+        { path: "Libraries/Default/Other.pro", recordedAt: show },
+        { path: "Libraries/Default/Grace copy.pro", recordedAt: show },
+      ],
+      Later: [{ path: "Libraries/Default/Other.pro", recordedAt: show }],
+    })
+  );
+
+  it("follow it in the same plan, said under its one tick box, and are written with it", async () => {
+    const call = await server();
+    const planned = (await call("plan_edits", rename("Other", "Something Else"))).json();
+    expect(planned.playlists.changes).toEqual([
+      { n: 2, kind: "followSong", follows: 1, summary: expect.stringMatching(/^Playlist “Sunday 5 Jan”: “Other” \(entry 1\) in “Sunday 5 Jan” follows its song: “Other” from library “Default” becomes “Something Else”/) },
+      { n: 3, kind: "followSong", follows: 1, summary: expect.stringMatching(/^Playlist “Later”: “Other” \(entry 1\) in “Later” follows its song/) },
+    ]);
+    const result = (await call("apply_edits", { planId: planned.planId })).json();
+
+    // One tick box, the rename's: an entry never follows apart from its song.
+    const { properties } = form(asked[0]).requestedSchema;
+    expect(Object.keys(properties)).toEqual(["change1"]);
+    expect(properties.change1!.description).toMatch(/Its playlist entries follow it, written with it:\nPlaylist “Sunday 5 Jan”: .*follows its song.*\nPlaylist “Later”: .*follows its song/);
+
+    expect(result.files).toEqual([
+      expect.objectContaining({ path: "Libraries/Default/Other.pro", written: true, renamedTo: "Libraries/Default/Something Else.pro" }),
+      expect.objectContaining({ path: "Playlists/Library", written: true, structural: 2 }),
+    ]);
+    expect(playlistPaths()).toEqual({ "Sunday 5 Jan": [entryAt("Something Else"), entryAt("Grace copy")], Later: [entryAt("Something Else")] });
+    // Both backed up before either was written.
+    const saved = fs.readdirSync(result.backupFolder, { recursive: true }).map(String);
+    expect(saved.some((f) => f.endsWith("Other.pro"))).toBe(true);
+    expect(saved.some((f) => f.endsWith(path.join("Playlists", "Library")))).toBe(true);
+  });
+
+  it("are left as they are with the song when its tick box is left unticked", async () => {
+    reply = (request) => ({ action: "accept", content: Object.fromEntries(Object.keys(form(request).requestedSchema.properties).map((k) => [k, false])) });
+    const call = await server();
+    const before = fs.readFileSync(path.join(show, "Playlists", "Library"));
+    const { planId } = (await call("plan_edits", rename("Other", "Something Else"))).json();
+    await call("apply_edits", { planId });
+    expect(listed()).toContain("Other.pro");
+    expect(fs.readFileSync(path.join(show, "Playlists", "Library"))).toEqual(before);
+  });
+
+  it("keep the song from being renamed when an entry playing it has come since the plan, and none is written", async () => {
+    const call = await server();
+    const { planId } = (await call("plan_edits", rename("Other", "Something Else"))).json();
+    // One more entry, in a playlist added since: the plan's entries are still there, under their own uuids.
+    const doc: any = decodePlaylistsDocument(fs.readFileSync(path.join(show, "Playlists", "Library")));
+    const later = doc.root_node.playlists.playlists.find((p: any) => p.name === "Later");
+    doc.root_node.playlists.playlists.push({ ...later, uuid: { string: "AAAAAAAA-0000-4000-8000-000000000001" }, name: "Evening", items: { items: later.items.items.map((item: any) => ({ ...item, uuid: { string: "AAAAAAAA-0000-4000-8000-000000000002" } })) } });
+    fs.writeFileSync(path.join(show, "Playlists", "Library"), encodeDocument(doc));
+    const before = fs.readFileSync(path.join(show, "Playlists", "Library"));
+    const result = (await call("apply_edits", { planId })).json();
+    expect(result.files).toEqual([
+      expect.objectContaining({ path: "Libraries/Default/Other.pro", written: false, reason: "inPlaylist", detail: expect.stringMatching(/“Evening”/) }),
+      expect.objectContaining({ path: "Playlists/Library", written: false, reason: "needsChange" }),
+    ]);
+    expect(listed()).toContain("Other.pro");
+    expect(fs.readFileSync(path.join(show, "Playlists", "Library"))).toEqual(before);
+  });
+
+  it("keep the song from being renamed when the playlists cannot be written as shown", async () => {
+    const call = await server();
+    const { planId } = (await call("plan_edits", rename("Other", "Something Else"))).json();
+    // The playlist renamed in ProPresenter since: no longer as the person saw it, though its entries are the same.
+    const doc: any = decodePlaylistsDocument(fs.readFileSync(path.join(show, "Playlists", "Library")));
+    doc.root_node.playlists.playlists.find((p: any) => p.name === "Later").name = "Later on";
+    fs.writeFileSync(path.join(show, "Playlists", "Library"), encodeDocument(doc));
+    const result = (await call("apply_edits", { planId })).json();
+    expect(result.files).toEqual([
+      expect.objectContaining({ path: "Libraries/Default/Other.pro", written: false, reason: "playlistsUnwritten", detail: expect.stringMatching(/Playlists\/Library: this file changed since it was scanned/) }),
+      expect.objectContaining({ path: "Playlists/Library", written: false, reason: "stale" }),
+    ]);
+    expect(listed()).toContain("Other.pro");
+  });
+
+  it("follow only the songs whose rename was written, the playlists made again without the others", async () => {
+    const call = await server();
+    const { planId } = (
+      await call("plan_edits", {
+        files: [
+          { path: "Libraries/Default/Other.pro", renamePresentations: [{ name: "Something Else" }] },
+          { path: "Libraries/Default/Grace copy.pro", renamePresentations: [{ name: "Grace" }] },
+        ],
+      })
+    ).json();
+    // The name the second takes, taken after the plan: refused as it is written, after the backups.
+    fs.writeFileSync(at("grace"), proFile({ name: "grace", groups: [V3] }));
+    const result = (await call("apply_edits", { planId })).json();
+    expect(result.files).toEqual([
+      expect.objectContaining({ path: "Libraries/Default/Other.pro", written: true }),
+      expect.objectContaining({ path: "Libraries/Default/Grace copy.pro", written: false, reason: "nameTaken" }),
+      expect.objectContaining({ path: "Playlists/Library", written: true, structural: 2 }),
+    ]);
+    expect(playlistPaths()).toEqual({ "Sunday 5 Jan": [entryAt("Something Else"), entryAt("Grace copy")], Later: [entryAt("Something Else")] });
+  });
+
+  it("follow a name its letters are composed otherwise, each segment as the entry spells it", async () => {
+    const call = await server();
+    const { planId } = (await call("plan_edits", rename("Other", "Été")))
+      .json();
+    await call("apply_edits", { planId });
+    const [[local, absolute]] = playlistPaths().Later;
+    // A Mac keeps a file's name decomposed; an entry gives no other clue, so the new name is too.
+    expect(local).toBe("Libraries/Default/" + "Été.pro".normalize("NFD"));
+    expect(absolute).toBe(`file://${path.join(songs, "Été.pro".normalize("NFD"))}`);
+  });
+});
+
 describe("marking duplicates through the MCP server", () => {
 
   it("renames every other copy of the kept one's song, saying which is kept, and leaves songs with no copy alone", async () => {
@@ -325,9 +441,9 @@ describe("marking duplicates through the MCP server", () => {
     expect(box.description).toContain("• “Grace copy” in Default: the same in text, groups and macros (fonts and backgrounds not compared); won't be renamed: used in playlist “Sunday 5 Jan”.");
     expect(listed()).toEqual(["Amazing Grace.pro", "Grace copy.pro", "Other.pro", "zz delete - Amazing Grace 2.pro"]);
 
-    // Asked for by name, it is still refused.
-    const named = await call("plan_edits", rename("Grace copy", "Grace"));
-    expect(named.text).toMatch(/a playlist plays it \(“Sunday 5 Jan”\)/);
+    // Asked for by name, it is renamed, its entry following it in the same plan.
+    const named = (await call("plan_edits", rename("Grace copy", "Grace"))).json();
+    expect(named.playlists.changes).toEqual([expect.objectContaining({ kind: "followSong", follows: 1 })]);
   });
 
   it("leaves a copy a playlist plays from any folder above it, though that folder is no ProPresenter folder", async () => {
@@ -517,6 +633,23 @@ describe("renaming from a review page", () => {
     const again = (await call("apply_edits", { review: planned.review })).json();
     expect(again).toMatchObject({ answer: "nothingChosen" });
     expect(fs.existsSync(at("Something Else"))).toBe(true);
+  });
+
+  it("shows a rename's playlist entries following it, chosen with it, and writes both", async () => {
+    writePlaylists(show, { "Sunday 5 Jan": [{ path: "Libraries/Default/Other.pro", recordedAt: show }] });
+    const call = await server({ ask: false, reviewsDir: path.join(dir, "Reviews") });
+    const planned = (await call("plan_edits", { ...rename("Other", "Something Else"), review: path.join(dir, "out") })).json();
+    const page = JSON.parse((await request(`${planned.url}review.json`)).body);
+    expect(page.playlists.changes).toEqual([expect.objectContaining({ n: 2, kind: "followSong", follows: 1 })]);
+    // Counted as one change to choose, the rename's.
+    expect((await call("read_review", { folder: planned.review })).json().changes).toEqual({ lines: 0, structural: 1, playlists: 0 });
+
+    const result = (await call("apply_edits", { review: planned.review })).json();
+    expect(result.files).toEqual([
+      expect.objectContaining({ path: "Libraries/Default/Other.pro", written: true }),
+      expect.objectContaining({ path: "Playlists/Library", written: true }),
+    ]);
+    expect(playlistPaths()).toEqual({ "Sunday 5 Jan": [entryAt("Something Else")] });
   });
 
   it("shows a marked copy's lines to the person on the page, and never to the model reading the review", async () => {

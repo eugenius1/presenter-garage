@@ -50,8 +50,8 @@ function found(request: SetRequest | PointRequest, ctx: PlaylistResolveContext) 
   return { playlist, item };
 }
 
-
-const common = {
+/** What every entry replaced does alike, whatever it changes: its uuid and place kept, the rest of its node held to the map as read. */
+export const replaced = {
   touches: (change: EntryReplace) => [change.playlist],
   owns: (change: EntryReplace) => [change.entry],
   outside: (change: EntryReplace) => ({ node: change.entry, without: outside }),
@@ -91,7 +91,7 @@ const common = {
 };
 
 export const setArrangement: PlaylistKind<EntryReplace, SetRequest> = {
-  ...common,
+  ...replaced,
   resolve(request, ctx) {
     const { playlist, item } = found(request, ctx);
     const was = item.presentation.arrangement?.string as string | undefined;
@@ -114,7 +114,7 @@ export const setArrangement: PlaylistKind<EntryReplace, SetRequest> = {
 };
 
 export const pointEntry: PlaylistKind<EntryReplace, PointRequest> = {
-  ...common,
+  ...replaced,
   resolve(request, ctx) {
     const { playlist, item } = found(request, ctx);
     if (!ctx.missing.has(item.uuid.string.toUpperCase())) throw new PlaylistError("notMissing", request);

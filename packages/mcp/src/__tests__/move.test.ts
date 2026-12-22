@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ElicitRequestSchema, type ElicitRequest, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
+import { decodePlaylistsDocument } from "@presenter-garage/core/lib/playlists";
 import { proFile, writeLibrary, writePlaylists } from "@presenter-garage/node/__tests__/songs";
 import { connect } from "./connect";
 
@@ -360,16 +361,22 @@ describe("moving a presentation through the MCP server", () => {
     }
   );
 
-  it("refuses to move a presentation a playlist plays, naming the playlists", async () => {
+  it("moves a presentation a playlist plays, its entries following it into the other library under the same tick box", async () => {
     writePlaylists(show, { "Sunday 5 Jan": [{ path: "Libraries/Default/Third.pro", recordedAt: show }] });
     const call = await server();
-    const refused = await call("plan_edits", move("Third", "Archive"));
-    expect([refused.isError, refused.text]).toEqual([
-      true,
-      expect.stringMatching(/its library: a playlist plays it \(“Sunday 5 Jan”\).*so moving it would leave those entries naming nothing.*Nothing was planned/),
+    const planned = (await call("plan_edits", move("Third", "Archive"))).json();
+    expect(planned.playlists.changes).toEqual([
+      { n: 2, kind: "followSong", follows: 1, summary: expect.stringMatching(/follows its song: “Third” from library “Default” becomes “Third” from library “Archive”/) },
     ]);
-    const unplayed = await call("plan_edits", move("Amazing Grace", "Archive"));
-    expect(unplayed.isError, unplayed.text).toBe(false);
+    const result = (await call("apply_edits", { planId: planned.planId })).json();
+    expect(Object.keys(form(asked[0]).requestedSchema.properties)).toEqual(["change1"]);
+    expect(result.files).toEqual([
+      expect.objectContaining({ path: "Libraries/Default/Third.pro", written: true, renamedTo: "Libraries/Archive/Third.pro" }),
+      expect.objectContaining({ path: "Playlists/Library", written: true }),
+    ]);
+    const doc: any = decodePlaylistsDocument(fs.readFileSync(path.join(show, "Playlists", "Library")));
+    const { document_path } = doc.root_node.playlists.playlists[0].items.items[0].presentation;
+    expect([document_path.local.path, decodeURI(document_path.absolute_string)]).toEqual(["Libraries/Archive/Third.pro", `file://${at("Archive", "Third")}`]);
   });
 
   it("writes nothing over a name the library took after the plan was made, and leaves the old file as it was", async () => {

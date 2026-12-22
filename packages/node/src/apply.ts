@@ -10,7 +10,8 @@ import { stageDatabaseEdits, type StagedDatabaseWrite } from "./database-write";
 import { checkLockFolder, lockFile } from "./file-lock";
 import { backUpReplacements, backupFailed, errorDetail, openBackupDir, replaceBackedUp, sha256, type Replacement } from "./write";
 import { pathAfter } from "./path-change";
-import { keptStill, playedNow, playlistLibraries, quoted } from "./renames";
+import { keptStill, playedNow, playlistLibraries, quoted, samePath } from "./renames";
+import { brokenEntries, followedBy, notFollowed, playlistsAfter, withoutFollowed, type Followed, type PlaylistWrite } from "./playlist-follow";
 import { droppedDetail, playlistOutcome, playlistReplacement, songDocuments, tickedPlaylistChanges } from "./playlist-write";
 
 /**
@@ -73,16 +74,25 @@ function stopIfCancelled(signal?: AbortSignal): void {
  * it: ProPresenter 7 saves its playlists when it quits, so one can come to
  * play a song between the plan and its writing. Read again just before the
  * backups, as the files are; where the playlists cannot be read, every
- * rename is refused and the other changes go ahead.
+ * rename is refused and the other changes go ahead. An entry of `follow`'s
+ * document playing a song is no refusal where it is among those following
+ * it, so written with it (`notFollowed()`); any other is.
  */
-async function notPlayed(roots: readonly string[], replacements: Replacement[], files: AppliedFile[], shows: Map<string, Promise<boolean>>): Promise<Replacement[]> {
+async function notPlayed(
+  roots: readonly string[],
+  replacements: Replacement[],
+  files: AppliedFile[],
+  shows: Map<string, Promise<boolean>>,
+  follow?: Followed
+): Promise<Replacement[]> {
   const renamed = replacements.filter((r) => r.to !== undefined).map((r) => r.path);
   if (renamed.length === 0) return replacements;
   const refuse = (p: string, reason: "inPlaylist" | "playlistsUnread", detail: string) =>
     Object.assign(files.find((file) => file.path === p)!, { reason, detail });
-  let played: Map<string, string[]>;
+  const played = new Map<string, string[]>();
   try {
-    played = await playedNow(roots, renamed, shows);
+    for (const [p, names] of await playedNow(roots, renamed, shows, follow?.document)) played.set(p, names);
+    if (follow) for (const [p, names] of await notFollowed(roots, follow, renamed)) played.set(p, [...new Set([...(played.get(p) ?? []), ...names])]);
   } catch (e) {
     // Its paths inside the workspace, as every answer gives them.
     const message = roots.reduce((text, root) => text.split(root + path.sep).join(""), (e as Error).message);
@@ -107,7 +117,7 @@ async function lockPlaylistsOf(
   roots: readonly string[],
   replacements: Replacement[],
   files: AppliedFile[],
-  held: { release: () => Promise<void> }[],
+  held: { path: string; release: () => Promise<void> }[],
   shows: Map<string, Promise<boolean>>
 ): Promise<Replacement[]> {
   const renamed = replacements.filter((r) => r.to !== undefined).map((r) => r.path);
@@ -117,7 +127,7 @@ async function lockPlaylistsOf(
   for (const library of [...new Set([...libraries.values()].flat())].sort()) {
     try {
       const lock = await lockFile(library);
-      if ("release" in lock) held.push(lock);
+      if ("release" in lock) held.push({ path: library, release: lock.release });
       else refusals.set(library, { reason: "locked", detail: `the playlists that could play it are locked: ${lock.detail}` });
     } catch (e) {
       refusals.set(library, { reason: "writeFailed", detail: `the playlists that could play it could not be locked: ${errorDetail(e)}` });
@@ -178,7 +188,7 @@ async function applyPlanNow(
   /** The playlist document's outcome, wherever it is: said last, after the presentations'. */
   const playlistFiles = playlistFile ? [playlistFile] : [];
   // The playlists a rename or move reads, locked until every path change of the run has settled (`lockPlaylistsOf()`).
-  const playlistLocks: { release: () => Promise<void> }[] = [];
+  const playlistLocks: { path: string; release: () => Promise<void> }[] = [];
   try {
     const byDatabase = groupBy(
       plan.files.filter((file) => file.database),
@@ -257,6 +267,8 @@ async function applyPlanNow(
     }));
     // A file whose ticked edits rename or move it is written at its new path, the old one taken away once it reads back.
     const written: Replacement[] = [];
+    // Each rename or move by the number of its change, which the playlist entries following it are written with.
+    const pathChangeOf = new Map<string, number>();
     for (const { path: p, bytes } of fixed.filter((outcome) => outcome.bytes)) {
       const edits = tickedEdits(planned.get(p)!, ticked);
       // A duplicate marked only while the copy kept is as its set was shown, so a set is never left with no unmarked copy.
@@ -272,17 +284,39 @@ async function applyPlanNow(
       // were read, so one ProPresenter encoded its own way is not re-encoded by the move. The writer reads back these.
       const moveOnly = edits.length === 1 && edits[0].kind === "movePresentation";
       written.push({ path: p, original: originals.get(p)!, updated: moveOnly ? originals.get(p)! : bytes!, ...(to !== undefined && { to }), ...(kept && { keep: kept }) });
+      const n = planned.get(p)!.edits.find(({ edit }) => edit.kind === "renamePresentation" || edit.kind === "movePresentation")?.n;
+      if (to !== undefined && n !== undefined) pathChangeOf.set(p, n);
     }
-    // A folder of `.pro` files' playlists: one more file of the run, checked now and backed up with the rest.
-    if (playlists && !playlists.database && !playlistFile!.reason) {
-      const replacement = await playlistReplacement(roots, playlists, playlistChanges!.changes, playlistFile!);
-      onDiskFiles.push(playlistFile!);
-      if (replacement) written.push(replacement);
-    }
+    // A folder of `.pro` files' playlists: their entries following a song renamed or moved, by that song.
+    const inFolder = !!playlists && !playlists.database && !playlistFile!.reason;
+    const follow = inFolder ? followedBy(playlists!, playlistChanges!, pathChangeOf) : undefined;
     // One answer to which folders are ProPresenter's for the lock and the check made under it, so the playlists checked are
     // the ones locked even if a Playlists, Configuration or Themes folder appears or goes in between (`libraryPlace()`).
     const shows = new Map<string, Promise<boolean>>();
-    const replacements = await notPlayed(roots, await lockPlaylistsOf(roots, written, onDiskFiles, playlistLocks, shows), onDiskFiles, shows);
+    const presentations = await notPlayed(roots, await lockPlaylistsOf(roots, written, onDiskFiles, playlistLocks, shows), onDiskFiles, shows, follow);
+    // The playlists, one more file of the run, checked now and backed up with the rest: their changes, but an entry
+    // following a song left unwritten, and every rename or move of a song whose entries follow it left out if they cannot be.
+    let playlistWrite: PlaylistWrite | undefined;
+    let replacements = presentations;
+    if (inFolder) {
+      onDiskFiles.push(playlistFile!);
+      const going = new Set(presentations.flatMap((r) => (pathChangeOf.has(r.path) ? [pathChangeOf.get(r.path)!] : [])));
+      const keep = playlistChanges!.changes.map((_, i) => playlistChanges!.follows[i] === undefined || going.has(playlistChanges!.follows[i]!));
+      const changes = playlistChanges!.changes.filter((_, i) => keep[i]);
+      const follows = playlistChanges!.follows.filter((_, i) => keep[i]);
+      if (changes.length === 0) {
+        delete playlistFile!.structural;
+        playlistFile!.reason = "needsChange";
+        playlistFile!.detail = "every song its entries were to follow was left as it was";
+      } else {
+        playlistFile!.structural = changes.length;
+        const held = (await Promise.all(playlistLocks.map((lock) => samePath(lock.path, playlists!.path)))).some(Boolean);
+        const replacement = await playlistReplacement(roots, playlists!, changes, playlistFile!, held);
+        if (replacement) playlistWrite = { replacement, changes, follows };
+        else replacements = withoutFollowed(presentations, pathChangeOf, follows, onDiskFiles, playlistFile!);
+      }
+    }
+    if (playlistWrite) replacements = [...replacements, playlistWrite.replacement];
     const backedUp = replacements.length > 0 ? await backUpReplacements(roots, await openBackups(), replacements) : undefined;
     /** These files' outcomes from the writer's, matched by path. */
     const record = (files: AppliedFile[], outcomes: readonly { path: string }[]) => {
@@ -340,7 +374,17 @@ async function applyPlanNow(
         refuseOrRecord(e, files.filter((file) => !file.reason));
       }
     }
-    if (backedUp?.backups) record(onDiskWaiting, await replaceBackedUp(roots, replacements, backedUp.backups));
+    if (backedUp?.backups) {
+      // The presentations first, then the playlists, their entries following only the songs whose path did change.
+      const last = playlistWrite ? replacements.length - 1 : replacements.length;
+      const outcomes = await replaceBackedUp(roots, replacements.slice(0, last), backedUp.backups.slice(0, last));
+      record(onDiskWaiting, outcomes);
+      if (playlistWrite) {
+        const written = playlistsAfter(playlistWrite, outcomes, pathChangeOf, playlists!, playlistFile!);
+        if (written) record(onDiskWaiting, await replaceBackedUp(roots, [written], [backedUp.backups[last]]));
+        brokenEntries(playlistWrite, outcomes, pathChangeOf, playlistFile!, onDiskFiles);
+      }
+    }
     return { backupFolder, files: everyFile() };
   } finally {
     // However the run ended, no database is kept from ProPresenter, and no playlists from another Presenter Garage.

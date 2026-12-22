@@ -64,6 +64,13 @@ export interface Replacement {
    * against, as the playlists' songs (`playlistReplacement()`).
    */
   check?: () => Promise<Pick<WriteOutcome, "reason" | "detail"> | undefined>;
+  /**
+   * The run already holds this file's lock (`lockFile()`), as one renaming a
+   * song holds its playlists' from its check that no unfollowed entry plays
+   * it until every path change has settled, and then writes the entries
+   * that follow it: taken again, the lock would refuse its own holder.
+   */
+  lockHeld?: true;
 }
 
 /**
@@ -256,6 +263,7 @@ export async function replaceWithBackup(
 
 /** `replaceOne()` holding the file's lock: one held by another process leaves the file as it is, and the run goes on, as for a stale file. */
 async function replaceOne(roots: readonly string[], r: Replacement): Promise<Pick<WriteOutcome, "written" | "renamedTo" | "reason" | "detail">> {
+  if (r.lockHeld) return replaceLocked(roots, r);
   let lock;
   try {
     lock = await lockFile(r.path);

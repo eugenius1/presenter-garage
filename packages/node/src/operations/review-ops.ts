@@ -2,7 +2,7 @@ import { createI18n } from "@presenter-garage/core/i18n/core";
 import { isLine } from "@presenter-garage/core/lib/edit";
 import { z } from "zod";
 import { playlistsView } from "../playlist-planning";
-import { planView, type AppliedFile } from "../edits";
+import { ownPlaylistChanges, planView, type AppliedFile } from "../edits";
 import { changeNumbers, chosenNow, needNewPlan, pendingOutcome, readReview, writtenIn, type Review } from "../review";
 import { UserError } from "../workspace";
 import { defineOperation, readIn, writeWhole } from "./operation";
@@ -43,7 +43,7 @@ export function reviewSummary(review: Review) {
   return {
     review: review.folder,
     presentations: review.plan.files.length,
-    changes: { lines, structural, ...(review.plan.playlists && { playlists: review.plan.playlists.changes.length }) },
+    changes: { lines, structural, ...(review.plan.playlists && { playlists: ownPlaylistChanges(review.plan.playlists).length }) },
     chosen: chosenNow(review).size,
     written: writtenIn(review).size,
     /** Whether the page has ever shown it to the person; nothing is applied until it has. */

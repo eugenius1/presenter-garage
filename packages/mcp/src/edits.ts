@@ -40,6 +40,13 @@ export function confirmationRequest(plan: Plan, made: KeptIn) {
   const used = new Set<Mark>();
   let shownAny = false;
   const properties: Record<string, { type: "boolean"; title: string; description: string; default: boolean }> = {};
+  const said = playlistWords(lang);
+  // The playlist entries following a song renamed or moved, said under that change's own tick box: chosen with it, never apart.
+  const following = new Map<number, string[]>();
+  for (const { view, follows } of plan.playlists?.changes ?? []) {
+    if (follows === undefined) continue;
+    following.set(follows, [...(following.get(follows) ?? []), `${said.where(view)}: ${said.said(view).summary}`]);
+  }
   for (const file of plan.files) {
     const changes = shownChanges(file);
     const shown = showChanges(changes, file.context ?? [], radius);
@@ -48,12 +55,14 @@ export function confirmationRequest(plan: Plan, made: KeptIn) {
     // Lines first, then structural changes, as the person has always been asked them.
     for (const { n, edit } of [...file.edits.filter(({ edit }) => isLine(edit)), ...file.edits.filter(({ edit }) => !isLine(edit))]) {
       const { title, description } = text.get(n)!;
-      properties[`${isLine(edit) ? "line" : "change"}${n}`] = { type: "boolean", title, description, default: true };
+      const entries = following.get(n);
+      const full = entries ? [description, said.followsIt, ...entries].filter(Boolean).join("\n") : description;
+      properties[`${isLine(edit) ? "line" : "change"}${n}`] = { type: "boolean", title, description: full, default: true };
     }
   }
   // The playlists' changes after the presentations', each said as every surface says it.
-  const said = playlistWords(lang);
-  for (const { n, view } of plan.playlists?.changes ?? []) {
+  for (const { n, view, follows } of plan.playlists?.changes ?? []) {
+    if (follows !== undefined) continue;
     const { summary, details } = said.said(view);
     properties[`playlist${n}`] = { type: "boolean", title: `${said.where(view)}: ${summary}`, description: (details ?? []).join("\n"), default: true };
   }

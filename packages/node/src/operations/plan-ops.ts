@@ -31,7 +31,8 @@ import { APPLY_STYLE, APPLY_STYLES_SAID } from "./styles";
 import { bySlide, groupsNamed, inFiles, RENAME_GROUPS_NAMED, SLIDES } from "./plan-requests";
 import { inRoot } from "./lean";
 import { duplicatesMarked, MARK_DUPLICATES, withExceptions } from "./mark-duplicates";
-import { askedCount, planPlaylists, playlistsView, type PlaylistAsks } from "../playlist-planning";
+import { askedCount, pathsChanged, planPlaylists, playlistsView, type PlaylistAsks } from "../playlist-planning";
+import { readPresentationPlaylists } from "../playlists";
 import { nextNumber, type PlannedPlaylists } from "../plans";
 
 /**
@@ -327,15 +328,20 @@ export const planEdits = defineOperation({
       ...(marked && { markedDuplicates: marked.report }),
     };
     // A song renamed or moved while a playlist is changed would leave an entry naming its old path (docs/adr/0006-playlist-edits.md).
-    if (askedCount(asks) > 0 && structural.some((r) => r.kind === "renamePresentation" || r.kind === "movePresentation")) {
+    const pathChanges = structural.some((r) => r.kind === "renamePresentation" || r.kind === "movePresentation");
+    if (askedCount(asks) > 0 && pathChanges) {
       throw new UserError("Playlists cannot be changed in a plan that renames or moves a presentation: plan them apart. Nothing was planned.");
     }
+    // The workspace's playlists, whose entries playing a song renamed or moved follow it to its new path.
+    const followIn = pathChanges ? (await readPresentationPlaylists(open.root))?.path : undefined;
     // The team's rules whose exceptions name a renamed or moved song, which the person is told of.
     const requested = await withExceptions(ctx, open.root, structural);
     const limit = review !== undefined ? MAX_REVIEW_LINES : MAX_PLAN_LINES;
     // Playlists alone plan no presentation: `planFiles()` refuses an empty plan.
-    const planned = edits.length + requested.length > 0 ? await planFiles([open.root], edits, requested, limit, radius) : [];
-    const playlists = askedCount(asks) > 0 ? await planPlaylists([open.root], open.root, asks!, nextNumber(planned)) : undefined;
+    const planned = edits.length + requested.length > 0 ? await planFiles([open.root], edits, requested, limit, radius, followIn) : [];
+    const follows = followIn !== undefined ? pathsChanged(planned) : [];
+    const playlists =
+      askedCount(asks) > 0 || follows.length > 0 ? await planPlaylists([open.root], open.root, asks ?? {}, nextNumber(planned), follows) : undefined;
     const total = planned.reduce((sum, f) => sum + f.edits.length, 0) + (playlists?.changes.length ?? 0);
     if (total > limit) throw new UserError(`${total} changes is more than a plan may hold (${limit}). Nothing was planned.`);
     if (review !== undefined) {

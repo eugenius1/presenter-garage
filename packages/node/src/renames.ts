@@ -110,10 +110,12 @@ const changing = (edits: readonly Edit[]) => (edits.some((edit) => edit.kind ===
  * Refuses a plan that would rename or move a presentation to a name the
  * folder it would be in holds now (as a disk ignoring case and composition
  * reads it), give two of them one path, or rename or move one a playlist
- * plays, naming the playlists (`playedNow()`). The playlists are read only
- * for a plan changing a path.
+ * plays, naming the playlists (`playedNow()`), but for a playlist of
+ * `followIn`, the playlists document whose entries the plan makes follow
+ * the song (`planPlaylists()`). The playlists are read only for a plan
+ * changing a path.
  */
-export async function checkRenames(roots: readonly string[], files: readonly PlannedFile[]): Promise<void> {
+export async function checkRenames(roots: readonly string[], files: readonly PlannedFile[], followIn?: string): Promise<void> {
   const renamed = files.flatMap((file) => {
     const edits = file.edits.map(({ edit }) => edit);
     const to = pathAfter(file.path, edits);
@@ -151,7 +153,7 @@ export async function checkRenames(roots: readonly string[], files: readonly Pla
 
   let playing;
   try {
-    playing = await playedNow(roots, renamed.map(({ file }) => file));
+    playing = await playedNow(roots, renamed.map(({ file }) => file), undefined, followIn);
   } catch (e) {
     throw new UserError(
       `${renamed[0].file}, ${renamed[0].site}: the playlists could not be read (${(e as Error).message}), so whether one plays it cannot be told. Nothing was planned.`
@@ -162,7 +164,10 @@ export async function checkRenames(roots: readonly string[], files: readonly Pla
     if (!names) continue;
     throw new UserError(
       `${file}, ${site}: ${names.length === 1 ? "a playlist plays" : "playlists play"} it (${quoted(names)}), and ProPresenter finds a playlist's ` +
-        `songs by their path, so ${doing} it would leave those entries naming nothing; its path is not changed while a playlist plays it. Nothing was planned.`
+        `songs by their path, so ${doing} it would leave those entries naming nothing. ` +
+        (followIn === undefined
+          ? "Its path is not changed while a playlist plays it. Nothing was planned."
+          : `Only the entries of ${followIn} follow a song renamed or moved, and these are in another playlists file. Nothing was planned.`)
     );
   }
 }
@@ -289,9 +294,15 @@ export async function playlistLibraries(roots: readonly string[], files: readonl
  * (`showsToRead()`), its path taken from each, each song matched alone, so
  * an entry any of them could be counts for every one. Throws where a ProPresenter
  * folder above it is outside the root, or playlists cannot be looked at or
- * read.
+ * read. The document at `except`, whose entries follow the songs, is not
+ * read here.
  */
-export async function playlistUsesByShow(root: string, files: readonly string[], seen = new Map<string, Promise<boolean>>()): Promise<Map<string, PlaylistUse[]>> {
+export async function playlistUsesByShow(
+  root: string,
+  files: readonly string[],
+  seen = new Map<string, Promise<boolean>>(),
+  except?: string
+): Promise<Map<string, PlaylistUse[]>> {
   const shows = new Map<string, { file: string; relative: string }[]>();
   const add = (show: string, file: string, relative: string) => {
     let songs = shows.get(show);
@@ -302,7 +313,7 @@ export async function playlistUsesByShow(root: string, files: readonly string[],
   const uses = new Map<string, PlaylistUse[]>();
   for (const [show, songs] of shows) {
     const at = await showFileIn(show, "Playlists", "Library");
-    if (at === undefined) continue;
+    if (at === undefined || (except !== undefined && (await samePath(at, except)))) continue;
     // Given its file, the reader reads it or throws.
     const { playlists } = (await readPresentationPlaylists(root, at))!;
     for (const { file, relative } of songs) {
@@ -333,6 +344,12 @@ export async function keptStill(edits: readonly Edit[]): Promise<string | undefi
   return undefined;
 }
 
+/** Whether two paths name one file: compared real where both resolve, else as given, resolved. */
+export async function samePath(a: string, b: string): Promise<boolean> {
+  const real = (p: string) => fs.realpath(p).catch(() => path.resolve(p));
+  return (await real(a)) === (await real(b));
+}
+
 /** Playlist names as said: each quoted, joined with commas. */
 export const quoted = (names: readonly string[]) => names.map((name) => `“${name}”`).join(", ");
 
@@ -343,14 +360,19 @@ export const quoted = (names: readonly string[]) => names.map((name) => `“${na
  * Asked when a rename is planned and again just before it is written
  * (`applyPlan()`), since ProPresenter 7 saves its playlists when it quits.
  * Throws where a workspace's playlists cannot be read. `seen` as
- * `playlistLibraries()` takes it.
+ * `playlistLibraries()` takes it; `except` as `playlistUsesByShow()` does.
  */
-export async function playedNow(roots: readonly string[], files: readonly string[], seen = new Map<string, Promise<boolean>>()): Promise<Map<string, string[]>> {
+export async function playedNow(
+  roots: readonly string[],
+  files: readonly string[],
+  seen = new Map<string, Promise<boolean>>(),
+  except?: string
+): Promise<Map<string, string[]>> {
   const played = new Map<string, string[]>();
   for (const root of roots) {
     const inRoot = files.filter((file) => isInside(root, file));
     if (inRoot.length === 0) continue;
-    const uses = await playlistUsesByShow(root, inRoot, seen);
+    const uses = await playlistUsesByShow(root, inRoot, seen, except);
     for (const file of inRoot) {
       const playing = uses.get(file);
       if (playing?.length) played.set(file, [...new Set(playing.map((use) => use.playlist))]);

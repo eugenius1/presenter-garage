@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { followedPath } from "../playlist-kinds/follow-song";
+
+/**
+ * A playlist entry's path following its song renamed or moved (#176): only
+ * the segments the change makes differ, each in the spelling the entry
+ * already uses, and nothing where the entry does not name the song by
+ * that path.
+ */
+
+const mac = (local: string, absolute: string) => ({ platform: "PLATFORM_MACOS", local: { root: "ROOT_SHOW", path: local }, absolute_string: absolute });
+const windows = (local: string, absolute: string) => ({ platform: "PLATFORM_WIN32", local: { root: "ROOT_SHOW", path: local }, absolute_string: absolute });
+
+describe("followedPath", () => {
+  it("changes only the name on a Mac, escaping it as ProPresenter does, and keeps every other field", () => {
+    const url = { ...mac("Libraries/Default/Other.pro", "file:///Users/me/Documents/ProPresenter/Libraries/Default/Other.pro"), extra: 1 };
+    expect(followedPath(url, "Libraries/Default/Other.pro", "Libraries/Default/Ask? #1 100%.pro")).toEqual({
+      ...url,
+      local: { root: "ROOT_SHOW", path: "Libraries/Default/Ask? #1 100%.pro" },
+      absolute_string: "file:///Users/me/Documents/ProPresenter/Libraries/Default/Ask%3F%20%231%20100%25.pro",
+    });
+  });
+
+  it("changes the library of a move, and leaves the rest of an absolute path recorded on another computer as it is", () => {
+    const url = mac("Libraries/Default/Other.pro", "file:///Volumes/Old%20Disk/ProPresenter/Libraries/Default/Other.pro");
+    expect(followedPath(url, "Libraries/Default/Other.pro", "Libraries/Archive/Other.pro")).toMatchObject({
+      local: { path: "Libraries/Archive/Other.pro" },
+      absolute_string: "file:///Volumes/Old%20Disk/ProPresenter/Libraries/Archive/Other.pro",
+    });
+  });
+
+  it("matches a segment however it is cased or composed, and writes the new one in the form the old one shows", () => {
+    const nfc = "Chants/Église.pro".normalize("NFC");
+    const nfd = "Chants/Église.pro".normalize("NFD");
+    // The entry decomposed, the song asked for composed: found, and the new name decomposed as the entry is.
+    const decomposed = followedPath(mac(`Libraries/${nfd}`, `file:///P/Libraries/${encodeURI(nfd)}`), `Libraries/${nfc}`, "Libraries/Chants/Été.pro");
+    expect(decomposed.local.path).toBe("Libraries/Chants/" + "Été.pro".normalize("NFD"));
+    expect(decodeURI(decomposed.absolute_string)).toBe("file:///P/Libraries/Chants/" + "Été.pro".normalize("NFD"));
+    // Composed in the entry: composed in what follows, though a Mac would otherwise decompose.
+    const composed = followedPath(mac(`libraries/${nfc.toLowerCase()}`, ""), `Libraries/${nfc}`, "Libraries/Chants/Été.pro");
+    expect(composed.local.path).toBe("libraries/chants/" + "Été.pro".normalize("NFC"));
+    expect(composed.absolute_string).toBe("");
+  });
+
+  it("follows a Windows entry by its backslashes, and a backslash in a Mac name is part of the name", () => {
+    const url = windows("Libraries\\Default\\Other.pro", "C:\\Users\\me\\Documents\\ProPresenter\\Libraries\\Default\\Other.pro");
+    expect(followedPath(url, "Libraries/Default/Other.pro", "Libraries/Default/Grace.pro")).toMatchObject({
+      local: { path: "Libraries\\Default\\Grace.pro" },
+      absolute_string: "C:\\Users\\me\\Documents\\ProPresenter\\Libraries\\Default\\Grace.pro",
+    });
+    // On a Mac, `a\b.pro` is one name, not two segments.
+    expect(followedPath(mac("Libraries/Default/a\\b.pro", ""), "Libraries/Default/a\\b.pro", "Libraries/Default/c.pro")).toMatchObject({ local: { path: "Libraries/Default/c.pro" } });
+  });
+
+  it("follows nothing where a part the entry holds does not end in the song's path", () => {
+    // The relative path names another song, though the absolute one matches.
+    expect(followedPath(mac("Libraries/Default/Else.pro", "file:///P/Libraries/Default/Other.pro"), "Libraries/Default/Other.pro", "Libraries/Default/Grace.pro")).toBeUndefined();
+    // A path shorter than the song's, one with no path at all, a URL that does not decode, and a change of depth.
+    expect(followedPath(mac("Other.pro", ""), "Libraries/Default/Other.pro", "Libraries/Default/Grace.pro")).toBeUndefined();
+    expect(followedPath({ platform: "PLATFORM_MACOS" }, "Libraries/Default/Other.pro", "Libraries/Default/Grace.pro")).toBeUndefined();
+    expect(followedPath(mac("", "file:///P/Libraries/Default/%E0%A4%A.pro"), "Libraries/Default/Other.pro", "Libraries/Default/Grace.pro")).toBeUndefined();
+    expect(followedPath(mac("Libraries/Default/Other.pro", ""), "Libraries/Default/Other.pro", "Libraries/Other.pro")).toBeUndefined();
+  });
+});

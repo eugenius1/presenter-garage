@@ -32,6 +32,8 @@ export type FileRefusal =
   | "inPlaylist"
   /** To be renamed or moved, and the playlists could not be read just before writing, so whether one plays it cannot be told. */
   | "playlistsUnread"
+  /** To be renamed or moved, with the playlist entries that play it following it, and the playlists could not be written: `detail` says why. */
+  | "playlistsUnwritten"
   /** A duplicate to be marked whose copy kept has changed, gone or been renamed since its set was shown: `detail` says which. */
   | "keptChanged"
   /** Another Presenter Garage process was replacing the same file at that moment (two reviews applied at once): left as it is, `detail` naming that process. */

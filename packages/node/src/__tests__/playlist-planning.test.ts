@@ -87,7 +87,7 @@ describe("playlist changes planned from plan_edits", () => {
       { n: 1, kind: "createPlaylist", summary: expect.stringContaining("Evening") },
       { n: 2, kind: "addEntry", summary: expect.stringContaining("Welcome"), needs: [1] },
     ]);
-    expect(tickedPlaylistChanges(playlists, new Set([2]))).toEqual({ changes: [], dropped: [2], why: ["change 2 not written: it needs change 1, left unticked"] });
+    expect(tickedPlaylistChanges(playlists, new Set([2]))).toEqual({ changes: [], follows: [], dropped: [2], why: ["change 2 not written: it needs change 1, left unticked"] });
 
     // A note the person left on one, said back with the document it is in.
     const review = { root: path.dirname(path.dirname(playlists.path)), plan: newPlan([], undefined, Date.now(), playlists), choices: { changes: { 2: { ticked: false, note: "later" } } } } as unknown as Review;
