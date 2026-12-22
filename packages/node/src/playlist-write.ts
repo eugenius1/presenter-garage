@@ -29,25 +29,32 @@ export const hashed = (text: string) => sha256(new TextEncoder().encode(text));
 /**
  * The ticked changes, in plan order, and the numbers of those left out
  * because a change they need was left unticked, or was left out itself: a
- * change only ever needs one before it.
+ * change only ever needs one before it. An entry following a song renamed
+ * or moved is chosen when the change it follows is, and is said in
+ * `follows`, by that change's number, beside it.
  */
-export function tickedPlaylistChanges(planned: PlannedPlaylists, ticked: ReadonlySet<number>): { changes: PlaylistChange[]; dropped: number[]; why: string[] } {
+export function tickedPlaylistChanges(
+  planned: PlannedPlaylists,
+  ticked: ReadonlySet<number>
+): { changes: PlaylistChange[]; follows: (number | undefined)[]; dropped: number[]; why: string[] } {
   const kept = new Set<number>();
   const changes: PlaylistChange[] = [];
+  const follows: (number | undefined)[] = [];
   const dropped: number[] = [];
   const why: string[] = [];
-  for (const { n, change, needs } of planned.changes) {
-    if (!ticked.has(n)) continue;
+  for (const { n, change, needs, follows: with_ } of planned.changes) {
+    if (!ticked.has(with_ ?? n)) continue;
     const missing = (needs ?? []).filter((m) => !kept.has(m));
     if (missing.length === 0) {
       kept.add(n);
       changes.push(change);
+      follows.push(with_);
       continue;
     }
     dropped.push(n);
     why.push(`change ${n} not written: it needs ${missing.map((m) => `change ${m}, ${ticked.has(m) ? "left out" : "left unticked"}`).join(", and ")}`);
   }
-  return { changes, dropped, why };
+  return { changes, follows, dropped, why };
 }
 
 /** Every song the changes play: where it is, the arrangement the entry plays, by uuid, and the song's own uuid as planned. */
@@ -180,7 +187,8 @@ export async function playlistReplacement(
   roots: readonly string[],
   planned: PlannedPlaylists,
   changes: readonly PlaylistChange[],
-  outcome: AppliedFile
+  outcome: AppliedFile,
+  lockHeld = false
 ): Promise<Replacement | undefined> {
   let running: boolean;
   try {
@@ -214,6 +222,9 @@ export async function playlistReplacement(
       // Inside the playlists' lock, after its last check and just before the rename: a rename or move another
       // Presenter Garage made since the check above, holding that same lock, is seen here (`lockFile()`).
       check: () => songsChanged(roots, planned, changes),
+      // A song's path may already have changed by now: playlists lost to a power cut would leave its entries on its old one.
+      flushSaid: true,
+      ...(lockHeld && { lockHeld }),
     };
   } catch (e) {
     if (!(e instanceof FixError)) throw e;

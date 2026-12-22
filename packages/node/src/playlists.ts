@@ -213,7 +213,7 @@ export interface PlaylistUse {
 }
 
 /** One spelling for a path however it was composed, cased or separated. */
-const pathKey = (p: string) => p.normalize("NFC").toLowerCase().replaceAll("\\", "/");
+export const pathKey = (p: string) => p.normalize("NFC").toLowerCase().replaceAll("\\", "/");
 
 /**
  * Which playlists play each song, keyed by the song's path inside the
@@ -226,21 +226,11 @@ const pathKey = (p: string) => p.normalize("NFC").toLowerCase().replaceAll("\\",
  * song's path ends it plays something outside the workspace, and is left out.
  */
 export function playlistUses(playlists: readonly Playlist[], files: readonly string[]): Map<string, PlaylistUse[]> {
-  // As written first; then however it is cased or composed, but only where
-  // that names one song, so two paths a case-sensitive disk keeps apart never
-  // take each other's entries.
-  const exactKey = (p: string) => p.normalize("NFC").replaceAll("\\", "/");
-  const exact = new Map(files.map((file) => [exactKey(file), file]));
-  const loose = new Map<string, string | null>();
-  for (const file of files) loose.set(pathKey(file), loose.has(pathKey(file)) ? null : file);
-  const lookup = (tail: string) => exact.get(exactKey(tail)) ?? loose.get(pathKey(tail)) ?? undefined;
+  const songOf = entryMatcher(files);
   const uses = new Map<string, PlaylistUse[]>();
   for (const playlist of playlists) {
     for (const entry of playlist.items) {
-      if (entry.kind !== "presentation" || !entry.file || entry.missing) continue;
-      const segments = entry.file.replaceAll("\\", "/").split("/").filter(Boolean);
-      let file: string | undefined;
-      for (let i = 0; i < segments.length && !file; i++) file = lookup(segments.slice(i).join("/"));
+      const file = songOf(entry);
       if (!file) continue;
       const list = uses.get(file) ?? [];
       let use = list.find((u) => u.playlist === playlist.path);
@@ -251,4 +241,102 @@ export function playlistUses(playlists: readonly Playlist[], files: readonly str
     }
   }
   return uses;
+}
+
+/** The song of `files` an entry plays, the tail of its path naming it, and whether that tail is spelled as the song's path is. */
+interface EntryMatch {
+  file: string;
+  tail: string;
+  exact: boolean;
+}
+
+/**
+ * The song of `files` an entry plays, by the longest tail of its path that
+ * is a song's (`playlistUses()`), or undefined: spelled exactly as written
+ * first, then however it is cased or composed, but only where that names
+ * one song, so two paths a disk keeps apart, by case or by composition,
+ * never take each other's entries. A missing entry plays none.
+ */
+function entryMatch(files: readonly string[], missing = false): (entry: PlaylistEntry) => EntryMatch | undefined {
+  // Spelled as written, but for the separator: NFC and NFD can be two files where a disk keeps them apart.
+  const exactKey = (p: string) => p.replaceAll("\\", "/");
+  const exact = new Map(files.map((file) => [exactKey(file), file]));
+  const loose = new Map<string, string | null>();
+  for (const file of files) loose.set(pathKey(file), loose.has(pathKey(file)) ? null : file);
+  return (entry) => {
+    if (entry.kind !== "presentation" || !entry.file || (entry.missing && !missing)) return undefined;
+    const segments = entry.file.replaceAll("\\", "/").split("/").filter(Boolean);
+    for (let i = 0; i < segments.length; i++) {
+      const tail = segments.slice(i).join("/");
+      const named = exact.get(tail);
+      if (named) return { file: named, tail, exact: true };
+      const alike = loose.get(pathKey(tail));
+      if (alike) return { file: alike, tail, exact: false };
+    }
+    return undefined;
+  };
+}
+
+/** The song of `files` an entry plays, as `entryMatch()` finds it. */
+export function entryMatcher(files: readonly string[]): (entry: PlaylistEntry) => string | undefined {
+  const match = entryMatch(files);
+  return (entry) => match(entry)?.file;
+}
+
+/** An entry playing a song: its playlist, by uuid and path, its place there as read, from 0, its own uuid and its name. */
+export interface EntryPlaying {
+  playlist: string;
+  path: string;
+  at: number;
+  entry: string;
+  name: string;
+}
+
+/**
+ * Every entry of a decoded playlists document playing the song at
+ * `relative`, its path from ProPresenter's folder, matched alone as
+ * `playlistUses()` matches one, with the path its entry names (`file`) and
+ * the tail of it that names the song where that tail is spelled otherwise
+ * (`loose`); `playlists` is the document read
+ * (`readPresentationPlaylists()`), in `playlistNodes()`' order: as a
+ * ProPresenter 22 workspace's playlists are matched. A folder of `.pro`
+ * files' are classed by `entryRule()` instead. With `missing`, an entry
+ * naming a song the workspace does not hold counts too: one naming where a
+ * rename takes a song, which it would come to play.
+ */
+export function entriesPlaying(decoded: RawDoc, playlists: readonly Playlist[], relative: string, missing = false): (EntryPlaying & { file: string; loose?: string })[] {
+  const match = entryMatch([relative], missing);
+  const out: (EntryPlaying & { file: string; loose?: string })[] = [];
+  playlistNodes(decoded).forEach(({ node }, i) => {
+    const playlist = playlists[i];
+    rawItems(node).forEach((item: any, at: number) => {
+      const entry = playlist?.items[at];
+      const found = entry && match(entry);
+      if (!found) return;
+      out.push({
+        playlist: String(node.uuid?.string ?? ""),
+        path: playlist.path,
+        at,
+        entry: String(item.uuid?.string ?? ""),
+        name: String(item.name ?? ""),
+        file: entry.file!,
+        ...(!found.exact && { loose: found.tail }),
+      });
+    });
+  });
+  return out;
+}
+
+/** Every playlist of a decoded tree, in `playlistTree()`'s order and by its path, with its node. */
+export function playlistNodes(doc: RawDoc): { path: string; node: any }[] {
+  const out: { path: string; node: any }[] = [];
+  const walk = (node: any, trail: string[]) => {
+    for (const child of rawChildren(node)) {
+      const at = [...trail, child.name ?? ""];
+      if (rawChildren(child).length === 0 || rawItems(child).length > 0) out.push({ path: at.join(" / "), node: child });
+      walk(child, at);
+    }
+  };
+  walk((doc as any).root_node, []);
+  return out;
 }

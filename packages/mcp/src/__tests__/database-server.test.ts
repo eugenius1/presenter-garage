@@ -381,17 +381,18 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
     expect(asked.length).toBe(before);
   });
 
-  it("refuses before anybody is asked to mark the copies of a presentation, having read the workspace's playlists for them", async () => {
+  it("refuses before anybody is asked to mark the copies of a presentation where the workspace's library list does not list them", async () => {
     const before = asked.length;
     const refused = await edit("plan_edits", { markDuplicates: { keep: ["Libraries/Default/Song.pro"], prefix: "zz " } });
-    expect([refused.isError, refused.text]).toEqual([true, expect.stringMatching(/its name: .*ProPresenter 22.*Nothing was planned/)]);
+    expect([refused.isError, refused.text]).toEqual([true, expect.stringMatching(/library list does not hold it exactly once.*Nothing was planned/)]);
     expect(asked.length).toBe(before);
   });
 
-  it("refuses before anybody is asked to rename a presentation, which a database holds no file of", async () => {
+  it("refuses before anybody is asked to rename a presentation the workspace's library list does not list", async () => {
+    // This workspace has no library list at all: database-rename.test.ts renames in one that has.
     const before = asked.length;
     const refused = await edit("plan_edits", { files: [{ path: "Libraries/Default/Song.pro", renamePresentations: [{ name: "Renamed" }] }] });
-    expect([refused.isError, refused.text]).toEqual([true, expect.stringMatching(/its name: .*ProPresenter 22.*Nothing was planned/)]);
+    expect([refused.isError, refused.text]).toEqual([true, expect.stringMatching(/Default\/Song: the workspace's library list does not hold it exactly once.*Nothing was planned/)]);
     expect(asked.length).toBe(before);
   });
 

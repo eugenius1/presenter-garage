@@ -211,7 +211,11 @@ document, `imprint.cloud` and the search index to ProPresenter.
 
 Not yet seen: how another computer of a Cloud workspace learns of a rename,
 since `core_path` is a column and not part of any synced document, and a
-local (not Cloud) workspace's rename, which was not tried.
+local (not Cloud) workspace's rename, which was not tried. Presenter Garage
+renames a presentation of a local workspace in these three places, and
+refuses a Cloud workspace's rename and any move
+([propresenter-22-writing.md](propresenter-22-writing.md), *A presentation
+renamed*).
 
 ### The helpers
 

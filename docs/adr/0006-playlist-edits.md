@@ -44,8 +44,8 @@ locked, and so only while it is closed, as for presentations.
   presentations' changes, one tick box each, each said by
   `playlistWords()` with its playlist as it is and as it would be
   (`viewPlaylistChanges()`). A plan may hold both; never a playlist change
-  with a presentation renamed or moved (#176 and #177 will update the
-  entries a rename or move leaves behind).
+  asked for beside a presentation renamed or moved, whose own entries
+  follow it in the same plan instead (`followSong`, ADR 0005).
 - **Named by what the person read.** A playlist by its uuid from
   `read_playlists`, or its ` / ` path, refused where the path is two
   playlists'; an entry by its place and the name it had there, refused when

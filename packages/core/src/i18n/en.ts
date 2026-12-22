@@ -464,6 +464,7 @@ export const en = {
           "This workspace's format is not one the app has been checked against, so nothing was written. Make the change in ProPresenter itself.",
         failed: "Nothing was written: {detail}",
       },
+      entriesBroken: "its playlist entries could not be made to follow it, so they still name its old path; the playlists' backup is with this run's",
       refusals: {
         lossy:
           "this file uses something the schema does not cover, so saving it could lose data",
@@ -493,7 +494,8 @@ export const en = {
         restyleAlone:
           "a slide given a style's look is restyled on its own, with no other change to the same presentation, so nothing was written",
         renameAlone: "a presentation is renamed on its own, with no other change to it, so nothing was written",
-        renameInDatabase: "a presentation of a ProPresenter 22 workspace cannot be renamed here yet; rename it in ProPresenter",
+        renameInCloud:
+          "a presentation of a ProPresenter 22 Cloud workspace cannot be renamed here yet, since how its other computers learn of a new name has not been seen; rename it in ProPresenter",
         moveAlone: "a presentation is moved on its own, with no other change to it, so nothing was written",
         moveInDatabase: "a presentation of a ProPresenter 22 workspace cannot be moved to another library here yet; move it in ProPresenter",
         nameTaken: "a presentation of that name is already in the library it would be in, so it was left as it was",
@@ -502,10 +504,16 @@ export const en = {
         inPlaylist:
           "a playlist plays it now, and ProPresenter finds a playlist's songs by their path, so it was left as it was",
         playlistsUnread: "the playlists could not be read, so whether one plays it cannot be told, and it was left as it was",
+        playlistsUnwritten: "the playlist entries that play it could not be made to follow it, so its path was not changed either",
+        noneFollowed: "no song its entries were to follow was renamed or moved, so they were left as they were",
+        followsAstray: "an entry once followed would not have opened its song at its new path, so the playlists were left as they were",
+        libraryUnwritten: "the workspace's library list could not take its new name with it, so it was left as it was",
+        playlistsAway: "a playlist library of the workspace is not on this computer, so whether one plays it cannot be told, and it was left as it was",
         keptChanged: "the copy of the same song kept as it is is no longer as its set was shown, so this one was not marked; mark them again",
         propresenterRunning: "ProPresenter is running, and saves its playlists over these changes when it quits; quit it and apply again",
         locked: "another Presenter Garage write was replacing it at the same moment, so it was left as it was; plan it again once that one finishes",
-        notFlushed: "its folder could not be flushed to disk, so a power cut just now could leave it under both names, or neither; the backup holds it",
+        notFlushed:
+          "its folder could not be flushed to disk, so a power cut just now could undo the change, or leave a renamed or moved file under both names, or neither; the backup holds it",
       },
       // Why a box's formatting cannot be moved with its text, said after `refusals.attributeRanges`.
       rangeRefusals: {
@@ -568,6 +576,8 @@ export const en = {
         badFileName:
           "that cannot be a file's name on both macOS and Windows: it needs some text, none of / \\ : < > \" | ? * or a control character, no space at either end, no dot at its start or end, no .pro of its own (the extension is kept), no name Windows keeps for a device (CON, NUL, COM1...), and at most 255 bytes with its extension",
         caseOnly: "the new name differs only in capitals or in how its accents are encoded, which most disks read as the same name; rename it in ProPresenter",
+        nameForm:
+          "its accents could be kept composed or decomposed, and which ProPresenter 22 keeps for a name it is given has not been seen, nor does the old name say; rename it in ProPresenter",
         renameAlone: "a presentation is renamed on its own: plan no other change to it with the rename",
         noFile: "the presentation's file name is not known, so it cannot be renamed or moved",
         moveAlone: "a presentation is moved on its own: plan no other change to it with the move",
@@ -710,8 +720,11 @@ export const en = {
     copyFailed: "No copy was saved: {reason}",
     asOf: "Choices as of {at}. To change them, ask Claude to open this review.",
     change: "Change {n}: {where}",
+    // An entry following a song renamed or moved, which has no tick box of its own: chosen with that change.
+    withChange: "written with change {n}",
     written: "written",
     needNewPlan: "its presentation was written since: plan it again to make it",
+    unread: "written, but it did not read back as written: see the run below, and restore from the backup",
     addedBefore: "added before",
     addedAfter: "added after",
     styling: "Styling: {list}",
@@ -817,10 +830,10 @@ export const en = {
     arrangementsKeep: "Arrangements name groups by uuid, which does not change, so each keeps the group where it was.",
     // A presentation renamed.
     presentationRenamed: "Presentation renamed: {before} → {after}, its file in the same library.",
-    innerNameToo: "The name it holds inside, {inner}, becomes {after} too.",
-    noInnerName: "It holds no name inside, so only its file is renamed.",
+    innerNameKept: "Only its file is renamed: any name it holds inside stays as it is, as ProPresenter leaves it.",
     // A presentation moved into another library.
-    presentationMoved: "Presentation moved: {name}, from library {before} to library {after}.",
+    // Under the presentation's own name, which says which: never said again here.
+    presentationMoved: "Presentation moved: from library {before} to library {after}.",
     movedAsItIs: "Only its file moves, under the same name; nothing it holds changes.",
     exceptionsLeft:
       "The team's rules have an exception naming it in {library} ({rules}), which will no longer match it.",
@@ -1041,6 +1054,15 @@ export const en = {
     // An entry already in a playlist, with its place there, from 1: two entries can have one name.
     placed: "{entry} (entry {place})",
     pointed: "Point the missing entry {entry} in {where} at the song {song}, playing {arrangement}",
+    // An entry following its song to the path a rename or move of the same plan gives it.
+    followed: "{entry} in {where} follows its song: {was} becomes {song}",
+    followedNamed: "{entry} in {where} follows its song: {was} becomes {song}, and the entry is renamed {named}",
+    // Under a rename or move of a song, before the playlist entries that follow it, which are written with it.
+    followsIt: "Its playlist entries follow it, written with it:",
+    // On the review page, above the entry as it is and as it would be, side by side: the song's library and name, and the entry's own name where it changes.
+    followedShort: "{entry} in {where} follows its song",
+    followedShortNamed: "{entry} in {where} follows its song, and is renamed {named}",
+    followColumns: { library: "Library", name: "Song", entry: "Entry" },
     asIs: "As it is: {list}",
     wouldBe: "As it would be: {list}",
     otherAsIs: "{where} as it is: {list}",
@@ -1078,6 +1100,7 @@ export const en = {
       noLocation: "where ProPresenter's own folder is could not be worked out, so a song's entry would point nowhere",
       twice: "another change in the same plan already changes that entry, or puts one before it",
       createdHere: "that playlist is made by this plan, and has no entries yet",
+      notFollowed: "that entry names its song in a way that cannot be followed to its new path: point it at the song in ProPresenter first",
     },
   },
 

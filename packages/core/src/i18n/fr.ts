@@ -468,6 +468,7 @@ export const fr: Dictionary = {
           "Le format de cet espace de travail n’est pas l’un de ceux que l’application a vérifiés : rien n’a donc été écrit. Faites la modification dans ProPresenter lui-même.",
         failed: "Rien n’a été écrit : {detail}",
       },
+      entriesBroken: "les entrées des listes qui la jouent n’ont pas pu la suivre, donc elles désignent encore son ancien chemin ; la sauvegarde des listes est avec celles de cette exécution",
       refusals: {
         lossy:
           "ce fichier utilise quelque chose que le schéma ne couvre pas : l’enregistrer pourrait perdre des données",
@@ -503,7 +504,8 @@ export const fr: Dictionary = {
         restyleAlone:
           "une diapositive qui prend l’apparence d’un style est modifiée seule, sans autre modification de la même présentation, donc rien n’a été écrit",
         renameAlone: "une présentation est renommée seule, sans autre modification, donc rien n’a été écrit",
-        renameInDatabase: "une présentation d’un espace de travail ProPresenter 22 ne peut pas encore être renommée ici ; renommez-la dans ProPresenter",
+        renameInCloud:
+          "une présentation d’un espace de travail ProPresenter 22 Cloud ne peut pas encore être renommée ici, car on n’a pas encore vu comment ses autres ordinateurs apprennent un nouveau nom ; renommez-la dans ProPresenter",
         moveAlone: "une présentation est déplacée seule, sans autre modification, donc rien n’a été écrit",
         moveInDatabase:
           "une présentation d’un espace de travail ProPresenter 22 ne peut pas encore être déplacée dans une autre bibliothèque ici ; déplacez-la dans ProPresenter",
@@ -513,10 +515,16 @@ export const fr: Dictionary = {
         inPlaylist:
           "une liste la joue désormais, et ProPresenter retrouve les chants d’une liste par leur chemin, donc elle a été laissée telle quelle",
         playlistsUnread: "les listes n’ont pas pu être lues, on ne peut donc pas savoir si l’une la joue, et elle a été laissée telle quelle",
+        playlistsUnwritten: "les entrées des listes qui la jouent n’ont pas pu la suivre, donc son chemin n’a pas changé non plus",
+        noneFollowed: "aucun des chants que ses entrées devaient suivre n’a été renommé ni déplacé, donc elles sont restées telles quelles",
+        followsAstray: "une entrée, une fois suivie, n’aurait pas ouvert son chant à son nouveau chemin, donc les listes de lecture sont restées telles quelles",
+        libraryUnwritten: "la liste des bibliothèques de l’espace de travail n’a pas pu prendre son nouveau nom avec elle, donc elle est restée telle quelle",
+        playlistsAway: "une bibliothèque de listes de l’espace de travail n’est pas sur cet ordinateur, donc on ne peut pas savoir si une liste la joue, et elle est restée telle quelle",
         keptChanged: "la copie du même chant gardée telle quelle n’est plus comme son ensemble l’a montrée, donc celle-ci n’a pas été marquée ; marquez-les à nouveau",
         propresenterRunning: "ProPresenter est ouvert, et enregistre ses listes de lecture par-dessus ces modifications en quittant ; quittez-le et appliquez de nouveau",
         locked: "une autre écriture de Presenter Garage le remplaçait au même moment, donc il a été laissé tel quel ; planifiez-le à nouveau une fois celle-ci terminée",
-        notFlushed: "son dossier n’a pas pu être écrit sur le disque, donc une coupure de courant à cet instant pourrait le laisser sous les deux noms, ou sous aucun ; la sauvegarde le garde",
+        notFlushed:
+          "son dossier n’a pas pu être écrit sur le disque, donc une coupure de courant à cet instant pourrait défaire la modification, ou laisser un fichier renommé ou déplacé sous les deux noms, ou sous aucun ; la sauvegarde le garde",
       },
       rangeRefusals: {
         malformed: "une plage de mise en forme y finit avant de commencer",
@@ -580,6 +588,8 @@ export const fr: Dictionary = {
         badFileName:
           "ce nom ne peut pas être celui d’un fichier à la fois sur macOS et sur Windows : il lui faut du texte, aucun des caractères / \\ : < > \" | ? * ni caractère de contrôle, aucune espace au début ni à la fin, aucun point au début ni à la fin, pas de .pro à lui (l’extension est gardée), aucun nom que Windows réserve à un périphérique (CON, NUL, COM1…), et au plus 255 octets avec son extension",
         caseOnly: "le nouveau nom ne diffère que par des majuscules ou par l’encodage de ses accents, que la plupart des disques lisent comme le même nom ; renommez-la dans ProPresenter",
+        nameForm:
+          "ses accents pourraient être gardés composés ou décomposés, et on n’a pas encore vu lequel ProPresenter 22 garde pour un nom qu’on lui donne, ni l’ancien nom ne le dit ; renommez-la dans ProPresenter",
         renameAlone: "une présentation est renommée seule : ne planifiez aucune autre modification de cette présentation avec le changement de nom",
         noFile: "le nom du fichier de la présentation n’est pas connu, donc elle ne peut être ni renommée ni déplacée",
         moveAlone: "une présentation est déplacée seule : ne planifiez aucune autre modification de cette présentation avec le déplacement",
@@ -728,8 +738,11 @@ export const fr: Dictionary = {
     copyFailed: "Aucune copie n'a été enregistrée : {reason}",
     asOf: "Choix au {at}. Pour les changer, demandez à Claude d'ouvrir cette revue.",
     change: "Modification {n} : {where}",
+    // Une entrée qui suit un chant renommé ou déplacé, sans case à cocher à elle : choisie avec cette modification.
+    withChange: "écrite avec la modification {n}",
     written: "écrite",
     needNewPlan: "sa présentation a été écrite depuis : planifiez-la à nouveau pour la faire",
+    unread: "écrite, mais elle ne s’est pas relue comme écrite : voyez l’exécution ci-dessous, et restaurez depuis la sauvegarde",
     addedBefore: "ajoutée avant",
     addedAfter: "ajoutée après",
     styling: "Mise en forme : {list}",
@@ -827,9 +840,8 @@ export const fr: Dictionary = {
     retiedRestored: "Lié au groupe configuré {will} au lieu de {was}, comme dans la révision.",
     arrangementsKeep: "Les arrangements désignent les groupes par leur uuid, qui ne change pas : chacun garde donc le groupe où il était.",
     presentationRenamed: "Présentation renommée : {before} → {after}, son fichier dans la même bibliothèque.",
-    innerNameToo: "Le nom qu’elle porte à l’intérieur, {inner}, devient {after} lui aussi.",
-    noInnerName: "Elle ne porte aucun nom à l’intérieur : seul son fichier est renommé.",
-    presentationMoved: "Présentation déplacée : {name}, de la bibliothèque {before} vers la bibliothèque {after}.",
+    innerNameKept: "Seul son fichier est renommé : le nom qu’elle porte peut-être à l’intérieur reste tel quel, comme ProPresenter le laisse.",
+    presentationMoved: "Présentation déplacée : de la bibliothèque {before} vers la bibliothèque {after}.",
     movedAsItIs: "Seul son fichier change de place, sous le même nom ; rien de ce qu’elle contient ne change.",
     exceptionsLeft:
       "Les règles de l’équipe ont une exception qui la désigne dans {library} ({rules}), et qui ne la reconnaîtra plus.",
@@ -1032,6 +1044,14 @@ export const fr: Dictionary = {
     ownArrangement: "l'arrangement du chant lui-même",
     placed: "{entry} (entrée {place})",
     pointed: "Faire pointer l'entrée manquante {entry} de {where} vers le chant {song}, avec {arrangement}",
+    // Une entrée qui suit son chant vers le chemin que lui donne un renommage ou un déplacement du même plan.
+    followed: "{entry} dans {where} suit son chant : {was} devient {song}",
+    followedNamed: "{entry} dans {where} suit son chant : {was} devient {song}, et l’entrée est renommée {named}",
+    // Sous le renommage ou le déplacement d'un chant, avant les entrées de listes qui le suivent, écrites avec lui.
+    followsIt: "Ses entrées de listes le suivent, écrites avec lui :",
+    followedShort: "{entry} dans {where} suit son chant",
+    followedShortNamed: "{entry} dans {where} suit son chant, et est renommée {named}",
+    followColumns: { library: "Bibliothèque", name: "Chant", entry: "Entrée" },
     asIs: "Telle qu'elle est : {list}",
     wouldBe: "Telle qu'elle serait : {list}",
     otherAsIs: "{where} telle qu'elle est : {list}",
@@ -1066,6 +1086,7 @@ export const fr: Dictionary = {
       noLocation: "l'emplacement du dossier de ProPresenter n'a pas pu être déterminé, donc l'entrée d'un chant ne pointerait nulle part",
       twice: "une autre modification du même plan change déjà cette entrée, ou en place une avant elle",
       createdHere: "cette liste de lecture est créée par ce plan, et n'a pas encore d'entrées",
+      notFollowed: "cette entrée nomme son chant d'une façon qui ne peut pas être suivie jusqu'à son nouveau chemin : faites-la d'abord pointer vers le chant dans ProPresenter",
     },
   },
 

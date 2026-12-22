@@ -43,7 +43,7 @@ import { documentAt, isInDatabase } from "./database";
 import { readForPlanning, rehearseDatabaseEdit } from "./database-write";
 import { sha256 } from "./hash";
 import { inRoot, lean } from "./operations/lean";
-import { checkRenames, moving, renaming } from "./renames";
+import { checkRenames, moving, pathFormOf, renaming } from "./renames";
 
 /**
  * Making a plan, which writes nothing: from a model's edits for the MCP
@@ -175,7 +175,9 @@ export async function planFiles(
   edits: readonly RequestedEdit[],
   requested: readonly RequestedChange[] = [],
   max = MAX_PLAN_LINES,
-  radius = CONTEXT_SLIDES
+  radius = CONTEXT_SLIDES,
+  /** The playlists document whose entries a rename or move of this plan follows (`planPlaylists()`): its entries refuse none. */
+  followIn?: string
 ): Promise<PlannedFile[]> {
   if (edits.length === 0 && requested.length === 0) throw new UserError("No edits given.");
   if (edits.length + requested.length > max) {
@@ -212,7 +214,7 @@ export async function planFiles(
     const read = await readForPlan(real);
     const { doc, raw } = open(real, read.bytes);
     // Refused before anything is planned in it: written in no database, and with nothing else; a move, only into a library there.
-    const renamed = renaming(real, wanted, read.database !== undefined);
+    const renamed = renaming(real, wanted, read.database && { cloud: read.database.cloud === true, pathForm: await pathFormOf(real) });
     const moved = await moving(roots, real, wanted, read.database !== undefined);
     // A copy marked as its set was compared: changed since, the comparison shown would describe another song.
     if (wanted.structure.some((request) => request.kind === "renamePresentation" && request.seen !== undefined && request.seen !== read.sha256)) {
@@ -252,8 +254,11 @@ export async function planFiles(
         // All of them, and each on its own as the person may leave it: any change a group dropped does not wait on.
         const rehearse = (some: readonly StructureChange[]) =>
           read.snapshot ? rehearseDatabaseEdit(read.snapshot, [...fixes, ...some]) : applyFixes(read.bytes, [...fixes, ...some]);
-        rehearse(changes);
-        if (changes.length > 1) for (const change of changes) if (!(change.kind === "dropGroup" && change.leftBy.length > 0)) rehearse([change]);
+        // A workspace's rename changes nothing in its document, only its row's path, which the writer checks inside its lock.
+        if (!(read.snapshot && changes.every((change) => change.kind === "renamePresentation"))) {
+          rehearse(changes);
+          if (changes.length > 1) for (const change of changes) if (!(change.kind === "dropGroup" && change.leftBy.length > 0)) rehearse([change]);
+        }
       } catch (e) {
         if (!(e instanceof FixError)) throw e;
         throw new UserError(`${real}: ${refusals[e.reason]}. Nothing was planned.`);
@@ -264,8 +269,9 @@ export async function planFiles(
     n += edits.length;
   }
 
-  // Every new path's name free in its library, no two the same, no copy kept renamed, and no playlist playing a song renamed or moved.
-  await checkRenames(roots, files);
+  // Every new path's name free in its library, no two the same, no copy kept renamed, and no playlist playing a song renamed or
+  // moved but those of `followIn`, whose entries follow it.
+  await checkRenames(roots, files, followIn);
   return files;
 }
 

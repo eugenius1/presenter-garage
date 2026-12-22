@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ElicitRequestSchema, type ElicitRequest, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
+import { decodePlaylistsDocument } from "@presenter-garage/core/lib/playlists";
 import { proFile, writeLibrary, writePlaylists } from "@presenter-garage/node/__tests__/songs";
 import { connect } from "./connect";
 
@@ -157,7 +158,7 @@ describe("moving a presentation through the MCP server", () => {
           {
             n: 1,
             kind: "movePresentation",
-            summary: "Presentation moved: “Third”, from library “Default” to library “Archive”. Only its file moves, under the same name; nothing it holds changes.",
+            summary: "Presentation moved: from library “Default” to library “Archive”. Only its file moves, under the same name; nothing it holds changes.",
           },
         ],
       },
@@ -174,7 +175,7 @@ describe("moving a presentation through the MCP server", () => {
     const { message, requestedSchema } = form(asked[0]);
     expect(message).toMatch(/^Writing to .* \(folder of \.pro files\)\. Make 1 change in 1 presentation\?/);
     expect(Object.values(requestedSchema.properties).map((p) => [p.title, p.description.split("\n\n")[0]])).toEqual([
-      ["1. Third (its library)", expect.stringMatching(/^Presentation moved: “Third”, from library “Default” to library “Archive”\./)],
+      ["1. Third (its library)", expect.stringMatching(/^Presentation moved: from library “Default” to library “Archive”\./)],
     ]);
 
     // Named as the folder is spelled, whatever case it was asked in.
@@ -360,16 +361,24 @@ describe("moving a presentation through the MCP server", () => {
     }
   );
 
-  it("refuses to move a presentation a playlist plays, naming the playlists", async () => {
+  it("moves a presentation a playlist plays, its entries following it into the other library under the same tick box", async () => {
     writePlaylists(show, { "Sunday 5 Jan": [{ path: "Libraries/Default/Third.pro", recordedAt: show }] });
     const call = await server();
-    const refused = await call("plan_edits", move("Third", "Archive"));
-    expect([refused.isError, refused.text]).toEqual([
-      true,
-      expect.stringMatching(/its library: a playlist plays it \(“Sunday 5 Jan”\).*so moving it would leave those entries naming nothing.*Nothing was planned/),
+    const planned = (await call("plan_edits", move("Third", "Archive"))).json();
+    expect(planned.playlists.changes).toEqual([
+      { n: 2, kind: "followSong", follows: 1, summary: expect.stringMatching(/follows its song: “Third” from library “Default” becomes “Third” from library “Archive”$/) },
     ]);
-    const unplayed = await call("plan_edits", move("Amazing Grace", "Archive"));
-    expect(unplayed.isError, unplayed.text).toBe(false);
+    const result = (await call("apply_edits", { planId: planned.planId })).json();
+    expect(Object.keys(form(asked[0]).requestedSchema.properties)).toEqual(["change1"]);
+    expect(result.files).toEqual([
+      expect.objectContaining({ path: "Libraries/Default/Third.pro", written: true, renamedTo: "Libraries/Archive/Third.pro" }),
+      expect.objectContaining({ path: "Playlists/Library", written: true }),
+    ]);
+    const doc: any = decodePlaylistsDocument(fs.readFileSync(path.join(show, "Playlists", "Library")));
+    const { document_path } = doc.root_node.playlists.playlists[0].items.items[0].presentation;
+    expect([document_path.local.path, decodeURI(document_path.absolute_string)]).toEqual(["Libraries/Archive/Third.pro", `file://${at("Archive", "Third")}`]);
+    // A move keeps the entry's name, as ProPresenter 7 does.
+    expect(doc.root_node.playlists.playlists[0].items.items[0].name).toBe("Third");
   });
 
   it("writes nothing over a name the library took after the plan was made, and leaves the old file as it was", async () => {
@@ -487,7 +496,7 @@ describe("moving a presentation through the MCP server", () => {
     const out = await call("plan_edits", move("Song", "Archive", "Chants"));
     expect(out.isError, out.text).toBe(false);
     expect(out.json().files[0].changes[0].summary).toBe(
-      "Presentation moved: “Song”, from library “Chants” to library “Archive”. Only its file moves, under the same name; nothing it holds changes. " +
+      "Presentation moved: from library “Chants” to library “Archive”. Only its file moves, under the same name; nothing it holds changes. " +
         "The team's rules have an exception naming it in “Chants” (“espaces”), which will no longer match it."
     );
 
@@ -535,7 +544,7 @@ describe("a song's library, where folders are named Libraries", () => {
     } else {
       expect(planned.isError, planned.text).toBe(false);
       expect(planned.json().files[0].changes[0].summary).toBe(
-        `Presentation moved: “${name}”, from library “${library}” to library “Other”. Only its file moves, under the same name; nothing it holds changes. ` +
+        `Presentation moved: from library “${library}” to library “Other”. Only its file moves, under the same name; nothing it holds changes. ` +
           `The team's rules have an exception naming it in “${library}” (“espaces”), which will no longer match it.`
       );
     }

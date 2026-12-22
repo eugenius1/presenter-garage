@@ -9,6 +9,7 @@ import { addEntry } from "./playlist-kinds/add-entry";
 import { removeEntry } from "./playlist-kinds/remove-entry";
 import { moveEntry } from "./playlist-kinds/move-entry";
 import { setArrangement, pointEntry } from "./playlist-kinds/replace-entry";
+import { followSong } from "./playlist-kinds/follow-song";
 
 /**
  * The seam every kind of playlist change sits behind, as the presentation's
@@ -87,6 +88,7 @@ const KINDS: { [K in PlaylistChangeKind]: KindOf<K> } = {
   moveEntry,
   setArrangement,
   pointEntry,
+  followSong,
 };
 
 /** A change's kind. */

@@ -7,6 +7,7 @@ import type { OrderName } from "./style-look";
 import { NO_CODE } from "./look-fields";
 import { diffText, lineDiff, sharesWords, visibleParts } from "./word-diff";
 import { markedSetWords } from "./marked-set-words";
+import { visibleWhitespace } from "./whitespace";
 
 /**
  * How a planned change is said to whoever reads it, in their language:
@@ -192,14 +193,15 @@ export function changeWords(i18n: I18n) {
     switch (change.kind) {
       case "renamePresentation":
         return [
-          f(c.presentationRenamed, { before: q(change.before), after: q(change.after) }),
-          change.inner !== undefined ? f(c.innerNameToo, { inner: q(change.inner), after: q(change.after) }) : c.noInnerName,
+          // Its whitespace made visible, as a line's is: a doubled space taken out or put in is never said as no change.
+          f(c.presentationRenamed, { before: q(visibleWhitespace(change.before)), after: q(visibleWhitespace(change.after)) }),
+          c.innerNameKept,
           ...(change.set ? [marked.summary(change.set)].filter((said) => said !== undefined) : []),
           ...(change.exceptions?.length ? [f(c.exceptionsName, { rules: list(change.exceptions.map(q)) })] : []),
         ].join(" ");
       case "movePresentation":
         return [
-          f(c.presentationMoved, { name: q(change.name), before: q(change.before), after: q(change.after) }),
+          f(c.presentationMoved, { before: q(change.before), after: q(change.after) }),
           c.movedAsItIs,
           ...(change.exceptions?.length ? [f(c.exceptionsLeft, { library: q(change.before), rules: list(change.exceptions.map(q)) })] : []),
           ...(change.exceptionsThere?.length ? [f(c.exceptionsThere, { library: q(change.after), rules: list(change.exceptionsThere.map(q)) })] : []),

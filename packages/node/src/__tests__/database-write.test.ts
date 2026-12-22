@@ -280,6 +280,8 @@ suite("writing slide text into a database", () => {
       [true, undefined],
     ]);
     expect(run.outcomes[0].backup).toBeUndefined();
+    // Only the one written is said to have passed the lock and the read-back.
+    expect(run.outcomes.map((o) => o.verified)).toEqual([undefined, "lockedAndReadBack"]);
   });
 
   it("moves a range that starts inside a line, and cuts one past the end of the text back", async () => {
@@ -378,6 +380,25 @@ suite("writing slide text into a database", () => {
       [false, "readBackFailed"],
     ]);
     expect(rows()).toEqual(before);
+  });
+
+  it("says no row passed the read-back once reading a later one fails, the ones checked before it included", async () => {
+    const edits = [
+      await plan("Song", (doc) => [{ boxIndex: threeLines(doc).boxIndex, lineIndex: 0, text: "Que ton nom" }]),
+      await plan("Other", (doc) => [{ boxIndex: threeLines(doc).boxIndex, lineIndex: 0, text: "Que ton nom" }]),
+    ];
+    const run = await write(edits, {
+      hooks: {
+        readingBack: (id) => {
+          if (Buffer.from(id).equals(Buffer.from(edits[1].documentId))) throw new Error("disk went away");
+        },
+      },
+    });
+    expect(run.outcomes.map((o) => [o.written, o.reason, o.verified])).toEqual([
+      [true, "readBackFailed", undefined],
+      [true, "readBackFailed", undefined],
+    ]);
+    expect(run.outcomes.every((o) => !("verified" in o))).toBe(true);
   });
 
   it("does not leave the run cancelled half way", async () => {

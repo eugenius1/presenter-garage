@@ -25,9 +25,13 @@ is there, a song saved under it meanwhile included.
 ## Decision
 
 - **One mechanism, a kind of edit for each way a path changes.** A rename
-  is an edit kind (`renamePresentation`, ADR 0002) that changes only the
-  name the file holds inside (`rv.data.Presentation.name`, where it holds
-  one: footprint `["name"]`, ADR 0003), and a function, `pathAfter()` in
+  is an edit kind (`renamePresentation`, ADR 0002) that changes nothing in
+  the file, the name it holds inside (`rv.data.Presentation.name`) included
+  (footprint none, ADR 0003), as ProPresenter's own rename leaves it: a
+  rename that rewrote that name, beside the playlist entries following the
+  file, made ProPresenter 20 list the song twice in its library, after a
+  restart too, while its own rename, the same entries changed, lists it
+  once. And a function, `pathAfter()` in
   `packages/node/src/path-change.ts`, says the path a file's edits give it.
   `applyPlan()` gives that path to the write as `Replacement.to`, and
   `replaceOne()` hands such a replacement to `relocateOne()`. A move is one
@@ -87,7 +91,8 @@ is there, a song saved under it meanwhile included.
   composition alone (ProPresenter itself does that), a name the library
   holds however cased or composed, two renames to one name, a rename beside
   any other change to the same presentation (`writtenAlone()`), a song a
-  playlist plays, naming the playlists (those of every folder from the
+  playlist plays whose entry the plan cannot make follow it (below), naming
+  the playlists (those of every folder from the
   song's up to the folder given, and of that folder's `ProPresenter`, each
   looking the song up by its path from its own folder, whether or not it
   looks like ProPresenter's, `playlistUsesByShow()`), a song whose
@@ -95,8 +100,16 @@ is there, a song saved under it meanwhile included.
   is outside the folder given, as when the folder given is the library
   itself, or any folder above the folder given holds a `Playlists/Library`
   or cannot be looked into for one; or a playlists folder that cannot be
-  looked into, which is never taken as empty), and any rename in a ProPresenter 22
-  workspace, whose presentations have no files.
+  looked into, which is never taken as empty); and in a ProPresenter 22
+  workspace, a rename in a Cloud one (`renameInCloud`), since how its other
+  computers learn a new path has not been seen, a new name whose accents
+  could be kept composed or decomposed where the old name shows neither
+  (`nameForm`), and a song the library list does not hold exactly once
+  (`checkLibraryForPlanning()`). In a folder of `.pro` files on a Mac, a new
+  file's new name is written decomposed, however it was typed (`fileNameForm`): ProPresenter 20 names a file it renames so,
+  and the entries following it are written so, and a file whose form
+  differed from its entries' was seen rewritten into ProPresenter's library
+  list in the file's form at its next launch.
 - **A move is refused alike, and for its library** (`moving()` and
   `checkRenames()` in `renames.ts`, and the kind's `resolve()`): only into a
   library already beside the one it is in, a folder of the same `Libraries`
@@ -108,13 +121,85 @@ is there, a song saved under it meanwhile included.
   to the same presentation, a rename included, nor twice; never to a name
   the library it would go to holds however cased or composed, nor two to one
   name, checked when planned and again by the writer (`nameTakenBy()`); never
-  a song a playlist plays, nor one whose playlists cannot be read, as for a
-  rename, since a playlist finds it by its path, the library included; and
+  a song a playlist plays whose entry cannot follow it, nor one whose
+  playlists cannot be read, as for a rename, since a playlist finds it by
+  its path, the library included; and
   never in a ProPresenter 22 workspace (`moveInDatabase`), whose library is a
   column of its own that nothing writes yet. The team's rules' exceptions name
   a song by its name and, maybe, its library, so beside each move the person
   is told of those naming it in the library it leaves, which stop matching,
   and in the one it goes to, which start; one naming no library follows it.
+- **A song's playlist entries follow it** ([#176](https://github.com/eugenius1/presenter-garage/issues/176),
+  [#177](https://github.com/eugenius1/presenter-garage/issues/177)), as they
+  do when ProPresenter renames or moves it itself. Where the playlists of
+  the song's own ProPresenter folder, or its workspace, play it, the plan
+  holds a `followSong` change for each entry (`pathsChanged()` and
+  `planPlaylists()` in `playlist-planning.ts`), which changes only its
+  `document_path`, and of that only the segments that change, in the form
+  and escaping the entry already uses (`followedPath()` in
+  `packages/core/src/lib/playlist-kinds/follow-song.ts`), in a Mac's
+  Unicode form the one the entry shows and on Windows the file's own name as
+  given; its own name stays, as ProPresenter 22 leaves it, but for a rename
+  in a folder of `.pro` files, where ProPresenter 7 renames an entry named
+  as the song's old file name with it, and so do we (`entryNamed()`), a
+  name a person gave it kept. An entry is matched
+  to a song by its path as spelled first, then however cased or composed;
+  either way it follows the song only where the file it names, as this
+  computer resolves it, is the song's own or nothing, so an entry naming by
+  its absolute path a song of another ProPresenter folder here with the same
+  tail, or, by a path cased otherwise, another song a disk keeps apart,
+  never follows. In a folder of `.pro` files which entries a change touches
+  is one rule, read by planning and by the apply alike
+  (`entryRule()` in `entry-rule.ts`, where it is written out case by case,
+  and `rename-entry-rule.test.ts`, which checks it on every layout of a
+  cross product against an oracle applying it to the layout's
+  description): an entry whose path is on this computer follows only
+  where it is the song's own file by its own name in its own folder, and
+  its new path then names the destination; one reaching the song any
+  other way, a symbolic link or a hard link, refuses the change, as does
+  one not on this computer whose path names the song, as written or
+  however cased or composed, since its new path cannot be checked here,
+  and one naming where the song goes, which would come to play it: as
+  written, or, where nothing is there yet, by its folder's device and inode
+  and its name however cased or composed, so a folder alias to the
+  destination's folder is no way round it, wherever the entry is; any
+  other is left alone. So nothing follows that is not checked on disk. Each refused entry is named, and nothing is
+  written. A song no entry plays plans nothing in the playlists,
+  so they never hold its rename back (`followsPlayed()`). A follow has no
+  tick box: its lines are shown
+  under its rename's or move's, its playlist as it is and as it would be,
+  and it is written only with it (`follows`). Entries of any other playlist
+  document still refuse the rename, and so do playlist changes asked for in
+  the same plan. In a folder of `.pro` files the presentations are written
+  first, under the `Playlists/Library` lock taken for their check, then the
+  playlists, from the path changes actually written (`playlistsAfter()` in
+  `playlist-follow.ts`), each follow of a song's own file read back first,
+  its new path opening the file written, or the playlists left as they were
+  (`astrayAfter()`, `followsAstray`); a rename whose entries cannot be
+  written, or that a playlist has come to play since the plan
+  (`notFollowed()`), is not written (`playlistsUnwritten`, `inPlaylist`),
+  and one whose path changed before the playlists then failed is said to
+  leave its entries on the old path, with the playlists' backup
+  (`brokenEntries()`).
+- **In a ProPresenter 22 workspace a rename is three writes in one
+  transaction**, the ones ProPresenter makes
+  ([propresenter-22-workspaces.md](../propresenter-22-workspaces.md), *A
+  presentation's path*): the row's `core_path`, `core_path_key` (the path
+  composed and in lower case, as every row of a real store holds it) and
+  `updated_at_ms`, its snapshot untouched (`writePath()` in
+  `packages/node/src/database-path.ts`); the library list's item for it, its
+  `url` set whole with only its path changed (`libraryValues()`); and every
+  playlist entry following it. All three are `bound`: inside the store's
+  exclusive lock each is checked as the store holds it (the row still at its
+  old path, no other row holding the new one however cased or composed, no
+  playlist entry but those following it playing it, `checkPathChange()`),
+  backed up, and written, or none is. The document's own name is left as it
+  is, as ProPresenter leaves it, though its editor's title and name tokens
+  then keep the old name: decided, not a gap (2026-12-22). The new name keeps the Unicode form the
+  old one shows (`databaseName()`). A move (`moveInDatabase`) and a Cloud
+  workspace's rename stay refused until ProPresenter has been seen doing
+  them, and nothing writes the `workspace_operation_receipts` ProPresenter
+  adds, which no read of the store has been seen to need.
 - **Duplicates are marked, not chosen.** `markDuplicates` takes the copy the
   person keeps of each song; the server finds the sets again as
   `find_duplicates` does and plans a rename, with the prefix or suffix
@@ -143,7 +228,8 @@ is there, a song saved under it meanwhile included.
   kept is refused, and so is keeping a copy whose name carries the mark
   already, and a copy changed since the bytes it was compared from (`seen`). The lines only a copy has are
   never in what the model reads, `read_review` included. A rename
-  asked for by name of a song a playlist plays is still refused.
+  asked for by name of a song a playlist plays is refused but where the
+  entries of its own folder's or workspace's playlists follow it (above).
 
 ## Consequences
 
@@ -169,6 +255,11 @@ link logged before the old name's removal, so a crash leaves both names,
 or one, never neither, and saying `notFlushed` on every Windows rename
 would be noise. A FAT or exFAT disk on Windows has no such journal, and
 Node cannot cheaply tell one from NTFS, so there that risk goes unreported.
+Nor are the playlists flushed on Windows once their entries follow a song
+renamed or moved: a power cut soon after can keep the song at its new path
+and lose the playlists replaced after it, their entries back on its old
+path, the run already reported as written, so that case cannot be said;
+its recovery belongs to the run journal of #189.
 On a disk with no hard links the new file is written in place, so a crash
 while it is written can leave an incomplete file under the new name beside
 the old one, which is untouched and is the copy to keep: anyone recovering
@@ -208,11 +299,12 @@ the old file is checked against the bytes planned from just before it goes
 and what a ProPresenter still open does at its next save is for
 ProPresenter itself to show.
 
-A playlist that plays a song blocks its rename or move for now,
-checked when the plan is made and again just before the backups, since
-ProPresenter 7 saves its playlists when it quits (`playedNow()`; refused
-then as `inPlaylist`, or `playlistsUnread`); changing the playlist entries
-with the song's path is left to a later change. That second check runs
+A playlist that plays a song blocks its rename or move, but where its
+entries are those of the song's own folder's or workspace's playlists,
+which follow it in the same plan (*A song's playlist entries follow it*,
+above): checked when the plan is made and again just before the backups,
+since ProPresenter 7 saves its playlists when it quits (`playedNow()`;
+refused then as `inPlaylist`, or `playlistsUnread`). That second check runs
 holding the lock of every `Playlists/Library` it reads, whether or not the
 file is there (`playlistLibraries()`, locked in `applyPlan()`), held until
 every rename and move of the run has settled; a playlist write takes the

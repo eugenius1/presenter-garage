@@ -4,15 +4,15 @@ import { applyFixes, FixError, planLineEdits } from "../fixes";
 import { decodePresentation, readPresentation } from "../presentation";
 import { readStructure, StructureError, type PresentationRename, type StructureRequest } from "../structure";
 import { planStructure } from "../structure-plan";
-import { isFileName } from "../edit-kinds/rename-presentation";
+import { databaseName, formShown, isFileName } from "../edit-kinds/rename-presentation";
 import { wordsFor } from "../change-words";
 import { syntheticBridgeSong, syntheticTextPresentation } from "./synthetic";
 import { kindOf } from "../edit";
 
 /**
- * A presentation renamed, in a `.pro` file: the name it holds inside set
- * to the new one and nothing else changed, read back whole; the file's path
- * is `packages/node`'s. Refused for a name no file could have on macOS or
+ * A presentation renamed, in a `.pro` file: nothing it holds changed, the
+ * name inside included, as ProPresenter renames one, read back whole; the
+ * file's path is `packages/node`'s. Refused for a name no file could have on macOS or
  * Windows, a change of case alone, and beside another change.
  */
 
@@ -87,10 +87,18 @@ describe("a file's name", () => {
 });
 
 describe("renaming a presentation", () => {
-  it("is planned from the file's name and the name it holds", () => {
+  it("is planned from the file's name alone", () => {
     const [change] = rename("zz delete - Bridge Song");
-    expect(change).toEqual({ kind: "renamePresentation", before: "Bridge Song", after: "zz delete - Bridge Song", inner: "Macro Song" });
+    expect(change).toEqual({ kind: "renamePresentation", before: "Bridge Song", after: "zz delete - Bridge Song" });
     expect(rename("New Song", unnamed)[0]).toEqual({ kind: "renamePresentation", before: "Bridge Song", after: "New Song" });
+  });
+
+  it("names a file decomposed where it is to be, as ProPresenter names one on a Mac, and as given elsewhere", () => {
+    const typed = "Gr\u00e2ce";
+    const onAMac = planStructure(decodePresentation(named), [{ kind: "renamePresentation", name: typed }], {}, { ...FILE, fileNameForm: "NFD" }) as PresentationRename[];
+    expect(onAMac[0]!.after).toBe(typed.normalize("NFD"));
+    expect(onAMac[0]!.after).not.toBe(typed);
+    expect(rename(typed)[0]!.after).toBe(typed);
   });
 
   it("carries its duplicate set and the rules' exceptions, said and never written", () => {
@@ -107,7 +115,7 @@ describe("renaming a presentation", () => {
     expect(change).toMatchObject({ set, exceptions: ["group-order"] });
     const said = describeChange("en", kindOf(change).view(1, change as never));
     expect(said.summary).toBe(
-      "Presentation renamed: “Bridge Song” → “x Bridge Song”, its file in the same library. The name it holds inside, “Macro Song”, becomes “x Bridge Song” too. " +
+      "Presentation renamed: “Bridge Song” → “x Bridge Song”, its file in the same library. Only its file is renamed: any name it holds inside stays as it is, as ProPresenter leaves it. " +
         "The copy kept is “Bridge Song” in Chants; against it, this one is 82% alike; only here: “Verse 3”; reworded: “Chorus”; groups in another order. " +
         "The team's rules have an exception naming it by the name it has now (“group-order”), which will no longer match it."
     );
@@ -125,6 +133,13 @@ describe("renaming a presentation", () => {
     expect(fr.details![3]).toBe("«\u202fBridge Song old\u202f»\u202f: identique en texte, groupes et macros (polices et arrière-plans non comparés)\u202f; ne sera pas renommée\u202f: utilisée dans la liste «\u202fSunday\u202f».");
   });
 
+  it("says a change of whitespace alone as a change, its spaces made visible as a line's are", () => {
+    const [change] = planStructure(decodePresentation(named), [{ kind: "renamePresentation", name: "Bridge  Song" }], {}, FILE);
+    const said = describeChange("en", kindOf(change).view(1, change as never)).summary;
+    expect(said).toMatch(/^Presentation renamed: “Bridge Song” → “Bridge··Song”/);
+    expect(describeChange("fr", kindOf(change).view(1, change as never)).summary).toContain("Bridge··Song");
+  });
+
   it("is refused for a bad name, the same name, a change of case, no file, or beside another change", () => {
     expect(structureRefusal(() => rename("a/b"))).toBe("badFileName");
     expect(structureRefusal(() => rename("Bridge Song"))).toBe("unchanged");
@@ -135,10 +150,12 @@ describe("renaming a presentation", () => {
     expect(structureRefusal(() => rename("x", named, [{ kind: "renamePresentation", name: "y" }]))).toBe("duplicate");
   });
 
-  it("writes the name it holds and nothing else, its slides and structure as they were", () => {
+  it("writes nothing it holds otherwise, the name inside left as it was, as ProPresenter 20 leaves it", () => {
     const changes = rename("zz delete - Bridge Song");
     const written = decodePresentation(applyFixes(named, changes)) as any;
-    expect(written.name).toBe("zz delete - Bridge Song");
+    // Rewritten, with the playlists' entries following the file, ProPresenter 20 listed the song twice in its library.
+    expect(written.name).toBe("Macro Song");
+    expect(applyFixes(named, changes)).toEqual(named);
     const before = decodePresentation(named);
     expect(readStructure(written)).toEqual(readStructure(before));
     expect(readPresentation(written).textBoxes.map((b) => b.lines.map((l) => l.text))).toEqual(readPresentation(before).textBoxes.map((b) => b.lines.map((l) => l.text)));
@@ -149,20 +166,20 @@ describe("renaming a presentation", () => {
     expect(written.name ?? "").toBe("");
   });
 
-  it("refuses anything changed outside the name, and a name read back otherwise", () => {
+  it("refuses anything changed, the name inside above all", () => {
     const changes = rename("zz delete - Bridge Song");
     tamper.next = (doc) => (doc.cues[0].completion_time = 4);
     expect(fixRefusal(() => applyFixes(named, changes))).toBe("verifyFailed");
-    tamper.next = (doc) => (doc.name = "Something else");
+    tamper.next = (doc) => (doc.name = "zz delete - Bridge Song");
     expect(fixRefusal(() => applyFixes(named, changes))).toBe("verifyFailed");
     // A file holding no name may not be given one.
     tamper.next = (doc) => (doc.name = "New Song");
     expect(fixRefusal(() => applyFixes(unnamed, rename("New Song", unnamed)))).toBe("verifyFailed");
   });
 
-  it("refuses a file whose name inside changed since it was planned", () => {
-    const changes = rename("zz delete - Bridge Song");
-    expect(fixRefusal(() => applyFixes(syntheticTextPresentation("Other"), changes))).toBe("stale");
+  it("renames a file whose name inside changed since it was planned, leaving that name as it now is", () => {
+    const other = syntheticTextPresentation("Other");
+    expect(decodePresentation(applyFixes(other, rename("zz delete - Bridge Song"))).name).toBe("Other");
   });
 
   it("is written alone: never with a line of text", () => {
@@ -170,8 +187,24 @@ describe("renaming a presentation", () => {
     expect(fixRefusal(() => applyFixes(named, [...line, ...rename("x")]))).toBe("renameAlone");
   });
 
-  it("is never written into a ProPresenter 22 document", () => {
+  it("is never written into a ProPresenter 22 document: its name there is its row's path", () => {
     expect(kindOf(rename("x")[0]).slides(rename("x")[0])).toEqual([]);
-    expect(() => kindOf(rename("x")[0]).toLoro(rename("x")[0], {} as never)).toThrow(FixError);
+    expect(kindOf(rename("x")[0]).toLoro(rename("x")[0], {} as never)).toEqual({ values: [], ops: [] });
+  });
+
+  it("keeps the form an old name in a ProPresenter 22 workspace shows, and refuses one that cannot be told", () => {
+    expect(databaseName("Éloge".normalize("NFD"), "Été")).toBe("Été".normalize("NFD"));
+    expect(databaseName("Éloge".normalize("NFC"), "Été".normalize("NFD"))).toBe("Été".normalize("NFC"));
+    expect(databaseName("Song", "Grace")).toBe("Grace");
+    expect(databaseName("Song", "Été")).toBeUndefined();
+    // Where the old name says nothing, the form the workspace keeps its paths in; the old name's own first.
+    expect(databaseName("Song", "Été", "NFD")).toBe("Été".normalize("NFD"));
+    expect(databaseName("Song", "Été", "NFC")).toBe("Été".normalize("NFC"));
+    expect(databaseName("Éloge".normalize("NFC"), "Été", "NFD")).toBe("Été".normalize("NFC"));
+    expect(databaseName("Song", "Grace", "NFD")).toBe("Grace");
+  });
+
+  it("tells the form a text shows", () => {
+    expect(["Song", "Été".normalize("NFC"), "Été".normalize("NFD"), `${"É".normalize("NFC")}${"é".normalize("NFD")}`].map(formShown)).toEqual([undefined, "NFC", "NFD", "mixed"]);
   });
 });

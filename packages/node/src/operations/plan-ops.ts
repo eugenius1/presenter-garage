@@ -31,7 +31,8 @@ import { APPLY_STYLE, APPLY_STYLES_SAID } from "./styles";
 import { bySlide, groupsNamed, inFiles, RENAME_GROUPS_NAMED, SLIDES } from "./plan-requests";
 import { inRoot } from "./lean";
 import { duplicatesMarked, MARK_DUPLICATES, withExceptions } from "./mark-duplicates";
-import { askedCount, planPlaylists, playlistsView, type PlaylistAsks } from "../playlist-planning";
+import { askedCount, followsPlayed, pathsChanged, planPlaylists, playlistsView, type PlaylistAsks } from "../playlist-planning";
+import { readPresentationPlaylists } from "../playlists";
 import { nextNumber, type PlannedPlaylists } from "../plans";
 
 /**
@@ -241,10 +242,12 @@ export const planEdits = defineOperation({
     "first of its text boxes with words reading `lines`. A group is dropped only when the plan leaves it empty, and " +
     "from every arrangement too. " +
     APPLY_STYLES_SAID +
-    "A rename, alone in its file, renames the file in its library and the name inside; refused for a name taken (case " +
-    "aside), one macOS or Windows refuses, a case change alone, a song a playlist plays, or ProPresenter 22. " +
-    "A move, alone in its file too, takes the file under the same name into a library list_libraries gives beside its " +
-    "own, changing nothing in it; refused alike, and for a library not there (none is ever made). " +
+    "A rename, alone in its file, renames the file in its library, leaving the name inside as ProPresenter does, " +
+    "never in a Cloud workspace; refused for a name taken (case aside), one macOS or Windows refuses, or a case " +
+    "change alone. A move, alone in its file too, takes it under the same name into a library list_libraries gives " +
+    "beside its own, never in ProPresenter 22; refused for a name taken there, or a library not there (none is made). " +
+    "Entries playing the song follow it, shown under its tick box; one that cannot follow (reaching it another way, " +
+    "or naming a path not checkable) refuses the change. " +
     "`playlists` makes or renames a playlist; adds, removes or moves an entry, sets its arrangement, or points a " +
     "missing song's entry at a song; never in a plan that renames or moves a presentation. " +
     "`markDuplicates` renames every other copy of each duplicate set (find_duplicates, run again) a `keep` file is in, " +
@@ -327,15 +330,22 @@ export const planEdits = defineOperation({
       ...(marked && { markedDuplicates: marked.report }),
     };
     // A song renamed or moved while a playlist is changed would leave an entry naming its old path (docs/adr/0006-playlist-edits.md).
-    if (askedCount(asks) > 0 && structural.some((r) => r.kind === "renamePresentation" || r.kind === "movePresentation")) {
+    const pathChanges = structural.some((r) => r.kind === "renamePresentation" || r.kind === "movePresentation");
+    if (askedCount(asks) > 0 && pathChanges) {
       throw new UserError("Playlists cannot be changed in a plan that renames or moves a presentation: plan them apart. Nothing was planned.");
     }
+    // The workspace's playlists, whose entries playing a song renamed or moved follow it to its new path.
+    const followRead = pathChanges ? await readPresentationPlaylists(open.root) : undefined;
+    const followIn = followRead?.path;
     // The team's rules whose exceptions name a renamed or moved song, which the person is told of.
     const requested = await withExceptions(ctx, open.root, structural);
     const limit = review !== undefined ? MAX_REVIEW_LINES : MAX_PLAN_LINES;
     // Playlists alone plan no presentation: `planFiles()` refuses an empty plan.
-    const planned = edits.length + requested.length > 0 ? await planFiles([open.root], edits, requested, limit, radius) : [];
-    const playlists = askedCount(asks) > 0 ? await planPlaylists([open.root], open.root, asks!, nextNumber(planned)) : undefined;
+    const planned = edits.length + requested.length > 0 ? await planFiles([open.root], edits, requested, limit, radius, followIn) : [];
+    // Only the songs an entry plays: one no entry plays changes nothing in the playlists, which are then neither planned nor gated.
+    const follows = followRead ? await followsPlayed(open.root, followRead, pathsChanged(planned)) : [];
+    const playlists =
+      askedCount(asks) > 0 || follows.length > 0 ? await planPlaylists([open.root], open.root, asks ?? {}, nextNumber(planned), follows) : undefined;
     const total = planned.reduce((sum, f) => sum + f.edits.length, 0) + (playlists?.changes.length ?? 0);
     if (total > limit) throw new UserError(`${total} changes is more than a plan may hold (${limit}). Nothing was planned.`);
     if (review !== undefined) {

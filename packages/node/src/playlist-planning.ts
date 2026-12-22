@@ -2,7 +2,7 @@ import path from "node:path";
 import { createI18n } from "@presenter-garage/core/i18n/core";
 import { checkFidelity, type RawDoc } from "@presenter-garage/core/lib/decode";
 import { FixError } from "@presenter-garage/core/lib/fixes";
-import { decodeMediaDocument, rawChildren, rawItems, stripImportPrefix } from "@presenter-garage/core/lib/model";
+import { decodeMediaDocument, rawItems, stripImportPrefix } from "@presenter-garage/core/lib/model";
 import { decodePresentation } from "@presenter-garage/core/lib/presentation";
 import { PlaylistError, type PlaylistRequest, type SongRef } from "@presenter-garage/core/lib/playlist-change";
 import { playlistModel } from "@presenter-garage/core/lib/playlist-model";
@@ -15,8 +15,12 @@ import { readRowForPlanning } from "./database-write";
 import { sha256 } from "./hash";
 import { LossyFile } from "./paths";
 import { mediaBinEntries, mediaWanted, rehearsePlaylists, withMediaHashes, withTemplateHashes, type MediaBin } from "./playlist-loro";
-import type { Plan, PlannedPlaylists } from "./plans";
-import { readPresentationPlaylists, type Playlist } from "./playlists";
+import type { Plan, PlannedFile, PlannedPlaylists } from "./plans";
+import { pathAfter } from "./path-change";
+import { entryRule, entrySaid, type ClassedEntry } from "./entry-rule";
+import { entriesPlaying, playlistNodes, readPresentationPlaylists, type Playlist } from "./playlists";
+import { presentationName } from "./presentations";
+import { quoted } from "./renames";
 import { findMediaBin, readFoundFile, readWorkspaceFile, resolveInRoots, UserError } from "./workspace";
 
 /**
@@ -46,6 +50,26 @@ export interface PlaylistAsks {
   move?: { playlist: string; at: number; name: string; to: string; toAt?: number }[];
   arrange?: { playlist: string; at: number; name: string; arrangement: string | null }[];
   point?: { playlist: string; at: number; name: string; song: string; arrangement?: string }[];
+}
+
+/**
+ * A song the plan renames or moves (`pathAfter()`): its path now and the
+ * path it would have, as real paths inside the workspace, and the number of
+ * the change doing it, which each entry following it is written with.
+ */
+export interface FollowAsk {
+  n: number;
+  file: string;
+  to: string;
+}
+
+/** Every song `files` rename or move, with the change doing it, as `planPlaylists()` makes its entries follow it. */
+export function pathsChanged(files: readonly PlannedFile[]): FollowAsk[] {
+  return files.flatMap((file) => {
+    const change = file.edits.find(({ edit }) => edit.kind === "renamePresentation" || edit.kind === "movePresentation");
+    const to = change && pathAfter(file.path, [change.edit]);
+    return change && to !== undefined ? [{ n: change.n, file: file.path, to }] : [];
+  });
 }
 
 /** How many changes the asks hold. */
@@ -90,7 +114,7 @@ async function mediaAt(roots: readonly string[], ask: MediaAsk): Promise<unknown
   const { bytes } = await readWorkspaceFile(roots, target);
   const doc: any = decodeMediaDocument(bytes);
   // Two media playlists can share a path: the entry is taken only from the one the request can name.
-  const found = playlistsWithEntries(doc).filter(({ path: p }) => p === ask.playlist);
+  const found = playlistNodes(doc).filter(({ path: p }) => p === ask.playlist);
   if (found.length > 1) {
     throw new UserError(`Media bin ${ask.playlist}: ${found.length} media playlists have that path, so which one the entry is in cannot be told. Rename one in ProPresenter first. Nothing was planned.`);
   }
@@ -103,24 +127,11 @@ async function mediaAt(roots: readonly string[], ask: MediaAsk): Promise<unknown
   return item;
 }
 
-/** Every playlist of a tree, in `read_playlists`' order and by its path, with its node. */
-function playlistsWithEntries(doc: RawDoc): { path: string; node: any }[] {
-  const out: { path: string; node: any }[] = [];
-  const walk = (node: any, trail: string[]) => {
-    for (const child of rawChildren(node)) {
-      const at = [...trail, child.name ?? ""];
-      if (rawChildren(child).length === 0 || rawItems(child).length > 0) out.push({ path: at.join(" / "), node: child });
-      walk(child, at);
-    }
-  };
-  walk((doc as any).root_node, []);
-  return out;
-}
 
 /** The entries whose song is gone, by uuid upper-cased: `read_playlists`' own reading, matched entry by entry. */
 function missingIn(doc: RawDoc, playlists: readonly Playlist[]): Set<string> {
   const out = new Set<string>();
-  playlistsWithEntries(doc).forEach(({ node }, i) => {
+  playlistNodes(doc).forEach(({ node }, i) => {
     rawItems(node).forEach((item: any, j: number) => {
       if (playlists[i]?.items[j]?.missing && typeof item.uuid?.string === "string") out.add(item.uuid.string.toUpperCase());
     });
@@ -132,7 +143,7 @@ function missingIn(doc: RawDoc, playlists: readonly Playlist[]): Set<string> {
 function entryFile(doc: RawDoc, playlists: readonly Playlist[], request: PlaylistRequest, at: number): string | undefined {
   const model = playlistModel(doc);
   const found = findPlaylist(model, model, request.playlist, request);
-  const i = playlistsWithEntries(doc).findIndex(({ node }) => node.uuid?.string?.toUpperCase() === found.uuid);
+  const i = playlistNodes(doc).findIndex(({ node }) => node.uuid?.string?.toUpperCase() === found.uuid);
   const entry = playlists[i]?.items[at];
   return entry?.kind === "presentation" && !entry.missing ? entry.file : undefined;
 }
@@ -155,14 +166,72 @@ async function mediaBinFor(roots: readonly string[], workspace: string, changes:
 }
 
 /** What a refused request is, for its sentence. */
-const said = (request: PlaylistRequest) => `Playlist ${JSON.stringify(request.playlist)} (${request.kind})`;
+const said = (request: PlaylistRequest) =>
+  request.kind === "followSong"
+    ? `${request.from.file}, its playlist entry ${request.at} in ${JSON.stringify(request.playlist)}`
+    : `Playlist ${JSON.stringify(request.playlist)} (${request.kind})`;
+
+/** A song's path as an entry holds it, from ProPresenter's folder, and inside the workspace. */
+const followedPath = (show: string, root: string, file: string) => ({
+  path: path.relative(show, file).split(path.sep).join("/"),
+  file: path.relative(root, file).split(path.sep).join("/"),
+});
 
 /**
- * The playlist changes asked for, planned against the workspace's
- * playlists as they read now and numbered from `first`; or a `UserError`
- * saying which cannot be, and why, with nothing planned.
+ * Of `follows`, the songs an entry of `read`, the workspace's playlists as
+ * they read now, plays: a song no entry plays has none to follow it, so its
+ * rename or move plans nothing in the playlists, and is never refused for
+ * them (`planPlaylists()` gates the whole document). In a folder of `.pro`
+ * files, a song any entry follows or refuses, by the rule (`entryRule()`),
+ * so `planPlaylists()` refuses it; in a ProPresenter 22 workspace, one a
+ * tail of whose path is the song's (`entriesPlaying()`).
  */
-export async function planPlaylists(roots: readonly string[], root: string, asks: PlaylistAsks, first: number): Promise<PlannedPlaylists> {
+export async function followsPlayed(root: string, read: { path: string; decoded: RawDoc; playlists: readonly Playlist[] }, follows: readonly FollowAsk[]): Promise<FollowAsk[]> {
+  const touched = await touching(root, read, !!(await documentAt(read.path)));
+  const played: FollowAsk[] = [];
+  for (const ask of follows) if ((await touched(ask)).length > 0) played.push(ask);
+  return played;
+}
+
+/**
+ * The entries of a playlists read a song's rename or move touches: in a
+ * folder of `.pro` files, as the rule classes them (`entryRule()`); in a
+ * ProPresenter 22 workspace (`stored`), every entry a tail of whose path
+ * is the song's, each followed, and every one a tail of whose path is
+ * already where the song goes, however cased or composed, refusing it: it
+ * would come to play the song.
+ */
+function touching(root: string, read: { path: string; decoded: RawDoc; playlists: readonly Playlist[] }, stored: boolean): (ask: FollowAsk) => Promise<ClassedEntry[]> {
+  const show = path.dirname(path.dirname(read.path));
+  if (stored) {
+    const relative = (file: string) => path.relative(show, file).split(path.sep).join("/");
+    return async (ask) => [
+      ...entriesPlaying(read.decoded, read.playlists, relative(ask.file)).map(({ file: _, loose: __, ...entry }) => ({
+        ...entry,
+        verdict: "follow" as const,
+        rule: "2b" as const,
+      })),
+      ...entriesPlaying(read.decoded, read.playlists, relative(ask.to), true).map(({ file: _, loose: __, ...entry }) => ({
+        ...entry,
+        verdict: "refuse" as const,
+        rule: "2a" as const,
+      })),
+    ];
+  }
+  const rule = entryRule(read, root);
+  return (ask) => rule({ file: ask.file, to: ask.to });
+}
+
+/**
+ * The playlist changes asked for, and an entry following each song a
+ * change of the plan renames or moves (`follows`) for every entry of the
+ * document playing it, planned against the workspace's playlists as they
+ * read now and numbered from `first`; or a `UserError` saying which cannot
+ * be, and why, with nothing planned. An entry following a song is written
+ * with the change it follows, never by itself: its `follows` is that
+ * change's number, and it has no tick box (docs/adr/0006-playlist-edits.md).
+ */
+export async function planPlaylists(roots: readonly string[], root: string, asks: PlaylistAsks, first: number, follows: readonly FollowAsk[] = []): Promise<PlannedPlaylists> {
   const read = await readPresentationPlaylists(root);
   if (!read) throw new UserError("No presentation playlists found in this workspace, so none can be changed. Nothing was planned.");
   const stored = await documentAt(read.path);
@@ -216,6 +285,32 @@ export async function planPlaylists(roots: readonly string[], root: string, asks
     requests.push({ kind: "pointEntry", ...rest, song: await songAt(roots, root, show, song) });
   }
 
+  // Each entry playing a song renamed or moved follows it, after the changes asked for (none, as `plan_edits` refuses both in one plan).
+  const asked = requests.length;
+  const followed: number[] = [];
+  const touched = touching(root, read, !!stored);
+  for (const ask of follows) {
+    const from = followedPath(show, root, ask.file);
+    const to = followedPath(show, root, ask.to);
+    // ProPresenter 7 renames an entry named as its song's file with the song; 22 leaves every entry's name.
+    const names = [presentationName(ask.file), presentationName(ask.to)];
+    const entryName = !stored && names[0] !== names[1] ? { from: names[0], to: names[1] } : undefined;
+    const classed = await touched(ask);
+    // Any entry the rule refuses refuses the rename or move, with its follows: never written with one left naming nothing, or come to play it.
+    const refused = classed.filter((entry) => entry.verdict === "refuse").map(entrySaid);
+    if (refused.length > 0) {
+      const one = refused.length === 1;
+      throw new UserError(
+        `${from.file}: its playlist ${one ? "entry" : "entries"} ${quoted(refused)} cannot follow it to its new path: ${one ? "it names" : "they name"} it by another path (a link, a copy of another name, another spelling), or from a path not on this computer, where its new path cannot be checked, cannot be looked up, or would come to play it once it is there. ` +
+          `Point ${one ? "that entry" : "those entries"} at the song in its library in ProPresenter first, or leave its name and library as they are. Nothing was planned.`
+      );
+    }
+    for (const entry of classed) {
+      requests.push({ kind: "followSong", playlist: entry.playlist, at: entry.at, name: entry.name, from, to, ...(entryName && { entryName }) });
+      followed.push(ask.n);
+    }
+  }
+
   let changes;
   try {
     changes = planPlaylistChanges(doc, requests, { location, missing: missingIn(doc, read.playlists) });
@@ -241,7 +336,13 @@ export async function planPlaylists(roots: readonly string[], root: string, asks
   return {
     path: read.path,
     ...header,
-    changes: changes.map((change, i) => ({ n: first + i, change, view: views[i], ...(needs.has(i) && { needs: needs.get(i)!.map((j) => first + j) }) })),
+    changes: changes.map((change, i) => ({
+      n: first + i,
+      change,
+      view: i >= asked ? { ...views[i], follows: followed[i - asked] } : views[i],
+      ...(needs.has(i) && { needs: needs.get(i)!.map((j) => first + j) }),
+      ...(i >= asked && { follows: followed[i - asked] }),
+    })),
     seen: seenOf(model, changes, hashed),
   };
 }
@@ -257,7 +358,13 @@ function rehearse(snapshot: Uint8Array, before: unknown, changes: Parameters<typ
 }
 
 /** A plan's playlist changes as `plan_edits` answers them: each by number and kind, with a line saying where and what it does, in English. */
-export function playlistsView(plan: Plan): { n: number; kind: string; summary: string; needs?: number[] }[] | undefined {
+export function playlistsView(plan: Plan): { n: number; kind: string; summary: string; needs?: number[]; follows?: number }[] | undefined {
   // Its playlist in the line, as the form's title says it: never a field saying back the name the call sent.
-  return plan.playlists?.changes.map(({ n, view, needs }) => ({ n, kind: view.kind, summary: `${words.where(view)}: ${words.said(view).summary}`, ...(needs !== undefined && { needs }) }));
+  return plan.playlists?.changes.map(({ n, view, needs, follows }) => ({
+    n,
+    kind: view.kind,
+    summary: `${words.where(view)}: ${words.said(view).summary}`,
+    ...(needs !== undefined && { needs }),
+    ...(follows !== undefined && { follows }),
+  }));
 }

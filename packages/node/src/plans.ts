@@ -103,6 +103,13 @@ export interface PlannedPlaylistChange {
   view: PlaylistChangeView;
   /** The numbers of the changes it cannot be written without: the one making the playlist it goes into, and every rename freeing the name it gives. */
   needs?: number[];
+  /**
+   * For an entry following a song renamed or moved (`followSong`): the
+   * number of the presentation's change it follows, which it is written
+   * with and only with. It has no tick box of its own: shown beside that
+   * change, it is chosen when that change is.
+   */
+  follows?: number;
 }
 
 export interface Plan {
@@ -146,8 +153,15 @@ export const newPlan = (files: PlannedFile[], shown?: PlanShown, now = Date.now(
 /** Every change of a plan by number, with the document it is in: each presentation's, then the playlists'. */
 export const everyChange = (plan: Plan): { n: number; path: string }[] => [
   ...plan.files.flatMap((file) => file.edits.map(({ n }) => ({ n, path: file.path }))),
-  ...(plan.playlists?.changes.map(({ n }) => ({ n, path: plan.playlists!.path })) ?? []),
+  ...ownPlaylistChanges(plan.playlists).map(({ n }) => ({ n, path: plan.playlists!.path })),
 ];
+
+/** A plan's playlist changes that have a tick box of their own: all but the entries following a rename or move, chosen with it. */
+export const ownPlaylistChanges = (playlists: PlannedPlaylists | undefined): PlannedPlaylistChange[] => playlists?.changes.filter((c) => c.follows === undefined) ?? [];
+
+/** The playlist changes a choice writes: those ticked, and every entry following a change ticked. */
+export const playlistChangesChosen = (playlists: PlannedPlaylists | undefined, chosen: ReadonlySet<number>): PlannedPlaylistChange[] =>
+  playlists?.changes.filter((c) => chosen.has(c.follows ?? c.n)) ?? [];
 
 /** Every change of a plan, for a surface where the person ticked them before it was made. */
 export const everyLine = (plan: Plan) => new Set(everyChange(plan).map(({ n }) => n));

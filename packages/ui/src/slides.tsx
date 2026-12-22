@@ -100,7 +100,7 @@ export function LineChange({ before, after, label, marks }: { before: string; af
 }
 
 /** One side's pieces, each that differs from the other side marked as `kind`. */
-function MarkedText({ pieces, kind }: { pieces: readonly Marked[]; kind: "removed" | "added" }) {
+export function MarkedText({ pieces, kind }: { pieces: readonly Marked[]; kind: "removed" | "added" }) {
   const { t } = useI18n();
   const said = t.tools.presentations.marked[kind];
   if (pieces.length === 0) return <>{shown("")}</>;

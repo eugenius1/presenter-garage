@@ -398,3 +398,59 @@ export function editStored(root: string, name: string, edit: (doc: LoroDoc) => v
     db.close();
   }
 }
+
+/** A library list item's `url`, as ProPresenter 22.0.1 keeps one: a plain value, its path the old layout's. */
+export const libraryUrl = (corePath: string) => ({
+  RelativeFilePath: { local: { root: 10, path: `Libraries/${corePath}.pro` }, __tag: "local" },
+  Storage: null,
+  platform: 0,
+});
+
+/**
+ * Store the library list (`LibraryData`), as ProPresenter keeps it: one
+ * library a map in a movable list, each holding its items, one map a
+ * presentation holding a plain `url`, by `libraries`' paths, `<library>/<name>`.
+ * Returns its id.
+ */
+export function putLibraryData(root: string, libraries: Record<string, string[]>): Uint8Array {
+  const doc = new LoroDoc();
+  doc.setPeerId(1);
+  const children = doc.getMap("root").setContainer("rootLibrary", new LoroMap()).setContainer("ChildType", new LoroMap());
+  children.set("__tag", "libraryChildren");
+  const list = children.setContainer("libraryChildren", new LoroMap()).setContainer("libraries", new LoroMovableList());
+  for (const [name, paths] of Object.entries(libraries)) {
+    const library = list.pushContainer(new LoroMap());
+    const type = library.setContainer("ChildType", new LoroMap());
+    type.set("__tag", "libraryItems");
+    const items = type.setContainer("libraryItems", new LoroMap()).setContainer("items", new LoroMovableList());
+    for (const p of paths) items.pushContainer(new LoroMap()).set("url", libraryUrl(p));
+    library.set("url", { ...libraryUrl(name), Storage: { __tag: "absolute_string", absolute_string: `file:///Users/me/Documents/ProPresenter/Libraries/${name}` } });
+  }
+  doc.commit();
+  const snapshot = doc.export({ mode: "snapshot" });
+  const vv = encodeVersionVector(doc.version().toJSON());
+  doc.free();
+  const id = new Uint8Array(16);
+  new DataView(id.buffer).setUint32(12, nextId++);
+  const db = new sqlite!.DatabaseSync(storeOf(root));
+  db.prepare(
+    "INSERT INTO workspace_streams (document_id, scope, location_type, kind, core_path, availability, snapshot, version_vector, sha256, byte_count, " +
+      "updated_at_ms, core_path_key, last_shared_version_vector, last_shared_version_vector_absence_reason) VALUES (?, 0, 1, 'LibraryData', NULL, 0, ?, ?, ?, ?, ?, NULL, NULL, 2)"
+  ).run(id, snapshot, vv, sha(snapshot), snapshot.length, 1_700_000_000_000);
+  db.close();
+  return id;
+}
+
+/** The library list as stored: each library's item paths, in order. */
+export function libraryPaths(root: string): string[][] {
+  const db = new sqlite!.DatabaseSync(storeOf(root));
+  const row = db.prepare("SELECT snapshot FROM workspace_streams WHERE kind = 'LibraryData'").get() as { snapshot: Uint8Array };
+  db.close();
+  const doc = new LoroDoc();
+  doc.import(row.snapshot);
+  const json = doc.toJSON() as any;
+  doc.free();
+  return json.root.rootLibrary.ChildType.libraryChildren.libraries.map((library: any) =>
+    library.ChildType.libraryItems.items.map((item: any) => item.url.RelativeFilePath.local.path)
+  );
+}

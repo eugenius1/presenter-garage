@@ -48,6 +48,14 @@ export function playlistWords(lang: Lang) {
           return f(p.arrangement, { entry, where: w, was: arrangement(view.was), becomes: arrangement(view.becomes) });
         case "pointEntry":
           return f(p.pointed, { entry, where: w, song: song(view.song ?? { name: "" }), arrangement: arrangement(view.song?.arrangement) });
+        case "followSong":
+          return f(view.named === undefined ? p.followed : p.followedNamed, {
+            entry,
+            where: w,
+            was: song(view.songWas ?? { name: "" }),
+            song: song(view.song ?? { name: "" }),
+            named: q(view.named ?? ""),
+          });
       }
     })();
     const details = [f(p.asIs, { list: names(view.before) }), f(p.wouldBe, { list: names(view.after) })];
@@ -59,5 +67,15 @@ export function playlistWords(lang: Lang) {
 
   const refusal = (reason: PlaylistRefusal) => p.refusals[reason];
 
-  return { said, where, refusal, quitFirst: p.quitFirst };
+  /**
+   * An entry following its song, in a line that leaves the song as it is
+   * and as it would be to be shown beside it, side by side (the review
+   * page's `FollowChange`): never said where it is not.
+   */
+  const followedShort = (view: PlaylistChangeView) => {
+    const entry = view.place === undefined ? q(view.entry || p.unnamed) : f(p.placed, { entry: q(view.entry || p.unnamed), place: String(view.place) });
+    return f(view.named === undefined ? p.followedShort : p.followedShortNamed, { entry, where: q(view.where), named: q(view.named ?? "") });
+  };
+
+  return { said, where, refusal, followedShort, quitFirst: p.quitFirst, followsIt: p.followsIt };
 }

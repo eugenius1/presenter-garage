@@ -9,19 +9,24 @@ export interface RowProps {
   choice: Choice;
   written: boolean;
   needNewPlan: boolean;
+  /** Written, but its presentation or playlists did not read back as written. */
+  unread?: boolean;
   readOnly: boolean;
   disabled: boolean;
   onTick: (ns: readonly number[], ticked: boolean) => void;
   onNote: (n: number, note: string) => void;
+  /** For a change with no tick box of its own, chosen with another: that one's number. Its box shows that one's choice, locked, and it takes no note. */
+  follows?: number;
   children: ReactNode;
 }
 
 /** One change of the review page: its tick box and where it is, what it does, and its note. */
-export function Row({ n, where, choice, written, needNewPlan, readOnly, disabled, onTick, onNote, children }: RowProps) {
+export function Row({ n, where, choice, written, needNewPlan, unread, readOnly, disabled, onTick, onNote, follows, children }: RowProps) {
   const { t, f } = useI18n();
   const r = t.review;
-  const closed = written || needNewPlan;
-  const after = written ? ` · ${r.written}` : needNewPlan ? ` · ${r.needNewPlan}` : "";
+  const closed = written || needNewPlan || unread === true;
+  const withChange = follows === undefined ? "" : ` · ${f(r.withChange, { n: follows })}`;
+  const after = (unread ? ` · ${r.unread}` : written ? ` · ${r.written}` : needNewPlan ? ` · ${r.needNewPlan}` : "") + withChange;
   return (
     <li className={closed ? "finding-row closed" : "finding-row"}>
       <div className="fix-head">
@@ -29,7 +34,7 @@ export function Row({ n, where, choice, written, needNewPlan, readOnly, disabled
           type="checkbox"
           aria-label={f(r.change, { n, where })}
           checked={choice.ticked}
-          disabled={readOnly || disabled || closed}
+          disabled={readOnly || disabled || closed || follows !== undefined}
           onChange={(e) => onTick([n], e.target.checked)}
         />
         <span className="node-count">
@@ -38,7 +43,7 @@ export function Row({ n, where, choice, written, needNewPlan, readOnly, disabled
         </span>
       </div>
       {children}
-      {readOnly ? (
+      {follows !== undefined ? null : readOnly ? (
         choice.note && (
           <div className="why">
             <span className="becomes-label">{r.note}</span> {choice.note}

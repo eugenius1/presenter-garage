@@ -104,12 +104,13 @@ export interface EntryMove {
 
 /**
  * An entry replaced by itself with one thing changed: a song's arrangement
- * (`setArrangement`), or a missing song's entry pointed at a song
- * (`pointEntry`). Its uuid and place stay; `after` is the whole entry as it
- * would be, and `before` as it was read.
+ * (`setArrangement`), a missing song's entry pointed at a song
+ * (`pointEntry`), or an entry following its song to the path a rename or
+ * move of the same plan gives it (`followSong`). Its uuid and place stay;
+ * `after` is the whole entry as it would be, and `before` as it was read.
  */
 export interface EntryReplace {
-  kind: "setArrangement" | "pointEntry";
+  kind: "setArrangement" | "pointEntry" | "followSong";
   playlist: string;
   entry: string;
   before: PlannedEntry;
@@ -155,7 +156,23 @@ export type PlaylistRequest =
   | { kind: "removeEntry"; playlist: string; at: number; name: string }
   | { kind: "moveEntry"; playlist: string; at: number; name: string; to: string; toAt?: number }
   | { kind: "setArrangement"; playlist: string; at: number; name: string; arrangement: string | null; song: SongRef }
-  | { kind: "pointEntry"; playlist: string; at: number; name: string; song: SongRef; arrangement?: string };
+  | { kind: "pointEntry"; playlist: string; at: number; name: string; song: SongRef; arrangement?: string }
+  /**
+   * Made by the planner, never asked for: the entry at `at` follows its song
+   * from `from` to `to`, a rename's or move's paths, each relative to
+   * ProPresenter's folder as an entry holds it (`path`) and inside the
+   * workspace (`file`). With `entryName`, a rename in a folder of `.pro`
+   * files: the entry's own name, where it still reads as the song's old
+   * file name, `from`, in either Unicode form, becomes `to`, as
+   * ProPresenter 7 renames it; a name the person gave it stays.
+   */
+  | { kind: "followSong"; playlist: string; at: number; name: string; from: FollowedPath; to: FollowedPath; entryName?: { from: string; to: string } };
+
+/** A song's path, as a playlist entry holds it (`Libraries/<library>/<name>.pro`) and as the workspace's tools name it. */
+export interface FollowedPath {
+  path: string;
+  file: string;
+}
 
 /**
  * Why a playlist change cannot be planned. Every one has a sentence under
@@ -179,7 +196,8 @@ export type PlaylistRefusal =
   | "ambiguousArrangement"
   | "noLocation"
   | "twice"
-  | "createdHere";
+  | "createdHere"
+  | "notFollowed";
 
 export class PlaylistError extends Error {
   readonly reason: PlaylistRefusal;

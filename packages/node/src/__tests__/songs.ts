@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { LoroDoc } from "loro-crdt/base64";
 import { encodeDocument, messageType } from "@presenter-garage/core/lib/decode";
 import { presentationEntry } from "@presenter-garage/core/lib/playlists";
@@ -101,7 +102,15 @@ export interface EntrySpec {
   recordedAt?: string;
   /** Only the absolute path, as an entry relative to another root keeps it. */
   absoluteOnly?: boolean;
+  /** With `absoluteOnly`, the path relative to that other root (Documents); one that names nothing otherwise. */
+  localPath?: string;
   arrangement?: string;
+  /** The entry's own name, where a person gave it one; the song's file name otherwise. */
+  name?: string;
+  /** Its paths in the Unicode form given, where an entry is otherwise written decomposed, as ProPresenter writes one on a Mac. */
+  asWritten?: boolean;
+  /** Only this path, relative to the Documents root, and no absolute path at all: an entry read without looking anything up. */
+  documentsOnly?: string;
 }
 
 /**
@@ -117,8 +126,18 @@ export function writePlaylists(show: string, playlists: Record<string, EntrySpec
       items: entries.map((entry) => {
         const recorded = entry.recordedAt ? { root: entry.recordedAt, platform: "PLATFORM_MACOS" as const } : undefined;
         const item = PlaylistItem.toObject(presentationEntry({ path: entry.path, location: recorded }), { enums: String }) as any;
-        if (entry.absoluteOnly) item.presentation.document_path.local = { root: "ROOT_USER_DOCUMENTS", path: "Elsewhere" };
+        if (entry.asWritten) {
+          item.presentation.document_path.local.path = entry.path;
+          // A file URL as this platform makes one, in the spelling given: `pathToFileURL()` escapes, never normalizes.
+          if (recorded) item.presentation.document_path.absolute_string = pathToFileURL(path.join(recorded.root, ...entry.path.split("/"))).href;
+        }
+        if (entry.absoluteOnly) item.presentation.document_path.local = { root: "ROOT_USER_DOCUMENTS", path: entry.localPath ?? "Elsewhere" };
+        if (entry.documentsOnly !== undefined) {
+          item.presentation.document_path.local = { root: "ROOT_USER_DOCUMENTS", path: entry.documentsOnly };
+          delete item.presentation.document_path.absolute_string;
+        }
         if (entry.arrangement) item.presentation.arrangement_name = entry.arrangement;
+        if (entry.name !== undefined) item.name = entry.name;
         return item;
       }),
     },

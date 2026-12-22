@@ -380,8 +380,8 @@ export interface StyleApply {
 
 /**
  * A presentation given a new name: its file renamed in the folder it is in,
- * and the name it holds inside it (`rv.data.Presentation.name`) too, where
- * it holds one. The file's new path is the writer's to work out from it
+ * and nothing it holds changed, the name inside (`rv.data.Presentation.name`)
+ * included, as ProPresenter renames one. The file's new path is the writer's to work out from it
  * (`pathAfter()` in `packages/node/src/path-change.ts`); nothing here knows
  * where the file is. Written alone, never with another change to the same
  * presentation, and only in a folder of `.pro` files.
@@ -391,8 +391,6 @@ export interface PresentationRename {
   /** The file's name without its extension, as it is and as it would be. */
   before: string;
   after: string;
-  /** The name the presentation holds inside it, as read, which becomes `after` too; unset where it holds none. */
-  inner?: string;
   /** The duplicate set it is in, where the rename marks a copy (`markDuplicates`): said beside it, never written. */
   set?: MarkedSet;
   /** The team's rules with an exception naming the presentation by the name it has now: said, never written. */
@@ -486,8 +484,8 @@ export type StructureRequest =
       seen?: string;
     }
   /**
-   * The presentation's file, and the name it holds, renamed to `name`, kept
-   * as given. `set` and `exceptions` are the planner's, said beside it;
+   * The presentation's file renamed to `name`, kept as given, the name it
+   * holds inside left as it is. `set` and `exceptions` are the planner's, said beside it;
    * `keep` and `seen`, its notes (the copy kept, and this file's SHA-256 as
    * its set was compared), never said.
    */
@@ -528,6 +526,7 @@ export type StructureRequest =
  * - `changed`: the presentation is no longer as it was read when the slide to restyle was chosen.
  * - `badFileName`: the new name cannot be a file's name on both macOS and Windows (`isFileName()`).
  * - `caseOnly`: the new name differs from the old only in case or in how its accents are composed.
+ * - `nameForm`: in a ProPresenter 22 workspace, the new name's accents could be kept composed or decomposed, and nothing the old name holds says which (`databaseName()`).
  * - `renameAlone`: a presentation renamed with another change to it, which a rename is never planned with.
  * - `noFile`: the presentation has no file to rename or move: whoever planned it gave no name it has now.
  * - `moveAlone`: a presentation moved with another change to it, which a move is never planned with.
@@ -569,6 +568,7 @@ export type StructureRefusal =
   | "notConfigured"
   | "badFileName"
   | "caseOnly"
+  | "nameForm"
   | "renameAlone"
   | "noFile"
   | "moveAlone"

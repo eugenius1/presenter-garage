@@ -39,6 +39,7 @@ import { lockFile, lockFolder, lockFolderNeeds } from "./file-lock";
 
 /** What `plan.json` holds: the plan, and the workspace it was made in, which `refuseUnlessOpen()` compares. */
 /**
+ * Version 13: a rename or move of a song a playlist plays, its entries following it (`followSong` changes, `PlannedPlaylistChange.follows`), which an earlier server would offer apart, with tick boxes of their own, or not know.
  * Version 12: a song an entry plays carries the uuid it held when planned (`PlannedEntry.songUuid`), which an earlier server would not hold the song read at apply time to, writing an entry for whatever presentation is at its path.
  * Version 11: a header's template carries its fingerprint (`EntryAdd.templateHash`), which an earlier server would not hold the node to, and a playlist change's view says a song by its library and arrangement and a header by what it copies, which an earlier page would not show.
  * Version 10: a media entry added holds new uuids at every depth, and a header added is a copy of one the document holds (`EntryAdd.template`), which an earlier server would write as the media bin's uuids, or as a header with no actions and part of a colour.
@@ -51,7 +52,7 @@ import { lockFile, lockFolder, lockFolderNeeds } from "./file-lock";
  * Version 3: a line's styling as notes rather than English sentences, and how the plan is shown (`Plan.shown`).
  * Version 2 put each file's edits in one list (`PlannedFile.edits`), a line among them by `kind`.
  */
-const PLAN_VERSION = 12;
+const PLAN_VERSION = 13;
 
 interface PlanFile {
   version: typeof PLAN_VERSION;
@@ -281,6 +282,50 @@ export function needNewPlan(review: Review): number[] {
   const closed = closedIn(review);
   const written = writtenIn(review);
   return changesByFile(review.plan).filter(({ n, path: p }) => closed.has(p) && !written.has(n)).map(({ n }) => n);
+}
+
+/**
+ * The changes a run wrote into a presentation, or the playlists, that did
+ * not read back as written (`readBackFailed`, as a ProPresenter 22 row
+ * committed but read wrong from a fresh connection), and every entry
+ * following a rename among them: each is said beside its row as written
+ * but not as promised, never as plainly written, and stays closed, its
+ * backup the way back.
+ */
+export function unreadIn(review: Pick<Review, "runs" | "plan">): number[] {
+  const failed = new Set(review.runs.flatMap((run) => run.files.filter((file) => file.written && file.reason === "readBackFailed").map((file) => file.path)));
+  if (failed.size === 0) return [];
+  const written = writtenIn(review);
+  const own = everyChange(review.plan).filter(({ n, path: p }) => written.has(n) && failed.has(p)).map(({ n }) => n);
+  const ownSet = new Set(own);
+  const playlistsFailed = review.plan.playlists !== undefined && failed.has(review.plan.playlists.path);
+  const { written: followed } = followsOutcome(review);
+  const followsOf = new Map(review.plan.playlists?.changes.map(({ n, follows }) => [n, follows]) ?? []);
+  return [...own, ...followed.filter((n) => playlistsFailed || ownSet.has(followsOf.get(n)!))];
+}
+
+/**
+ * The entries following a song renamed or moved, which have no tick box and
+ * no number in a run's `written`, as the page shows each: `written` where a
+ * run wrote its rename and the playlists both, `needNewPlan` where its
+ * rename's presentation was written without it, as when the playlists could
+ * not be, so only a new plan can make it follow.
+ */
+export function followsOutcome(review: Pick<Review, "runs" | "plan">): { written: number[]; needNewPlan: number[] } {
+  const playlists = review.plan.playlists;
+  const follows = playlists?.changes.filter((change) => change.follows !== undefined) ?? [];
+  if (!playlists || follows.length === 0) return { written: [], needNewPlan: [] };
+  const done = new Set(
+    review.runs.flatMap((run) =>
+      run.files.some((file) => file.written && file.path === playlists.path) ? follows.filter(({ follows: of }) => run.written.includes(of!)).map(({ n }) => n) : []
+    )
+  );
+  const closed = closedIn(review);
+  const pathOf = new Map(changesByFile(review.plan).map(({ n, path: p }) => [n, p]));
+  return {
+    written: [...done],
+    needNewPlan: follows.filter(({ n, follows: of }) => !done.has(n) && closed.has(pathOf.get(of!) ?? "")).map(({ n }) => n),
+  };
 }
 
 /**

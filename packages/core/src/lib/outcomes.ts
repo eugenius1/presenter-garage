@@ -32,11 +32,26 @@ export type FileRefusal =
   | "inPlaylist"
   /** To be renamed or moved, and the playlists could not be read just before writing, so whether one plays it cannot be told. */
   | "playlistsUnread"
+  /** To be renamed or moved, with the playlist entries that play it following it, and the playlists could not be written: `detail` says why. */
+  | "playlistsUnwritten"
+  /** The playlists, whose entries were to follow songs renamed or moved, when none of those songs was: left as they were. */
+  | "noneFollowed"
+  /** The playlists, whose entries were to follow songs renamed or moved, when an entry once followed would not have opened its song at its new path, read just after the songs were written: left as they were, `detail` naming the entries. */
+  | "followsAstray"
+  /** In a ProPresenter 22 workspace, renamed, and the workspace's library list could not take the new name with it: left as it was, `detail` the system's words. */
+  | "libraryUnwritten"
+  /** In a ProPresenter 22 workspace, to be renamed, and a playlist library is not on this computer, so whether one plays it cannot be told. */
+  | "playlistsAway"
   /** A duplicate to be marked whose copy kept has changed, gone or been renamed since its set was shown: `detail` says which. */
   | "keptChanged"
   /** Another Presenter Garage process was replacing the same file at that moment (two reviews applied at once): left as it is, `detail` naming that process. */
   | "locked"
-  /** Written, renamed or moved, but its folder not flushed (a disk that cannot, or a flush that failed after the old file went): a power cut just after could keep both names or neither, the backup holding it. */
+  /**
+   * Written, but its folder not flushed (a disk that cannot, or a flush that
+   * failed): renamed or moved, a power cut just after could keep both names
+   * or neither; the playlists, written in place, could lose the change. The
+   * backup holds it either way.
+   */
   | "notFlushed"
   /** ProPresenter's presentation playlists, in a folder of `.pro` files, while ProPresenter runs: it keeps them open and saves them when it quits. */
   | "propresenterRunning";
@@ -52,9 +67,38 @@ export interface FileOutcome {
   backup?: string;
   /** Where it is now, once a rename or a move to another library put it there. */
   renamedTo?: string;
+  /**
+   * Renamed or moved, and its playlist entries could not be made to follow
+   * it after all: they still name its old path, the playlists' backup with
+   * the run's. A state beside `reason`, never in its place, so a reason such
+   * as `notFlushed` is still said; its sentence is `entriesBroken` beside
+   * `refusals` in the dictionaries.
+   */
+  entriesBroken?: true;
+  /**
+   * In a ProPresenter 22 workspace, written and read back as promised: under
+   * the store's exclusive lock, taken before anything was read and held
+   * until the commit, its row read back inside the transaction and again
+   * from a connection of its own after it. Never set beside a `reason`.
+   */
+  verified?: "lockedAndReadBack";
   reason?: FileRefusal;
   /** For `attributeRanges`, why the formatting could not be moved. */
   rangeReason?: RangeRefusal;
+}
+
+/**
+ * Why a file's outcome is as it is, in a dictionary's words: its reason's
+ * sentence with the system's own words after it, then, for a song whose
+ * playlist entries could not follow it, that as well, so neither hides the
+ * other.
+ */
+export function outcomeWhy(
+  words: { refusals: Record<FileRefusal, string>; entriesBroken: string },
+  file: Pick<FileOutcome, "reason" | "entriesBroken"> & { detail?: string }
+): string {
+  const reason = [file.reason && words.refusals[file.reason], file.detail].filter(Boolean).join(": ");
+  return [reason, file.entriesBroken && words.entriesBroken].filter(Boolean).join("; ");
 }
 
 /**
