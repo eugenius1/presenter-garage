@@ -468,6 +468,7 @@ export const fr: Dictionary = {
           "Le format de cet espace de travail n’est pas l’un de ceux que l’application a vérifiés : rien n’a donc été écrit. Faites la modification dans ProPresenter lui-même.",
         failed: "Rien n’a été écrit : {detail}",
       },
+      entriesBroken: "les entrées des listes qui la jouent n’ont pas pu la suivre, donc elles désignent encore son ancien chemin ; la sauvegarde des listes est avec celles de cette exécution",
       refusals: {
         lossy:
           "ce fichier utilise quelque chose que le schéma ne couvre pas : l’enregistrer pourrait perdre des données",
@@ -518,7 +519,6 @@ export const fr: Dictionary = {
         noneFollowed: "aucun des chants que ses entrées devaient suivre n’a été renommé ni déplacé, donc elles sont restées telles quelles",
         libraryUnwritten: "la liste des bibliothèques de l’espace de travail n’a pas pu prendre son nouveau nom avec elle, donc elle est restée telle quelle",
         playlistsAway: "une bibliothèque de listes de l’espace de travail n’est pas sur cet ordinateur, donc on ne peut pas savoir si une liste la joue, et elle est restée telle quelle",
-        entriesBroken: "les entrées des listes qui la jouent n’ont pas pu la suivre, donc elles désignent encore son ancien chemin ; la sauvegarde des listes est avec celles de cette exécution",
         keptChanged: "la copie du même chant gardée telle quelle n’est plus comme son ensemble l’a montrée, donc celle-ci n’a pas été marquée ; marquez-les à nouveau",
         propresenterRunning: "ProPresenter est ouvert, et enregistre ses listes de lecture par-dessus ces modifications en quittant ; quittez-le et appliquez de nouveau",
         locked: "une autre écriture de Presenter Garage le remplaçait au même moment, donc il a été laissé tel quel ; planifiez-le à nouveau une fois celle-ci terminée",

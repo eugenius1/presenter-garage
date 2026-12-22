@@ -47,6 +47,8 @@ export interface ViewRunFile {
   reason?: FileRefusal;
   /** The system's own words on why, after the app's sentence for `reason`; never in the snapshot, where they could name a backup's path. */
   detail?: string;
+  /** Written, and its playlist entries could not follow it: said beside `reason`. */
+  entriesBroken?: true;
 }
 
 export interface ReviewData {

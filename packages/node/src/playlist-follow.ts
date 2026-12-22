@@ -135,7 +135,7 @@ export function brokenEntries(
   const followed = new Set(write.follows.filter((n): n is number => n !== undefined));
   for (const o of outcomes) {
     if (!o.written || o.renamedTo === undefined || !followed.has(pathChangeOf.get(o.path) ?? -1)) continue;
-    // Its outcome's own reason, said in each surface's language; only the system's words, if any, beside it.
-    Object.assign(files.find((f) => f.path === o.path)!, { reason: "entriesBroken", detail: playlistFile.detail });
+    // A state beside its own reason, never over it: a rename written but not flushed still says so.
+    files.find((f) => f.path === o.path)!.entriesBroken = true;
   }
 }

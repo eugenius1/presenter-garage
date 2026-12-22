@@ -63,7 +63,7 @@ export function reviewData(review: Review, { portable = false } = {}): ReviewDat
     runs: review.runs.map((run) => ({
       at: run.at,
       ...(run.pending && pendingOf(review)),
-      files: run.files.map(({ name, written, reason, detail }) => ({ name, written, reason, ...(!portable && detail && { detail }) })),
+      files: run.files.map(({ name, written, reason, detail, entriesBroken }) => ({ name, written, reason, ...(entriesBroken && { entriesBroken }), ...(!portable && detail && { detail }) })),
     })),
   };
 }

@@ -32,6 +32,27 @@ export function counted(edits: readonly Edit[]): Pick<AppliedFile, "lines" | "st
   return structural ? { lines, structural } : { lines };
 }
 
+/**
+ * Each presentation of a database renamed, said with the library list it
+ * took with it: given its new path once written, and the list's read-back
+ * failure where the list was committed but did not read back as written,
+ * so the page never shows the rename or its entries as plainly written
+ * (`unreadIn()`); and where the list was refused, why, beside each rename
+ * rolled back with it.
+ */
+export function renamesWithLibrary(files: AppliedFile[], renamed: ReadonlyMap<string, string>, library: Pick<DatabaseOutcome, "written" | "reason" | "detail"> | undefined): void {
+  for (const file of files) {
+    const to = renamed.get(file.path);
+    if (to === undefined) continue;
+    if (file.written) {
+      file.renamedTo = to;
+      if (library?.written && library.reason === "readBackFailed" && !file.reason) Object.assign(file, { reason: "readBackFailed", ...(library.detail && { detail: library.detail }) });
+    } else if (file.reason === "rolledBack" && library?.reason && library.reason !== "rolledBack") {
+      Object.assign(file, { reason: "libraryUnwritten", detail: library.detail });
+    }
+  }
+}
+
 /** The apply in progress, if any; the next waits for it. */
 let applying: Promise<unknown> = Promise.resolve();
 
@@ -358,22 +379,10 @@ async function applyPlanNow(
       const byPath = new Map(outcomes.map((outcome) => [outcome.path, outcome]));
       for (const file of files) Object.assign(file, byPath.get(file.path));
     };
-    /**
-     * A database's outcomes, as `record()`, with each presentation renamed
-     * given its new path once written, and, where the library list was
-     * refused, why beside each rename it took with it.
-     */
+    /** A database's outcomes, as `record()`, each rename said with its library list's (`renamesWithLibrary()`). */
     const recordDatabase = (files: AppliedFile[], outcomes: readonly DatabaseOutcome[], renamed: ReadonlyMap<string, string>, libraryAt: string) => {
       record(files, outcomes);
-      const library = outcomes.find((outcome) => outcome.path === libraryAt);
-      for (const file of files) {
-        const to = renamed.get(file.path);
-        if (to === undefined) continue;
-        if (file.written) file.renamedTo = to;
-        else if (file.reason === "rolledBack" && library?.reason && library.reason !== "rolledBack") {
-          Object.assign(file, { reason: "libraryUnwritten", detail: library.detail });
-        }
-      }
+      renamesWithLibrary(files, renamed, outcomes.find((outcome) => outcome.path === libraryAt));
     };
     const waiting = new Set(replacements.map((r) => r.path));
     const onDiskWaiting = onDiskFiles.filter((file) => waiting.has(file.path));

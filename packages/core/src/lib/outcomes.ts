@@ -40,8 +40,6 @@ export type FileRefusal =
   | "libraryUnwritten"
   /** In a ProPresenter 22 workspace, to be renamed, and a playlist library is not on this computer, so whether one plays it cannot be told. */
   | "playlistsAway"
-  /** Renamed or moved, and its playlist entries could not be made to follow it after all: they still name its old path, the playlists' backup with the run's, `detail` the system's words. */
-  | "entriesBroken"
   /** A duplicate to be marked whose copy kept has changed, gone or been renamed since its set was shown: `detail` says which. */
   | "keptChanged"
   /** Another Presenter Garage process was replacing the same file at that moment (two reviews applied at once): left as it is, `detail` naming that process. */
@@ -62,9 +60,31 @@ export interface FileOutcome {
   backup?: string;
   /** Where it is now, once a rename or a move to another library put it there. */
   renamedTo?: string;
+  /**
+   * Renamed or moved, and its playlist entries could not be made to follow
+   * it after all: they still name its old path, the playlists' backup with
+   * the run's. A state beside `reason`, never in its place, so a reason such
+   * as `notFlushed` is still said; its sentence is `entriesBroken` beside
+   * `refusals` in the dictionaries.
+   */
+  entriesBroken?: true;
   reason?: FileRefusal;
   /** For `attributeRanges`, why the formatting could not be moved. */
   rangeReason?: RangeRefusal;
+}
+
+/**
+ * Why a file's outcome is as it is, in a dictionary's words: its reason's
+ * sentence with the system's own words after it, then, for a song whose
+ * playlist entries could not follow it, that as well, so neither hides the
+ * other.
+ */
+export function outcomeWhy(
+  words: { refusals: Record<FileRefusal, string>; entriesBroken: string },
+  file: Pick<FileOutcome, "reason" | "entriesBroken"> & { detail?: string }
+): string {
+  const reason = [file.reason && words.refusals[file.reason], file.detail].filter(Boolean).join(": ");
+  return [reason, file.entriesBroken && words.entriesBroken].filter(Boolean).join("; ");
 }
 
 /**

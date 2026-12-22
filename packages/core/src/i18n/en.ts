@@ -464,6 +464,7 @@ export const en = {
           "This workspace's format is not one the app has been checked against, so nothing was written. Make the change in ProPresenter itself.",
         failed: "Nothing was written: {detail}",
       },
+      entriesBroken: "its playlist entries could not be made to follow it, so they still name its old path; the playlists' backup is with this run's",
       refusals: {
         lossy:
           "this file uses something the schema does not cover, so saving it could lose data",
@@ -507,7 +508,6 @@ export const en = {
         noneFollowed: "no song its entries were to follow was renamed or moved, so they were left as they were",
         libraryUnwritten: "the workspace's library list could not take its new name with it, so it was left as it was",
         playlistsAway: "a playlist library of the workspace is not on this computer, so whether one plays it cannot be told, and it was left as it was",
-        entriesBroken: "its playlist entries could not be made to follow it, so they still name its old path; the playlists' backup is with this run's",
         keptChanged: "the copy of the same song kept as it is is no longer as its set was shown, so this one was not marked; mark them again",
         propresenterRunning: "ProPresenter is running, and saves its playlists over these changes when it quits; quit it and apply again",
         locked: "another Presenter Garage write was replacing it at the same moment, so it was left as it was; plan it again once that one finishes",

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Choice, ReviewData, ViewChange, ViewFile } from "@presenter-garage/core/lib/review-data";
 import { changesPath, wordsFor, type ChangeWords } from "@presenter-garage/core/lib/change-words";
 import { shownGroupName } from "@presenter-garage/core/lib/slide-context";
+import { outcomeWhy } from "@presenter-garage/core/lib/outcomes";
 import { useI18n } from "../i18n";
 import { ContextLine, LineChange, SlideBlock } from "../slides";
 import { ChangeText, FoldableSong, FoldAllButtons } from "../collapse";
@@ -71,7 +72,6 @@ export function ReviewView(props: ReviewViewProps) {
   const withPlaylists = (inFiles: string, playlists: number) =>
     playlists === 0 ? inFiles : data.files.length === 0 ? plural(p.playlistChanges, playlists) : f(p.withPlaylists, { changes: inFiles, playlists: plural(p.playlistChanges, playlists) });
   const warning = [before.cloud, before.closed].filter(Boolean).join(" ");
-  const refusals = t.tools.presentations.refusals;
 
   const [choices, setChoices] = useState<Record<string, Choice>>(data.choices);
   const [status, setStatus] = useState<Status | undefined>(connection ? { kind: "saved" } : undefined);
@@ -221,10 +221,10 @@ export function ReviewView(props: ReviewViewProps) {
           )}
           {/* A file can be written and still not read back as promised: that is said too, not hidden behind the count. */}
           {run.files
-            .filter((file) => !file.written || file.reason)
+            .filter((file) => !file.written || file.reason || file.entriesBroken)
             .map((file, j) => (
               <p key={j}>
-                {f(file.written ? r.writtenBut : r.notWritten, { name: file.name, why: [file.reason && refusals[file.reason], file.detail].filter(Boolean).join(": ") })}
+                {f(file.written ? r.writtenBut : r.notWritten, { name: file.name, why: outcomeWhy(t.tools.presentations, file) })}
               </p>
             ))}
         </div>

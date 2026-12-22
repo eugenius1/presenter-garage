@@ -8,6 +8,7 @@ import { decodePresentation } from "@presenter-garage/core/lib/presentation";
 import { decodePlaylistsDocument } from "@presenter-garage/core/lib/playlists";
 import { encodeDocument } from "@presenter-garage/core/lib/decode";
 import { followsOutcome, unreadIn, type Review } from "@presenter-garage/node/review";
+import { renamesWithLibrary, type AppliedFile } from "@presenter-garage/node/apply";
 import { entriesPlaying, entriesPlayingOnDisk, entryMatcher, readPresentationPlaylists } from "@presenter-garage/node/playlists";
 import { proFile, writeLibrary, writePlaylists } from "@presenter-garage/node/__tests__/songs";
 import { connect } from "./connect";
@@ -723,6 +724,25 @@ describe("renaming from a review page", () => {
     expect(outcome([song, { path: "Playlists/Library", written: false }])).toEqual({ written: [], needNewPlan: [2] });
     expect(outcome([song, { path: "Playlists/Library", written: true }])).toEqual({ written: [2], needNewPlan: [] });
     expect(followsOutcome({ plan, runs: [] } as unknown as Review)).toEqual({ written: [], needNewPlan: [] });
+  });
+
+  it("says a ProPresenter 22 rename whose library list did not read back as written, and its entries, as not read back", () => {
+    const song = "/Workspace/Libraries/Default/Other.pro";
+    const files = [{ path: song, name: "Other", lines: 0, structural: 1, written: true }] as AppliedFile[];
+    const renamed = new Map([[song, "/Workspace/Libraries/Default/Grace.pro"]]);
+    // The library list committed with it, read wrong from a fresh connection after.
+    renamesWithLibrary(files, renamed, { written: true, reason: "readBackFailed" });
+    expect(files[0]).toMatchObject({ written: true, renamedTo: "/Workspace/Libraries/Default/Grace.pro", reason: "readBackFailed" });
+    const plan = { files: [{ path: song, edits: [{ n: 1 }] }], playlists: { path: "/Workspace/PlaylistLibrary", changes: [{ n: 2, follows: 1 }] } };
+    const run = { at: "", written: [1], files: [...files, { path: "/Workspace/PlaylistLibrary", written: true }] };
+    expect(unreadIn({ plan, runs: [run] } as unknown as Review)).toEqual([1, 2]);
+    // A list read back as written, or a rename with its own reason already, is said as it was.
+    const again = [{ path: song, name: "Other", lines: 0, written: true, reason: "notFlushed" }] as AppliedFile[];
+    renamesWithLibrary(again, renamed, { written: true, reason: "readBackFailed" });
+    expect(again[0].reason).toBe("notFlushed");
+    const fine = [{ path: song, name: "Other", lines: 0, written: true }] as AppliedFile[];
+    renamesWithLibrary(fine, renamed, { written: true });
+    expect(fine[0].reason).toBeUndefined();
   });
 
   it("says a rename committed but not read back as written, and the entries following it, never as plainly written", () => {
