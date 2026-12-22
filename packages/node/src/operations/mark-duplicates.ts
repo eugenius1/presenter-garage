@@ -4,7 +4,7 @@ import { looseName, type RuleSet } from "@presenter-garage/core/lib/rules";
 import type { RequestedChange } from "../edits";
 import type { MarkedCopy, MarkedSet } from "@presenter-garage/core/lib/marked-set";
 import { againstKept, findDuplicates, markersOf, MIN_SIMILARITY, type Copy } from "../commands/duplicates";
-import { playlistUsesByShow, showReadable } from "../renames";
+import { playlistUsesByShow, showsToRead } from "../renames";
 import { songPath, type Source } from "../commands/source";
 import { findRules, libraryOf, loadRules } from "../rules";
 import { resolveInRoots, UserError } from "../workspace";
@@ -74,7 +74,10 @@ export async function duplicatesMarked(
     (prefix !== undefined && nfc(name).startsWith(nfc(prefix))) || (suffix !== undefined && nfc(name).endsWith(nfc(suffix)));
   const source = await readWhole(ctx, root, { hashes: true });
   const rules = await loadRules(await findRules(undefined, ctx.rulesDirs));
-  const options = { minSimilarity: entry.minSimilarity, markers: markersOf(rules.set), uses: await playedBy(root, source) };
+  // Which folders are ProPresenter's, asked once for the whole plan (`libraryPlace()`): the playlists read for each copy, whether
+  // they can be read, and its library are then one answer, even if a folder appears or goes meanwhile.
+  const shows = new Map<string, Promise<boolean>>();
+  const options = { minSimilarity: entry.minSimilarity, markers: markersOf(rules.set), uses: await playedBy(root, source, shows) };
   const { sets } = findDuplicates(source.songs, options);
   const setOf = new Map(sets.flatMap((set, i) => set.copies.map((copy) => [songPath(source, copy), i] as const)));
 
@@ -104,15 +107,17 @@ export async function duplicatesMarked(
     new UserError(`${inRoot(file)} changed while its duplicates were compared, so what they would show is not what it holds. Mark them again. Nothing was planned.`);
   for (const [set, keep] of keptIn) {
     const keepFile = sets[set].copies.find((copy) => songPath(source, copy) === keep)!.file;
-    const copies = againstKept(sets[set], source.songs, keepFile, options).map((copy) => {
-      const file = songPath(source, copy);
-      const name = path.basename(file, path.extname(file));
-      const playlists = [...new Set(copy.playlists.map((use) => use.playlist))];
-      const role = file === keep ? "kept" : marked(name) ? "marked" : playlists.length > 0 ? "played" : "renamed";
-      // A copy already marked keeps its playlists in sight too: the person deletes marked copies in ProPresenter.
-      const shownPlaylists = role === "played" || role === "marked" ? playlists : [];
-      return { file, song: copy.file, name, role, shown: markedCopy(copy, name, libraryOf(root, file), shownPlaylists, role === "marked") };
-    });
+    const copies = await Promise.all(
+      againstKept(sets[set], source.songs, keepFile, options).map(async (copy) => {
+        const file = songPath(source, copy);
+        const name = path.basename(file, path.extname(file));
+        const playlists = [...new Set(copy.playlists.map((use) => use.playlist))];
+        const role = file === keep ? "kept" : marked(name) ? "marked" : playlists.length > 0 ? "played" : "renamed";
+        // A copy already marked keeps its playlists in sight too: the person deletes marked copies in ProPresenter.
+        const shownPlaylists = role === "played" || role === "marked" ? playlists : [];
+        return { file, song: copy.file, name, role, shown: markedCopy(copy, name, await libraryOf(root, file, shows), shownPlaylists, role === "marked") };
+      })
+    );
     for (const copy of copies) {
       if (copy.role === "marked") alreadyMarked.push(inRoot(copy.file));
       if (copy.shown.playlists && copy.role !== "kept") inPlaylists.push({ path: inRoot(copy.file), playlists: copy.shown.playlists });
@@ -122,7 +127,7 @@ export async function duplicatesMarked(
     // marked neither, since shown with no playlists it reads as safe to delete.
     for (const copy of copies.filter((copy) => copy.role === "renamed" || copy.role === "marked")) {
       try {
-        showReadable(root, copy.file);
+        await showsToRead(root, copy.file, shows);
       } catch (e) {
         throw new UserError(`The playlists could not be read (${(e as Error).message}), so which copies they play cannot be told. Nothing was planned.`);
       }
@@ -166,24 +171,25 @@ export async function duplicatesMarked(
 }
 
 /**
- * Which playlists play each song, by its `file`, each read from its own
- * show's (`playlistUsesByShow()`); refused, as a rename is, when they cannot
- * be read. A song whose show is not read is left out here, and refused if it
- * is to be renamed.
+ * Which playlists play each song, by its `file`, each read from every
+ * folder that could play it (`playlistUsesByShow()`); refused, as a rename
+ * is, when they cannot be read. A song with a ProPresenter folder above the
+ * root is left out here, and refused if it is to be renamed.
  */
-async function playedBy(root: string, source: Source) {
-  const readable = source.songs.flatMap((song) => {
+async function playedBy(root: string, source: Source, shows: Map<string, Promise<boolean>>) {
+  const readable: { song: string; file: string }[] = [];
+  for (const song of source.songs) {
     const file = songPath(source, song);
     try {
-      showReadable(root, file);
-      return [{ song: song.file, file }];
+      await showsToRead(root, file, shows);
+      readable.push({ song: song.file, file });
     } catch {
-      return [];
+      // Left out: refused if it is to be renamed.
     }
-  });
+  }
   let uses;
   try {
-    uses = await playlistUsesByShow(root, readable.map(({ file }) => file));
+    uses = await playlistUsesByShow(root, readable.map(({ file }) => file), shows);
   } catch (e) {
     // As `checkRenames()` refuses a rename: unread, no copy can be told unplayed.
     throw new UserError(`The playlists could not be read (${(e as Error).message}), so which copies they play cannot be told. Nothing was planned.`);
@@ -245,11 +251,11 @@ export async function withExceptions(ctx: Pick<OperationContext, "rulesDirs">, r
       const file = await resolveInRoots([root], request.path);
       const song = path.basename(file, path.extname(file));
       if (request.kind === "movePresentation") {
-        const exceptions = exceptionsIn(set, song, libraryOf(root, file));
+        const exceptions = exceptionsIn(set, song, await libraryOf(root, file));
         const exceptionsThere = exceptionsIn(set, song, request.library);
         return { ...request, ...(exceptions.length > 0 && { exceptions }), ...(exceptionsThere.length > 0 && { exceptionsThere }) };
       }
-      const exceptions = exceptionsNaming(set, song, libraryOf(root, file));
+      const exceptions = exceptionsNaming(set, song, await libraryOf(root, file));
       return exceptions.length > 0 ? { ...request, exceptions } : request;
     })
   );

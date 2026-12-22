@@ -233,9 +233,9 @@ describe("renaming a presentation through the MCP server", () => {
     writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Other.pro", recordedAt: show }] });
     const library = await server({ root: songs });
     const refused = await library("plan_edits", { files: [{ path: "Other.pro", renamePresentations: [{ name: "Something Else" }] }] });
-    expect(refused.text).toMatch(/Other\.pro, its name: the playlists could not be read \(Other\.pro is in a library whose ProPresenter folder.*give the ProPresenter folder itself\)/);
+    expect(refused.text).toMatch(/Other\.pro, its name: the playlists could not be read \(Other\.pro is in a ProPresenter folder, holding its playlists, that is not the folder given.*give the ProPresenter folder itself\)/);
     const marked = await library("plan_edits", { markDuplicates: { keep: ["Amazing Grace.pro"], prefix: "zz " } });
-    expect(marked.text).toMatch(/The playlists could not be read \((Amazing Grace 2|Grace copy)\.pro is in a library whose ProPresenter folder/);
+    expect(marked.text).toMatch(/The playlists could not be read \((Amazing Grace 2|Grace copy)\.pro is in a ProPresenter folder, holding its playlists, that is not the folder given/);
   });
 
   it("reads the playlists of the song's own ProPresenter folder where the folder given holds playlists too", async () => {
@@ -330,6 +330,15 @@ describe("marking duplicates through the MCP server", () => {
     expect(named.text).toMatch(/a playlist plays it \(“Sunday 5 Jan”\)/);
   });
 
+  it("leaves a copy a playlist plays from any folder above it, though that folder is no ProPresenter folder", async () => {
+    // Kept beside the songs and recorded on another computer: only the copy's path from that folder names it.
+    writePlaylists(songs, { Sunday: [{ path: "Grace copy.pro", recordedAt: path.join(path.sep, "elsewhere", "Renamed"), absoluteOnly: true }] });
+    const call = await server();
+    const planned = (await call("plan_edits", MARK)).json();
+    expect(planned.markedDuplicates).toEqual({ sets: 1, renamed: 1, inPlaylists: [{ path: "Libraries/Default/Grace copy.pro", playlists: ["Sunday"] }] });
+    expect((await call("plan_edits", rename("Grace copy", "Grace"))).text).toMatch(/a playlist plays it \(“Sunday”\)/);
+  });
+
   it("drops a set left with no copy to rename, counting it, and plans nothing when none is left", async () => {
     fs.writeFileSync(at("Other 2"), proFile({ ...OTHER, name: "Other 2" }));
     writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Other 2.pro", recordedAt: show }] });
@@ -399,16 +408,26 @@ describe("marking duplicates through the MCP server", () => {
     expect(box.description).toContain("already carries the mark, so not renamed again, but a playlist uses it (“Sunday”): don't delete it until it doesn't.");
   });
 
-  it("plans no marks when a copy already marked is in a library whose playlists cannot be read, rather than show it unplayed", async () => {
-    // A ProPresenter folder inside the one given: its playlists are never read.
-    const elsewhere = path.join(show, "Elsewhere", "Libraries", "Default");
-    fs.mkdirSync(elsewhere, { recursive: true });
-    fs.renameSync(at("Grace copy"), path.join(elsewhere, "zz delete - Grace copy.pro"));
-    const call = await server();
-    const refused = await call("plan_edits", MARK);
-    expect(refused.isError).toBe(true);
-    expect(refused.text).toMatch(/The playlists could not be read \(Elsewhere[\\/]Libraries[\\/]Default[\\/]zz delete - Grace copy\.pro is in a library whose ProPresenter folder.*Nothing was planned/);
-  });
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "plans no marks when a copy already marked is in a library whose playlists cannot be read, rather than show it unplayed",
+    async () => {
+      // A ProPresenter folder inside the one given, whose playlists folder cannot be looked into.
+      const elsewhere = path.join(show, "Elsewhere", "Libraries", "Default");
+      fs.mkdirSync(elsewhere, { recursive: true });
+      fs.renameSync(at("Grace copy"), path.join(elsewhere, "zz delete - Grace copy.pro"));
+      const playlists = path.join(show, "Elsewhere", "Playlists");
+      fs.mkdirSync(playlists);
+      fs.chmodSync(playlists, 0o000);
+      try {
+        const call = await server();
+        const refused = await call("plan_edits", MARK);
+        expect(refused.isError).toBe(true);
+        expect(refused.text).toMatch(/The playlists could not be read \(EACCES.*Nothing was planned/);
+      } finally {
+        fs.chmodSync(playlists, 0o755);
+      }
+    }
+  );
 
   it("names a copy already marked that a playlist plays even when there is nothing left to rename", async () => {
     fs.renameSync(at("Grace copy"), at("zz delete - Grace copy"));

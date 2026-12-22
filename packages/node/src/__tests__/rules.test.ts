@@ -6,11 +6,13 @@ import { messageType } from "@presenter-garage/core/lib/decode";
 import { DEFAULT_RULES, styleKey, type RuleSet } from "@presenter-garage/core/lib/rules";
 import { findRules, libraryOf, loadRules, rulesConfiguration, rulesSearchDirs, saveRules, saveRulesInto, unusableStyles } from "../rules";
 import { openRoots } from "../workspace";
+import { librariesAbove, libraryPlace } from "../library-place";
 import { styleProblem, themeStyle } from "../themes";
 import { StyleError } from "@presenter-garage/core/lib/style";
 import { readSource } from "../commands/source";
 import { syntheticMacrosFile, syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/synthetic";
 import { sha256 } from "../write";
+import { sqlite, writeWorkspace } from "./songs";
 
 const RULES = { version: 1, rules: [{ id: "ends", check: "last-group", tier: 2, group: "Pause" }], exceptions: [] };
 
@@ -202,17 +204,103 @@ describe("the theme styles slide-style rules name", () => {
 });
 
 describe("a song's library", () => {
-  it("is the folder under Libraries, or under the root when there is none, or the root itself", () => {
-    expect(libraryOf("/pp", path.join("/pp", "Libraries", "Songs", "Holy.pro"))).toBe("Songs");
-    expect(libraryOf("/copy", path.join("/copy", "Songs", "Holy.pro"))).toBe("Songs");
+  /** A ProPresenter folder at `show`, with its own folders beside `Libraries`, and an empty file at each of `songs`. */
+  function workspace(show: string, songs: string[]): string[] {
+    for (const name of ["Libraries", "Playlists", "Configuration"]) fs.mkdirSync(path.join(dir, show, name), { recursive: true });
+    return songs.map((song) => {
+      const file = path.join(dir, song);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, "");
+      return file;
+    });
+  }
+
+  /** Every folder from `top` down to the one holding `file`: each a folder that could be the one read. */
+  function rootsDown(top: string, file: string): string[] {
+    const roots = [];
+    for (let folder = path.dirname(file); folder !== path.dirname(top); folder = path.dirname(folder)) roots.push(folder);
+    return roots;
+  }
+
+  // Issue #178's cases, each read from every folder above it in turn: the library is the workspace's, whatever the folders are named.
+  const CASES: { show: string; song: string; library: string | undefined }[] = [
+    // A library named Libraries.
+    { show: "pp", song: "pp/Libraries/Libraries/Holy.pro", library: "Libraries" },
+    { show: "pp", song: "pp/Libraries/Libraries/Advent/Holy.pro", library: "Libraries" },
+    // A folder named Libraries inside a library.
+    { show: "pp", song: "pp/Libraries/Songs/Libraries/Song.pro", library: "Songs" },
+    { show: "pp", song: "pp/Libraries/Songs/Libraries/Advent/Holy.pro", library: "Songs" },
+    // A workspace named Libraries, and one inside a folder named Libraries.
+    { show: "archive/Libraries", song: "archive/Libraries/Libraries/Songs/Holy.pro", library: "Songs" },
+    { show: "x/Libraries/pp", song: "x/Libraries/pp/Libraries/Songs/a.pro", library: "Songs" },
+    // A song straight inside Libraries is in none, whichever folder is read.
+    { show: "pp", song: "pp/Libraries/Holy.pro", library: undefined },
+  ];
+
+  it.each(CASES)("is $library for $song, whichever folder is read", async ({ show, song, library }) => {
+    const [file] = workspace(show, [song]);
+    for (const root of [dir, ...rootsDown(dir, file)]) expect([root, await libraryOf(root, file)]).toEqual([root, library]);
+  });
+
+  it("is the outermost workspace's, though a library holds a folder named as one of ProPresenter's own, or is named so", async () => {
+    // A library holding a Themes folder of a person's, and its own Libraries: still a library, whichever folder is read.
+    const [song, themed] = workspace("pp", ["pp/Libraries/L/Libraries/Song.pro", "pp/Libraries/Themes/x.pro"]);
+    fs.mkdirSync(path.join(dir, "pp", "Libraries", "L", "Themes"));
+    for (const root of [dir, ...rootsDown(dir, song)]) expect([root, await libraryOf(root, song)]).toEqual([root, "L"]);
+    expect(await libraryPlace(song)).toEqual({ show: path.join(dir, "pp"), library: path.join(dir, "pp", "Libraries", "L") });
+    // A library named Themes.
+    expect(await libraryPlace(themed)).toEqual({ show: path.join(dir, "pp"), library: path.join(dir, "pp", "Libraries", "Themes") });
+    expect(await libraryOf(path.join(dir, "pp"), themed)).toBe("Themes");
+  });
+
+  it("is the folder under its workspace's Libraries, at any depth, or under the root when there is no Libraries, or the root itself", async () => {
+    const [holy, advent] = workspace("pp", ["pp/Libraries/Songs/Holy.pro", "pp/Libraries/Songs/Advent/Holy.pro"]);
+    expect(await libraryOf(path.join(dir, "pp"), holy)).toBe("Songs");
+    for (const root of rootsDown(dir, advent)) expect(await libraryOf(root, advent)).toBe("Songs");
+    // A folder of songs that is no workspace: by the folders under the one read.
+    const [copy, loose] = ["copy/Songs/Holy.pro", "copy/Holy.pro"].map((song) => {
+      const file = path.join(dir, song);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, "");
+      return file;
+    });
+    expect(await libraryOf(path.join(dir, "copy"), copy)).toBe("Songs");
     // A library read on its own keeps its name, so rules kept to it still run.
-    expect(libraryOf("/pp/Libraries/Songs", path.join("/pp/Libraries/Songs", "Holy.pro"))).toBe("Songs");
-    expect(libraryOf("/pp/Libraries", path.join("/pp/Libraries", "Holy.pro"))).toBeUndefined();
-    // A song in a folder inside a library is in that library, whichever folder is read.
-    const advent = path.join("/pp", "Libraries", "Songs", "Advent", "Holy.pro");
-    expect(libraryOf("/pp", advent)).toBe("Songs");
-    expect(libraryOf("/pp/Libraries/Songs", advent)).toBe("Songs");
-    expect(libraryOf("/pp/Libraries/Songs/Advent", advent)).toBe("Songs");
+    expect(await libraryOf(path.join(dir, "copy", "Songs"), copy)).toBe("Songs");
+    expect(await libraryOf(path.join(dir, "copy"), loose)).toBe("copy");
+  });
+
+  it("is read from the nearest Libraries where no folder above says it is ProPresenter's, as a copy of Libraries alone", async () => {
+    const song = path.join(dir, "copy", "Libraries", "Songs", "Advent", "Holy.pro");
+    fs.mkdirSync(path.dirname(song), { recursive: true });
+    fs.writeFileSync(song, "");
+    for (const root of rootsDown(dir, song)) expect(await libraryOf(root, song)).toBe("Songs");
+    expect(await libraryOf(dir, path.join(dir, "copy", "Libraries", "Holy.pro"))).toBeUndefined();
+  });
+
+  it("looks at a root too, as a Windows share named Libraries is one", () => {
+    const share = "\\\\server\\Libraries\\";
+    expect(librariesAbove("\\\\server\\Libraries\\Songs\\Advent\\Holy.pro", path.win32)).toEqual([{ show: share, library: `${share}Songs` }]);
+    expect(librariesAbove("C:\\pp\\Libraries\\Songs\\Holy.pro", path.win32)).toEqual([{ show: "C:\\pp", library: "C:\\pp\\Libraries\\Songs" }]);
+    expect(librariesAbove("/Libraries/Holy.pro", path.posix)).toEqual([{ show: "/" }]);
+    expect(librariesAbove("/pp/Songs/Holy.pro", path.posix)).toEqual([]);
+  });
+
+  it.skipIf(!sqlite)("is the folder under a ProPresenter 22 workspace's Libraries, whatever the folders above it are named", async () => {
+    // A database under a folder named Libraries, holding a library named Libraries.
+    const root = path.join(fs.realpathSync(dir), "Libraries", "Workspaces", "ebcb5c83-0000-4000-8000-000000000000");
+    writeWorkspace(root, {
+      "Libraries/Holy.pro": { spec: { name: "Holy", groups: [] } },
+      "Songs/Libraries/Advent/Holy.pro": { spec: { name: "Holy", groups: [] } },
+    });
+    await openRoots([root]);
+    const libraries = path.join(root, "Libraries");
+    expect(await libraryOf(root, path.join(libraries, "Libraries", "Holy.pro"))).toBe("Libraries");
+    for (const from of [root, path.join(libraries, "Songs"), path.join(libraries, "Songs", "Libraries", "Advent")]) {
+      expect(await libraryOf(from, path.join(libraries, "Songs", "Libraries", "Advent", "Holy.pro"))).toBe("Songs");
+    }
+    // A document of the workspace outside Libraries is in no library of it.
+    expect(await libraryPlace(path.join(root, "Playlists", "Library"))).toBeUndefined();
   });
 });
 

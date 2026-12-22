@@ -381,6 +381,13 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
     expect(asked.length).toBe(before);
   });
 
+  it("refuses before anybody is asked to mark the copies of a presentation, having read the workspace's playlists for them", async () => {
+    const before = asked.length;
+    const refused = await edit("plan_edits", { markDuplicates: { keep: ["Libraries/Default/Song.pro"], prefix: "zz " } });
+    expect([refused.isError, refused.text]).toEqual([true, expect.stringMatching(/its name: .*ProPresenter 22.*Nothing was planned/)]);
+    expect(asked.length).toBe(before);
+  });
+
   it("refuses before anybody is asked to rename a presentation, which a database holds no file of", async () => {
     const before = asked.length;
     const refused = await edit("plan_edits", { files: [{ path: "Libraries/Default/Song.pro", renamePresentations: [{ name: "Renamed" }] }] });
