@@ -1,0 +1,59 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { entryRule } from "../entry-rule";
+import { planFiles, type RequestedChange } from "../planning";
+import { followsPlayed, pathsChanged, planPlaylists } from "../playlist-planning";
+import { nextNumber } from "../plans";
+import { readPresentationPlaylists } from "../playlists";
+import { openRoots } from "../workspace";
+import { writeLibrary, writePlaylists } from "./songs";
+
+/**
+ * An entry kept relative to another root, Documents say, with no absolute
+ * path: read by its tail alone, nothing looked up, so `~/Documents/ProPresenter`
+ * may be another ProPresenter folder than this one. Its new path could never be
+ * checked, so it never follows: one naming the song, however spelled, or where
+ * it goes, refuses the change, named; any other is left alone.
+ */
+
+let dir: string;
+let show: string;
+const song = () => path.join(show, "Libraries", "Default", "Other.pro");
+
+beforeEach(() => {
+  dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-other-root-")));
+  show = path.join(dir, "ProPresenter");
+  writeLibrary(show, { "Libraries/Default/Other.pro": { name: "Other", groups: [{ name: "Verse", slides: [["Nothing like the others"]] }] } });
+  writePlaylists(show, {
+    Sunday: [
+      { path: "x", documentsOnly: "ProPresenter/Libraries/Default/Other.pro" },
+      { path: "x", documentsOnly: "ProPresenter/Libraries/default/OTHER.pro" },
+      { path: "x", documentsOnly: "ProPresenter/Libraries/Default/Grace.pro" },
+      { path: "x", documentsOnly: "ProPresenter/Libraries/Default/Else.pro" },
+    ],
+  });
+});
+
+afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+describe("an entry relative to another root, with no absolute path", () => {
+  it("never follows: refused where its tail names the song, however spelled, or where it goes, left alone otherwise", async () => {
+    const [root] = await openRoots([show]);
+    const read = (await readPresentationPlaylists(root!))!;
+    const classed = await entryRule(read, show)({ file: song(), relative: "Libraries/Default/Other.pro", to: path.join(show, "Libraries", "Default", "Grace.pro") });
+    expect(classed.map(({ at, verdict, rule }) => [at, verdict, rule])).toEqual([
+      [0, "refuse", "2b"],
+      [1, "refuse", "2b"],
+      [2, "refuse", "2b"],
+    ]);
+    // Planned, the rename is refused with each such entry named, and nothing planned.
+    const change = { path: "Libraries/Default/Other.pro", kind: "renamePresentation", name: "Grace" } as RequestedChange;
+    const files = await planFiles([root!], [], [change], undefined, undefined, read.path);
+    const follows = await followsPlayed(root!, read, pathsChanged(files));
+    await expect(planPlaylists([root!], root!, {}, nextNumber(files), follows)).rejects.toThrow(
+      /its playlist entries “Sunday: x \(1\)”, “Sunday: x \(2\)”, “Sunday: x \(3\)” cannot follow it to its new path: .*from a path not on this computer, where its new path cannot be checked.*Nothing was planned/
+    );
+  });
+});

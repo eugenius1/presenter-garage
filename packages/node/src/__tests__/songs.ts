@@ -108,6 +108,8 @@ export interface EntrySpec {
   name?: string;
   /** Its paths in the Unicode form given, where an entry is otherwise written decomposed, as ProPresenter writes one on a Mac. */
   asWritten?: boolean;
+  /** Only this path, relative to the Documents root, and no absolute path at all: an entry read without looking anything up. */
+  documentsOnly?: string;
 }
 
 /**
@@ -128,6 +130,10 @@ export function writePlaylists(show: string, playlists: Record<string, EntrySpec
           if (recorded) item.presentation.document_path.absolute_string = `file://${encodeURI(`${recorded.root}/${entry.path}`).replace(/[?#]/g, encodeURIComponent)}`;
         }
         if (entry.absoluteOnly) item.presentation.document_path.local = { root: "ROOT_USER_DOCUMENTS", path: entry.localPath ?? "Elsewhere" };
+        if (entry.documentsOnly !== undefined) {
+          item.presentation.document_path.local = { root: "ROOT_USER_DOCUMENTS", path: entry.documentsOnly };
+          delete item.presentation.document_path.absolute_string;
+        }
         if (entry.arrangement) item.presentation.arrangement_name = entry.arrangement;
         if (entry.name !== undefined) item.name = entry.name;
         return item;
