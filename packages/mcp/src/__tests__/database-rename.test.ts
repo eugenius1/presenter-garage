@@ -454,6 +454,28 @@ describe.skipIf(!sqlite)("moving a presentation of a ProPresenter 22 workspace t
     expect(entryPaths()).toEqual({ Sunday: ["Libraries/Default/Song.pro"] });
   });
 
+  it("refuses at plan time a library list holding an item at the new path whose song has no row", async () => {
+    relist({ Default: ["Default/Song", "Default/Other"], Chants: ["Chants/Hymn", "Chants/Song"] });
+    const before = rows();
+    const call = await server();
+    const refused = await call("plan_edits", move("Default/Song", "Chants"));
+    expect([refused.isError, refused.text]).toEqual([true, expect.stringMatching(/library list already holds Libraries\/Chants\/Song\.pro.*Nothing was planned/)]);
+    expect(rows()).toEqual(before);
+  });
+
+  it("writes none of the three, inside the lock, where such an item has come to the library list since the plan", async () => {
+    putPlaylists({ Sunday: ["Libraries/Default/Song.pro"] });
+    const call = await server();
+    const { planId } = (await call("plan_edits", move("Default/Song", "Chants"))).json();
+    relist({ Default: ["Default/Song", "Default/Other"], Chants: ["Chants/Hymn", "Chants/song"] });
+    const before = rows();
+    const result = (await call("apply_edits", { planId })).json();
+    expect(result.files[0]).toMatchObject({ reason: "libraryUnwritten", detail: expect.stringMatching(/Libraries\/Chants\/song\.pro$/) });
+    expect(result.files.every((file: { written: boolean }) => !file.written)).toBe(true);
+    expect(rows()).toEqual(before);
+    expect(entryPaths()).toEqual({ Sunday: ["Libraries/Default/Song.pro"] });
+  });
+
   it("refuses a move in a Cloud workspace before anybody is asked", async () => {
     const cloudDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-mcp-database-move-cloud-")));
     try {

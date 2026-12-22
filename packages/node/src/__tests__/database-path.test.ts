@@ -1,7 +1,7 @@
 import { LoroDoc, LoroMap, LoroMovableList } from "loro-crdt/base64";
 import { describe, expect, it } from "vitest";
 import { FixError } from "@presenter-garage/core/lib/fixes";
-import { checkLibrary, isMove, libraryEdit, librariesListed, type LibraryItemChange } from "../database-path";
+import { checkLibrary, isMove, libraryEdit, librariesListed, PathRefused, type LibraryItemChange } from "../database-path";
 import { containerAt, editDocument } from "../loro-edit";
 import { DOUBLE, jsonText, readKinds, typedSpelling, unmarked } from "../loro-kinds";
 
@@ -167,6 +167,22 @@ describe("a library list's item moved to another library", () => {
   ])("refuses %s", (_what, libraries, change, extra, reason) => {
     const doc = libraryDoc(libraries, extra);
     expect(refusal(() => libraryEdit(doc, rootOf(doc), [change]))).toBe(reason);
+  });
+
+  it.each<[string, Record<string, Json[]>, LibraryItemChange, string]>([
+    ["a move onto an item the other library holds with no row of its own", { Default: [itemUrl("Default/Song")], Other: [itemUrl("Other/Song")] }, { from: "Default/Song", to: "Other/Song" }, "Libraries/Other/Song.pro"],
+    ["a move onto one cased otherwise", { Default: [itemUrl("Default/Song")], Other: [itemUrl("Other/SONG")] }, { from: "Default/Song", to: "Other/Song" }, "Libraries/Other/SONG.pro"],
+    ["a rename onto another item of its library", { Default: [itemUrl("Default/Song"), itemUrl("Default/grace")] }, { from: "Default/Song", to: "Default/Grace" }, "Libraries/Default/grace.pro"],
+  ])("refuses %s, naming it, so the song is never listed twice", (_what, libraries, change, taken) => {
+    const doc = libraryDoc(libraries);
+    let thrown: unknown;
+    try {
+      libraryEdit(doc, rootOf(doc), [change]);
+    } catch (e) {
+      thrown = e;
+    }
+    expect(thrown).toBeInstanceOf(PathRefused);
+    expect([(thrown as PathRefused).reason, (thrown as PathRefused).detail]).toEqual(["nameTaken", taken]);
   });
 
   it("is told from a rename by its library, however cased", () => {

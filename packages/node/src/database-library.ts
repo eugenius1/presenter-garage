@@ -3,7 +3,7 @@ import { createI18n } from "@presenter-garage/core/i18n/core";
 import { FixError } from "@presenter-garage/core/lib/fixes";
 import { onlyPeerAdded } from "@presenter-garage/core/lib/database-edit";
 import { COMMIT, editDocument } from "./loro-edit";
-import { checkLibrary, isMove, libraryEdit, librariesListed, type LibraryEdit, type LibraryItemChange } from "./database-path";
+import { checkLibrary, isMove, libraryEdit, librariesListed, PathRefused, type LibraryEdit, type LibraryItemChange } from "./database-path";
 import { UserError } from "./paths";
 import { isOwnPath, openDatabase, type Database } from "./database";
 import { checkStoreVersion, gate, newPeer, type Row } from "./database-row";
@@ -59,13 +59,19 @@ export function rehearseLibrary(row: Row, items: readonly LibraryItemChange[]): 
  * For a plan renaming presentations of a workspace or moving them to
  * another library: its library list, as stored now, takes each item's new
  * path (`rehearseLibrary()`), so a change it would refuse is refused before
- * anybody is asked. Throws `UserError`.
+ * anybody is asked, one onto a path an item there holds already included.
+ * Throws `UserError`.
  */
 export async function checkLibraryForPlanning(database: Database, items: readonly LibraryItemChange[]): Promise<void> {
   const row = await libraryRowForPlanning(database, (e) => libraryRefused(items, e));
   try {
     rehearseLibrary(row, items);
   } catch (e) {
+    if (e instanceof PathRefused) {
+      throw new UserError(
+        `${items.map(({ from }) => from).join(", ")}: the workspace's library list already holds ${e.detail} where it would go, however it is cased or composed, though no presentation is there, so its path is not changed. Nothing was planned.`
+      );
+    }
     throw e instanceof FixError ? libraryRefused(items, e) : e;
   }
 }

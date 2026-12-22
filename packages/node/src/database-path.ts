@@ -156,8 +156,11 @@ export function librariesListed(root: unknown): string[] {
  * (`librariesListed()`), then its file name as it was. Throws `FixError("stale")`
  * where an item is not exactly one of the list's, read as a key reads it,
  * or is not in the library its path names, or the library it goes to is
- * not exactly one of the list's; and `documentShape` where the list or the
- * item is not as ProPresenter 22.0.1 keeps it.
+ * not exactly one of the list's; `PathRefused("nameTaken")`, naming it,
+ * where the library it would be in already holds an item at its new path,
+ * read as a key reads it, which no row's check sees where its song's row
+ * has gone; and `documentShape` where the list or the item is not as
+ * ProPresenter 22.0.1 keeps it.
  */
 export function libraryEdit(doc: LoroDoc, root: unknown, items: readonly LibraryItemChange[]): LibraryEdit {
   const libraries = at(root, LIBRARIES);
@@ -172,6 +175,12 @@ export function libraryEdit(doc: LoroDoc, root: unknown, items: readonly Library
     });
     if (found.length !== 1) throw new FixError("stale");
     return found[0];
+  };
+  // An item of a library already at `path`, read as a key reads it, but `except`: one left by a song whose row has gone
+  // (deleted, or synced away) is seen by no row's check, and a second item at the path lists the song twice.
+  const holding = (library: number, path: string, except?: number) => {
+    const taken = listed(root, library).find((item, j) => j !== except && typeof at(item, URL_PATH) === "string" && pathKey(at(item, URL_PATH) as string) === pathKey(path));
+    if (taken) throw new PathRefused("nameTaken", at(taken, URL_PATH) as string);
   };
 
   const values: ValueEdit[] = [];
@@ -195,6 +204,7 @@ export function libraryEdit(doc: LoroDoc, root: unknown, items: readonly Library
     const [fromLibrary, ...fromName] = from.split("/");
     const [toLibrary, ...toName] = to.split("/");
     if (!isMove({ from, to })) {
+      holding(library, local, item);
       const value = structuredClone(url);
       value.RelativeFilePath.local.path = local;
       values.push({ path: [...LIBRARIES, library, ...ITEMS, item], key: "url", value });
@@ -213,6 +223,7 @@ export function libraryEdit(doc: LoroDoc, root: unknown, items: readonly Library
     const value = structuredClone(urlNode.value) as any;
     // Under the library's own path as it spells it, as the row's path takes it: the old library's form says nothing of the new one's.
     value.RelativeFilePath.local.path = `${at(libraries[into], URL_PATH)}/${url.RelativeFilePath.local.path.split("/").at(-1)}`;
+    holding(into, value.RelativeFilePath.local.path);
     moves.push({ library, item, local: url.RelativeFilePath.local.path, into, url: { type: "Value", value } });
   }
 

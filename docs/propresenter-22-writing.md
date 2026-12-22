@@ -801,7 +801,10 @@ of the run (`packages/node/src/database-path.ts`):
   every number of the kind the old item held (`readKinds()`). A library is
   found by its own `url`, `Libraries/<library>` with no extension, exactly
   once, and the item must be in the library its path names and hold its
-  `url` alone. All of it rehearsed on a copy in memory at plan time and
+  `url` alone. A rename or a move onto a path an item of that library
+  already holds, however cased or composed, is refused (`nameTaken`): an
+  item left by a song whose row has gone is seen by no row's check, and a
+  second item at one path lists the song twice. All of it rehearsed on a copy in memory at plan time and
   inside the lock, and read back as the list as read with exactly those
   changes, each value set and each map put of the kinds planned
   (`checkLibrary()`);
