@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DecodeError, enumLabel, type RawDoc } from "@presenter-garage/core/lib/decode";
 import { LOCAL_ROOT, rawChildren, rawItems } from "@presenter-garage/core/lib/model";
+import { followedPath } from "@presenter-garage/core/lib/playlist-kinds/follow-song";
 import { decodePlaylistsDocument } from "@presenter-garage/core/lib/playlists";
 import { documentAt } from "./database";
 import { findPlaylists, isInside, readWorkspaceFile, UserError } from "./workspace";
@@ -373,14 +374,64 @@ export async function entriesPlayingOnDisk(decoded: RawDoc, playlists: readonly 
 }
 
 /**
- * `playlists` without the entries that are positively another file than
- * the song `file`: one whose path, as this computer resolves it, is there
- * and is not the song, by device and inode, plays another song whatever
- * its tail. Only such a match takes an entry out: one naming nothing, or
- * whose file cannot be told, is kept, so a check counting what plays the
- * song never counts less than it may (`playlistUsesByShow()`).
+ * Whether an entry playing a song names its new path once it follows it:
+ * the entry `entry` of a decoded playlists document, its path followed
+ * from `from` to `to` (both from ProPresenter's folder `show`, as
+ * `followedPath()` takes them), resolved as this reader resolves an entry
+ * (`playlistEntry()`), is `destination`, the song's path after its rename
+ * or move. On disk, that is a file of that name, in either Unicode form,
+ * in the destination's own folder, told by device and inode, so a folder
+ * reached by a symbolic link or spelled in another case on a disk ignoring
+ * case is the same; with no disk to ask (`disk` false, a ProPresenter 22
+ * workspace, whose paths are rows), the same path however cased or
+ * composed, as ProPresenter 22 finds one by its key. An entry naming the
+ * song by another path, a hard link in another folder say, plays it now
+ * but would follow by its tail into a folder the song is not in, and name
+ * nothing: no follow is written for it, and its song is not renamed or
+ * moved. Asked when the follows are planned (`planPlaylists()`) and again
+ * just before they are written (`notFollowed()`).
  */
-export async function withoutOtherFiles(playlists: readonly Playlist[], file: string): Promise<Playlist[]> {
+export async function followNames(
+  decoded: RawDoc,
+  entry: Pick<EntryPlaying, "playlist" | "at" | "entry">,
+  show: string,
+  from: string,
+  to: string,
+  destination: string,
+  disk: boolean
+): Promise<boolean> {
+  const item = playlistNodes(decoded)
+    .filter(({ node }) => String(node.uuid?.string ?? "") === entry.playlist)
+    .map(({ node }) => rawItems(node)[entry.at])
+    .find((item: any) => String(item?.uuid?.string ?? "") === entry.entry);
+  const url = item?.presentation && followedPath(item.presentation.document_path, from, to);
+  if (!url) return false;
+  const named = playlistEntry({ ...item, presentation: { ...item.presentation, document_path: url } }, show).file;
+  if (!named || !path.isAbsolute(named)) return false;
+  if (!disk) return pathKey(named) === pathKey(destination);
+  if (path.basename(named).normalize("NFC") !== path.basename(destination).normalize("NFC")) return false;
+  try {
+    const [at, own] = await Promise.all([identity(path.dirname(named)), identity(path.dirname(destination))]);
+    return at !== undefined && own !== undefined && at.dev === own.dev && at.ino === own.ino;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * `playlists` without the entries playing the song `file`, at `relative`
+ * from ProPresenter's folder as `playlistUses()` matches it, that are
+ * positively another file: one whose path, as this computer resolves it,
+ * is there and is not the song, by device and inode, plays another song
+ * whatever its tail. Paths are matched first, so only those entries are
+ * looked up on disk. Only such a match takes an entry out: one naming
+ * nothing, or whose file cannot be told, is kept, so a check counting what
+ * plays the song never counts less than it may (`playlistUsesByShow()`).
+ */
+export async function withoutOtherFiles(playlists: readonly Playlist[], file: string, relative: string): Promise<Playlist[]> {
+  const plays = entryMatcher([relative]);
+  const candidates = new Set(playlists.flatMap(({ items }) => items).filter((entry) => plays(entry) !== undefined && path.isAbsolute(entry.file!)));
+  if (candidates.size === 0) return [...playlists];
   let own;
   try {
     own = await identity(file);
@@ -389,9 +440,9 @@ export async function withoutOtherFiles(playlists: readonly Playlist[], file: st
   }
   if (!own) return [...playlists];
   const another = async (entry: PlaylistEntry) => {
-    if (entry.kind !== "presentation" || !entry.file || !path.isAbsolute(entry.file)) return false;
+    if (!candidates.has(entry)) return false;
     try {
-      const named = await identity(entry.file);
+      const named = await identity(entry.file!);
       return named !== undefined && (named.dev !== own.dev || named.ino !== own.ino);
     } catch {
       return false;

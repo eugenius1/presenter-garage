@@ -86,8 +86,12 @@ describe("the entries a song's playlists hold that do not follow it", () => {
     const song = path.join(show, "Libraries", "Default", "A.pro");
     const uuid = String((decodePlaylistsDocument(fs.readFileSync(document)) as any).root_node.playlists.playlists[0].items.items[0].uuid.string).toUpperCase();
     const following = (...uuids: string[]) => ({ document, entries: new Map([[song, new Set(uuids)]]) });
-    expect(await notFollowed([show], following(uuid), [song])).toEqual({ unfollowed: new Map(), gone: new Map() });
-    expect(await notFollowed([show], following("NOT-THERE"), [song])).toEqual({ unfollowed: new Map([[song, ["Sunday"]]]), gone: new Map([[song, ["NOT-THERE"]]]) });
+    const renamed = [{ path: song, to: path.join(show, "Libraries", "Default", "B.pro") }];
+    expect(await notFollowed([show], following(uuid), renamed)).toEqual({ unfollowed: new Map(), gone: new Map() });
+    expect(await notFollowed([show], following("NOT-THERE"), renamed)).toEqual({ unfollowed: new Map([[song, ["Sunday"]]]), gone: new Map([[song, ["NOT-THERE"]]]) });
+    // Still playing it, but followed into a folder that is not there: it would name nothing, so it is as gone.
+    const astray = [{ path: song, to: path.join(show, "Libraries", "Gone", "A.pro") }];
+    expect(await notFollowed([show], following(uuid), astray)).toEqual({ unfollowed: new Map(), gone: new Map([[song, ["Sunday: A (1)"]]]) });
     fs.rmSync(show, { recursive: true, force: true });
   });
 });

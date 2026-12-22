@@ -140,7 +140,13 @@ is there, a song saved under it meanwhile included.
   computer resolves it, is the song's own or nothing, so an entry naming by
   its absolute path a song of another ProPresenter folder here with the same
   tail, or, by a path cased otherwise, another song a disk keeps apart,
-  never follows (`entriesPlayingOnDisk()` in `playlists.ts`), and a song no
+  never follows (`entriesPlayingOnDisk()` in `playlists.ts`). A follow is
+  planned only where the entry's new path, resolved as an entry is read,
+  is the song's new path (`followNames()`), asked again at apply time: an
+  entry playing the song by another path, a hard link in another folder
+  say, would follow by its tail into a folder the song is not in, so its
+  song's rename or move is refused with the entry named, never written with
+  that entry left on its old path or pointed at nothing. A song no
   entry plays plans nothing in the playlists,
   so they never hold its rename back (`followsPlayed()`). A follow has no
   tick box: its lines are shown

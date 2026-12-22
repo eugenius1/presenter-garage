@@ -116,7 +116,11 @@ async function notPlayed(
   try {
     for (const [p, names] of await playedNow(roots, renamed, shows, follow?.document)) played.set(p, names);
     if (follow) {
-      const now = await notFollowed(roots, follow, renamed);
+      const now = await notFollowed(
+        roots,
+        follow,
+        replacements.flatMap((r) => (r.to === undefined ? [] : [{ path: r.path, to: r.to }]))
+      );
       for (const [p, names] of now.unfollowed) played.set(p, [...new Set([...(played.get(p) ?? []), ...names])]);
       gone = now.gone;
     }

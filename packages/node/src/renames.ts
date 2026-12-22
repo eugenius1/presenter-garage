@@ -353,7 +353,7 @@ export async function playlistUsesByShow(
     for (const { file, relative } of songs) {
       // Each song matched on its own: an entry that could name two songs counts for both, never taken by the one with the longer
       // path, nor by neither where two differ only in case; and none whose file is positively another, as planning leaves it.
-      const playing = playlistUses(await withoutOtherFiles(playlists, file), [relative]).get(relative);
+      const playing = playlistUses(await withoutOtherFiles(playlists, file, relative), [relative]).get(relative);
       if (!playing?.length) continue;
       const all = uses.get(file);
       if (all) all.push(...playing);

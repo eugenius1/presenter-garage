@@ -17,7 +17,9 @@ import { LossyFile } from "./paths";
 import { mediaBinEntries, mediaWanted, rehearsePlaylists, withMediaHashes, withTemplateHashes, type MediaBin } from "./playlist-loro";
 import type { Plan, PlannedFile, PlannedPlaylists } from "./plans";
 import { pathAfter } from "./path-change";
-import { entriesPlayingOnDisk, playlistNodes, readPresentationPlaylists, type Playlist } from "./playlists";
+import { entriesPlayingOnDisk, followNames, playlistNodes, readPresentationPlaylists, type Playlist } from "./playlists";
+import { presentationName } from "./presentations";
+import { quoted } from "./renames";
 import { findMediaBin, readFoundFile, readWorkspaceFile, resolveInRoots, UserError } from "./workspace";
 
 /**
@@ -259,9 +261,18 @@ export async function planPlaylists(roots: readonly string[], root: string, asks
     const from = followedPath(show, root, ask.file);
     const to = followedPath(show, root, ask.to);
     // ProPresenter 7 renames an entry named as its song's file with the song; 22 leaves every entry's name.
-    const names = [path.basename(ask.file, ".pro"), path.basename(ask.to, ".pro")];
+    const names = [presentationName(ask.file), presentationName(ask.to)];
     const entryName = !stored && names[0] !== names[1] ? { from: names[0], to: names[1] } : undefined;
-    for (const entry of await entriesPlayingOnDisk(doc, read.playlists, show, ask.file)) {
+    const playing = await entriesPlayingOnDisk(doc, read.playlists, show, ask.file);
+    // Each follow named its song's new path, as the reader resolves it, or the rename is refused, with its follows: never written with one naming nothing.
+    const astray: string[] = [];
+    for (const entry of playing) if (!(await followNames(doc, entry, show, from.path, to.path, ask.to, !stored))) astray.push(`${entry.path}: ${entry.name} (${entry.at + 1})`);
+    if (astray.length > 0) {
+      throw new UserError(
+        `${from.file}: its playlist ${astray.length === 1 ? "entry" : "entries"} ${quoted(astray)} ${astray.length === 1 ? "names" : "name"} it by another path, a link in another folder say, which would name nothing once it is renamed or moved, so ${astray.length === 1 ? "it cannot" : "they cannot"} follow it. Point ${astray.length === 1 ? "that entry" : "those entries"} at the song in its library in ProPresenter first, or leave its name and library as they are. Nothing was planned.`
+      );
+    }
+    for (const entry of playing) {
       requests.push({ kind: "followSong", playlist: entry.playlist, at: entry.at, name: entry.name, from, to, ...(entryName && { entryName }) });
       followed.push(ask.n);
     }

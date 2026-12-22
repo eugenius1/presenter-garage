@@ -6,7 +6,7 @@ import { applyPlaylistChanges } from "@presenter-garage/core/lib/playlist-plan";
 import type { PlaylistChange } from "@presenter-garage/core/lib/playlist-change";
 import type { AppliedFile } from "./apply";
 import type { PlannedPlaylists } from "./plans";
-import { entriesPlayingOnDisk, playlistNodes, readPresentationPlaylists, type Playlist } from "./playlists";
+import { entriesPlayingOnDisk, followNames, playlistNodes, readPresentationPlaylists, type Playlist } from "./playlists";
 import { hashed } from "./playlist-write";
 import { isInside } from "./workspace";
 import type { Replacement } from "./write";
@@ -43,13 +43,15 @@ export interface Followed {
  * since the plan was made, say, or a song whose entries were left out with
  * it), each playlist once; and the entries following it that no longer play
  * it (`gone`: one whose own path has come to name another file since, say),
- * each by its playlist and name, which would be rewritten to follow a song
- * they do not play.
+ * or whose path once followed no longer names its new path `to`
+ * (`followNames()`, as planning asks it), each by its playlist and name,
+ * which would be rewritten to follow a song they do not play, or to name
+ * nothing.
  */
 export async function notFollowed(
   roots: readonly string[],
   follow: Followed,
-  files: readonly string[]
+  songs: readonly { path: string; to: string }[]
 ): Promise<{ unfollowed: Map<string, string[]>; gone: Map<string, string[]> }> {
   const root = roots.find((r) => isInside(r, follow.document));
   const read = root === undefined ? undefined : await readPresentationPlaylists(root, follow.document);
@@ -57,12 +59,17 @@ export async function notFollowed(
   const show = path.dirname(path.dirname(read.path));
   const unfollowed = new Map<string, string[]>();
   const gone = new Map<string, string[]>();
-  for (const file of files) {
+  const fromShow = (p: string) => path.relative(show, p).split(path.sep).join("/");
+  for (const { path: file, to } of songs) {
     const following = follow.entries.get(file) ?? new Set<string>();
     const playing = await entriesPlayingOnDisk(read.decoded, read.playlists, show, file);
     const left = playing.filter((entry) => !following.has(entry.entry.toUpperCase()));
     if (left.length > 0) unfollowed.set(file, [...new Set(left.map((entry) => entry.path))]);
-    const still = new Set(playing.map((entry) => entry.entry.toUpperCase()));
+    const still = new Set<string>();
+    for (const entry of playing) {
+      if (following.has(entry.entry.toUpperCase()) && !(await followNames(read.decoded, entry, show, fromShow(file), fromShow(to), to, true))) continue;
+      still.add(entry.entry.toUpperCase());
+    }
     const lost = [...following].filter((uuid) => !still.has(uuid));
     if (lost.length > 0) gone.set(file, lost.map((uuid) => entryNamed(read.decoded, read.playlists, uuid)));
   }

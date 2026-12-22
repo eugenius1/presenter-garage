@@ -399,18 +399,20 @@ describe("a renamed song's playlist entries", () => {
   });
 
   it("refuse a rename, writing nothing, whose following entry has come to name another file since the plan", async () => {
-    // Recorded in another ProPresenter folder, not on this computer at plan time: taken for this song by its tail.
-    const other = path.join(dir, "ProPresenter B");
+    // Recorded through a folder linked to this one: at plan time its absolute path is the song, and so is its new one.
+    const linked = path.join(dir, "Linked");
+    fs.symlinkSync(show, linked);
     writePlaylists(show, {
-      Sunday: [{ path: "Libraries/Default/Other.pro", recordedAt: other, absoluteOnly: true, localPath: "ProPresenter B/Libraries/Default/Other.pro" }],
+      Sunday: [{ path: "Libraries/Default/Other.pro", recordedAt: linked, absoluteOnly: true, localPath: "Linked/Libraries/Default/Other.pro" }],
     });
     const call = await server();
     const planned = (await call("plan_edits", rename("Other", "Something Else"))).json();
     expect(planned.playlists.changes).toEqual([expect.objectContaining({ kind: "followSong", follows: 1 })]);
     const before = fs.readFileSync(path.join(show, "Playlists", "Library"));
-    // That folder is here now, with its own song at the path: the entry plays it, not this one.
-    fs.mkdirSync(path.join(other, "Libraries", "Default"), { recursive: true });
-    fs.copyFileSync(at("Grace copy"), path.join(other, "Libraries", "Default", "Other.pro"));
+    // That folder is a ProPresenter folder of its own now, with its own song at the path: the entry plays it, not this one.
+    fs.unlinkSync(linked);
+    fs.mkdirSync(path.join(linked, "Libraries", "Default"), { recursive: true });
+    fs.copyFileSync(at("Grace copy"), path.join(linked, "Libraries", "Default", "Other.pro"));
     const result = (await call("apply_edits", { planId: planned.planId })).json();
     expect(result.files[0]).toMatchObject({ written: false, reason: "stale", detail: expect.stringMatching(/Sunday: Other \(1\)/) });
     expect(result.files[1]).toMatchObject({ written: false });
@@ -419,9 +421,32 @@ describe("a renamed song's playlist entries", () => {
     expect(fs.readFileSync(path.join(show, "Playlists", "Library"))).toEqual(before);
   });
 
-  it("follow an entry whose own path is a link to the song, however its tail is cased, and whatever its spelling names in the show", async () => {
+  it("refuse a rename, writing nothing, whose following entry still plays it but would no longer name it once followed", async () => {
+    const linked = path.join(dir, "Linked");
+    fs.symlinkSync(show, linked);
+    writePlaylists(show, {
+      Sunday: [{ path: "Libraries/Default/Other.pro", recordedAt: linked, absoluteOnly: true, localPath: "Linked/Libraries/Default/Other.pro" }],
+    });
+    const call = await server();
+    const planned = (await call("plan_edits", rename("Other", "Something Else"))).json();
+    expect(planned.playlists.changes).toEqual([expect.objectContaining({ kind: "followSong", follows: 1 })]);
+    const before = fs.readFileSync(path.join(show, "Playlists", "Library"));
+    // A folder of its own now, holding a hard link to the song: the entry still plays it, but its new path would be beside that link.
+    fs.unlinkSync(linked);
+    fs.mkdirSync(path.join(linked, "Libraries", "Default"), { recursive: true });
+    fs.linkSync(at("Other"), path.join(linked, "Libraries", "Default", "Other.pro"));
+    const result = (await call("apply_edits", { planId: planned.planId })).json();
+    expect(result.files[0]).toMatchObject({ written: false, reason: "stale", detail: expect.stringMatching(/Sunday: Other \(1\)/) });
+    expect(result.files[1]).toMatchObject({ written: false });
+    expect(listed()).toContain("Other.pro");
+    expect(listed()).not.toContain("Something Else.pro");
+    expect(fs.readFileSync(path.join(show, "Playlists", "Library"))).toEqual(before);
+  });
+
+  it("refuse a rename whose entry names the song by a hard link in another folder, which once followed would name nothing, naming the entry", async () => {
     // A hard link to the song, in another folder whose library is cased otherwise: its tail matches only loosely.
-    const copy = path.join(dir, "Linked", "Libraries", "default");
+    const linked = path.join(dir, "Linked");
+    const copy = path.join(linked, "Libraries", "default");
     fs.mkdirSync(copy, { recursive: true });
     fs.linkSync(at("Other"), path.join(copy, "Other.pro"));
     // Where the disk keeps case apart, that tail resolved in the show is another song.
@@ -430,10 +455,38 @@ describe("a renamed song's playlist entries", () => {
       fs.mkdirSync(path.dirname(lower));
       fs.copyFileSync(at("Grace copy"), lower);
     }
-    writePlaylists(show, { Sunday: [{ path: "Libraries/default/Other.pro", recordedAt: path.join(dir, "Linked"), absoluteOnly: true }] });
+    writePlaylists(show, { Sunday: [{ path: "Libraries/default/Other.pro", recordedAt: linked, absoluteOnly: true, localPath: "Linked/Libraries/default/Other.pro" }] });
     const read = (await readPresentationPlaylists(show))!;
     expect(entriesPlaying(read.decoded, read.playlists, "Libraries/Default/Other.pro").map(({ loose }) => loose)).toEqual(["Libraries/default/Other.pro"]);
+    // Its own path is the song, so it plays it, whatever its spelling names in the show.
     expect((await entriesPlayingOnDisk(read.decoded, read.playlists, show, at("Other"))).map(({ at }) => at)).toEqual([0]);
+
+    const song = fs.readFileSync(at("Other"));
+    const playlists = fs.readFileSync(path.join(show, "Playlists", "Library"));
+    const call = await server();
+    const answer = await call("plan_edits", rename("Other", "Something Else"));
+    // Followed by its tail, it would name Linked/…/Something Else.pro, which the rename never makes.
+    expect(answer.isError).toBe(true);
+    expect(answer.text).toMatch(/Libraries\/Default\/Other\.pro: its playlist entry “Sunday: Other \(1\)” names it by another path.*Nothing was planned\./);
+    expect(listed()).toContain("Other.pro");
+    expect(listed()).not.toContain("Something Else.pro");
+    expect(fs.readFileSync(at("Other"))).toEqual(song);
+    expect(fs.readFileSync(path.join(show, "Playlists", "Library"))).toEqual(playlists);
+  });
+
+  it("rename an entry named as its song's file with it whatever the case of the song's extension", async () => {
+    fs.renameSync(at("Other"), path.join(songs, "Other.PRO"));
+    writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Other.PRO", recordedAt: show }] });
+    const call = await server();
+    const planned = (await call("plan_edits", { files: [{ path: "Libraries/Default/Other.PRO", renamePresentations: [{ name: "Grace" }] }] })).json();
+    expect(planned.playlists.changes.map((c: { summary: string }) => c.summary)).toEqual([expect.stringMatching(/, and the entry is renamed “Grace”$/)]);
+    const result = (await call("apply_edits", { planId: planned.planId })).json();
+    expect(result.files.map((f: { written: boolean }) => f.written)).toEqual([true, true]);
+    expect(listed()).toContain("Grace.PRO");
+    const doc: any = decodePlaylistsDocument(fs.readFileSync(path.join(show, "Playlists", "Library")));
+    const item = doc.root_node.playlists.playlists[0].items.items[0];
+    expect(item.name).toBe("Grace");
+    expect(item.presentation.document_path.local.path).toBe("Libraries/Default/Grace.PRO");
   });
 
   it("never take the entries of another song whose path differs only in case, beside it or in a library of another case", async () => {
