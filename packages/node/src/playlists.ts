@@ -234,14 +234,14 @@ async function nameArrangements(root: string, playlists: Playlist[]): Promise<vo
   const arrangementsOf = (file: string) => {
     let found = songs.get(file);
     if (!found) {
-      found = readWorkspaceFile([root], file).then(
-        ({ bytes }) =>
+      found = readWorkspaceFile([root], file)
+        .then(({ bytes }) =>
           ((decodePresentation(bytes) as any).arrangements ?? [])
             .filter((a: any) => typeof a.uuid?.string === "string")
-            .map((a: any) => ({ uuid: String(a.uuid.string), name: String(a.name ?? "") })),
-        // A song that cannot be read names nothing: its entries keep the uuid.
-        () => undefined
-      );
+            .map((a: any) => ({ uuid: String(a.uuid.string), name: String(a.name ?? "") }))
+        )
+        // A song that cannot be read, or read as a presentation, names nothing: its entries keep the uuid.
+        .catch(() => undefined);
       songs.set(file, found);
     }
     return found;

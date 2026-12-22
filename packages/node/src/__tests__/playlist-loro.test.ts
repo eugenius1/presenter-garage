@@ -161,6 +161,24 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
       expect(song(doc)).toMatchObject({ arrangement: null, arrangement_name: "" });
     });
 
+    it("takes the arrangement off a missing song's entry pointed at a song with none asked, as it takes one off any entry", () => {
+      const root = workspacePlaylists(document());
+      const entry = treeOf(root).nodes.find((node) => node.meta?.name === "Be Thou My Vision")!;
+      Object.assign(entry.meta.Kind.item.ItemType.presentation, { arrangement: LONG.toUpperCase(), arrangement_name: "Long" });
+      const gone = (read: any) => new Set([String(rawItems(rawNode(read, SUNDAY))[1].uuid.string).toUpperCase()]);
+      const { doc, message } = edited([{ kind: "pointEntry", playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", song: AMAZING }], {
+        doc: documentOf(root),
+        missing: gone,
+      });
+      // Found by its uuid: pointed at Amazing Grace, the entry takes its name.
+      const pointed = treeOf(rootOf(doc)).byUuid.get(String(entry.meta.uuid).toUpperCase())!.meta.Kind.item.ItemType.presentation;
+      expect(pointed).toMatchObject({ arrangement: null, arrangement_name: "" });
+      expect("arrangement" in pointed).toBe(true);
+      const now = rawItems(rawNode(message, SUNDAY))[1];
+      expect(now.presentation.document_path.local.path).toBe(AMAZING.path);
+      expect(now.presentation.arrangement).toBeFalsy();
+    });
+
     it("refuses a read-back where the arrangement's key was taken out rather than set to null", () => {
       const doc = arranged();
       const before = rootOf(doc);

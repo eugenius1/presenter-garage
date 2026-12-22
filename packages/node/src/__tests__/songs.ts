@@ -105,6 +105,8 @@ export interface EntrySpec {
   /** With `absoluteOnly`, the path relative to that other root (Documents); one that names nothing otherwise. */
   localPath?: string;
   arrangement?: string;
+  /** The arrangement's uuid alone, its name left "", as ProPresenter 22 records one. */
+  arrangementUuid?: string;
   /** The entry's own name, where a person gave it one; the song's file name otherwise. */
   name?: string;
   /** Its paths in the Unicode form given, where an entry is otherwise written decomposed, as ProPresenter writes one on a Mac. */
@@ -137,6 +139,7 @@ export function writePlaylists(show: string, playlists: Record<string, EntrySpec
           delete item.presentation.document_path.absolute_string;
         }
         if (entry.arrangement) item.presentation.arrangement_name = entry.arrangement;
+        if (entry.arrangementUuid) item.presentation.arrangement = { string: entry.arrangementUuid };
         if (entry.name !== undefined) item.name = entry.name;
         return item;
       }),
