@@ -132,11 +132,13 @@ is there, a song saved under it meanwhile included.
   `packages/core/src/lib/playlist-kinds/follow-song.ts`), in a Mac's
   Unicode form the one the entry shows and on Windows the file's own name as
   given; its own name stays, as ProPresenter leaves it. An entry is matched
-  to a song by its path as spelled first; one naming it only however cased or
-  composed follows it only where that path, resolved in ProPresenter's folder,
-  is the song's own file or nothing, so an entry of another song a disk keeps
-  apart, beside it or in a library of another case, never follows
-  (`entriesPlayingOnDisk()` in `playlists.ts`), and a song no entry plays plans nothing in the playlists,
+  to a song by its path as spelled first, then however cased or composed;
+  either way it follows the song only where the file it names, as this
+  computer resolves it, is the song's own or nothing, so an entry naming by
+  its absolute path a song of another ProPresenter folder here with the same
+  tail, or, by a path cased otherwise, another song a disk keeps apart,
+  never follows (`entriesPlayingOnDisk()` in `playlists.ts`), and a song no
+  entry plays plans nothing in the playlists,
   so they never hold its rename back (`followsPlayed()`). A follow has no
   tick box: its lines are shown
   under its rename's or move's, its playlist as it is and as it would be,

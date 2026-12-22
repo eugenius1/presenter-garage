@@ -295,15 +295,16 @@ export interface EntryPlaying {
 /**
  * Every entry of a decoded playlists document playing the song at
  * `relative`, its path from ProPresenter's folder, matched alone as
- * `playlistUses()` matches one, with the tail of its path that names it
- * where that tail is spelled otherwise (`loose`); `playlists` is the
- * document read (`readPresentationPlaylists()`), in `playlistNodes()`'
- * order. In a folder of `.pro` files, `entriesPlayingOnDisk()`, which holds
- * a loose match to the disk.
+ * `playlistUses()` matches one, with the path its entry names (`file`) and
+ * the tail of it that names the song where that tail is spelled otherwise
+ * (`loose`); `playlists` is the document read
+ * (`readPresentationPlaylists()`), in `playlistNodes()`' order. In a folder
+ * of `.pro` files, `entriesPlayingOnDisk()`, which holds every match to the
+ * disk.
  */
-export function entriesPlaying(decoded: RawDoc, playlists: readonly Playlist[], relative: string): (EntryPlaying & { loose?: string })[] {
+export function entriesPlaying(decoded: RawDoc, playlists: readonly Playlist[], relative: string): (EntryPlaying & { file: string; loose?: string })[] {
   const match = entryMatch([relative]);
-  const out: (EntryPlaying & { loose?: string })[] = [];
+  const out: (EntryPlaying & { file: string; loose?: string })[] = [];
   playlistNodes(decoded).forEach(({ node }, i) => {
     const playlist = playlists[i];
     rawItems(node).forEach((item: any, at: number) => {
@@ -316,6 +317,7 @@ export function entriesPlaying(decoded: RawDoc, playlists: readonly Playlist[], 
         at,
         entry: String(item.uuid?.string ?? ""),
         name: String(item.name ?? ""),
+        file: entry.file!,
         ...(!found.exact && { loose: found.tail }),
       });
     });
@@ -337,22 +339,30 @@ async function identity(file: string): Promise<{ dev: number; ino: number } | un
 
 /**
  * The entries of a decoded playlists document playing the song `file`, from
- * ProPresenter's folder `show`, as `entriesPlaying()` finds them, but an
- * entry whose path names the song only however it is cased or composed
- * plays it only where that spelling, resolved in `show`, is the song's own
- * file or nothing: on a disk keeping such names apart it can be another
- * song, beside it or in a folder of another case (`Libraries/default`),
- * whose entry must never follow this one. With no song on disk to tell
- * another by, as a ProPresenter 22 workspace's rows, every match is kept.
+ * ProPresenter's folder `show`, as `entriesPlaying()` finds them, each held
+ * to the disk: an entry is the song's only where the file it names, as this
+ * computer resolves it, is the song's own or nothing. So an entry naming,
+ * by its absolute path, a song of another ProPresenter folder on this
+ * computer with the same `Libraries/<library>/<name>.pro` tail is that
+ * song's and never follows this one; nor does one whose path names the
+ * song only however cased or composed, resolved in `show`, where a disk
+ * keeping such names apart holds another song there (`Libraries/default`).
+ * One naming a path not on this computer, as another computer's, keeps its
+ * match. With no song on disk to tell another by, as a ProPresenter 22
+ * workspace's rows, every match is kept.
  */
 export async function entriesPlayingOnDisk(decoded: RawDoc, playlists: readonly Playlist[], show: string, file: string): Promise<EntryPlaying[]> {
   const found = entriesPlaying(decoded, playlists, path.relative(show, file).split(path.sep).join("/"));
-  const own = found.some(({ loose }) => loose !== undefined) ? await identity(file) : undefined;
+  const own = found.length > 0 ? await identity(file) : undefined;
+  const another = async (p: string) => {
+    const named = await identity(p);
+    return named !== undefined && (named.dev !== own!.dev || named.ino !== own!.ino);
+  };
   const out: EntryPlaying[] = [];
-  for (const { loose, ...entry } of found) {
-    if (loose !== undefined && own) {
-      const named = await identity(path.join(show, ...loose.split("/")));
-      if (named && (named.dev !== own.dev || named.ino !== own.ino)) continue;
+  for (const { loose, file: named, ...entry } of found) {
+    if (own) {
+      if (path.isAbsolute(named) && (await another(named))) continue;
+      if (loose !== undefined && (await another(path.join(show, ...loose.split("/"))))) continue;
     }
     out.push(entry);
   }

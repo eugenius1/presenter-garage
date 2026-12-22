@@ -319,6 +319,37 @@ describe("a renamed song's playlist entries", () => {
     expect(saved.some((f) => f.endsWith(path.join("Playlists", "Library")))).toBe(true);
   });
 
+  it("never take the entry of the same song's path in another ProPresenter folder on this computer, and still rename it", async () => {
+    // A second ProPresenter folder, a copy say, holding a song at the same Libraries/Default/Other.pro.
+    const copy = path.join(dir, "ProPresenter copy");
+    fs.mkdirSync(path.join(copy, "Libraries", "Default"), { recursive: true });
+    fs.copyFileSync(at("Other"), path.join(copy, "Libraries", "Default", "Other.pro"));
+    writePlaylists(show, {
+      Sunday: [
+        { path: "Libraries/Default/Other.pro", recordedAt: show },
+        // Named by its absolute path alone, in the other folder.
+        { path: "Libraries/Default/Other.pro", recordedAt: copy, absoluteOnly: true },
+      ],
+    });
+    const read = (await readPresentationPlaylists(show))!;
+    expect(entriesPlaying(read.decoded, read.playlists, "Libraries/Default/Other.pro").map(({ at }) => at)).toEqual([0, 1]);
+    expect((await entriesPlayingOnDisk(read.decoded, read.playlists, show, at("Other"))).map(({ at }) => at)).toEqual([0]);
+    const before = playlistPaths().Sunday[1];
+
+    const call = await server();
+    const answer = await call("plan_edits", rename("Other", "Something Else"));
+    if (answer.isError) throw new Error(answer.text);
+    const planned = answer.json();
+    expect(planned.playlists.changes).toHaveLength(1);
+    const result = (await call("apply_edits", { planId: planned.planId })).json();
+    expect(result.files.map((f: { written: boolean }) => f.written)).toEqual([true, true]);
+    // The other folder's entry names its own song as it did.
+    expect(playlistPaths().Sunday[1]).toEqual(before);
+    expect(decodeURI(before[1])).toBe(`file://${path.join(copy, "Libraries", "Default", "Other.pro")}`);
+    expect(playlistPaths().Sunday[0]).toEqual(entryAt("Something Else"));
+    expect(fs.existsSync(path.join(copy, "Libraries", "Default", "Other.pro"))).toBe(true);
+  });
+
   it("never take the entries of another song whose path differs only in case, beside it or in a library of another case", async () => {
     // A disk ignoring case holds no second song of either path; one keeping case apart holds all three.
     const caseless = fs.existsSync(path.join(songs, "other.pro"));
