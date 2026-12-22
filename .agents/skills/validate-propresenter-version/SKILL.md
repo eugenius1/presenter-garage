@@ -342,11 +342,16 @@ workspace after a write, the restored store is just behind Cloud, and the
 next sync brings every change back. Seen in 22.0.1: a write that ProPresenter
 never opened stayed undone (#179), while #181's checks, after two launches
 with Sync Status "Active", came back on the first launch after the restore.
-Holding sync off until the restore keeps the change local. That only suits a
-check with one write per document, though: a second write to the same
-document is refused as `UnsyncedDocument` until ProPresenter has synced the
-first. Otherwise, undo the changes as edits, planned and written like any
-other, and say in the record which way was taken.
+Holding sync off until the restore keeps the change local. Let ProPresenter
+sync and quit before turning sync off: a document holding anything not yet
+synced, such as an arrangement ProPresenter recorded when a song was opened,
+refuses even the first write as `UnsyncedDocument`. And it only suits a check
+with one write per document, since a second write to the same document is
+refused the same way until ProPresenter has synced the first. Otherwise, undo
+the changes as edits, planned and written like any other, **instead of**
+copying the files back: a plan reads the store as it is, so one made after
+the copy reads a store without the change and undoes nothing in Cloud. Say
+in the record which way was taken.
 
 Add an entry to
 [docs/propresenter-versions.md](../../../docs/propresenter-versions.md) under
