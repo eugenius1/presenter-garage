@@ -5,7 +5,7 @@ import type { PlaylistChangeView } from "@presenter-garage/core/lib/playlist-vie
 import { createI18n } from "@presenter-garage/core/i18n/core";
 import { I18nProvider } from "../../i18n";
 import { ReviewView, type ReviewConnection } from "../ReviewView";
-import { FollowChange } from "../PlaylistsView";
+import { Spelled } from "../PlaylistsView";
 import { SAVE_DELAY_MS } from "../saving";
 
 /** A review of playlist changes alone, as `reviewData()` builds one. */
@@ -241,18 +241,32 @@ describe("playlist changes on the review page", () => {
     }
   });
 
-  it("shows every cell's text whole where its marks would not spell it, and a song it does not know as a dash", () => {
-    // A tab in a name: the marks show it as a visible mark, so they no longer spell the text, which is shown as it is instead.
-    const view = followOf({ songWas: undefined, song: { library: "Default", name: "Majésté\tÉlan" } });
-    render(
+  it("marks a doubled space taken out of a name, in the follow's cells and the rename's own row, never showing it as no change", () => {
+    const rename = { n: 1, kind: "renamePresentation" as const, before: "Amazing  Grace", after: "Amazing Grace" };
+    const follow = followOf({
+      entry: "Amazing  Grace",
+      songWas: { library: "Chants", name: "Amazing  Grace" },
+      song: { library: "Chants", name: "Amazing Grace" },
+      before: ["Amazing  Grace"],
+      after: ["Amazing  Grace"],
+    });
+    served(withFollow(rename, follow));
+    // The space taken out, struck through and said, in the table and in the rename's lines alike.
+    const struck = (within: string) => [...document.querySelectorAll(`${within} del`)].map((m) => m.textContent);
+    // A doubled space is shown as two dots, the run marked whole, as a line's spaces are.
+    expect(struck("table.follow-change")).toEqual(["removed: ··"]);
+    expect(struck(".line-change")).toEqual(["removed: ··"]);
+    const [now, becomes] = [...document.querySelectorAll("table.follow-change tbody tr")].map((tr) => tr.children[2]!.textContent);
+    expect([now, becomes]).toEqual(["Amazingremoved: ··Grace", "Amazingadded:  Grace"]);
+  });
+
+  it("shows a cell's text as it is where marks spell other text, and an empty one as a dash", () => {
+    const { container } = render(
       <I18nProvider lang="en">
-        <FollowChange view={view} />
+        <Spelled text="Grace" pieces={[{ text: "Other", changed: true }]} kind="added" />|<Spelled text="" pieces={[{ text: "x", changed: true }]} kind="removed" />
       </I18nProvider>
     );
-    const rows = [...document.querySelectorAll("table.follow-change tbody tr")].map((tr) => [...tr.children].map((cell) => cell.textContent));
-    expect(rows).toEqual([
-      ["now", "—", "—"],
-      ["becomes", "added: Default", "Majésté\tÉlan"],
-    ]);
+    expect(container.textContent).toBe("Grace|—");
+    expect(container.querySelector("ins, del")).toBeNull();
   });
 });

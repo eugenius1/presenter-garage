@@ -5,6 +5,7 @@ import { shownGroupName } from "@presenter-garage/core/lib/slide-context";
 import { outcomeWhy } from "@presenter-garage/core/lib/outcomes";
 import { useI18n } from "../i18n";
 import { lineMarks } from "@presenter-garage/core/lib/word-diff";
+import { visibleWhitespace } from "@presenter-garage/core/lib/whitespace";
 import { ContextLine, LineChange, SlideBlock } from "../slides";
 import { ChangeText, FoldableSong, FoldAllButtons } from "../collapse";
 import { useFolded } from "../folded";
@@ -364,7 +365,8 @@ function ChangeRow({ change, ...row }: { change: ViewChange } & Omit<RowProps, "
         <ChangeText said={words.describeChange(change)}>
           {/* A name, or a library, as it is over what it would be, the part that changes marked, as a line's words are. */}
           {(change.kind === "renamePresentation" || change.kind === "movePresentation") && (
-            <LineChange before={change.before} after={change.after} marks={lineMarks(change.before, change.after)} />
+            // Given as a line is, its whitespace made visible as the marks show it: a doubled space taken out is never no change.
+            <LineChange before={visibleWhitespace(change.before)} after={visibleWhitespace(change.after)} marks={lineMarks(change.before, change.after)} />
           )}
         </ChangeText>
       ) : (

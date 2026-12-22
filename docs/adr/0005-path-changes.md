@@ -156,7 +156,10 @@ is there, a song saved under it meanwhile included.
   other way, a symbolic link or a hard link, refuses the change, as does
   one not on this computer whose path names the song, as written or
   however cased or composed, since its new path cannot be checked here,
-  and one naming where the song goes, which would come to play it; any
+  and one naming where the song goes, which would come to play it: as
+  written, or, where nothing is there yet, by its folder's device and inode
+  and its name however cased or composed, so a folder alias to the
+  destination's folder is no way round it, wherever the entry is; any
   other is left alone. So nothing follows that is not checked on disk. Each refused entry is named, and nothing is
   written. A song no entry plays plans nothing in the playlists,
   so they never hold its rename back (`followsPlayed()`). A follow has no

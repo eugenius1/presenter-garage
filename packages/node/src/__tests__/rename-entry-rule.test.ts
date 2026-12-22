@@ -32,7 +32,7 @@ import { writeLibrary, writePlaylists, type EntrySpec, type SongSpec } from "./s
 
 type Form = "showRelative" | "absoluteInShow" | "absoluteInOtherShow" | "absoluteElsewhere";
 type Spelling = "exact" | "case" | "form";
-type Target = "song" | "symlinkSameName" | "symlinkOtherName" | "hardLinkSameFolder" | "hardLinkOtherFolder" | "differentSong" | "missing";
+type Target = "song" | "symlinkSameName" | "symlinkOtherName" | "hardLinkSameFolder" | "hardLinkOtherFolder" | "differentSong" | "missing" | "aliasToDestination";
 type Change = "rename" | "move";
 
 interface Layout {
@@ -47,7 +47,7 @@ interface Layout {
 
 const FORMS: Form[] = ["showRelative", "absoluteInShow", "absoluteInOtherShow", "absoluteElsewhere"];
 const SPELLINGS: Spelling[] = ["exact", "case", "form"];
-const TARGETS: Target[] = ["song", "symlinkSameName", "symlinkOtherName", "hardLinkSameFolder", "hardLinkOtherFolder", "differentSong", "missing"];
+const TARGETS: Target[] = ["song", "symlinkSameName", "symlinkOtherName", "hardLinkSameFolder", "hardLinkOtherFolder", "differentSong", "missing", "aliasToDestination"];
 
 const SONG_NAME = "\u00c9lan";
 const SONG: SongSpec = { name: SONG_NAME, groups: [{ name: "Verse 1", slides: [["Amazing grace"]] }] };
@@ -63,7 +63,7 @@ function spell(segment: string, spelling: Spelling): string {
 }
 
 /** The path, from the ProPresenter folder, an entry names for a target, and what is made there, unspelled. */
-function targetOf(layout: Layout): { tail: string[]; make?: "symlink" | "hardlink" | "copy" } {
+function targetOf(layout: Layout): { tail: string[]; make?: "symlink" | "hardlink" | "copy" | "folderAlias" } {
   const song = SONG_NAME + layout.ext;
   const inShow = prefixOf(layout.form) === "ProPresenter";
   switch (layout.target) {
@@ -82,6 +82,9 @@ function targetOf(layout: Layout): { tail: string[]; make?: "symlink" | "hardlin
       return { tail: ["Libraries", inShow ? "Linked" : "Default", song], make: "hardlink" };
     case "differentSong":
       return { tail: ["Libraries", inShow ? "Copies" : "Default", song], make: "copy" };
+    // A folder linked to the one the song goes to, and the song's new name in it: nothing there until the change is made.
+    case "aliasToDestination":
+      return { tail: ["Libraries", "Alias", destinationTail(layout).at(-1)!], make: "folderAlias" };
   }
 }
 
@@ -185,6 +188,9 @@ function oracle(layout: Layout, model: Model, entry: string[]): Verdict {
     const named = after.at(-1) === d.at(-1) || (process.platform === "darwin" && after.at(-1)!.normalize("NFC") === d.at(-1)!.normalize("NFC"));
     return folder !== undefined && folder.id === model.lookup(d.slice(0, -1))?.id && named ? { verdict: "follow", rule: "1a" } : { verdict: "refuse", rule: "1a" };
   }
+  // Not there: naming D through its folder, however that folder is reached, and by its name however cased or composed.
+  const folder = model.lookup(entry.slice(0, -1));
+  if (folder?.children && folder.id === model.lookup(d.slice(0, -1))?.id && key(entry.at(-1)!) === key(d.at(-1)!)) return { verdict: "refuse", rule: "2a" };
   if (entry[0] === "ProPresenter") {
     return entry.join("/") === d.join("/") || key(entry.join("/")) === key(d.join("/")) ? { verdict: "refuse", rule: "2a" } : { verdict: "leave", rule: "2a" };
   }
@@ -246,7 +252,20 @@ function build(layout: Layout, folder: string): { built: Built; model: Model } |
   const prefix = prefixOf(layout.form);
   const { tail, make } = targetOf(layout);
   const segments = [prefix, ...tail.map((s) => spell(s, layout.spelling))];
-  if (make) {
+  if (make === "folderAlias") {
+    // A link to the destination's folder, at the entry's folder: never over a folder already there.
+    const aliasAt = segments.slice(0, -1);
+    if (model.lookup(aliasAt)) return "the alias's path is already a folder on this disk";
+    const at = path.join(base, ...aliasAt);
+    fs.mkdirSync(path.dirname(at), { recursive: true });
+    try {
+      fs.symlinkSync(path.join(show, ...destinationTail(layout).slice(0, -1)), at, "dir");
+    } catch (e) {
+      return `this disk cannot make it (${(e as NodeJS.ErrnoException).code})`;
+    }
+    const target = model.lookup(["ProPresenter", ...destinationTail(layout).slice(0, -1)])!;
+    model.put(aliasAt, { id: target.id, children: target.children, link: true });
+  } else if (make) {
     // Made at the entry's own path: never over what is there, which the disk would make it.
     if (model.lookup(segments)) return "the entry's path is already a file on this disk";
     const at = path.join(base, ...segments);

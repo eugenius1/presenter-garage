@@ -523,7 +523,8 @@ export const fr: Dictionary = {
         keptChanged: "la copie du même chant gardée telle quelle n’est plus comme son ensemble l’a montrée, donc celle-ci n’a pas été marquée ; marquez-les à nouveau",
         propresenterRunning: "ProPresenter est ouvert, et enregistre ses listes de lecture par-dessus ces modifications en quittant ; quittez-le et appliquez de nouveau",
         locked: "une autre écriture de Presenter Garage le remplaçait au même moment, donc il a été laissé tel quel ; planifiez-le à nouveau une fois celle-ci terminée",
-        notFlushed: "son dossier n’a pas pu être écrit sur le disque, donc une coupure de courant à cet instant pourrait le laisser sous les deux noms, ou sous aucun ; la sauvegarde le garde",
+        notFlushed:
+          "son dossier n’a pas pu être écrit sur le disque, donc une coupure de courant à cet instant pourrait défaire la modification, ou laisser un fichier renommé ou déplacé sous les deux noms, ou sous aucun ; la sauvegarde le garde",
       },
       rangeRefusals: {
         malformed: "une plage de mise en forme y finit avant de commencer",

@@ -29,10 +29,14 @@ import { isInside } from "./workspace";
  *    b. the song's file by any other way: a symbolic link, a hard link in
  *       another folder or under another name. REFUSE.
  *    c. another file. LEAVE.
- * 2. P is not there (ENOENT, ENOTDIR):
+ * 2. P is not there (ENOENT, ENOTDIR). Wherever it is, REFUSE where P names
+ *    D by identity: P's folder is there and is D's by device and inode (a
+ *    folder alias, a link to D's folder, reaches it too), and P's name is
+ *    D's however cased or composed; the change would make it play the song.
+ *    Otherwise:
  *    a. inside the workspace: already naming nothing, which the change does
- *       not make worse. LEAVE, but REFUSE where P names D, as written or
- *       however cased or composed: the change would make it play the song.
+ *       not make worse. LEAVE, but REFUSE where P names D as written, or
+ *       however cased or composed.
  *    b. outside the workspace, or not absolute (another computer's path,
  *       another root's): REFUSE where a tail of it is S's path from the
  *       ProPresenter folder, as written or however cased or composed, or
@@ -185,6 +189,18 @@ export function entryRule(read: { path: string; decoded: RawDoc; playlists: read
             if (names) add("follow", "1a", lands);
             else add("refuse", "1a");
             continue;
+          }
+          // Not there: one that would name D once the song is there, through whatever folder, comes to play it.
+          if (song.to !== undefined && pathKey(path.basename(p)) === pathKey(path.basename(song.to))) {
+            const [folder, toFolder] = [await look(path.dirname(p)), await look(path.dirname(song.to))];
+            if (failed(folder) || failed(toFolder)) {
+              add("refuse", "3");
+              continue;
+            }
+            if (same(folder, toFolder)) {
+              add("refuse", "2a");
+              continue;
+            }
           }
           if (isInside(root, p)) {
             if (song.to !== undefined && (p === song.to || pathKey(p) === pathKey(song.to))) add("refuse", "2a");

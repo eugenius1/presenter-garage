@@ -512,7 +512,8 @@ export const en = {
         keptChanged: "the copy of the same song kept as it is is no longer as its set was shown, so this one was not marked; mark them again",
         propresenterRunning: "ProPresenter is running, and saves its playlists over these changes when it quits; quit it and apply again",
         locked: "another Presenter Garage write was replacing it at the same moment, so it was left as it was; plan it again once that one finishes",
-        notFlushed: "its folder could not be flushed to disk, so a power cut just now could leave it under both names, or neither; the backup holds it",
+        notFlushed:
+          "its folder could not be flushed to disk, so a power cut just now could undo the change, or leave a renamed or moved file under both names, or neither; the backup holds it",
       },
       // Why a box's formatting cannot be moved with its text, said after `refusals.attributeRanges`.
       rangeRefusals: {

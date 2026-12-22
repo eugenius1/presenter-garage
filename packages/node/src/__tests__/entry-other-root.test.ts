@@ -81,6 +81,24 @@ describe("an entry relative to another root, with no absolute path", () => {
   });
 });
 
+describe("an entry naming the song's new name through a folder alias", () => {
+  it("refuses the rename, naming the entry, though nothing is at its path yet", async () => {
+    fs.symlinkSync(path.join(show, "Libraries", "Default"), path.join(show, "Libraries", "Alias"), "dir");
+    writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Other.pro" }, { path: "Libraries/Alias/Grace.pro", name: "Grace" }] });
+    const [root] = await openRoots([show]);
+    const read = (await readPresentationPlaylists(root!))!;
+    const classed = await entryRule(read, show)({ file: song(), to: path.join(show, "Libraries", "Default", "Grace.pro") });
+    expect(classed.map(({ at, verdict, rule }) => [at, verdict, rule])).toEqual([
+      [0, "follow", "1a"],
+      [1, "refuse", "2a"],
+    ]);
+    const change = { path: "Libraries/Default/Other.pro", kind: "renamePresentation", name: "Grace" } as RequestedChange;
+    const files = await planFiles([root!], [], [change], undefined, undefined, read.path);
+    const follows = await followsPlayed(root!, read, pathsChanged(files));
+    await expect(planPlaylists([root!], root!, {}, nextNumber(files), follows)).rejects.toThrow(/its playlist entry “Sunday: Grace \(2\)” cannot follow it to its new path.*Nothing was planned/);
+  });
+});
+
 describe("the playlists an entry rule's entries are in", () => {
   it("counts each playlist once, with every arrangement its entries play, once each", () => {
     const entry = (playlist: string, at: number, arrangement?: string) =>

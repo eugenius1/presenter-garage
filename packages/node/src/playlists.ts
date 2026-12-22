@@ -257,14 +257,14 @@ interface EntryMatch {
  * one song, so two paths a disk keeps apart, by case or by composition,
  * never take each other's entries. A missing entry plays none.
  */
-function entryMatch(files: readonly string[]): (entry: PlaylistEntry) => EntryMatch | undefined {
+function entryMatch(files: readonly string[], missing = false): (entry: PlaylistEntry) => EntryMatch | undefined {
   // Spelled as written, but for the separator: NFC and NFD can be two files where a disk keeps them apart.
   const exactKey = (p: string) => p.replaceAll("\\", "/");
   const exact = new Map(files.map((file) => [exactKey(file), file]));
   const loose = new Map<string, string | null>();
   for (const file of files) loose.set(pathKey(file), loose.has(pathKey(file)) ? null : file);
   return (entry) => {
-    if (entry.kind !== "presentation" || !entry.file || entry.missing) return undefined;
+    if (entry.kind !== "presentation" || !entry.file || (entry.missing && !missing)) return undefined;
     const segments = entry.file.replaceAll("\\", "/").split("/").filter(Boolean);
     for (let i = 0; i < segments.length; i++) {
       const tail = segments.slice(i).join("/");
@@ -300,10 +300,12 @@ export interface EntryPlaying {
  * (`loose`); `playlists` is the document read
  * (`readPresentationPlaylists()`), in `playlistNodes()`' order: as a
  * ProPresenter 22 workspace's playlists are matched. A folder of `.pro`
- * files' are classed by `entryRule()` instead.
+ * files' are classed by `entryRule()` instead. With `missing`, an entry
+ * naming a song the workspace does not hold counts too: one naming where a
+ * rename takes a song, which it would come to play.
  */
-export function entriesPlaying(decoded: RawDoc, playlists: readonly Playlist[], relative: string): (EntryPlaying & { file: string; loose?: string })[] {
-  const match = entryMatch([relative]);
+export function entriesPlaying(decoded: RawDoc, playlists: readonly Playlist[], relative: string, missing = false): (EntryPlaying & { file: string; loose?: string })[] {
+  const match = entryMatch([relative], missing);
   const out: (EntryPlaying & { file: string; loose?: string })[] = [];
   playlistNodes(decoded).forEach(({ node }, i) => {
     const playlist = playlists[i];

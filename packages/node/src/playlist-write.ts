@@ -222,6 +222,8 @@ export async function playlistReplacement(
       // Inside the playlists' lock, after its last check and just before the rename: a rename or move another
       // Presenter Garage made since the check above, holding that same lock, is seen here (`lockFile()`).
       check: () => songsChanged(roots, planned, changes),
+      // A song's path may already have changed by now: playlists lost to a power cut would leave its entries on its old one.
+      flushSaid: true,
       ...(lockHeld && { lockHeld }),
     };
   } catch (e) {

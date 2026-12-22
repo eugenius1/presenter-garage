@@ -85,6 +85,16 @@ export function checkPathChange(db: Sqlite, id: Uint8Array, corePath: unknown, c
   }
   // Named as the folder of `.pro` files' check names them (`notPlayed()`).
   if (names.size > 0) throw new PathRefused("inPlaylist", [...names].map((name) => `“${name}”`).join(", "));
+  // An entry already naming the new path, however cased or composed, would come to play the song: refused as planning
+  // refuses it, each entry named, as the folder of `.pro` files' apply names one (`notFollowed()`).
+  const destined: string[] = [];
+  for (const decoded of playlists) {
+    const tree = playlistTree((decoded as { root_node?: unknown }).root_node, undefined);
+    for (const entry of entriesPlaying(decoded, tree, shownPath(change.to), true)) {
+      if (!following.has(entry.entry.toUpperCase())) destined.push(`“${entry.path}: ${entry.name} (${entry.at + 1})”`);
+    }
+  }
+  if (destined.length > 0) throw new PathRefused("stale", destined.join(", "));
 }
 
 /** Where the library list keeps its libraries, as ProPresenter 22.0.1 holds it. */

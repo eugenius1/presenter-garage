@@ -197,17 +197,26 @@ export async function followsPlayed(root: string, read: { path: string; decoded:
  * The entries of a playlists read a song's rename or move touches: in a
  * folder of `.pro` files, as the rule classes them (`entryRule()`); in a
  * ProPresenter 22 workspace (`stored`), every entry a tail of whose path
- * is the song's, each followed.
+ * is the song's, each followed, and every one a tail of whose path is
+ * already where the song goes, however cased or composed, refusing it: it
+ * would come to play the song.
  */
 function touching(root: string, read: { path: string; decoded: RawDoc; playlists: readonly Playlist[] }, stored: boolean): (ask: FollowAsk) => Promise<ClassedEntry[]> {
   const show = path.dirname(path.dirname(read.path));
   if (stored) {
-    return async (ask) =>
-      entriesPlaying(read.decoded, read.playlists, path.relative(show, ask.file).split(path.sep).join("/")).map(({ file: _, loose: __, ...entry }) => ({
+    const relative = (file: string) => path.relative(show, file).split(path.sep).join("/");
+    return async (ask) => [
+      ...entriesPlaying(read.decoded, read.playlists, relative(ask.file)).map(({ file: _, loose: __, ...entry }) => ({
         ...entry,
         verdict: "follow" as const,
         rule: "2b" as const,
-      }));
+      })),
+      ...entriesPlaying(read.decoded, read.playlists, relative(ask.to), true).map(({ file: _, loose: __, ...entry }) => ({
+        ...entry,
+        verdict: "refuse" as const,
+        rule: "2a" as const,
+      })),
+    ];
   }
   const rule = entryRule(read, root);
   return (ask) => rule({ file: ask.file, to: ask.to });

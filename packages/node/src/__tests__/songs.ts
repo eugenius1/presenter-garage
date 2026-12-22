@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { LoroDoc } from "loro-crdt/base64";
 import { encodeDocument, messageType } from "@presenter-garage/core/lib/decode";
 import { presentationEntry } from "@presenter-garage/core/lib/playlists";
@@ -127,7 +128,8 @@ export function writePlaylists(show: string, playlists: Record<string, EntrySpec
         const item = PlaylistItem.toObject(presentationEntry({ path: entry.path, location: recorded }), { enums: String }) as any;
         if (entry.asWritten) {
           item.presentation.document_path.local.path = entry.path;
-          if (recorded) item.presentation.document_path.absolute_string = `file://${encodeURI(`${recorded.root}/${entry.path}`).replace(/[?#]/g, encodeURIComponent)}`;
+          // A file URL as this platform makes one, in the spelling given: `pathToFileURL()` escapes, never normalizes.
+          if (recorded) item.presentation.document_path.absolute_string = pathToFileURL(path.join(recorded.root, ...entry.path.split("/"))).href;
         }
         if (entry.absoluteOnly) item.presentation.document_path.local = { root: "ROOT_USER_DOCUMENTS", path: entry.localPath ?? "Elsewhere" };
         if (entry.documentsOnly !== undefined) {

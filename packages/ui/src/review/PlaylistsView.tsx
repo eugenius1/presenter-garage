@@ -4,6 +4,7 @@ import type { PlaylistChangeView } from "@presenter-garage/core/lib/playlist-vie
 import { playlistWords } from "@presenter-garage/core/lib/playlist-words";
 import { useI18n } from "../i18n";
 import { lineMarks } from "@presenter-garage/core/lib/word-diff";
+import { visibleWhitespace } from "@presenter-garage/core/lib/whitespace";
 import { ChangeText, FoldableSong } from "../collapse";
 import { MarkedText } from "../slides";
 import { Row } from "./row";
@@ -154,7 +155,12 @@ export function FollowChange({ view }: { view: PlaylistChangeView }) {
   );
 }
 
-/** A cell's text, marked where it differs, or as it is where the marks do not spell it exactly: marks never stand in for the text. */
-function Spelled({ text, pieces, kind }: { text: string; pieces: ReturnType<typeof lineMarks>["before"]; kind: "removed" | "added" }) {
-  return pieces.map((m) => m.text).join("") === text ? <MarkedText pieces={pieces} kind={kind} /> : <>{text}</>;
+/**
+ * A cell's text, its whitespace made visible as `lineMarks()` makes it, so a
+ * doubled space taken out still reads as a change; marked where it differs,
+ * or as it is where the marks spell other text: marks never stand in for it.
+ */
+export function Spelled({ text, pieces, kind }: { text: string; pieces: ReturnType<typeof lineMarks>["before"]; kind: "removed" | "added" }) {
+  const shown = visibleWhitespace(text);
+  return pieces.map((m) => m.text).join("") === shown ? <MarkedText pieces={pieces} kind={kind} /> : <>{shown === "" ? "—" : shown}</>;
 }

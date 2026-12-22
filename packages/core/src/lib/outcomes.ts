@@ -46,7 +46,12 @@ export type FileRefusal =
   | "keptChanged"
   /** Another Presenter Garage process was replacing the same file at that moment (two reviews applied at once): left as it is, `detail` naming that process. */
   | "locked"
-  /** Written, renamed or moved, but its folder not flushed (a disk that cannot, or a flush that failed after the old file went): a power cut just after could keep both names or neither, the backup holding it. */
+  /**
+   * Written, but its folder not flushed (a disk that cannot, or a flush that
+   * failed): renamed or moved, a power cut just after could keep both names
+   * or neither; the playlists, written in place, could lose the change. The
+   * backup holds it either way.
+   */
   | "notFlushed"
   /** ProPresenter's presentation playlists, in a folder of `.pro` files, while ProPresenter runs: it keeps them open and saves them when it quits. */
   | "propresenterRunning";

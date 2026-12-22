@@ -71,6 +71,12 @@ export interface Replacement {
    * that follow it: taken again, the lock would refuse its own holder.
    */
   lockHeld?: true;
+  /**
+   * Its folder's flush, after the file is written in place, said as
+   * `notFlushed` where it fails rather than passed over: the playlists,
+   * whose entries follow a song renamed or moved (`playlistReplacement()`).
+   */
+  flushSaid?: true;
 }
 
 /**
@@ -306,12 +312,15 @@ async function replaceLocked(roots: readonly string[], r: Replacement): Promise<
     return { written: false, reason: "writeFailed", detail: errorDetail(e) };
   }
 
-  // Best effort: the file is already replaced, and a folder that will not
-  // flush does not make it any less so.
-  await syncDir(dir).catch(() => undefined);
+  // The file is already replaced, and a folder that will not flush does not
+  // make it any less so; but where the caller asks, it is said (`flushSaid`).
+  let unflushed = false;
+  await syncDir(dir).catch(() => {
+    unflushed = true;
+  });
 
   try {
-    if (same((await readFoundFile(r.path)).bytes, r.updated)) return { written: true };
+    if (same((await readFoundFile(r.path)).bytes, r.updated)) return { written: true, ...(unflushed && r.flushSaid === true ? { reason: "notFlushed" as const } : {}) };
     return { written: true, reason: "readBackFailed" };
   } catch (e) {
     return { written: true, reason: "readBackFailed", detail: errorDetail(e) };

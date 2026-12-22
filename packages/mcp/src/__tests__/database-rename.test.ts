@@ -312,6 +312,24 @@ describe.skipIf(!sqlite)("renaming a presentation of a ProPresenter 22 workspace
     expect(libraryPaths(root)[0]).toEqual(["Libraries/Default/Song.pro", "Libraries/Default/Other.pro"]);
   });
 
+  it("refuses at plan time, naming it, a rename an entry already naming the new path however cased would come to play", async () => {
+    putPlaylists({ Sunday: ["Libraries/Default/Song.pro", "Libraries/Default/grace.pro"] });
+    const call = await server();
+    const refused = await call("plan_edits", rename("Song", "Grace"));
+    expect([refused.isError, refused.text]).toEqual([true, expect.stringMatching(/its playlist entry “Sunday: grace \(2\)” cannot follow it to its new path.*Nothing was planned/)]);
+  });
+
+  it("writes none of the three, inside the lock, where an entry naming the new path has come since the plan", async () => {
+    const call = await server();
+    const { planId } = (await call("plan_edits", rename("Song", "Grace"))).json();
+    putPlaylists({ Sunday: ["Libraries/Default/GRACE.pro"] });
+    const before = rows();
+    const result = (await call("apply_edits", { planId })).json();
+    expect(result.files[0]).toMatchObject({ written: false, reason: "stale", detail: expect.stringMatching(/: “Sunday: GRACE \(1\)”$/) });
+    expect(rows()).toEqual(before);
+    expect(libraryPaths(root)[0]).toEqual(["Libraries/Default/Song.pro", "Libraries/Default/Other.pro"]);
+  });
+
   it("writes none of the three where another document has taken the name since the plan", async () => {
     const call = await server();
     const { planId } = (await call("plan_edits", rename("Song", "Grace"))).json();
