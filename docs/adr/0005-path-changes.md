@@ -252,6 +252,11 @@ link logged before the old name's removal, so a crash leaves both names,
 or one, never neither, and saying `notFlushed` on every Windows rename
 would be noise. A FAT or exFAT disk on Windows has no such journal, and
 Node cannot cheaply tell one from NTFS, so there that risk goes unreported.
+Nor are the playlists flushed on Windows once their entries follow a song
+renamed or moved: a power cut soon after can keep the song at its new path
+and lose the playlists replaced after it, their entries back on its old
+path, the run already reported as written, so that case cannot be said;
+its recovery belongs to the run journal of #189.
 On a disk with no hard links the new file is written in place, so a crash
 while it is written can leave an incomplete file under the new name beside
 the old one, which is untouched and is the copy to keep: anyone recovering

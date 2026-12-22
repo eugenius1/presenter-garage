@@ -57,29 +57,50 @@ describe("an entry relative to another root, with no absolute path", () => {
     );
   });
 
-  it("passes over an entry with no path at all, and refuses for one whose path cannot be looked up", async () => {
+  it("passes over an entry with no path at all, and follows the song's own", async () => {
+    writePlaylists(show, { Sunday: [{ path: "x", documentsOnly: "" }, { path: "Libraries/Default/Other.pro", arrangement: "Short" }] });
+    const [root] = await openRoots([show]);
+    const read = (await readPresentationPlaylists(root!))!;
+    const classed = await entryRule(read, show)({ file: song() });
+    expect(classed.map(({ at, verdict, rule }) => [at, verdict, rule])).toEqual([[1, "follow", "1a"]]);
+  });
+
+  it("refuses for an entry whose path cannot be looked up", async ({ skip }) => {
     const locked = path.join(dir, "Locked");
     fs.mkdirSync(locked);
     writePlaylists(show, {
       Sunday: [
-        { path: "x", documentsOnly: "" },
         { path: "Locked/Other.pro", recordedAt: dir, absoluteOnly: true },
-        { path: "Libraries/Default/Other.pro", arrangement: "Short" },
+        { path: "Libraries/Default/Other.pro" },
       ],
     });
     fs.chmodSync(locked, 0o000);
     try {
+      // Only where taking a folder's permissions away denies a look inside it: not on Windows, nor for root.
+      if (lookupError(path.join(locked, "Other.pro")) !== "EACCES") skip("a folder's permissions taken away do not deny a lookup inside it here");
       const [root] = await openRoots([show]);
       const read = (await readPresentationPlaylists(root!))!;
       const classed = await entryRule(read, show)({ file: song() });
-      // Unreadable unless the run is root's, which reads it as it would any folder: nothing there, so left alone.
-      const lookedUp = process.getuid?.() === 0 ? [] : [[1, "refuse", "3"]];
-      expect(classed.map(({ at, verdict, rule }) => [at, verdict, rule])).toEqual([...lookedUp, [2, "follow", "1a"]]);
+      expect(classed.map(({ at, verdict, rule }) => [at, verdict, rule])).toEqual([
+        [0, "refuse", "3"],
+        [1, "follow", "1a"],
+      ]);
     } finally {
       fs.chmodSync(locked, 0o755);
     }
   });
 });
+
+/** What looking `file` up fails with, or nothing where it does not fail but for its absence. */
+function lookupError(file: string): string | undefined {
+  try {
+    fs.statSync(file);
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    return code === "ENOENT" ? undefined : code;
+  }
+  return undefined;
+}
 
 describe("an entry naming the song's new name through a folder alias", () => {
   it("refuses the rename, naming the entry, though nothing is at its path yet", async () => {
