@@ -381,17 +381,20 @@ function setValue(map: Container | undefined, key: string, value: unknown): void
  * the kind is the one the edit declares (`doubles`), and a whole number it
  * declares none for is refused (`kindUnknown()`). Throws
  * `FixError("verifyFailed")` otherwise. Where the value is, and what it
- * holds, is `checkDatabaseEdit()`'s to compare.
+ * holds, is `checkDatabaseEdit()`'s to compare. `before` gives, value by
+ * value, where its map was before the edit, where an op of the edit has
+ * moved it since (an item taken out of the list before it); else it is
+ * looked for where it is now.
  */
-export function checkValues(doc: LoroDoc, values: readonly ValueEdit[]): void {
+export function checkValues(doc: LoroDoc, values: readonly ValueEdit[], before?: readonly (readonly LoroKey[])[]): void {
   if (values.length === 0) return;
   const was = values.some(({ path }) => containerAt(doc, path) instanceof LoroMap) ? track(beforeEdit(doc)) : undefined;
   const read: { at: { map: LoroMap; key: string }; prior?: { map: LoroMap; key: string }; doubles: boolean }[] = [];
-  for (const { path, key, value, clears, doubles } of values) {
+  for (const [i, { path, key, value, clears, doubles }] of values.entries()) {
     const map = containerAt(doc, path);
     if (map instanceof LoroMap && isContainer(track(map.get(key)))) throw new FixError("verifyFailed");
     if ((clears && value === null) || !(map instanceof LoroMap)) continue;
-    const prior = was && containerAt(was, path);
+    const prior = was && containerAt(was, before?.[i] ?? path);
     const held = prior instanceof LoroMap ? track(prior.get(key)) : undefined;
     if (isContainer(held)) throw new FixError("verifyFailed");
     // A field holding doubles is read back as all doubles, whatever kinds the value it replaced held: only its shape is compared.

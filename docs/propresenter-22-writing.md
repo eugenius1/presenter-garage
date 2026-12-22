@@ -794,8 +794,9 @@ of the run (`packages/node/src/database-path.ts`):
   value, not a container -- set whole with only `RelativeFilePath.local.path`
   changed. For a move, the item taken out of its library's `items`
   (`deleteHolding`, found by that path, since an item has no uuid), and a
-  new map holding only the `url`, so changed, put at the end of the other
-  library's `items` (`put`), as ProPresenter 22.0.1 moves one: the first
+  new map holding only the `url`, its path under the other library's own as
+  that library spells it (as the row's path takes it), put at the end of
+  the other library's `items` (`put`), as ProPresenter 22.0.1 moves one: the first
   container a write makes in the list, so made through Loro's JSON form,
   every number of the kind the old item held (`readKinds()`). A library is
   found by its own `url`, `Libraries/<library>` with no extension, exactly

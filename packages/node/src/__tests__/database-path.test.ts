@@ -137,6 +137,25 @@ describe("a library list's item moved to another library", () => {
     expect(paths(made(doc, items))).toEqual([["Libraries/Default/Renamed.pro", "Libraries/Default/Hymn.pro"], ["Libraries/Chants/Song.pro"]]);
   });
 
+  it("reads a renamed item's numbers back against its own url, not the one now where it was before the move", () => {
+    // The item before it holds doubles, it integers: compared with that item, its kinds would read as changed.
+    const doc = libraryDoc({ Default: [itemUrl("Default/Song"), itemUrl("Default/Other", true), itemUrl("Default/Third")], Chants: [] });
+    const items = [
+      { from: "Default/Song", to: "Chants/Song" },
+      { from: "Default/Third", to: "Default/Renamed" },
+    ];
+    expect(paths(made(doc, items))).toEqual([["Libraries/Default/Other.pro", "Libraries/Default/Renamed.pro"], ["Libraries/Chants/Song.pro"]]);
+  });
+
+  it.each([
+    ["as asked", "\u00c9glise/Song"],
+    ["asked in another case and form", "e\u0301glise/Song"],
+  ])("goes under the library's path as the library spells it, %s", (_what, to) => {
+    // Composed, where the old library's ASCII name would have it decomposed as a Mac's new segment is.
+    const doc = libraryDoc({ Default: [itemUrl("Default/Song")], "\u00c9glise": [] });
+    expect(paths(made(doc, [{ from: "Default/Song", to }]))).toEqual([[], ["Libraries/\u00c9glise/Song.pro"]]);
+  });
+
   it.each<[string, Record<string, Json[]>, LibraryItemChange, string | undefined, string]>([
     ["a library the list does not hold", { Default: [itemUrl("Default/Song")] }, { from: "Default/Song", to: "Chants/Song" }, undefined, "stale"],
     ["a library the list holds twice", { Default: [itemUrl("Default/Song")], Chants: [], chants: [] }, { from: "Default/Song", to: "Chants/Song" }, undefined, "stale"],

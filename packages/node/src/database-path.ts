@@ -113,12 +113,14 @@ export interface LibraryEdit {
   ops: StructureOp[];
   /** The list's `root` as the edit leaves it, for the read-back. */
   expected: unknown;
-  /** Each value set, where it is once the ops have run: an item moved out of a library before it moves it up. */
+  /** Each value set, where it is once the ops have run: an item moved out of a library before it moves it up. `values` says where it was. */
   readBack: ValueEdit[];
 }
 
 /** The old-layout path of a library, as its own `url` in the library list names it: `Libraries/<library>`, with no extension. */
 const libraryPath = (library: string) => `Libraries/${library}`;
+/** Where a library's own path is, or an item's: in its `url`, a plain value. */
+const URL_PATH = ["url", "RelativeFilePath", "local", "path"];
 
 /** Whether an item's change takes it to another library, its row path's first segment, read as a key reads it. */
 export const isMove = ({ from, to }: LibraryItemChange) => pathKey(from.split("/")[0]) !== pathKey(to.split("/")[0]);
@@ -133,15 +135,13 @@ export function librariesListed(root: unknown): string[] {
   const libraries = at(root, LIBRARIES);
   if (!Array.isArray(libraries)) throw new FixError("documentShape");
   return libraries.map((library) => {
-    const own = at(library, ["url", "RelativeFilePath", "local", "path"]);
+    const own = at(library, URL_PATH);
     const parts = typeof own === "string" ? own.split("/") : [];
     if (parts.length !== 2 || parts[0] !== "Libraries" || parts[1] === "") throw new FixError("documentShape");
     return parts[1];
   });
 }
 
-/** Where an item's path is, in the item: in its `url`, a plain value. */
-const ITEM_PATH = ["url", "RelativeFilePath", "local", "path"];
 
 /**
  * The library list `doc` (its `root` as read, `root`) changed to give each
@@ -151,7 +151,9 @@ const ITEM_PATH = ["url", "RelativeFilePath", "local", "path"];
  * to another library is taken out of its own (`deleteHolding`) and a new
  * map holding only its `url`, so changed, put at the end of the other's
  * `items` (`put`, through Loro's JSON form, every number of the kind the old
- * one held), as ProPresenter 22.0.1 moves one. Throws `FixError("stale")`
+ * one held), as ProPresenter 22.0.1 moves one: its path that library's own,
+ * spelled as the library spells it, as the row's path takes it
+ * (`librariesListed()`), then its file name as it was. Throws `FixError("stale")`
  * where an item is not exactly one of the list's, read as a key reads it,
  * or is not in the library its path names, or the library it goes to is
  * not exactly one of the list's; and `documentShape` where the list or the
@@ -165,7 +167,7 @@ export function libraryEdit(doc: LoroDoc, root: unknown, items: readonly Library
   const libraryAt = (name: string) => {
     const want = pathKey(libraryPath(name));
     const found = libraries.flatMap((library, i) => {
-      const own = at(library, ["url", "RelativeFilePath", "local", "path"]);
+      const own = at(library, URL_PATH);
       return typeof own === "string" && pathKey(own) === want && Array.isArray(at(library, ITEMS)) ? [i] : [];
     });
     if (found.length !== 1) throw new FixError("stale");
@@ -181,7 +183,7 @@ export function libraryEdit(doc: LoroDoc, root: unknown, items: readonly Library
       const inIt = at(library, ITEMS);
       if (!Array.isArray(inIt)) return;
       inIt.forEach((item, j) => {
-        const local = at(item, ITEM_PATH);
+        const local = at(item, URL_PATH);
         if (typeof local === "string" && pathKey(local) === want) found.push({ library: i, item: j, url: (item as { url: unknown }).url });
       });
     });
@@ -207,9 +209,11 @@ export function libraryEdit(doc: LoroDoc, root: unknown, items: readonly Library
     const [kinds] = readKinds(doc, [map]);
     const urlNode = kinds.type === "Map" ? (kinds.value as Record<string, TypedNode>).url : undefined;
     if (urlNode?.type !== "Value") throw new FixError("documentShape");
+    const into = libraryAt(toLibrary);
     const value = structuredClone(urlNode.value) as any;
-    value.RelativeFilePath.local.path = local;
-    moves.push({ library, item, local: url.RelativeFilePath.local.path, into: libraryAt(toLibrary), url: { type: "Value", value } });
+    // Under the library's own path as it spells it, as the row's path takes it: the old library's form says nothing of the new one's.
+    value.RelativeFilePath.local.path = `${at(libraries[into], URL_PATH)}/${url.RelativeFilePath.local.path.split("/").at(-1)}`;
+    moves.push({ library, item, local: url.RelativeFilePath.local.path, into, url: { type: "Value", value } });
   }
 
   // The values first, as `editDocument()` sets them, at the places the items have before any is taken out.
@@ -219,7 +223,7 @@ export function libraryEdit(doc: LoroDoc, root: unknown, items: readonly Library
     op: "deleteHolding",
     path: [...LIBRARIES, library, ...ITEMS.slice(0, -1)],
     key: ITEMS[ITEMS.length - 1],
-    holding: ITEM_PATH,
+    holding: URL_PATH,
     value: local,
   }));
   moves.forEach(({ library }, i) => {
@@ -249,9 +253,10 @@ export function libraryEdit(doc: LoroDoc, root: unknown, items: readonly Library
  * each item put in holding its `url` as a plain value of the kinds the old
  * one held (`checkCopies()`). Throws `FixError("verifyFailed")` otherwise.
  */
-export function checkLibrary(doc: LoroDoc, edit: Pick<LibraryEdit, "ops" | "expected" | "readBack">): void {
+export function checkLibrary(doc: LoroDoc, edit: LibraryEdit): void {
   if (!isDeepStrictEqual((doc.toJSON() as { root?: unknown }).root, edit.expected)) throw new FixError("verifyFailed");
-  checkValues(doc, edit.readBack);
+  // Each read where its item is now, against what it replaced where the item was before.
+  checkValues(doc, edit.readBack, edit.values.map(({ path }) => path));
   checkCopies(doc, edit.ops);
 }
 
