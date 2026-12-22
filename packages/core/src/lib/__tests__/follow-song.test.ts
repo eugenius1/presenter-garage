@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { followedLocal, followedPath } from "../playlist-kinds/follow-song";
+import { entryNamed, followedLocal, followedPath } from "../playlist-kinds/follow-song";
 import { marked } from "../playlist-kinds/replace-entry";
 import { DOUBLE } from "../database-structure";
 
@@ -85,5 +85,22 @@ describe("marked", () => {
   it("finds a number marked a double at any depth, and nothing in plain values", () => {
     expect([marked(null), marked(1), marked("x"), marked({ a: 1, b: [2] })]).toEqual([false, false, false, false]);
     expect([marked({ [DOUBLE]: 1 }), marked({ a: { b: [{ [DOUBLE]: 2 }] } })]).toEqual([true, true]);
+  });
+});
+
+describe("entryNamed", () => {
+  const rename = { from: "Élan", to: "Über Alles" };
+  it("renames an entry named as the song's old file name, in either form, in the form it shows on a Mac", () => {
+    expect(entryNamed("Élan".normalize("NFD"), rename, true)).toBe("Über Alles".normalize("NFD"));
+    expect(entryNamed("Élan".normalize("NFC"), rename, true)).toBe("Über Alles".normalize("NFC"));
+    // An old name with no accents says nothing: decomposed, as ProPresenter writes it.
+    expect(entryNamed("Plain", { from: "Plain", to: "Élan" }, true)).toBe("Élan".normalize("NFD"));
+  });
+  it("keeps a name a person gave, a move's, and the new name as given on Windows", () => {
+    expect(entryNamed("Opening song", rename, true)).toBeUndefined();
+    expect(entryNamed("élan", rename, true)).toBeUndefined();
+    expect(entryNamed("Élan", undefined, true)).toBeUndefined();
+    expect(entryNamed("Élan", { from: "Élan", to: "Élan".normalize("NFD") }, true)).toBeUndefined();
+    expect(entryNamed("Plain", { from: "Plain", to: "Élan" }, false)).toBe("Élan");
   });
 });

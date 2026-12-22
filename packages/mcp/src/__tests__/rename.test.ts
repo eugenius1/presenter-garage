@@ -319,6 +319,28 @@ describe("a renamed song's playlist entries", () => {
     expect(saved.some((f) => f.endsWith(path.join("Playlists", "Library")))).toBe(true);
   });
 
+  it("rename an entry named as its song's file with it, as ProPresenter 7 does, in the form the old name shows, and keep a name a person gave", async () => {
+    writePlaylists(show, {
+      Sunday: [
+        { path: "Libraries/Default/Other.pro", recordedAt: show },
+        { path: "Libraries/Default/Other.pro", recordedAt: show, name: "Opening song" },
+      ],
+    });
+    const call = await server();
+    const planned = (await call("plan_edits", rename("Other", "Élan ÜBER"))).json();
+    // Said under the rename's box, the entry's name as it is and as it would be.
+    expect(planned.playlists.changes.map((c: { summary: string }) => c.summary.normalize("NFC"))).toEqual([
+      "Playlist “Sunday”: “Other” (entry 1) in “Sunday” follows its song: “Other” from library “Default” becomes “Élan ÜBER” from library “Default”, and the entry is renamed “Élan ÜBER”",
+      "Playlist “Sunday”: “Opening song” (entry 2) in “Sunday” follows its song: “Other” from library “Default” becomes “Élan ÜBER” from library “Default”",
+    ]);
+    const result = (await call("apply_edits", { planId: planned.planId })).json();
+    expect(result.files.map((f: { written: boolean; reason?: string }) => [f.written, f.reason])).toEqual([[true, undefined], [true, undefined]]);
+    const doc: any = decodePlaylistsDocument(fs.readFileSync(path.join(show, "Playlists", "Library")));
+    const names = doc.root_node.playlists.playlists[0].items.items.map((item: any) => item.name);
+    // Decomposed on a Mac, as ProPresenter writes it and the old name said nothing.
+    expect(names).toEqual(["Élan ÜBER".normalize("NFD"), "Opening song"]);
+  });
+
   it("never take the entry of the same song's path in another ProPresenter folder on this computer, and still rename it", async () => {
     // A second ProPresenter folder, a copy say, holding a song at the same Libraries/Default/Other.pro.
     const copy = path.join(dir, "ProPresenter copy");

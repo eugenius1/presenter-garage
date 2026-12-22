@@ -43,7 +43,7 @@ import { documentAt, isInDatabase } from "./database";
 import { readForPlanning, rehearseDatabaseEdit } from "./database-write";
 import { sha256 } from "./hash";
 import { inRoot, lean } from "./operations/lean";
-import { checkRenames, moving, renaming } from "./renames";
+import { checkRenames, moving, pathFormOf, renaming } from "./renames";
 
 /**
  * Making a plan, which writes nothing: from a model's edits for the MCP
@@ -214,7 +214,7 @@ export async function planFiles(
     const read = await readForPlan(real);
     const { doc, raw } = open(real, read.bytes);
     // Refused before anything is planned in it: written in no database, and with nothing else; a move, only into a library there.
-    const renamed = renaming(real, wanted, read.database && { cloud: read.database.cloud === true });
+    const renamed = renaming(real, wanted, read.database && { cloud: read.database.cloud === true, pathForm: await pathFormOf(real) });
     const moved = await moving(roots, real, wanted, read.database !== undefined);
     // A copy marked as its set was compared: changed since, the comparison shown would describe another song.
     if (wanted.structure.some((request) => request.kind === "renamePresentation" && request.seen !== undefined && request.seen !== read.sha256)) {

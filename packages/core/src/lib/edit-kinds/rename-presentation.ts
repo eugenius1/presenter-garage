@@ -59,17 +59,29 @@ export function isFileName(name: string, extension: string): boolean {
 }
 
 /**
+ * The Unicode form `text` shows: decomposed or composed, nothing where it
+ * reads the same in both, and `mixed` where it is neither.
+ */
+export function formShown(text: string): "NFC" | "NFD" | "mixed" | undefined {
+  const composed = text === text.normalize("NFC");
+  const decomposed = text === text.normalize("NFD");
+  return composed && decomposed ? undefined : composed ? "NFC" : decomposed ? "NFD" : "mixed";
+}
+
+/**
  * `wanted` as a ProPresenter 22 workspace's path is to hold it beside a
  * presentation named `old`: in the Unicode form `old` shows, decomposed or
  * composed, so the path, its library item and its playlist entries keep the
- * one form they share. Undefined where `wanted` reads otherwise in the two
- * forms and `old` reads the same in both, so says nothing: which form
- * ProPresenter 22 gives a name it is given has not been seen.
+ * one form they share; where `old` says nothing, in the form the workspace
+ * keeps its paths in (`store`), as ProPresenter 22 on a Mac decomposes
+ * them. Undefined where `wanted` reads otherwise in the two forms and
+ * neither says which.
  */
-export function databaseName(old: string, wanted: string): string | undefined {
-  if (old !== old.normalize("NFC")) return wanted.normalize("NFD");
-  if (old !== old.normalize("NFD")) return wanted.normalize("NFC");
-  return wanted.normalize("NFC") === wanted.normalize("NFD") ? wanted : undefined;
+export function databaseName(old: string, wanted: string, store?: "NFC" | "NFD"): string | undefined {
+  const form = formShown(old);
+  if (form === "NFD" || form === "NFC") return wanted.normalize(form);
+  if (wanted.normalize("NFC") === wanted.normalize("NFD")) return wanted;
+  return form === undefined && store ? wanted.normalize(store) : undefined;
 }
 
 /** One spelling of a file's name, as a disk that ignores case and how accents are composed reads it. */
@@ -95,7 +107,7 @@ export const renamePresentation: StructureKind<PresentationRename> = {
     // The old file and the new would be one on most disks, so it would collide with itself; ProPresenter can do it.
     if (fileNameKey(name) === fileNameKey(file.name)) throw new StructureError("caseOnly", request);
     // A workspace's document is left as it is, the name inside it too; its path keeps the form its old name shows.
-    const after = file.database ? databaseName(file.name, name) : name;
+    const after = file.database ? databaseName(file.name, name, file.pathForm) : name;
     if (after === undefined) throw new StructureError("nameForm", request);
     const inner = file.database ? undefined : innerName(raw);
     return {

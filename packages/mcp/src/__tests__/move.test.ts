@@ -366,7 +366,7 @@ describe("moving a presentation through the MCP server", () => {
     const call = await server();
     const planned = (await call("plan_edits", move("Third", "Archive"))).json();
     expect(planned.playlists.changes).toEqual([
-      { n: 2, kind: "followSong", follows: 1, summary: expect.stringMatching(/follows its song: “Third” from library “Default” becomes “Third” from library “Archive”/) },
+      { n: 2, kind: "followSong", follows: 1, summary: expect.stringMatching(/follows its song: “Third” from library “Default” becomes “Third” from library “Archive”$/) },
     ]);
     const result = (await call("apply_edits", { planId: planned.planId })).json();
     expect(Object.keys(form(asked[0]).requestedSchema.properties)).toEqual(["change1"]);
@@ -377,6 +377,8 @@ describe("moving a presentation through the MCP server", () => {
     const doc: any = decodePlaylistsDocument(fs.readFileSync(path.join(show, "Playlists", "Library")));
     const { document_path } = doc.root_node.playlists.playlists[0].items.items[0].presentation;
     expect([document_path.local.path, decodeURI(document_path.absolute_string)]).toEqual(["Libraries/Archive/Third.pro", `file://${at("Archive", "Third")}`]);
+    // A move keeps the entry's name, as ProPresenter 7 does.
+    expect(doc.root_node.playlists.playlists[0].items.items[0].name).toBe("Third");
   });
 
   it("writes nothing over a name the library took after the plan was made, and leaves the old file as it was", async () => {

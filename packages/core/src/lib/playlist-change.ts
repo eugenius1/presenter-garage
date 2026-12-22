@@ -161,9 +161,12 @@ export type PlaylistRequest =
    * Made by the planner, never asked for: the entry at `at` follows its song
    * from `from` to `to`, a rename's or move's paths, each relative to
    * ProPresenter's folder as an entry holds it (`path`) and inside the
-   * workspace (`file`).
+   * workspace (`file`). With `entryName`, a rename in a folder of `.pro`
+   * files: the entry's own name, where it still reads as the song's old
+   * file name, `from`, in either Unicode form, becomes `to`, as
+   * ProPresenter 7 renames it; a name the person gave it stays.
    */
-  | { kind: "followSong"; playlist: string; at: number; name: string; from: FollowedPath; to: FollowedPath };
+  | { kind: "followSong"; playlist: string; at: number; name: string; from: FollowedPath; to: FollowedPath; entryName?: { from: string; to: string } };
 
 /** A song's path, as a playlist entry holds it (`Libraries/<library>/<name>.pro`) and as the workspace's tools name it. */
 export interface FollowedPath {

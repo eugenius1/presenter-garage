@@ -1054,6 +1054,7 @@ export const en = {
     pointed: "Point the missing entry {entry} in {where} at the song {song}, playing {arrangement}",
     // An entry following its song to the path a rename or move of the same plan gives it.
     followed: "{entry} in {where} follows its song: {was} becomes {song}",
+    followedNamed: "{entry} in {where} follows its song: {was} becomes {song}, and the entry is renamed {named}",
     // Under a rename or move of a song, before the playlist entries that follow it, which are written with it.
     followsIt: "Its playlist entries follow it, written with it:",
     asIs: "As it is: {list}",

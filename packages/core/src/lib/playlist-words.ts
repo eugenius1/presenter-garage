@@ -49,7 +49,13 @@ export function playlistWords(lang: Lang) {
         case "pointEntry":
           return f(p.pointed, { entry, where: w, song: song(view.song ?? { name: "" }), arrangement: arrangement(view.song?.arrangement) });
         case "followSong":
-          return f(p.followed, { entry, where: w, was: song(view.songWas ?? { name: "" }), song: song(view.song ?? { name: "" }) });
+          return f(view.named === undefined ? p.followed : p.followedNamed, {
+            entry,
+            where: w,
+            was: song(view.songWas ?? { name: "" }),
+            song: song(view.song ?? { name: "" }),
+            named: q(view.named ?? ""),
+          });
       }
     })();
     const details = [f(p.asIs, { list: names(view.before) }), f(p.wouldBe, { list: names(view.after) })];

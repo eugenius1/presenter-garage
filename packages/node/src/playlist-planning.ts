@@ -258,8 +258,11 @@ export async function planPlaylists(roots: readonly string[], root: string, asks
   for (const ask of follows) {
     const from = followedPath(show, root, ask.file);
     const to = followedPath(show, root, ask.to);
+    // ProPresenter 7 renames an entry named as its song's file with the song; 22 leaves every entry's name.
+    const names = [path.basename(ask.file, ".pro"), path.basename(ask.to, ".pro")];
+    const entryName = !stored && names[0] !== names[1] ? { from: names[0], to: names[1] } : undefined;
     for (const entry of await entriesPlayingOnDisk(doc, read.playlists, show, ask.file)) {
-      requests.push({ kind: "followSong", playlist: entry.playlist, at: entry.at, name: entry.name, from, to });
+      requests.push({ kind: "followSong", playlist: entry.playlist, at: entry.at, name: entry.name, from, to, ...(entryName && { entryName }) });
       followed.push(ask.n);
     }
   }

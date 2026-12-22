@@ -107,6 +107,8 @@ export interface PresentationFile {
   library?: string;
   /** A presentation of a ProPresenter 22 workspace: its name and library are its row's path, not a file's. */
   database?: true;
+  /** In such a workspace, the Unicode form its paths are kept in, where it can be told (`pathFormOf()` in `packages/node/src/renames.ts`). */
+  pathForm?: "NFC" | "NFD";
 }
 
 /** What a kind's Loro adapter may ask for: the document, the message it converts to, and a box as edits leave it. */

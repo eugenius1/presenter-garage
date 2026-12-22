@@ -4,7 +4,7 @@ import { applyFixes, FixError, planLineEdits } from "../fixes";
 import { decodePresentation, readPresentation } from "../presentation";
 import { readStructure, StructureError, type PresentationRename, type StructureRequest } from "../structure";
 import { planStructure } from "../structure-plan";
-import { databaseName, isFileName } from "../edit-kinds/rename-presentation";
+import { databaseName, formShown, isFileName } from "../edit-kinds/rename-presentation";
 import { wordsFor } from "../change-words";
 import { syntheticBridgeSong, syntheticTextPresentation } from "./synthetic";
 import { kindOf } from "../edit";
@@ -180,5 +180,14 @@ describe("renaming a presentation", () => {
     expect(databaseName("Éloge".normalize("NFC"), "Été".normalize("NFD"))).toBe("Été".normalize("NFC"));
     expect(databaseName("Song", "Grace")).toBe("Grace");
     expect(databaseName("Song", "Été")).toBeUndefined();
+    // Where the old name says nothing, the form the workspace keeps its paths in; the old name's own first.
+    expect(databaseName("Song", "Été", "NFD")).toBe("Été".normalize("NFD"));
+    expect(databaseName("Song", "Été", "NFC")).toBe("Été".normalize("NFC"));
+    expect(databaseName("Éloge".normalize("NFC"), "Été", "NFD")).toBe("Été".normalize("NFC"));
+    expect(databaseName("Song", "Grace", "NFD")).toBe("Grace");
+  });
+
+  it("tells the form a text shows", () => {
+    expect(["Song", "Été".normalize("NFC"), "Été".normalize("NFD"), `${"É".normalize("NFC")}${"é".normalize("NFD")}`].map(formShown)).toEqual([undefined, "NFC", "NFD", "mixed"]);
   });
 });

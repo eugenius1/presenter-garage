@@ -41,7 +41,7 @@ const structureRefusals = t.tools.presentations.structureRefusals;
 export function renaming(
   real: string,
   wanted: { lines: readonly LineChange[]; structure: readonly StructureRequest[] },
-  database: { cloud: boolean } | undefined
+  database: { cloud: boolean; pathForm?: "NFC" | "NFD" } | undefined
 ): PresentationFile | undefined {
   if (!wanted.structure.some((request) => request.kind === "renamePresentation")) return undefined;
   if (database?.cloud) throw new UserError(`${real}, its name: ${t.tools.presentations.refusals.renameInCloud}. Nothing was planned.`);
@@ -50,7 +50,20 @@ export function renaming(
   }
   if (wanted.lines.length > 0 || wanted.structure.length > 1) throw new UserError(`${real}, its name: ${structureRefusals.renameAlone}. Nothing was planned.`);
   const extension = path.extname(real);
-  return { name: path.basename(real, extension), extension, ...(database && { database: true as const }) };
+  return { name: path.basename(real, extension), extension, ...(database && { database: true as const, ...(database.pathForm && { pathForm: database.pathForm }) }) };
+}
+
+/**
+ * The Unicode form a ProPresenter 22 workspace keeps the paths of its
+ * presentations in: the one its paths show, where they show one alone;
+ * else, on a Mac, decomposed, as ProPresenter 22 on a Mac keeps them; else
+ * none, so a name whose form matters is refused until a store of that
+ * platform is seen.
+ */
+export async function pathFormOf(real: string, platform: NodeJS.Platform = process.platform): Promise<"NFC" | "NFD" | undefined> {
+  const found = await documentAt(real);
+  const shown = found && (await found.database.pathsForm());
+  return shown ?? (platform === "darwin" ? "NFD" : undefined);
 }
 
 /**

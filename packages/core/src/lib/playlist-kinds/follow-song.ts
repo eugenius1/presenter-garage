@@ -18,8 +18,11 @@ import { playingArrangement, playlistOnly } from "./shared";
  * Only the entry's path changes, the segments the rename or move changes
  * and nothing else, each written in the escaping the entry already uses,
  * and on a Mac in the Unicode form it uses (on Windows, as the file is
- * named): its name, arrangement and every other field stay, as
- * ProPresenter 22 leaves an entry's name when it renames a song itself.
+ * named): its arrangement and every other field stay, and its name too, as
+ * ProPresenter 22 leaves it when it renames a song itself; but for a rename
+ * in a folder of `.pro` files (`entryName`), whose entry named as the
+ * song's old file name ProPresenter 7 renames with it, a name the person
+ * gave it kept.
  * In a `.pro` file it is written as every entry replaced is
  * (`replace-entry.ts`), there and in a ProPresenter 22 workspace: in the
  * latter only the leaves of its URL the follow changes are set
@@ -64,6 +67,19 @@ function followed(segments: readonly string[], from: readonly string[], to: read
     out[start + i] = write(form ? to[i].normalize(form) : to[i]);
   }
   return out;
+}
+
+/**
+ * An entry's name once its song is renamed (`entryName`): the new name,
+ * written in the form the old shows on a Mac, where the entry's reads as
+ * the song's old file name in either form; undefined, the name kept,
+ * otherwise.
+ */
+export function entryNamed(name: string, rename: { from: string; to: string } | undefined, mac: boolean): string | undefined {
+  if (!rename || name.normalize("NFC") !== rename.from.normalize("NFC")) return undefined;
+  const form = formFor(name, mac);
+  const to = form ? rename.to.normalize(form) : rename.to;
+  return to === name ? undefined : to;
 }
 
 /** A segment of a Mac file URL, escaped as ProPresenter escapes one (`macFileUrl()` in `playlists.ts`). */
@@ -151,6 +167,8 @@ export const followSong: PlaylistKind<EntryReplace, FollowRequest> = {
     if (!path) throw new PlaylistError("notFollowed", request);
     const after = structuredClone(item);
     after.presentation.document_path = path;
+    const name = entryNamed(item.name ?? "", request.entryName, enumLabel("rv.data.URL.Platform", item.presentation.document_path?.platform) !== "WIN32");
+    if (name !== undefined) after.name = name;
     const arrangement = playingArrangement(item);
     return {
       kind: "followSong",

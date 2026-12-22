@@ -1045,6 +1045,7 @@ export const fr: Dictionary = {
     pointed: "Faire pointer l'entrée manquante {entry} de {where} vers le chant {song}, avec {arrangement}",
     // Une entrée qui suit son chant vers le chemin que lui donne un renommage ou un déplacement du même plan.
     followed: "{entry} dans {where} suit son chant : {was} devient {song}",
+    followedNamed: "{entry} dans {where} suit son chant : {was} devient {song}, et l’entrée est renommée {named}",
     // Sous le renommage ou le déplacement d'un chant, avant les entrées de listes qui le suivent, écrites avec lui.
     followsIt: "Ses entrées de listes le suivent, écrites avec lui :",
     asIs: "Telle qu'elle est : {list}",

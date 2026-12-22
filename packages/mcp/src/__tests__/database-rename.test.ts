@@ -9,6 +9,7 @@ import { workspacePlaylists } from "@presenter-garage/core/lib/__tests__/databas
 import { sqlite, storeOf } from "@presenter-garage/node/__tests__/database-db";
 import { createWritableWorkspace, libraryPaths, presentationRoot, putLibraryData, putPlaylistLibrary, putPresentation, replacePresentation } from "@presenter-garage/node/__tests__/database-writable";
 import { writePlaylists } from "@presenter-garage/node/__tests__/songs";
+import { pathFormOf } from "@presenter-garage/node/renames";
 import { connect } from "./connect";
 
 /**
@@ -219,12 +220,55 @@ describe.skipIf(!sqlite)("renaming a presentation of a ProPresenter 22 workspace
     expect(libraryPaths(root)).toEqual([["Libraries/Default/Song.pro", "Libraries/Default/Other.pro"], ["Libraries/Chants/Hymn.pro"]]);
   });
 
-  it("refuses at plan time a name the workspace holds however cased, and one whose accents could be kept either way", async () => {
+  it("refuses at plan time a name the workspace holds however cased", async () => {
     const call = await server();
     const taken = await call("plan_edits", rename("Song", "OTHER"));
     expect([taken.isError, taken.text]).toEqual([true, expect.stringMatching(/Other\.pro is already in the library it would be in/)]);
+  });
+
+  // Nothing in the store says which form, so this computer's platform does: a Mac's ProPresenter 22 decomposes.
+  it.runIf(process.platform !== "darwin")("refuses, off a Mac, an accented name where nothing in the workspace says which form it keeps", async () => {
+    const call = await server();
     const form = await call("plan_edits", rename("Song", "Été"));
     expect([form.isError, form.text]).toEqual([true, expect.stringMatching(/its accents could be kept composed or decomposed.*Nothing was planned/)]);
+  });
+
+  it.runIf(process.platform === "darwin")("decomposes, on a Mac, an accented name where nothing in the workspace says which form it keeps", async () => {
+    const call = await server();
+    const { planId } = (await call("plan_edits", rename("Song", "Été"))).json();
+    await call("apply_edits", { planId });
+    const renamed = rows().find((row) => row.kind === "Presentation" && String(row.core_path).startsWith("Default/É".normalize("NFD")));
+    expect([renamed?.core_path, renamed?.core_path_key]).toEqual([`Default/${"Été".normalize("NFD")}`, "default/été".normalize("NFC")]);
+    expect(libraryPaths(root)[0][0]).toBe(`Libraries/Default/${"Été".normalize("NFD")}.pro`);
+  });
+
+  it("takes the form from the workspace's own paths, before this computer's platform, where the old name says nothing", async () => {
+    // The workspace opened, as a server opens it.
+    const call = await server();
+    const song = path.join(root, "Libraries", "Default", "Song.pro");
+    expect([await pathFormOf(song, "darwin"), await pathFormOf(song, "win32"), await pathFormOf(song, "linux")]).toEqual(["NFD", undefined, undefined]);
+    // The store's listing is read again once its file changes, as it does when ProPresenter writes; marked so here.
+    let tick = Date.now() / 1000;
+    const touched = () => fs.utimesSync(storeOf(root), ++tick + 60, tick + 60);
+    // Another song's path in the store decomposed: so are its paths, on any platform.
+    putPresentation(root, "Éloge".normalize("NFD"), presentationRoot());
+    touched();
+    expect([await pathFormOf(song, "darwin"), await pathFormOf(song, "win32")]).toEqual(["NFD", "NFD"]);
+    const db = new sqlite!.DatabaseSync(storeOf(root));
+    db.prepare("DELETE FROM workspace_streams WHERE kind = 'LibraryData'").run();
+    db.close();
+    putLibraryData(root, { Default: ["Default/Song", "Default/Other", `Default/${"Éloge".normalize("NFD")}`], Chants: ["Chants/Hymn"] });
+    touched();
+    const { planId } = (await call("plan_edits", rename("Song", "Été".normalize("NFC")))).json();
+    await call("apply_edits", { planId });
+    const renamed = rows().find((row) => row.kind === "Presentation" && String(row.core_path).startsWith("Default/Été".normalize("NFD")));
+    expect(renamed?.core_path).toBe(`Default/${"Été".normalize("NFD")}`);
+    // Composed paths, or both forms, say otherwise or nothing.
+    const other = path.join(root, "Libraries", "Default", "Other.pro");
+    expect(await pathFormOf(other, "win32")).toBe("NFD");
+    putPresentation(root, "Ça".normalize("NFC"), presentationRoot());
+    touched();
+    expect(await pathFormOf(other, "win32")).toBeUndefined();
   });
 
   it("keeps the form an accented old name shows", async () => {

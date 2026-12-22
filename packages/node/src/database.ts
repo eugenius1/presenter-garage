@@ -16,6 +16,7 @@ import {
   type Converted,
 } from "@presenter-garage/core/lib/database";
 import { isInside, UserError, type FoundFile, type FoundTheme } from "./paths";
+import { formShown } from "@presenter-garage/core/lib/edit-kinds/rename-presentation";
 import { historyOf, type DocumentChange } from "./database-history";
 
 /**
@@ -215,6 +216,7 @@ export class Database {
   private documents = new Map<string, StoredDocument>();
   private folders = new Set<string>();
   private stamp = "";
+  private pathForm: "NFC" | "NFD" | undefined;
   private refreshing: Promise<void> | undefined;
   /**
    * Converted bytes by snapshot hash, least recently read first, so a search
@@ -304,7 +306,18 @@ export class Database {
     }
     this.documents = documents;
     this.folders = folders;
+    const forms = new Set(rows.map((row) => (typeof row.core_path === "string" ? formShown(row.core_path) : undefined)).filter((form) => form !== undefined));
+    this.pathForm = forms.size === 1 && !forms.has("mixed") ? ([...forms][0] as "NFC" | "NFD") : undefined;
     this.stamp = stamp;
+  }
+
+  /**
+   * The Unicode form every path of the store that shows one is in, as last
+   * listed; undefined where none shows one, or they differ.
+   */
+  async pathsForm(): Promise<"NFC" | "NFD" | undefined> {
+    await this.refresh();
+    return this.pathForm;
   }
 
   /** The document whose old-layout path this is, if there is one. */

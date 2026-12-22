@@ -35,6 +35,8 @@ export interface PlaylistChangeView {
   song?: { library?: string; name: string; arrangement?: string };
   /** For an entry following its song to a new path: the song as it is, by its library and name; `song` is as it would be. */
   songWas?: { library?: string; name: string };
+  /** For an entry following its song renamed, where the entry is renamed with it: its name as it would be; `entry` is as it is. */
+  named?: string;
   /**
    * For a header added: the header it is a copy of, by name, where the
    * document holds one, and what the copy takes from it, as written: its
@@ -135,7 +137,12 @@ export function viewPlaylistChanges(read: PlaylistModel, changes: readonly Playl
         facts.song = songOf(change.after.song ?? "", change.after.arrangement);
         break;
       case "followSong":
-        Object.assign(facts, { entry: change.before.name, songWas: songOf(change.before.song ?? ""), song: songOf(change.after.song ?? "") });
+        Object.assign(facts, {
+          entry: change.before.name,
+          songWas: songOf(change.before.song ?? ""),
+          song: songOf(change.after.song ?? ""),
+          ...(change.after.name !== change.before.name && { named: change.after.name }),
+        });
         break;
     }
     playlistKind(change).expect(model, change, { own: new Map() });

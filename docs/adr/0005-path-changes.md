@@ -131,7 +131,10 @@ is there, a song saved under it meanwhile included.
   and escaping the entry already uses (`followedPath()` in
   `packages/core/src/lib/playlist-kinds/follow-song.ts`), in a Mac's
   Unicode form the one the entry shows and on Windows the file's own name as
-  given; its own name stays, as ProPresenter leaves it. An entry is matched
+  given; its own name stays, as ProPresenter 22 leaves it, but for a rename
+  in a folder of `.pro` files, where ProPresenter 7 renames an entry named
+  as the song's old file name with it, and so do we (`entryNamed()`), a
+  name a person gave it kept. An entry is matched
   to a song by its path as spelled first, then however cased or composed;
   either way it follows the song only where the file it names, as this
   computer resolves it, is the song's own or nothing, so an entry naming by
