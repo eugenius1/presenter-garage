@@ -109,12 +109,17 @@ async function notPlayed(
 ): Promise<Replacement[]> {
   const renamed = replacements.filter((r) => r.to !== undefined).map((r) => r.path);
   if (renamed.length === 0) return replacements;
-  const refuse = (p: string, reason: "inPlaylist" | "playlistsUnread", detail: string) =>
+  const refuse = (p: string, reason: "inPlaylist" | "playlistsUnread" | "stale", detail: string) =>
     Object.assign(files.find((file) => file.path === p)!, { reason, detail });
   const played = new Map<string, string[]>();
+  let gone = new Map<string, string[]>();
   try {
     for (const [p, names] of await playedNow(roots, renamed, shows, follow?.document)) played.set(p, names);
-    if (follow) for (const [p, names] of await notFollowed(roots, follow, renamed)) played.set(p, [...new Set([...(played.get(p) ?? []), ...names])]);
+    if (follow) {
+      const now = await notFollowed(roots, follow, renamed);
+      for (const [p, names] of now.unfollowed) played.set(p, [...new Set([...(played.get(p) ?? []), ...names])]);
+      gone = now.gone;
+    }
   } catch (e) {
     // Its paths inside the workspace, as every answer gives them.
     const message = roots.reduce((text, root) => text.split(root + path.sep).join(""), (e as Error).message);
@@ -122,7 +127,9 @@ async function notPlayed(
     return replacements.filter((r) => r.to === undefined);
   }
   for (const [p, names] of played) refuse(p, "inPlaylist", quoted(names));
-  return replacements.filter((r) => !played.has(r.path));
+  // A rename whose entry no longer plays it is refused with its follows, never written with that entry silently left out.
+  for (const [p, entries] of gone) if (!played.has(p)) refuse(p, "stale", quoted(entries));
+  return replacements.filter((r) => !played.has(r.path) && !gone.has(r.path));
 }
 
 /**

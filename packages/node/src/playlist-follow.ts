@@ -1,10 +1,12 @@
 import path from "node:path";
 import { FixError } from "@presenter-garage/core/lib/fixes";
+import type { RawDoc } from "@presenter-garage/core/lib/decode";
+import { rawItems } from "@presenter-garage/core/lib/model";
 import { applyPlaylistChanges } from "@presenter-garage/core/lib/playlist-plan";
 import type { PlaylistChange } from "@presenter-garage/core/lib/playlist-change";
 import type { AppliedFile } from "./apply";
 import type { PlannedPlaylists } from "./plans";
-import { entriesPlayingOnDisk, readPresentationPlaylists } from "./playlists";
+import { entriesPlayingOnDisk, playlistNodes, readPresentationPlaylists, type Playlist } from "./playlists";
 import { hashed } from "./playlist-write";
 import { isInside } from "./workspace";
 import type { Replacement } from "./write";
@@ -35,23 +37,46 @@ export interface Followed {
 }
 
 /**
- * The playlists of `follow`'s document, as it reads now, holding an entry
- * that plays one of `files` and is not among those following it: one put
- * there since the plan was made, say, or a song whose entries were left out
- * with it. By song, each playlist once.
+ * How `follow`'s document, as it reads now, holds the entries playing each
+ * of `files`, against those following it: by song, the playlists holding
+ * an entry that plays it and is not among them (`unfollowed`: one put there
+ * since the plan was made, say, or a song whose entries were left out with
+ * it), each playlist once; and the entries following it that no longer play
+ * it (`gone`: one whose own path has come to name another file since, say),
+ * each by its playlist and name, which would be rewritten to follow a song
+ * they do not play.
  */
-export async function notFollowed(roots: readonly string[], follow: Followed, files: readonly string[]): Promise<Map<string, string[]>> {
+export async function notFollowed(
+  roots: readonly string[],
+  follow: Followed,
+  files: readonly string[]
+): Promise<{ unfollowed: Map<string, string[]>; gone: Map<string, string[]> }> {
   const root = roots.find((r) => isInside(r, follow.document));
   const read = root === undefined ? undefined : await readPresentationPlaylists(root, follow.document);
   if (!read) throw new Error(`${follow.document} could not be read`);
   const show = path.dirname(path.dirname(read.path));
-  const out = new Map<string, string[]>();
+  const unfollowed = new Map<string, string[]>();
+  const gone = new Map<string, string[]>();
   for (const file of files) {
     const following = follow.entries.get(file) ?? new Set<string>();
-    const left = (await entriesPlayingOnDisk(read.decoded, read.playlists, show, file)).filter((entry) => !following.has(entry.entry.toUpperCase()));
-    if (left.length > 0) out.set(file, [...new Set(left.map((entry) => entry.path))]);
+    const playing = await entriesPlayingOnDisk(read.decoded, read.playlists, show, file);
+    const left = playing.filter((entry) => !following.has(entry.entry.toUpperCase()));
+    if (left.length > 0) unfollowed.set(file, [...new Set(left.map((entry) => entry.path))]);
+    const still = new Set(playing.map((entry) => entry.entry.toUpperCase()));
+    const lost = [...following].filter((uuid) => !still.has(uuid));
+    if (lost.length > 0) gone.set(file, lost.map((uuid) => entryNamed(read.decoded, read.playlists, uuid)));
   }
-  return out;
+  return { unfollowed, gone };
+}
+
+/** An entry by its uuid, as a person finds it: its playlist and its name; its uuid where the document no longer holds it. */
+function entryNamed(decoded: RawDoc, playlists: readonly Playlist[], uuid: string): string {
+  const nodes = playlistNodes(decoded);
+  for (let i = 0; i < nodes.length; i++) {
+    const at = rawItems(nodes[i].node).findIndex((item: any) => String(item.uuid?.string ?? "").toUpperCase() === uuid);
+    if (at >= 0) return `${playlists[i]?.path ?? nodes[i].path}: ${String(rawItems(nodes[i].node)[at].name ?? "")} (${at + 1})`;
+  }
+  return uuid;
 }
 
 /** The entries `playlists` makes follow each song renamed or moved, as left ticked, by the song's path. */

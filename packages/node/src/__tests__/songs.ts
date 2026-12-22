@@ -101,6 +101,8 @@ export interface EntrySpec {
   recordedAt?: string;
   /** Only the absolute path, as an entry relative to another root keeps it. */
   absoluteOnly?: boolean;
+  /** With `absoluteOnly`, the path relative to that other root (Documents); one that names nothing otherwise. */
+  localPath?: string;
   arrangement?: string;
   /** The entry's own name, where a person gave it one; the song's file name otherwise. */
   name?: string;
@@ -119,7 +121,7 @@ export function writePlaylists(show: string, playlists: Record<string, EntrySpec
       items: entries.map((entry) => {
         const recorded = entry.recordedAt ? { root: entry.recordedAt, platform: "PLATFORM_MACOS" as const } : undefined;
         const item = PlaylistItem.toObject(presentationEntry({ path: entry.path, location: recorded }), { enums: String }) as any;
-        if (entry.absoluteOnly) item.presentation.document_path.local = { root: "ROOT_USER_DOCUMENTS", path: "Elsewhere" };
+        if (entry.absoluteOnly) item.presentation.document_path.local = { root: "ROOT_USER_DOCUMENTS", path: entry.localPath ?? "Elsewhere" };
         if (entry.arrangement) item.presentation.arrangement_name = entry.arrangement;
         if (entry.name !== undefined) item.name = entry.name;
         return item;

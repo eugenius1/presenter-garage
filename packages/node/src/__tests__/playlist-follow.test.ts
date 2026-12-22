@@ -1,4 +1,9 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { writeLibrary, writePlaylists } from "./songs";
+import { decodePlaylistsDocument } from "@presenter-garage/core/lib/playlists";
 import type { PlaylistChange } from "@presenter-garage/core/lib/playlist-change";
 import type { AppliedFile } from "../apply";
 import type { PlannedPlaylists } from "../plans";
@@ -71,5 +76,18 @@ describe("a song whose entries were to follow it and were not", () => {
 describe("the entries a song's playlists hold that do not follow it", () => {
   it("cannot be told for a playlists document outside every root", async () => {
     await expect(notFollowed(["/Elsewhere"], { document: "/Show/Playlists/Library", entries: new Map() }, [])).rejects.toThrow(/could not be read/);
+  });
+
+  it("says which entries playing it are not following it, and which following it no longer play it", async () => {
+    const show = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-follow-")));
+    writeLibrary(show, { "Libraries/Default/A.pro": { name: "A", groups: [{ name: "Verse", slides: [["One"]] }] } });
+    writePlaylists(show, { Sunday: [{ path: "Libraries/Default/A.pro", recordedAt: show }] });
+    const document = path.join(show, "Playlists", "Library");
+    const song = path.join(show, "Libraries", "Default", "A.pro");
+    const uuid = String((decodePlaylistsDocument(fs.readFileSync(document)) as any).root_node.playlists.playlists[0].items.items[0].uuid.string).toUpperCase();
+    const following = (...uuids: string[]) => ({ document, entries: new Map([[song, new Set(uuids)]]) });
+    expect(await notFollowed([show], following(uuid), [song])).toEqual({ unfollowed: new Map(), gone: new Map() });
+    expect(await notFollowed([show], following("NOT-THERE"), [song])).toEqual({ unfollowed: new Map([[song, ["Sunday"]]]), gone: new Map([[song, ["NOT-THERE"]]]) });
+    fs.rmSync(show, { recursive: true, force: true });
   });
 });

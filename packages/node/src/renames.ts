@@ -7,7 +7,7 @@ import type { LineChange } from "@presenter-garage/core/lib/fixes";
 import type { StructureRequest } from "@presenter-garage/core/lib/structure";
 import type { PlannedFile } from "./plans";
 import { nameTakenBy, pathAfter } from "./path-change";
-import { playlistUses, readPresentationPlaylists, type PlaylistUse } from "./playlists";
+import { playlistUses, readPresentationPlaylists, withoutOtherFiles, type PlaylistUse } from "./playlists";
 import { keptChange } from "./write";
 import { errorDetail } from "./new-file";
 import { isInside, showFileIn, UserError } from "./workspace";
@@ -352,8 +352,8 @@ export async function playlistUsesByShow(
     const { playlists } = (await readPresentationPlaylists(root, at))!;
     for (const { file, relative } of songs) {
       // Each song matched on its own: an entry that could name two songs counts for both, never taken by the one with the longer
-      // path, nor by neither where two differ only in case.
-      const playing = playlistUses(playlists, [relative]).get(relative);
+      // path, nor by neither where two differ only in case; and none whose file is positively another, as planning leaves it.
+      const playing = playlistUses(await withoutOtherFiles(playlists, file), [relative]).get(relative);
       if (!playing?.length) continue;
       const all = uses.get(file);
       if (all) all.push(...playing);

@@ -354,17 +354,54 @@ async function identity(file: string): Promise<{ dev: number; ino: number } | un
 export async function entriesPlayingOnDisk(decoded: RawDoc, playlists: readonly Playlist[], show: string, file: string): Promise<EntryPlaying[]> {
   const found = entriesPlaying(decoded, playlists, path.relative(show, file).split(path.sep).join("/"));
   const own = found.length > 0 ? await identity(file) : undefined;
-  const another = async (p: string) => {
+  // Whether `p` is the song's own file, another, or nothing (undefined).
+  const isOwn = async (p: string) => {
     const named = await identity(p);
-    return named !== undefined && (named.dev !== own!.dev || named.ino !== own!.ino);
+    return named && named.dev === own!.dev && named.ino === own!.ino;
   };
   const out: EntryPlaying[] = [];
   for (const { loose, file: named, ...entry } of found) {
     if (own) {
-      if (path.isAbsolute(named) && (await another(named))) continue;
-      if (loose !== undefined && (await another(path.join(show, ...loose.split("/"))))) continue;
+      const atNamed = path.isAbsolute(named) ? await isOwn(named) : undefined;
+      if (atNamed === false) continue;
+      // A path that is the song itself, a link to it say, needs no other proof; a missing one is held to its spelling in show.
+      if (atNamed !== true && loose !== undefined && (await isOwn(path.join(show, ...loose.split("/")))) === false) continue;
     }
     out.push(entry);
+  }
+  return out;
+}
+
+/**
+ * `playlists` without the entries that are positively another file than
+ * the song `file`: one whose path, as this computer resolves it, is there
+ * and is not the song, by device and inode, plays another song whatever
+ * its tail. Only such a match takes an entry out: one naming nothing, or
+ * whose file cannot be told, is kept, so a check counting what plays the
+ * song never counts less than it may (`playlistUsesByShow()`).
+ */
+export async function withoutOtherFiles(playlists: readonly Playlist[], file: string): Promise<Playlist[]> {
+  let own;
+  try {
+    own = await identity(file);
+  } catch {
+    return [...playlists];
+  }
+  if (!own) return [...playlists];
+  const another = async (entry: PlaylistEntry) => {
+    if (entry.kind !== "presentation" || !entry.file || !path.isAbsolute(entry.file)) return false;
+    try {
+      const named = await identity(entry.file);
+      return named !== undefined && (named.dev !== own.dev || named.ino !== own.ino);
+    } catch {
+      return false;
+    }
+  };
+  const out: Playlist[] = [];
+  for (const playlist of playlists) {
+    const items: PlaylistEntry[] = [];
+    for (const entry of playlist.items) if (!(await another(entry))) items.push(entry);
+    out.push({ ...playlist, items });
   }
   return out;
 }
