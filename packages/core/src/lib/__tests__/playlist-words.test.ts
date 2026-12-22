@@ -56,4 +56,10 @@ describe("an entry following its song, in words", () => {
     expect(playlistWords("fr").said(doubled).summary).toMatch(/devient «.Move··me.» de la bibliothèque «.Chants.», et l’entrée est renommée «.Move··me.»$/);
     expect(playlistWords("en").followedShort({ ...doubled, entry: " Move  me", named: "Move me" })).toBe("“·Move··me” (entry 2) in “Mariage” follows its song, and is renamed “Move me”");
   });
+
+  it("says an entry, a song or a library that has no name, unnamed, and an entry keeping its name without a new one", () => {
+    const bare: PlaylistChangeView = { ...FOLLOW, entry: undefined, place: undefined, named: undefined, songWas: { name: "" }, song: undefined };
+    expect(playlistWords("en").said(bare).summary).toBe("“(no name)” in “Mariage” follows its song: “(no name)” becomes “(no name)”");
+    expect(playlistWords("en").followedShort(bare)).toBe("“(no name)” in “Mariage” follows its song");
+  });
 });
