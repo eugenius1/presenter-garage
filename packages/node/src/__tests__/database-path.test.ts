@@ -209,6 +209,21 @@ describe("a library list's item moved to another library", () => {
     expect(refusal(() => editDocument(doc, { boxes: [], values: [], ops: [op] }))).toBe("documentShape");
   });
 
+  it("refuses two songs of one name moved into one library in the same edit, naming the first", () => {
+    const doc = libraryDoc({ Default: [itemUrl("Default/Song")], Chants: [itemUrl("Chants/song")], Other: [] });
+    let thrown: unknown;
+    try {
+      libraryEdit(doc, rootOf(doc), [
+        { from: "Default/Song", to: "Other/Song" },
+        { from: "Chants/song", to: "Other/song" },
+      ]);
+    } catch (e) {
+      thrown = e;
+    }
+    expect(thrown).toBeInstanceOf(PathRefused);
+    expect([(thrown as PathRefused).reason, (thrown as PathRefused).detail]).toEqual(["nameTaken", "Libraries/Other/Song.pro"]);
+  });
+
   it("is told from a rename by its library, however cased", () => {
     expect([isMove({ from: "Default/Song", to: "Chants/Song" }), isMove({ from: "Default/Song", to: "default/Grace" })]).toEqual([true, false]);
   });

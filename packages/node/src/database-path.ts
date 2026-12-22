@@ -158,7 +158,7 @@ export function librariesListed(root: unknown): string[] {
  * or is not in the library its path names, or the library it goes to is
  * not exactly one of the list's; `PathRefused("nameTaken")`, naming it,
  * where the library it would be in already holds an item at its new path,
- * read as a key reads it, which no row's check sees where its song's row
+ * or another change of `items` gives one that path, read as a key reads it, which no row's check sees where its song's row
  * has gone; and `documentShape` where the list or the item is not as
  * ProPresenter 22.0.1 keeps it.
  */
@@ -178,9 +178,15 @@ export function libraryEdit(doc: LoroDoc, root: unknown, items: readonly Library
   };
   // An item of a library already at `path`, read as a key reads it, but `except`: one left by a song whose row has gone
   // (deleted, or synced away) is seen by no row's check, and a second item at the path lists the song twice.
+  // And none another change of the same edit gives already, which the list as read cannot show: two songs of one name
+  // moved into one library. Planning refuses that across the plan (`checkRenames()`); this holds it in the lock too.
+  const given = new Map<string, string>();
   const holding = (library: number, path: string, except?: number) => {
     const taken = listed(root, library).find((item, j) => j !== except && typeof at(item, URL_PATH) === "string" && pathKey(at(item, URL_PATH) as string) === pathKey(path));
     if (taken) throw new PathRefused("nameTaken", at(taken, URL_PATH) as string);
+    const before = given.get(pathKey(path));
+    if (before !== undefined) throw new PathRefused("nameTaken", before);
+    given.set(pathKey(path), path);
   };
 
   const values: ValueEdit[] = [];

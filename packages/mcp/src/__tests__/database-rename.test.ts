@@ -445,6 +445,21 @@ describe.skipIf(!sqlite)("moving a presentation of a ProPresenter 22 workspace t
     expect([refused.isError, refused.text]).toEqual([true, expect.stringMatching(/no library beside its own is named “Elsewhere” \(there are “Chants”\).*Nothing was planned/)]);
   });
 
+  it("refuses at plan time two songs of one name moved into one library", async () => {
+    putPresentation(root, "Song", presentationRoot(), { library: "Chants" });
+    relist({ Default: ["Default/Song", "Default/Other"], Chants: ["Chants/Hymn", "Chants/Song"], Other: [] });
+    const before = rows();
+    const call = await server();
+    const both = await call("plan_edits", {
+      files: [
+        { path: "Libraries/Default/Song.pro", movePresentations: [{ library: "Other" }] },
+        { path: "Libraries/Chants/Song.pro", movePresentations: [{ library: "Other" }] },
+      ],
+    });
+    expect([both.isError, both.text]).toEqual([true, expect.stringMatching(/would be given the same name in the same library\. Nothing was planned/)]);
+    expect(rows()).toEqual(before);
+  });
+
   it("refuses at plan time a name the library it would go to holds however cased", async () => {
     putPresentation(root, "song", presentationRoot(), { library: "Chants" });
     const call = await server();
