@@ -120,8 +120,11 @@ describe.skipIf(!sqlite)("renaming a presentation of a ProPresenter 22 workspace
     const call = await server();
     const planned = (await call("plan_edits", rename("Song", "Grace"))).json();
     expect(planned.files).toEqual([{ path: "Libraries/Default/Song.pro", changes: [{ n: 1, kind: "renamePresentation", summary: expect.stringMatching(/“Song” → “Grace”/) }] }]);
-    // The name inside is left as it is, as ProPresenter 22 leaves it, and said so.
-    expect(planned.files[0].changes[0].summary).toContain("any name it holds inside stays as it is");
+    // A workspace keeps no file: only its name there changes, nothing the document holds, and it is said so.
+    expect(planned.files[0].changes[0].summary).toMatch(
+      /^Presentation renamed: “Song” → “Grace”, in the same library\. Only its name in the workspace changes: nothing it holds does, as ProPresenter leaves it\./
+    );
+    expect(planned.files[0].changes[0].summary).not.toMatch(/file/);
     expect(planned.playlists.changes.map((c: { kind: string; follows: number }) => [c.kind, c.follows])).toEqual([
       ["followSong", 1],
       ["followSong", 1],

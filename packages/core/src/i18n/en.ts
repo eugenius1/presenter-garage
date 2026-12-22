@@ -831,6 +831,8 @@ export const en = {
     // A presentation renamed.
     presentationRenamed: "Presentation renamed: {before} → {after}, its file in the same library.",
     innerNameKept: "Only its file is renamed: any name it holds inside stays as it is, as ProPresenter leaves it.",
+    presentationRenamedInWorkspace: "Presentation renamed: {before} → {after}, in the same library.",
+    nothingInsideChanges: "Only its name in the workspace changes: nothing it holds does, as ProPresenter leaves it.",
     // A presentation moved into another library.
     // Under the presentation's own name, which says which: never said again here.
     presentationMoved: "Presentation moved: from library {before} to library {after}.",

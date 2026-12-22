@@ -140,6 +140,22 @@ describe("renaming a presentation", () => {
     expect(describeChange("fr", kindOf(change).view(1, change as never)).summary).toContain("Bridge··Song");
   });
 
+  it("says a ProPresenter 22 workspace's rename without a file, which that workspace does not keep", () => {
+    const [change] = planStructure(decodePresentation(named), [{ kind: "renamePresentation", name: "Grace" }], {}, { ...FILE, database: true });
+    expect(change).toMatchObject({ database: true });
+    const view = kindOf(change).view(1, change as never);
+    expect(describeChange("en", view).summary).toBe(
+      "Presentation renamed: “Bridge Song” → “Grace”, in the same library. Only its name in the workspace changes: nothing it holds does, as ProPresenter leaves it."
+    );
+    expect(describeChange("fr", view).summary).toMatch(
+      /^Présentation renommée : «.Bridge Song.» → «.Grace.», dans la même bibliothèque\. Seul son nom dans l’espace de travail change : rien de ce qu’elle contient ne change, comme ProPresenter le laisse\.$/
+    );
+    // A folder's says its file, as before.
+    const [inAFolder] = rename("Grace");
+    expect(inAFolder.database).toBeUndefined();
+    expect(describeChange("en", kindOf(inAFolder).view(1, inAFolder as never)).summary).toContain("its file in the same library");
+  });
+
   it("is refused for a bad name, the same name, a change of case, no file, or beside another change", () => {
     expect(structureRefusal(() => rename("a/b"))).toBe("badFileName");
     expect(structureRefusal(() => rename("Bridge Song"))).toBe("unchanged");

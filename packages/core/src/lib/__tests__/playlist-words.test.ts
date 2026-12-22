@@ -36,4 +36,24 @@ describe("an entry following its song, in words", () => {
     expect(playlistWords("en").followedShort({ ...FOLLOW, place: undefined, entry: "", named: undefined })).toBe("“(no name)” in “Mariage” follows its song");
     expect(playlistWords("fr").followedShort(FOLLOW)).toMatch(/^«.Majeste.» \(entrée 2\) dans «.Mariage.» suit son chant, et est renommée «.Majésté Élan.»$/);
   });
+
+  it("shows the whitespace a rename puts in or takes out, as the rename's own line does", () => {
+    // "Move me" renamed "Move  me": a doubled space, which would read as no change unmarked.
+    const doubled: PlaylistChangeView = {
+      ...FOLLOW,
+      entry: "Move me",
+      named: "Move  me",
+      songWas: { library: "Chants", name: "Move me" },
+      song: { library: "Chants", name: "Move  me" },
+      before: ["Move me"],
+      after: ["Move  me"],
+    };
+    expect(playlistWords("en").said(doubled)).toEqual({
+      summary:
+        "“Move me” (entry 2) in “Mariage” follows its song: “Move me” from library “Chants” becomes “Move··me” from library “Chants”, and the entry is renamed “Move··me”",
+      details: ["As it is: “Move me”", "As it would be: “Move··me”"],
+    });
+    expect(playlistWords("fr").said(doubled).summary).toMatch(/devient «.Move··me.» de la bibliothèque «.Chants.», et l’entrée est renommée «.Move··me.»$/);
+    expect(playlistWords("en").followedShort({ ...doubled, entry: " Move  me", named: "Move me" })).toBe("“·Move··me” (entry 2) in “Mariage” follows its song, and is renamed “Move me”");
+  });
 });

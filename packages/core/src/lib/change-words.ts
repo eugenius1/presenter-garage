@@ -194,8 +194,9 @@ export function changeWords(i18n: I18n) {
       case "renamePresentation":
         return [
           // Its whitespace made visible, as a line's is: a doubled space taken out or put in is never said as no change.
-          f(c.presentationRenamed, { before: q(visibleWhitespace(change.before)), after: q(visibleWhitespace(change.after)) }),
-          c.innerNameKept,
+          // A ProPresenter 22 workspace keeps no file: there, its name is its path in the workspace.
+          f(change.database ? c.presentationRenamedInWorkspace : c.presentationRenamed, { before: q(visibleWhitespace(change.before)), after: q(visibleWhitespace(change.after)) }),
+          change.database ? c.nothingInsideChanges : c.innerNameKept,
           ...(change.set ? [marked.summary(change.set)].filter((said) => said !== undefined) : []),
           ...(change.exceptions?.length ? [f(c.exceptionsName, { rules: list(change.exceptions.map(q)) })] : []),
         ].join(" ");
