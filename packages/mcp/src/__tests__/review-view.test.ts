@@ -134,7 +134,7 @@ describe("where the page draws each change", () => {
         { name: "Song old", library: "Archive", likeness: "identical" as const, playlists: ["Sunday"] },
       ],
     };
-    const rename = { kind: "renamePresentation" as const, before: "Song", after: "zz Song", inner: "Song", set };
+    const rename = { kind: "renamePresentation" as const, before: "Song", after: "zz Song", set };
     const data = reviewData(review({ edits: [{ n: 1, edit: rename }], context: [slide(0, ["a"])] }));
     expect(data.files[0].stray).toEqual([1]);
     expect(data.files[0].runs.flat().every((s) => !s.holds && s.marks.length === 0)).toBe(true);
@@ -143,7 +143,7 @@ describe("where the page draws each change", () => {
     // The summary in its line, the whole set behind the "?".
     expect(change.kind === "line" ? undefined : en.describeChange(change)).toEqual({
       summary:
-        "Presentation renamed: “Song” → “zz Song”, its file in the same library. The name it holds inside, “Song”, becomes “zz Song” too. " +
+        "Presentation renamed: “Song” → “zz Song”, its file in the same library. Only its file is renamed: any name it holds inside stays as it is, as ProPresenter leaves it. " +
         "The copy kept is “Song 2” in Default; against it, this one is the same in text, groups and macros (fonts and backgrounds not compared).",
       details: [
         "“Song 2” in Default: kept, not renamed.",

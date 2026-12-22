@@ -47,7 +47,10 @@ export function renamesWithLibrary(files: AppliedFile[], renamed: ReadonlyMap<st
     if (to === undefined) continue;
     if (file.written) {
       file.renamedTo = to;
-      if (library?.written && library.reason === "readBackFailed" && !file.reason) Object.assign(file, { reason: "readBackFailed", ...(library.detail && { detail: library.detail }) });
+      if (library?.written && library.reason === "readBackFailed" && !file.reason) {
+        Object.assign(file, { reason: "readBackFailed", ...(library.detail && { detail: library.detail }) });
+        delete file.verified;
+      }
     } else if (file.reason === "rolledBack" && library?.reason && library.reason !== "rolledBack") {
       Object.assign(file, { reason: "libraryUnwritten", detail: library.detail });
     }

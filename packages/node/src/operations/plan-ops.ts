@@ -242,7 +242,7 @@ export const planEdits = defineOperation({
     "first of its text boxes with words reading `lines`. A group is dropped only when the plan leaves it empty, and " +
     "from every arrangement too. " +
     APPLY_STYLES_SAID +
-    "A rename, alone in its file, renames the file in its library and the name inside; refused for a name taken (case " +
+    "A rename, alone in its file, renames the file in its library, leaving the name inside as ProPresenter does; refused for a name taken (case " +
     "aside), one macOS or Windows refuses, a case change alone, a song a playlist plays, or ProPresenter 22. " +
     "A move, alone in its file too, takes the file under the same name into a library list_libraries gives beside its " +
     "own, changing nothing in it; refused alike, and for a library not there (none is ever made). " +

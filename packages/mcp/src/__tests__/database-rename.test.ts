@@ -120,8 +120,8 @@ describe.skipIf(!sqlite)("renaming a presentation of a ProPresenter 22 workspace
     const call = await server();
     const planned = (await call("plan_edits", rename("Song", "Grace"))).json();
     expect(planned.files).toEqual([{ path: "Libraries/Default/Song.pro", changes: [{ n: 1, kind: "renamePresentation", summary: expect.stringMatching(/“Song” → “Grace”/) }] }]);
-    // The name inside is left as it is, as ProPresenter 22 leaves it.
-    expect(planned.files[0].changes[0].summary).not.toMatch(/holds inside/);
+    // The name inside is left as it is, as ProPresenter 22 leaves it, and said so.
+    expect(planned.files[0].changes[0].summary).toContain("any name it holds inside stays as it is");
     expect(planned.playlists.changes.map((c: { kind: string; follows: number }) => [c.kind, c.follows])).toEqual([
       ["followSong", 1],
       ["followSong", 1],
@@ -129,9 +129,10 @@ describe.skipIf(!sqlite)("renaming a presentation of a ProPresenter 22 workspace
 
     const result = (await call("apply_edits", { planId: planned.planId })).json();
     expect(Object.keys(form(asked[0]).requestedSchema.properties)).toEqual(["change1"]);
+    // Each said written under the store's exclusive lock and read back as promised.
     expect(result.files).toEqual([
-      expect.objectContaining({ path: "Libraries/Default/Song.pro", written: true, renamedTo: "Libraries/Default/Grace.pro" }),
-      expect.objectContaining({ path: "Playlists/Library", written: true }),
+      expect.objectContaining({ path: "Libraries/Default/Song.pro", written: true, renamedTo: "Libraries/Default/Grace.pro", verified: "lockedAndReadBack" }),
+      expect.objectContaining({ path: "Playlists/Library", written: true, verified: "lockedAndReadBack" }),
     ]);
 
     const after = rows();

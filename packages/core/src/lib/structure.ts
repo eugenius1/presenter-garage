@@ -380,8 +380,8 @@ export interface StyleApply {
 
 /**
  * A presentation given a new name: its file renamed in the folder it is in,
- * and the name it holds inside it (`rv.data.Presentation.name`) too, where
- * it holds one. The file's new path is the writer's to work out from it
+ * and nothing it holds changed, the name inside (`rv.data.Presentation.name`)
+ * included, as ProPresenter renames one. The file's new path is the writer's to work out from it
  * (`pathAfter()` in `packages/node/src/path-change.ts`); nothing here knows
  * where the file is. Written alone, never with another change to the same
  * presentation, and only in a folder of `.pro` files.
@@ -391,8 +391,6 @@ export interface PresentationRename {
   /** The file's name without its extension, as it is and as it would be. */
   before: string;
   after: string;
-  /** The name the presentation holds inside it, as read, which becomes `after` too; unset where it holds none. */
-  inner?: string;
   /** The duplicate set it is in, where the rename marks a copy (`markDuplicates`): said beside it, never written. */
   set?: MarkedSet;
   /** The team's rules with an exception naming the presentation by the name it has now: said, never written. */
@@ -486,8 +484,8 @@ export type StructureRequest =
       seen?: string;
     }
   /**
-   * The presentation's file, and the name it holds, renamed to `name`, kept
-   * as given. `set` and `exceptions` are the planner's, said beside it;
+   * The presentation's file renamed to `name`, kept as given, the name it
+   * holds inside left as it is. `set` and `exceptions` are the planner's, said beside it;
    * `keep` and `seen`, its notes (the copy kept, and this file's SHA-256 as
    * its set was compared), never said.
    */

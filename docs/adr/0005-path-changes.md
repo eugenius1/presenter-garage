@@ -25,9 +25,13 @@ is there, a song saved under it meanwhile included.
 ## Decision
 
 - **One mechanism, a kind of edit for each way a path changes.** A rename
-  is an edit kind (`renamePresentation`, ADR 0002) that changes only the
-  name the file holds inside (`rv.data.Presentation.name`, where it holds
-  one: footprint `["name"]`, ADR 0003), and a function, `pathAfter()` in
+  is an edit kind (`renamePresentation`, ADR 0002) that changes nothing in
+  the file, the name it holds inside (`rv.data.Presentation.name`) included
+  (footprint none, ADR 0003), as ProPresenter's own rename leaves it: a
+  rename that rewrote that name, beside the playlist entries following the
+  file, made ProPresenter 20 list the song twice in its library, after a
+  restart too, while its own rename, the same entries changed, lists it
+  once. And a function, `pathAfter()` in
   `packages/node/src/path-change.ts`, says the path a file's edits give it.
   `applyPlan()` gives that path to the write as `Replacement.to`, and
   `replaceOne()` hands such a replacement to `relocateOne()`. A move is one
@@ -102,8 +106,7 @@ is there, a song saved under it meanwhile included.
   could be kept composed or decomposed where the old name shows neither
   (`nameForm`), and a song the library list does not hold exactly once
   (`checkLibraryForPlanning()`). In a folder of `.pro` files on a Mac, a new
-  name is written decomposed, the file's and the one inside it, however it
-  was typed (`fileNameForm`): ProPresenter 20 names a file it renames so,
+  file's new name is written decomposed, however it was typed (`fileNameForm`): ProPresenter 20 names a file it renames so,
   and the entries following it are written so, and a file whose form
   differed from its entries' was seen rewritten into ProPresenter's library
   list in the file's form at its next launch.

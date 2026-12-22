@@ -830,8 +830,7 @@ export const en = {
     arrangementsKeep: "Arrangements name groups by uuid, which does not change, so each keeps the group where it was.",
     // A presentation renamed.
     presentationRenamed: "Presentation renamed: {before} → {after}, its file in the same library.",
-    innerNameToo: "The name it holds inside, {inner}, becomes {after} too.",
-    noInnerName: "It holds no name inside, so only its file is renamed.",
+    innerNameKept: "Only its file is renamed: any name it holds inside stays as it is, as ProPresenter leaves it.",
     // A presentation moved into another library.
     // Under the presentation's own name, which says which: never said again here.
     presentationMoved: "Presentation moved: from library {before} to library {after}.",

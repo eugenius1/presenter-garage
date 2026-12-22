@@ -183,6 +183,8 @@ export type DatabaseRefusal =
 
 export interface DatabaseOutcome extends Omit<WriteOutcome, "reason"> {
   reason?: DatabaseRefusal;
+  /** Written under the store's exclusive lock and read back as promised, inside the transaction and from a fresh connection after (`readBack()`). */
+  verified?: "lockedAndReadBack";
 }
 
 /** Seams for the tests, to make a row read back wrong. Never set in use. */
@@ -770,6 +772,9 @@ async function readBack(
       const path = item.replacement.pathChange;
       if (!row || !same(row.snapshot, snapshot) || hex(row.sha256) !== sha256(snapshot) || (path && !pathReadsBack(db, item.documentId, row.sha256, path))) {
         outcomes[item.index].reason = "readBackFailed";
+      } else if (outcomes[item.index].reason === undefined) {
+        // Said, so a person need not take the lock and the read-back on trust: each row passed both.
+        outcomes[item.index].verified = "lockedAndReadBack";
       }
     }
   } catch (e) {

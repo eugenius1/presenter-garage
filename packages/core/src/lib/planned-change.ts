@@ -134,8 +134,6 @@ export type PlannedChange =
       /** The file's name, without its extension, as it is and as it would be. */
       before: string;
       after: string;
-      /** The name it holds inside it now, which becomes `after` too; unset where it holds none. */
-      inner?: string;
       /** The duplicate set it is in, where the rename marks a copy. */
       set?: MarkedSet;
       /** The team's rules with an exception naming it by the name it has now. */

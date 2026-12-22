@@ -280,6 +280,8 @@ suite("writing slide text into a database", () => {
       [true, undefined],
     ]);
     expect(run.outcomes[0].backup).toBeUndefined();
+    // Only the one written is said to have passed the lock and the read-back.
+    expect(run.outcomes.map((o) => o.verified)).toEqual([undefined, "lockedAndReadBack"]);
   });
 
   it("moves a range that starts inside a line, and cuts one past the end of the text back", async () => {

@@ -75,6 +75,13 @@ export interface FileOutcome {
    * `refusals` in the dictionaries.
    */
   entriesBroken?: true;
+  /**
+   * In a ProPresenter 22 workspace, written and read back as promised: under
+   * the store's exclusive lock, taken before anything was read and held
+   * until the commit, its row read back inside the transaction and again
+   * from a connection of its own after it. Never set beside a `reason`.
+   */
+  verified?: "lockedAndReadBack";
   reason?: FileRefusal;
   /** For `attributeRanges`, why the formatting could not be moved. */
   rangeReason?: RangeRefusal;

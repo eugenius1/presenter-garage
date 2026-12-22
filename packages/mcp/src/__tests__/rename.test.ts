@@ -115,12 +115,12 @@ describe("renaming a presentation through the MCP server", () => {
     // A running ProPresenter can save a renamed song again as a new one: closing it is not enough.
     expect(message).toContain("Quit ProPresenter first: if it is running when a presentation is renamed or moved");
     expect(Object.values(requestedSchema.properties).map((p) => [p.title, p.description.split("\n\n")[0]])).toEqual([
-      ["1. Other (its name)", expect.stringMatching(/^Presentation renamed: “Other” → “Something Else”, its file in the same library\. The name it holds inside, “Other”, becomes “Something Else” too\./)],
+      ["1. Other (its name)", expect.stringMatching(/^Presentation renamed: “Other” → “Something Else”, its file in the same library\. Only its file is renamed: any name it holds inside stays as it is, as ProPresenter leaves it\./)],
     ]);
 
     expect(result).toMatchObject({ answer: "accept", files: [{ path: "Libraries/Default/Other.pro", written: true, renamedTo: "Libraries/Default/Something Else.pro" }] });
     expect(listed()).toEqual(["Amazing Grace 2.pro", "Amazing Grace.pro", "Grace copy.pro", "Something Else.pro"]);
-    expect(innerName("Something Else")).toBe("Something Else");
+    expect(innerName("Something Else")).toBe("Other");
     // The backup is of the file as it was, under the name it had.
     const { backup } = result.files[0];
     expect(path.basename(backup)).toBe("Other.pro");
@@ -346,10 +346,12 @@ describe("a renamed song's playlist entries", () => {
     const names = doc.root_node.playlists.playlists[0].items.items.map((item: any) => item.name);
     // Decomposed on a Mac, as ProPresenter writes it and the old name said nothing.
     expect(names).toEqual(["Élan ÜBER".normalize("NFD"), "Opening song"]);
-    // The file too, typed composed, and the name inside it: the entry and the file it names share one form, as ProPresenter's own rename leaves them.
+    // The file too, typed composed: the entry and the file it names share one form, as ProPresenter's own rename leaves them.
+    // The name inside is left as it was, as ProPresenter's own rename leaves it: rewritten beside these entries, ProPresenter 20
+    // listed the song twice.
     expect(listed()).toContain("Élan ÜBER.pro".normalize("NFD"));
     expect(listed()).not.toContain("Élan ÜBER.pro".normalize("NFC"));
-    expect(innerName("Élan ÜBER".normalize("NFD"))).toBe("Élan ÜBER".normalize("NFD"));
+    expect(innerName("Élan ÜBER".normalize("NFD"))).toBe("Other");
   });
 
   it("never take the entry of the same song's path in another ProPresenter folder on this computer, and still rename it", async () => {
@@ -660,7 +662,7 @@ describe("marking duplicates through the MCP server", () => {
     const result = (await call("apply_edits", { planId: planned.planId })).json();
     expect(result.files.every((f: { written: boolean }) => f.written)).toBe(true);
     expect(listed()).toEqual(["Amazing Grace.pro", "Other.pro", "zz delete - Amazing Grace 2.pro", "zz delete - Grace copy.pro"]);
-    expect(innerName("zz delete - Grace copy")).toBe("zz delete - Grace copy");
+    expect(innerName("zz delete - Grace copy")).toBe("Grace copy");
 
     // Again: every other copy carries the mark already, so there is nothing to plan.
     const again = await call("plan_edits", MARK);
@@ -878,7 +880,7 @@ describe("renaming from a review page", () => {
     const result = (await call("apply_edits", { review: planned.review })).json();
     expect(result.files).toEqual([expect.objectContaining({ path: "Libraries/Default/Other.pro", written: true, renamedTo: "Libraries/Default/Something Else.pro" })]);
     expect(fs.existsSync(at("Other"))).toBe(false);
-    expect(innerName("Something Else")).toBe("Something Else");
+    expect(innerName("Something Else")).toBe("Other");
 
     const again = (await call("apply_edits", { review: planned.review })).json();
     expect(again).toMatchObject({ answer: "nothingChosen" });

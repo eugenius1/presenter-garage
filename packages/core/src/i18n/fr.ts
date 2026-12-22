@@ -840,8 +840,7 @@ export const fr: Dictionary = {
     retiedRestored: "Lié au groupe configuré {will} au lieu de {was}, comme dans la révision.",
     arrangementsKeep: "Les arrangements désignent les groupes par leur uuid, qui ne change pas : chacun garde donc le groupe où il était.",
     presentationRenamed: "Présentation renommée : {before} → {after}, son fichier dans la même bibliothèque.",
-    innerNameToo: "Le nom qu’elle porte à l’intérieur, {inner}, devient {after} lui aussi.",
-    noInnerName: "Elle ne porte aucun nom à l’intérieur : seul son fichier est renommé.",
+    innerNameKept: "Seul son fichier est renommé : le nom qu’elle porte peut-être à l’intérieur reste tel quel, comme ProPresenter le laisse.",
     presentationMoved: "Présentation déplacée : de la bibliothèque {before} vers la bibliothèque {after}.",
     movedAsItIs: "Seul son fichier change de place, sous le même nom ; rien de ce qu’elle contient ne change.",
     exceptionsLeft:
