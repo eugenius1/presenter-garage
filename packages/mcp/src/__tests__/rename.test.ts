@@ -120,7 +120,9 @@ describe("renaming a presentation through the MCP server", () => {
 
     expect(result).toMatchObject({ answer: "accept", files: [{ path: "Libraries/Default/Other.pro", written: true, renamedTo: "Libraries/Default/Something Else.pro" }] });
     expect(listed()).toEqual(["Amazing Grace 2.pro", "Amazing Grace.pro", "Grace copy.pro", "Something Else.pro"]);
+    // Nothing it holds changed, the name inside included: the new file is the old one's bytes, as ProPresenter's own rename leaves it.
     expect(innerName("Something Else")).toBe("Other");
+    expect(fs.readFileSync(at("Something Else")).equals(original)).toBe(true);
     // The backup is of the file as it was, under the name it had.
     const { backup } = result.files[0];
     expect(path.basename(backup)).toBe("Other.pro");
