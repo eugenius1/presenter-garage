@@ -158,6 +158,15 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
       expect(rawItems(rawNode(message, SUNDAY))[1].presentation.arrangement).toBeFalsy();
     });
 
+    it.each([null, ""])("gives one to an entry ProPresenter never arranged, its name held as %j: the uuid alone, in upper case, its name left as it is", (name) => {
+      const root = workspacePlaylists(document());
+      const entry = treeOf(root).nodes.find((node) => node.meta?.name === "Be Thou My Vision")!;
+      Object.assign(entry.meta.Kind.item.ItemType.presentation, { arrangement: null, arrangement_name: name });
+      const { ops, again } = opsOf(arrange("Short"), documentOf(root));
+      expect(ops.map((op) => op.content)).toEqual([{ type: "insert", key: "arrangement", value: AMAZING.arrangements[0].uuid.toUpperCase() }]);
+      expect(song(again)).toMatchObject({ arrangement: AMAZING.arrangements[0].uuid.toUpperCase(), arrangement_name: name });
+    });
+
     it("reads its uuid in either case, to give it another", () => {
       const { ops, message } = opsOf(arrange("Short"), arranged());
       expect(rawItems(rawNode(message, SUNDAY))[1].presentation.arrangement.string.toUpperCase()).toBe(AMAZING.arrangements[0].uuid);
