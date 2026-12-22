@@ -121,7 +121,7 @@ describe("where the page draws each change", () => {
     expect(where(change)).toBe("its library");
     expect(change.kind === "line" ? undefined : en.describeChange(change)).toEqual({
       summary:
-        "Presentation moved: “Song”, from library “Default” to library “Archive”. Only its file moves, under the same name; nothing it holds changes. " +
+        "Presentation moved: from library “Default” to library “Archive”. Only its file moves, under the same name; nothing it holds changes. " +
         "The team's rules have an exception naming it in “Default” (“groupes”), which will no longer match it.",
     });
   });

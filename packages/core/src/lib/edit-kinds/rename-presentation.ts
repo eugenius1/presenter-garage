@@ -106,8 +106,9 @@ export const renamePresentation: StructureKind<PresentationRename> = {
     if (name === file.name) throw new StructureError("unchanged", request);
     // The old file and the new would be one on most disks, so it would collide with itself; ProPresenter can do it.
     if (fileNameKey(name) === fileNameKey(file.name)) throw new StructureError("caseOnly", request);
-    // A workspace's document is left as it is, the name inside it too; its path keeps the form its old name shows.
-    const after = file.database ? databaseName(file.name, name, file.pathForm) : name;
+    // A workspace's document is left as it is, the name inside it too; its path keeps the form its old name shows. A file is
+    // named, and its name inside set, in the form ProPresenter names one on a Mac, the form its entries are followed in.
+    const after = file.database ? databaseName(file.name, name, file.pathForm) : file.fileNameForm ? name.normalize(file.fileNameForm) : name;
     if (after === undefined) throw new StructureError("nameForm", request);
     const inner = file.database ? undefined : innerName(raw);
     return {

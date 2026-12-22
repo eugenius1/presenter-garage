@@ -109,6 +109,14 @@ export interface PresentationFile {
   database?: true;
   /** In such a workspace, the Unicode form its paths are kept in, where it can be told (`pathFormOf()` in `packages/node/src/renames.ts`). */
   pathForm?: "NFC" | "NFD";
+  /**
+   * In a folder of `.pro` files, the Unicode form a new name is written in:
+   * decomposed on a Mac, as ProPresenter names a file it renames, so the
+   * file and the playlist entries following it share one form
+   * (`renaming()` in `packages/node/src/renames.ts`); unset elsewhere, the
+   * name as given.
+   */
+  fileNameForm?: "NFD";
 }
 
 /** What a kind's Loro adapter may ask for: the document, the message it converts to, and a box as edits leave it. */

@@ -66,12 +66,14 @@ describe("moving a presentation to another library", () => {
     expect(view).toEqual({ n: 1, kind: "movePresentation", name: "Bridge Song", before: "Default", after: "Archive", exceptions: ["group-order"], exceptionsThere: ["macros"] });
     expect(wordsFor("en").describeChange(view)).toEqual({
       summary:
-        "Presentation moved: “Bridge Song”, from library “Default” to library “Archive”. Only its file moves, under the same name; nothing it holds changes. " +
+        "Presentation moved: from library “Default” to library “Archive”. Only its file moves, under the same name; nothing it holds changes. " +
         "The team's rules have an exception naming it in “Default” (“group-order”), which will no longer match it. " +
         "The team's rules have an exception naming it in “Archive” (“macros”), which will match it there.",
     });
     expect(wordsFor("en").changeWhere(view)).toBe("its library");
-    expect(wordsFor("fr").describeChange(view).summary).toMatch(/^Présentation déplacée : «.Bridge Song.», de la bibliothèque «.Default.» vers la bibliothèque «.Archive.»\./);
+    // Said under the presentation's own name, so never naming it again, in either language.
+    expect([wordsFor("en"), wordsFor("fr")].map((w) => w.describeChange(view).summary.includes("Bridge Song"))).toEqual([false, false]);
+    expect(wordsFor("fr").describeChange(view).summary).toMatch(/^Présentation déplacée : de la bibliothèque «.Default.» vers la bibliothèque «.Archive.»\./);
   });
 
   it("is refused for no file, a file in no library, the library it is in however cased, a name that is not one folder's, or beside another change", () => {

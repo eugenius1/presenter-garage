@@ -292,7 +292,7 @@ export async function planPlaylists(roots: readonly string[], root: string, asks
     if (refused.length > 0) {
       const one = refused.length === 1;
       throw new UserError(
-        `${from.file}: its playlist ${one ? "entry" : "entries"} ${quoted(refused)} cannot follow it to its new path: ${one ? "it names" : "they name"} it by another path (a link, a copy of another name, another spelling), cannot be looked up, or would come to play it once it is there. ` +
+        `${from.file}: its playlist ${one ? "entry" : "entries"} ${quoted(refused)} cannot follow it to its new path: ${one ? "it names" : "they name"} it by another path (a link, a copy of another name, another spelling), or from a path not on this computer, where its new path cannot be checked, cannot be looked up, or would come to play it once it is there. ` +
           `Point ${one ? "that entry" : "those entries"} at the song in its library in ProPresenter first, or leave its name and library as they are. Nothing was planned.`
       );
     }

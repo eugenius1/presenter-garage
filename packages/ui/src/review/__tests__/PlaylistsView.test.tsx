@@ -128,7 +128,7 @@ describe("playlist changes on the review page", () => {
     const followed = (ticked: boolean) =>
       data({ files: [{ name: "Other", changes: [rename], runs: [], stray: [1] }], playlists: { changes: [follow] }, choices: { 1: { ticked } } });
     const page = served(followed(true));
-    expect(screen.getByText(/“Other” \(entry 1\) in “Sunday” follows its song: “Other” from library “Default” becomes “Grace” from library “Default”/)).toBeInTheDocument();
+    expect(screen.getByText("“Other” (entry 1) in “Sunday” follows its song")).toBeInTheDocument();
     expect(screen.getByText(/written with change 1/)).toBeInTheDocument();
     expect([box(2).checked, box(2).disabled]).toEqual([true, true]);
     // Nothing to select apart from the rename, nor a note to leave on it; counted as the rename is chosen.
@@ -148,5 +148,95 @@ describe("playlist changes on the review page", () => {
     expect(screen.getAllByText(/written, but it did not read back as written: see the run below, and restore from the backup/)).toHaveLength(2);
     expect(screen.queryByText(/\. Other · written(?!,)/)).not.toBeInTheDocument();
     expect(box(2).disabled).toBe(true);
+  });
+
+  /** The follow's table: each row's cells as read, and each cell's marked parts, as a screen reader and the eye get them. */
+  const table = () => {
+    const rows = [...document.querySelectorAll("table.follow-change tr")].map((tr) => [...tr.children].map((cell) => cell.textContent));
+    const marked = [...document.querySelectorAll("table.follow-change del, table.follow-change ins")].map((m) => `${m.tagName.toLowerCase()}:${m.textContent}`);
+    return { rows, marked };
+  };
+  const followOf = (overrides: Partial<PlaylistChangeView>): PlaylistChangeView => ({
+    n: 2,
+    kind: "followSong",
+    where: "Mariage",
+    entry: "Majésté Élan",
+    place: 2,
+    songWas: { library: "Chants", name: "Majésté Élan" },
+    song: { library: "Default", name: "Majésté Élan" },
+    follows: 1,
+    before: ["Entrée", "Majésté Élan", "Sortie"],
+    after: ["Entrée", "Majésté Élan", "Sortie"],
+    ...overrides,
+  });
+  const withFollow = (change: { n: number; kind: "renamePresentation" | "movePresentation"; before: string; after: string; name?: string }, follow: PlaylistChangeView) =>
+    data({ files: [{ name: "Majésté Élan", changes: [change as never], runs: [], stray: [1] }], playlists: { changes: [follow] }, choices: { 1: { ticked: true } } });
+
+  it("shows an entry following its song moved as it is over as it would be, by library and song, only the library marked, in either language", () => {
+    const move = { n: 1, kind: "movePresentation" as const, name: "Majésté Élan", before: "Chants", after: "Default" };
+    for (const lang of ["en", "fr"] as const) {
+      const { t } = createI18n(lang);
+      const page = served(withFollow(move, followOf({})), lang);
+      const [now, becomes] = [t.tools.presentations.now, t.tools.presentations.becomes];
+      const { library, name } = t.playlistChange.followColumns;
+      const said = t.tools.presentations.marked;
+      expect(table().rows).toEqual([
+        ["", library, name],
+        [now, `${said.removed} Chants`, "Majésté Élan"],
+        [becomes, `${said.added} Default`, "Majésté Élan"],
+      ]);
+      expect(table().marked).toEqual([`del:${said.removed} Chants`, `ins:${said.added} Default`]);
+      // Still in words, with the tick box it goes with: the entry, its playlist, and the playlist as it is and as it would be behind the "?".
+      const follows = [...document.querySelectorAll<HTMLInputElement>("li.finding-row input[type=checkbox]")].at(-1)!;
+      expect([follows.checked, follows.disabled]).toEqual([true, true]);
+      expect(document.body.textContent).toMatch(lang === "en" ? /“Majésté Élan” \(entry 2\) in “Mariage” follows its song/ : /«.Majésté Élan.» \(entrée 2\) dans «.Mariage.» suit son chant/);
+      expect(document.body.textContent).toContain(lang === "en" ? "As it is: “Entrée”, “Majésté Élan”, and “Sortie”" : "Telle qu'elle est");
+      page.unmount();
+    }
+  });
+
+  it("shows an entry renamed with its song with its own name beside the song's, each change marked, and an entry left alone nowhere", () => {
+    const rename = { n: 1, kind: "renamePresentation" as const, before: "Majeste", after: "Majésté Élan" };
+    const follow = followOf({
+      entry: "Majeste",
+      named: "Majésté Élan",
+      songWas: { library: "Chants", name: "Majeste" },
+      song: { library: "Chants", name: "Majésté Élan" },
+      before: ["Entrée", "Majeste", "Sortie"],
+      after: ["Entrée", "Majésté Élan", "Sortie"],
+    });
+    served(withFollow(rename, follow));
+    expect(screen.getByText("“Majeste” (entry 2) in “Mariage” follows its song, and is renamed “Majésté Élan”")).toBeInTheDocument();
+    const { rows, marked } = table();
+    expect(rows[0]).toEqual(["", "Entry", "Library", "Song"]);
+    // Every cell whole, the library unchanged and unmarked.
+    expect(rows.slice(1).map((row) => row.map((cell) => cell!.replace(/(removed|added): /g, "")))).toEqual([
+      ["now", "Majeste", "Chants", "Majeste"],
+      ["becomes", "Majésté Élan", "Chants", "Majésté Élan"],
+    ]);
+    expect(marked.some((m) => m.includes("Chants"))).toBe(false);
+    expect(marked.filter((m) => m.startsWith("ins:")).length).toBeGreaterThan(0);
+    // The rename's own row: its name as it is over as it would be, marked as a line's words are.
+    const renamed = [...document.querySelectorAll(".line-change")].map((line) => line.textContent);
+    expect(renamed).toHaveLength(1);
+    expect(renamed[0]).toMatch(/^now.*Majeste.*becomes.*Majésté.*Élan/);
+    // "Entrée" and "Sortie" are left alone: no row of their own, read only in the playlist as it is and as it would be.
+    expect(document.querySelectorAll("table.follow-change")).toHaveLength(1);
+    expect(screen.queryByText(/“Entrée”.*follows its song/)).not.toBeInTheDocument();
+  });
+
+  it("shows a presentation moved by its library as it is over as it would be, never naming the presentation again under its own name", () => {
+    const move = { n: 1, kind: "movePresentation" as const, name: "Majésté Élan", before: "Chants", after: "Default" };
+    for (const lang of ["en", "fr"] as const) {
+      const { t } = createI18n(lang);
+      const page = served(data({ files: [{ name: "Majésté Élan", changes: [move as never], runs: [], stray: [1] }], playlists: undefined, choices: { 1: { ticked: true } } }), lang);
+      const said = t.tools.presentations.marked;
+      const line = document.querySelector(".line-change")!;
+      expect([...line.querySelectorAll("del, ins")].map((m) => m.textContent)).toEqual([`${said.removed} Chants`, `${said.added} Default`]);
+      const summary = document.querySelector(".change-said")!.firstChild!.textContent!;
+      expect(summary).toMatch(lang === "en" ? /^Presentation moved: from library “Chants” to library “Default”\./ : /^Présentation déplacée : de la bibliothèque «.Chants.» vers la bibliothèque «.Default.»\./);
+      expect(summary).not.toContain("Majésté");
+      page.unmount();
+    }
   });
 });

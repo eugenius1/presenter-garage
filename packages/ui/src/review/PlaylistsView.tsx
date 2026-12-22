@@ -3,7 +3,9 @@ import type { Choice, ReviewData } from "@presenter-garage/core/lib/review-data"
 import type { PlaylistChangeView } from "@presenter-garage/core/lib/playlist-view";
 import { playlistWords } from "@presenter-garage/core/lib/playlist-words";
 import { useI18n } from "../i18n";
+import { lineMarks } from "@presenter-garage/core/lib/word-diff";
 import { ChangeText, FoldableSong } from "../collapse";
+import { MarkedText } from "../slides";
 import { Row } from "./row";
 
 /**
@@ -12,7 +14,10 @@ import { Row } from "./row";
  * moved, whose box shows that change's choice, locked, with no note, said in the page's language as the
  * confirmation form says it, its playlist as it is and as it would be
  * behind the "?" beside it, under a heading that folds them away and still
- * says how many there are and how many are chosen.
+ * says how many there are and how many are chosen. An entry following its
+ * song is shown as it is over as it would be, side by side by the song's
+ * library and name, and the entry's own name where it changes with it, the
+ * part that changes marked (`FollowChange`).
  */
 export function PlaylistsView({
   changes,
@@ -76,11 +81,80 @@ export function PlaylistsView({
               onTick={onTick}
               onNote={onNote}
             >
-              <ChangeText said={words.said(view)} />
+              {view.kind === "followSong" ? (
+                <ChangeText said={{ ...words.said(view), summary: words.followedShort(view) }}>
+                  <FollowChange view={view} />
+                </ChangeText>
+              ) : (
+                <ChangeText said={words.said(view)} />
+              )}
             </Row>
           ))}
         </ul>
       </FoldableSong>
     </section>
   );
+}
+
+/**
+ * An entry following its song, as it is over as it would be: the song by
+ * its library and name, in two columns, and the entry's own name before
+ * them where the follow renames it, each part that changes marked as a
+ * line's changed words are, struck through and underlined as well as
+ * coloured, and said to a screen reader. Every cell is the plan's own: the
+ * song as the entry plays it now (`songWas`), as it will (`song`), and the
+ * name the follow writes (`named`).
+ */
+export function FollowChange({ view }: { view: PlaylistChangeView }) {
+  const { t } = useI18n();
+  const p = t.playlistChange;
+  const tp = t.tools.presentations;
+  const was = view.songWas ?? { name: "" };
+  const now = view.song ?? { name: "" };
+  const columns = [
+    ...(view.named !== undefined ? [{ head: p.followColumns.entry, before: view.entry ?? "", after: view.named }] : []),
+    { head: p.followColumns.library, before: was.library ?? "", after: now.library ?? "" },
+    { head: p.followColumns.name, before: was.name, after: now.name },
+  ].map((column) => ({ ...column, marks: lineMarks(column.before, column.after) }));
+  return (
+    <table className="follow-change">
+      <thead>
+        <tr>
+          <td />
+          {columns.map(({ head }) => (
+            <th scope="col" key={head}>
+              {head}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row" className="becomes-label">
+            {tp.now}
+          </th>
+          {columns.map(({ head, before, marks }) => (
+            <td key={head} className="path">
+              <Spelled text={before} pieces={marks.before} kind="removed" />
+            </td>
+          ))}
+        </tr>
+        <tr>
+          <th scope="row" className="becomes-label">
+            {tp.becomes}
+          </th>
+          {columns.map(({ head, after, marks }) => (
+            <td key={head} className="path becomes">
+              <Spelled text={after} pieces={marks.after} kind="added" />
+            </td>
+          ))}
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+/** A cell's text, marked where it differs, or as it is where the marks do not spell it exactly: marks never stand in for the text. */
+function Spelled({ text, pieces, kind }: { text: string; pieces: ReturnType<typeof lineMarks>["before"]; kind: "removed" | "added" }) {
+  return pieces.map((m) => m.text).join("") === text ? <MarkedText pieces={pieces} kind={kind} /> : <>{text}</>;
 }

@@ -34,11 +34,14 @@ import { isInside } from "./workspace";
  *       not make worse. LEAVE, but REFUSE where P names D, as written or
  *       however cased or composed: the change would make it play the song.
  *    b. outside the workspace, or not absolute (another computer's path,
- *       another root's): FOLLOW where a tail of it is S's path from the
- *       ProPresenter folder exactly, its tail rewritten; REFUSE where it is
- *       only however cased or composed, or where a tail names D's path; LEAVE
- *       otherwise.
+ *       another root's): REFUSE where a tail of it is S's path from the
+ *       ProPresenter folder, as written or however cased or composed, or
+ *       names D's: its new path cannot be checked on this computer, and
+ *       nothing follows that is not. LEAVE otherwise.
  * 3. P cannot be looked up any other way. REFUSE, for every song.
+ *
+ * So only 1a follows: an entry follows only where its new path is checked
+ * on this computer.
  *
  * A song's rename or move is written only where every entry the rule
  * follows for it is ticked and none refuses it. Each path is looked up once
@@ -147,7 +150,7 @@ export function entryRule(read: { path: string; decoded: RawDoc; playlists: read
           });
         // The path the entry names once followed, as an entry is read.
         const followed = () => {
-          const url = toRelative === undefined ? undefined : followedPath(item.presentation.document_path, relative, toRelative);
+          const url = followedPath(item.presentation.document_path, relative, toRelative!);
           return url && playlistEntry({ ...item, presentation: { ...item.presentation, document_path: url } }, show).file;
         };
         const p = entry.file;
@@ -188,14 +191,8 @@ export function entryRule(read: { path: string; decoded: RawDoc; playlists: read
             continue;
           }
         }
-        // Not on this computer, or not absolute: by its tail.
-        const tail = tailOf(p, relative);
-        if (tail === "exact") {
-          if (song.to !== undefined && followed() === undefined) add("refuse", "2b");
-          else add("follow", "2b");
-        } else if (tail === "loose" || (toRelative !== undefined && tailOf(p, toRelative) !== undefined)) {
-          add("refuse", "2b");
-        }
+        // Not on this computer, or not absolute: by its tail, which can play the song or come to, and cannot be checked here.
+        if (tailOf(p, relative) !== undefined || (toRelative !== undefined && tailOf(p, toRelative) !== undefined)) add("refuse", "2b");
       }
     }
     return out;

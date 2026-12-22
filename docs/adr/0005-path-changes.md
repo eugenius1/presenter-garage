@@ -101,7 +101,12 @@ is there, a song saved under it meanwhile included.
   computers learn a new path has not been seen, a new name whose accents
   could be kept composed or decomposed where the old name shows neither
   (`nameForm`), and a song the library list does not hold exactly once
-  (`checkLibraryForPlanning()`).
+  (`checkLibraryForPlanning()`). In a folder of `.pro` files on a Mac, a new
+  name is written decomposed, the file's and the one inside it, however it
+  was typed (`fileNameForm`): ProPresenter 20 names a file it renames so,
+  and the entries following it are written so, and a file whose form
+  differed from its entries' was seen rewritten into ProPresenter's library
+  list in the file's form at its next launch.
 - **A move is refused alike, and for its library** (`moving()` and
   `checkRenames()` in `renames.ts`, and the kind's `resolve()`): only into a
   library already beside the one it is in, a folder of the same `Libraries`
@@ -148,10 +153,11 @@ is there, a song saved under it meanwhile included.
   description): an entry whose path is on this computer follows only
   where it is the song's own file by its own name in its own folder, and
   its new path then names the destination; one reaching the song any
-  other way, a symbolic link or a hard link, refuses the change, as one
-  would that is not on this computer and names the song only however
-  cased or composed, or names where it goes and would come to play it;
-  any other is left alone. Each refused entry is named, and nothing is
+  other way, a symbolic link or a hard link, refuses the change, as does
+  one not on this computer whose path names the song, as written or
+  however cased or composed, since its new path cannot be checked here,
+  and one naming where the song goes, which would come to play it; any
+  other is left alone. So nothing follows that is not checked on disk. Each refused entry is named, and nothing is
   written. A song no entry plays plans nothing in the playlists,
   so they never hold its rename back (`followsPlayed()`). A follow has no
   tick box: its lines are shown
@@ -182,7 +188,8 @@ is there, a song saved under it meanwhile included.
   old path, no other row holding the new one however cased or composed, no
   playlist entry but those following it playing it, `checkPathChange()`),
   backed up, and written, or none is. The document's own name is left as it
-  is, as ProPresenter leaves it, and the new name keeps the Unicode form the
+  is, as ProPresenter leaves it, though its editor's title and name tokens
+  then keep the old name: decided, not a gap (2026-12-22). The new name keeps the Unicode form the
   old one shows (`databaseName()`). A move (`moveInDatabase`) and a Cloud
   workspace's rename stay refused until ProPresenter has been seen doing
   them, and nothing writes the `workspace_operation_receipts` ProPresenter

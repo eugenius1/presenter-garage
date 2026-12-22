@@ -86,7 +86,20 @@ function targetOf(layout: Layout): { tail: string[]; make?: "symlink" | "hardlin
 }
 
 const songTail = (layout: Layout) => ["Libraries", "Default", SONG_NAME + layout.ext];
-const destinationTail = (layout: Layout) => (layout.change === "rename" ? ["Libraries", "Default", `Grace${layout.ext}`] : ["Libraries", "B", SONG_NAME + layout.ext]);
+/** The name a rename is asked for, typed composed. */
+const NEW_NAME = "Gr\u00e2ce";
+/** Where the change takes the song: a rename's file named decomposed on a Mac, as ProPresenter names one, else as typed. */
+const destinationTail = (layout: Layout) =>
+  layout.change === "rename"
+    ? ["Libraries", "Default", (process.platform === "darwin" ? NEW_NAME.normalize("NFD") : NEW_NAME) + layout.ext]
+    : ["Libraries", "B", SONG_NAME + layout.ext];
+
+/** The form a follow writes a new segment in, from the one its old segment shows: an entry of a Mac. */
+function formOf(old: string): "NFC" | "NFD" {
+  if (old !== old.normalize("NFC")) return "NFD";
+  if (old !== old.normalize("NFD")) return "NFC";
+  return "NFD";
+}
 
 /** One spelling for a path however it was composed or cased. */
 const key = (p: string) => p.normalize("NFC").toLowerCase();
@@ -152,7 +165,7 @@ class Model {
 const SONG_ID = 1;
 const OTHER_ID = 2;
 
-type Verdict = { verdict: "follow" | "refuse" | "leave"; rule: string; after?: string[] };
+type Verdict = { verdict: "follow" | "refuse" | "leave"; rule: string };
 
 /** The rule, applied to an entry naming `entry` (from the case's folder) in the model. */
 function oracle(layout: Layout, model: Model, entry: string[]): Verdict {
@@ -166,23 +179,18 @@ function oracle(layout: Layout, model: Model, entry: string[]): Verdict {
     // The tail rewritten where the song's path changes: P'.
     const from = songTail(layout);
     const to = destinationTail(layout);
-    const tail = entry.slice(-3).map((segment, i) => (from[i] === to[i] ? segment : to[i]));
+    const tail = entry.slice(-3).map((segment, i) => (from[i] === to[i] ? segment : to[i].normalize(formOf(segment))));
     const after = [...entry.slice(0, -3), ...tail];
     const folder = model.lookup(after.slice(0, -1));
     const named = after.at(-1) === d.at(-1) || (process.platform === "darwin" && after.at(-1)!.normalize("NFC") === d.at(-1)!.normalize("NFC"));
-    return folder !== undefined && folder.id === model.lookup(d.slice(0, -1))?.id && named ? { verdict: "follow", rule: "1a", after } : { verdict: "refuse", rule: "1a" };
+    return folder !== undefined && folder.id === model.lookup(d.slice(0, -1))?.id && named ? { verdict: "follow", rule: "1a" } : { verdict: "refuse", rule: "1a" };
   }
   if (entry[0] === "ProPresenter") {
     return entry.join("/") === d.join("/") || key(entry.join("/")) === key(d.join("/")) ? { verdict: "refuse", rule: "2a" } : { verdict: "leave", rule: "2a" };
   }
-  const tail = entry.slice(-3).join("/");
-  if (tail === songTail(layout).join("/")) {
-    const from = songTail(layout);
-    const to = destinationTail(layout);
-    return { verdict: "follow", rule: "2b", after: [...entry.slice(0, -3), ...entry.slice(-3).map((segment, i) => (from[i] === to[i] ? segment : to[i]))] };
-  }
-  if (key(tail) === key(songTail(layout).join("/"))) return { verdict: "refuse", rule: "2b" };
-  if (key(tail) === key(destinationTail(layout).join("/"))) return { verdict: "refuse", rule: "2b" };
+  // Not on this computer: its new path could not be checked, so any tail that plays the song, or would, refuses it.
+  const tail = key(entry.slice(-3).join("/"));
+  if (tail === key(songTail(layout).join("/")) || tail === key(destinationTail(layout).join("/"))) return { verdict: "refuse", rule: "2b" };
   return { verdict: "leave", rule: "2b" };
 }
 
@@ -269,7 +277,7 @@ function build(layout: Layout, folder: string): { built: Built; model: Model } |
 
 const request = (layout: Layout, root: string, song: string): RequestedChange =>
   (layout.change === "rename"
-    ? { path: path.relative(root, song).split(path.sep).join("/"), kind: "renamePresentation", name: "Grace" }
+    ? { path: path.relative(root, song).split(path.sep).join("/"), kind: "renamePresentation", name: NEW_NAME }
     : { path: path.relative(root, song).split(path.sep).join("/"), kind: "movePresentation", library: "B" }) as RequestedChange;
 
 /** The plan `plan_edits` makes: the song's change, and its playlist entries following it. */
@@ -348,9 +356,7 @@ describe("a song's playlist entry in every layout of the rule", () => {
         } else {
           const read = (await readPresentationPlaylists(root!))!;
           const file = read.playlists[0]!.items[0]!.file!;
-          const primary = verdicts[0];
-          if (primary.rule === "1a" && !sameFile(file, built.destination)) missed.push(`${described}: followed to ${file}, which does not open the song written`);
-          if (primary.rule === "2b" && file !== path.join(built.base, ...primary.after!)) missed.push(`${described}: followed to ${file}, not ${path.join(built.base, ...primary.after!)}`);
+          if (!sameFile(file, built.destination)) missed.push(`${described}: followed to ${file}, which does not open the song written`);
         }
       }
 
@@ -382,7 +388,9 @@ describe("a song's playlist entry in every layout of the rule", () => {
     // Every case of the rule met, with each verdict it can give on this disk: the song's own file is refused (1a) only once moved
     // under a spelling of its name the disk reads as it, as written otherwise, which a disk telling case apart never holds.
     const refusedOwn = disk.caseless || (disk.formless && process.platform !== "darwin");
-    const cases = ["1a follow", "1b refuse", "1c leave", "2a leave", "2a refuse", "2b follow", "2b leave", "2b refuse", ...(refusedOwn ? ["1a refuse"] : [])];
+    const cases = ["1a follow", "1b refuse", "1c leave", "2a leave", "2a refuse", "2b leave", "2b refuse", ...(refusedOwn ? ["1a refuse"] : [])];
+    // Only the song's own file follows: its new path is the one the rule checks on disk.
+    expect([...seen.keys()].filter((k) => k.endsWith("follow"))).toEqual(["1a follow"]);
     expect([...seen.keys()]).toEqual(expect.arrayContaining(cases));
   }, 600_000);
 });

@@ -158,7 +158,7 @@ describe("moving a presentation through the MCP server", () => {
           {
             n: 1,
             kind: "movePresentation",
-            summary: "Presentation moved: “Third”, from library “Default” to library “Archive”. Only its file moves, under the same name; nothing it holds changes.",
+            summary: "Presentation moved: from library “Default” to library “Archive”. Only its file moves, under the same name; nothing it holds changes.",
           },
         ],
       },
@@ -175,7 +175,7 @@ describe("moving a presentation through the MCP server", () => {
     const { message, requestedSchema } = form(asked[0]);
     expect(message).toMatch(/^Writing to .* \(folder of \.pro files\)\. Make 1 change in 1 presentation\?/);
     expect(Object.values(requestedSchema.properties).map((p) => [p.title, p.description.split("\n\n")[0]])).toEqual([
-      ["1. Third (its library)", expect.stringMatching(/^Presentation moved: “Third”, from library “Default” to library “Archive”\./)],
+      ["1. Third (its library)", expect.stringMatching(/^Presentation moved: from library “Default” to library “Archive”\./)],
     ]);
 
     // Named as the folder is spelled, whatever case it was asked in.
@@ -496,7 +496,7 @@ describe("moving a presentation through the MCP server", () => {
     const out = await call("plan_edits", move("Song", "Archive", "Chants"));
     expect(out.isError, out.text).toBe(false);
     expect(out.json().files[0].changes[0].summary).toBe(
-      "Presentation moved: “Song”, from library “Chants” to library “Archive”. Only its file moves, under the same name; nothing it holds changes. " +
+      "Presentation moved: from library “Chants” to library “Archive”. Only its file moves, under the same name; nothing it holds changes. " +
         "The team's rules have an exception naming it in “Chants” (“espaces”), which will no longer match it."
     );
 
@@ -544,7 +544,7 @@ describe("a song's library, where folders are named Libraries", () => {
     } else {
       expect(planned.isError, planned.text).toBe(false);
       expect(planned.json().files[0].changes[0].summary).toBe(
-        `Presentation moved: “${name}”, from library “${library}” to library “Other”. Only its file moves, under the same name; nothing it holds changes. ` +
+        `Presentation moved: from library “${library}” to library “Other”. Only its file moves, under the same name; nothing it holds changes. ` +
           `The team's rules have an exception naming it in “${library}” (“espaces”), which will no longer match it.`
       );
     }

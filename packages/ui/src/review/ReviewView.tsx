@@ -4,6 +4,7 @@ import { changesPath, wordsFor, type ChangeWords } from "@presenter-garage/core/
 import { shownGroupName } from "@presenter-garage/core/lib/slide-context";
 import { outcomeWhy } from "@presenter-garage/core/lib/outcomes";
 import { useI18n } from "../i18n";
+import { lineMarks } from "@presenter-garage/core/lib/word-diff";
 import { ContextLine, LineChange, SlideBlock } from "../slides";
 import { ChangeText, FoldableSong, FoldAllButtons } from "../collapse";
 import { useFolded } from "../folded";
@@ -360,7 +361,12 @@ function ChangeRow({ change, ...row }: { change: ViewChange } & Omit<RowProps, "
   return (
     <Row n={change.n} where={where} {...row}>
       {change.kind !== "line" ? (
-        <ChangeText said={words.describeChange(change)} />
+        <ChangeText said={words.describeChange(change)}>
+          {/* A name, or a library, as it is over what it would be, the part that changes marked, as a line's words are. */}
+          {(change.kind === "renamePresentation" || change.kind === "movePresentation") && (
+            <LineChange before={change.before} after={change.after} marks={lineMarks(change.before, change.after)} />
+          )}
+        </ChangeText>
       ) : (
         <>
           <LineChange

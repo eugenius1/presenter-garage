@@ -346,6 +346,10 @@ describe("a renamed song's playlist entries", () => {
     const names = doc.root_node.playlists.playlists[0].items.items.map((item: any) => item.name);
     // Decomposed on a Mac, as ProPresenter writes it and the old name said nothing.
     expect(names).toEqual(["Élan ÜBER".normalize("NFD"), "Opening song"]);
+    // The file too, typed composed, and the name inside it: the entry and the file it names share one form, as ProPresenter's own rename leaves them.
+    expect(listed()).toContain("Élan ÜBER.pro".normalize("NFD"));
+    expect(listed()).not.toContain("Élan ÜBER.pro".normalize("NFC"));
+    expect(innerName("Élan ÜBER".normalize("NFD"))).toBe("Élan ÜBER".normalize("NFD"));
   });
 
   it("never take the entry of the same song's path in another ProPresenter folder on this computer, and still rename it", async () => {

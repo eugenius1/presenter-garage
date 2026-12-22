@@ -832,7 +832,8 @@ export const en = {
     innerNameToo: "The name it holds inside, {inner}, becomes {after} too.",
     noInnerName: "It holds no name inside, so only its file is renamed.",
     // A presentation moved into another library.
-    presentationMoved: "Presentation moved: {name}, from library {before} to library {after}.",
+    // Under the presentation's own name, which says which: never said again here.
+    presentationMoved: "Presentation moved: from library {before} to library {after}.",
     movedAsItIs: "Only its file moves, under the same name; nothing it holds changes.",
     exceptionsLeft:
       "The team's rules have an exception naming it in {library} ({rules}), which will no longer match it.",
@@ -1058,6 +1059,10 @@ export const en = {
     followedNamed: "{entry} in {where} follows its song: {was} becomes {song}, and the entry is renamed {named}",
     // Under a rename or move of a song, before the playlist entries that follow it, which are written with it.
     followsIt: "Its playlist entries follow it, written with it:",
+    // On the review page, above the entry as it is and as it would be, side by side: the song's library and name, and the entry's own name where it changes.
+    followedShort: "{entry} in {where} follows its song",
+    followedShortNamed: "{entry} in {where} follows its song, and is renamed {named}",
+    followColumns: { library: "Library", name: "Song", entry: "Entry" },
     asIs: "As it is: {list}",
     wouldBe: "As it would be: {list}",
     otherAsIs: "{where} as it is: {list}",

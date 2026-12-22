@@ -70,15 +70,17 @@ export function FoldableSong({
 }
 
 /**
- * A change in a line, and where there is more to it, a "?" beside the line
- * that opens the rest under it. The "?" is there whenever a change has
+ * A change in a line, then anything shown with it (`children`: a name as
+ * it is and as it would be, say), and where there is more to it, a "?"
+ * beside the line that opens the rest under it. The "?" is there whenever a change has
  * details: folding them is fine, hiding that there are some is not.
  */
-export function ChangeText({ said }: { said: ChangeSaid }) {
+export function ChangeText({ said, children }: { said: ChangeSaid; children?: ReactNode }) {
   const { t } = useI18n();
   return (
     <div className="change-said">
       {said.summary}
+      {children}
       {said.details && said.details.length > 0 && (
         <details className="change-details">
           <summary aria-label={t.review.details} title={t.review.details}>

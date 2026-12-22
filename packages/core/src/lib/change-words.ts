@@ -199,7 +199,7 @@ export function changeWords(i18n: I18n) {
         ].join(" ");
       case "movePresentation":
         return [
-          f(c.presentationMoved, { name: q(change.name), before: q(change.before), after: q(change.after) }),
+          f(c.presentationMoved, { before: q(change.before), after: q(change.after) }),
           c.movedAsItIs,
           ...(change.exceptions?.length ? [f(c.exceptionsLeft, { library: q(change.before), rules: list(change.exceptions.map(q)) })] : []),
           ...(change.exceptionsThere?.length ? [f(c.exceptionsThere, { library: q(change.after), rules: list(change.exceptionsThere.map(q)) })] : []),

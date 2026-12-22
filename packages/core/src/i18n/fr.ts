@@ -841,7 +841,7 @@ export const fr: Dictionary = {
     presentationRenamed: "Présentation renommée : {before} → {after}, son fichier dans la même bibliothèque.",
     innerNameToo: "Le nom qu’elle porte à l’intérieur, {inner}, devient {after} lui aussi.",
     noInnerName: "Elle ne porte aucun nom à l’intérieur : seul son fichier est renommé.",
-    presentationMoved: "Présentation déplacée : {name}, de la bibliothèque {before} vers la bibliothèque {after}.",
+    presentationMoved: "Présentation déplacée : de la bibliothèque {before} vers la bibliothèque {after}.",
     movedAsItIs: "Seul son fichier change de place, sous le même nom ; rien de ce qu’elle contient ne change.",
     exceptionsLeft:
       "Les règles de l’équipe ont une exception qui la désigne dans {library} ({rules}), et qui ne la reconnaîtra plus.",
@@ -1049,6 +1049,9 @@ export const fr: Dictionary = {
     followedNamed: "{entry} dans {where} suit son chant : {was} devient {song}, et l’entrée est renommée {named}",
     // Sous le renommage ou le déplacement d'un chant, avant les entrées de listes qui le suivent, écrites avec lui.
     followsIt: "Ses entrées de listes le suivent, écrites avec lui :",
+    followedShort: "{entry} dans {where} suit son chant",
+    followedShortNamed: "{entry} dans {where} suit son chant, et est renommée {named}",
+    followColumns: { library: "Bibliothèque", name: "Chant", entry: "Entrée" },
     asIs: "Telle qu'elle est : {list}",
     wouldBe: "Telle qu'elle serait : {list}",
     otherAsIs: "{where} telle qu'elle est : {list}",

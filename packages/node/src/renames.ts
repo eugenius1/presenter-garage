@@ -51,7 +51,13 @@ export function renaming(
   }
   if (wanted.lines.length > 0 || wanted.structure.length > 1) throw new UserError(`${real}, its name: ${structureRefusals.renameAlone}. Nothing was planned.`);
   const extension = path.extname(real);
-  return { name: path.basename(real, extension), extension, ...(database && { database: true as const, ...(database.pathForm && { pathForm: database.pathForm }) }) };
+  return {
+    name: path.basename(real, extension),
+    extension,
+    ...(database
+      ? { database: true as const, ...(database.pathForm && { pathForm: database.pathForm }) }
+      : process.platform === "darwin" && { fileNameForm: "NFD" as const }),
+  };
 }
 
 /**
