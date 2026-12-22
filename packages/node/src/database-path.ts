@@ -74,7 +74,8 @@ export function checkPathChange(db: Sqlite, id: Uint8Array, corePath: unknown, c
       !Buffer.from(row.document_id as Uint8Array).equals(Buffer.from(id)) &&
       (row.core_path_key === key || (typeof row.core_path === "string" && pathKey(row.core_path) === key))
   );
-  if (taken) throw new PathRefused("nameTaken", `the workspace already holds ${String(taken.core_path)}`);
+  // The path the workspace holds, as a path alone: the reason's sentence is each surface's own.
+  if (taken) throw new PathRefused("nameTaken", String(taken.core_path));
 
   const following = new Set(change.follows.map((uuid) => uuid.toUpperCase()));
   const names = new Set<string>();

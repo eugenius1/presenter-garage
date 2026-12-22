@@ -34,6 +34,14 @@ export type FileRefusal =
   | "playlistsUnread"
   /** To be renamed or moved, with the playlist entries that play it following it, and the playlists could not be written: `detail` says why. */
   | "playlistsUnwritten"
+  /** The playlists, whose entries were to follow songs renamed or moved, when none of those songs was: left as they were. */
+  | "noneFollowed"
+  /** In a ProPresenter 22 workspace, renamed, and the workspace's library list could not take the new name with it: left as it was, `detail` the system's words. */
+  | "libraryUnwritten"
+  /** In a ProPresenter 22 workspace, to be renamed, and a playlist library is not on this computer, so whether one plays it cannot be told. */
+  | "playlistsAway"
+  /** Renamed or moved, and its playlist entries could not be made to follow it after all: they still name its old path, the playlists' backup with the run's, `detail` the system's words. */
+  | "entriesBroken"
   /** A duplicate to be marked whose copy kept has changed, gone or been renamed since its set was shown: `detail` says which. */
   | "keptChanged"
   /** Another Presenter Garage process was replacing the same file at that moment (two reviews applied at once): left as it is, `detail` naming that process. */

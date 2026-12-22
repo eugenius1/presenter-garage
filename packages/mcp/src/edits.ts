@@ -45,7 +45,9 @@ export function confirmationRequest(plan: Plan, made: KeptIn) {
   const following = new Map<number, string[]>();
   for (const { view, follows } of plan.playlists?.changes ?? []) {
     if (follows === undefined) continue;
-    following.set(follows, [...(following.get(follows) ?? []), `${said.where(view)}: ${said.said(view).summary}`]);
+    // Each with its playlist as it is and as it would be, as an ordinary playlist change says it.
+    const { summary, details } = said.said(view);
+    following.set(follows, [...(following.get(follows) ?? []), `${said.where(view)}: ${summary}`, ...(details ?? [])]);
   }
   for (const file of plan.files) {
     const changes = shownChanges(file);

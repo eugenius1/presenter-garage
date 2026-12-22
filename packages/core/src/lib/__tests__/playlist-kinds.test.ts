@@ -33,6 +33,25 @@ function refusal(requests: PlaylistRequest[], doc: RawDoc = decoded(), over: Par
   return undefined;
 }
 
+describe("a follow asked of an entry it cannot follow", () => {
+  const follow = (at: number, name: string, from: string): PlaylistRequest => ({
+    kind: "followSong",
+    playlist: "Services / Sunday",
+    at,
+    name,
+    from: { path: from, file: from },
+    to: { path: "Libraries/Songs/Vision.pro", file: "Libraries/Songs/Vision.pro" },
+  });
+
+  it("is refused for a header, which plays no song", () => {
+    expect(refusal([follow(0, "Welcome", "Libraries/Songs/Welcome.pro")])).toBe("notASong");
+  });
+
+  it("is refused where the entry does not name the song by the path it follows from", () => {
+    expect(refusal([follow(1, "Be Thou My Vision", "Libraries/Songs/Other.pro")])).toBe("notFollowed");
+  });
+});
+
 /** A media bin's entry, as `mediaEntry()` copies one. */
 const CLIP = {
   uuid: { string: "DDDDDDDD-0000-4000-8000-000000000001" },

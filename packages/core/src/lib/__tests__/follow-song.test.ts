@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { followedPath } from "../playlist-kinds/follow-song";
+import { followedLocal, followedPath } from "../playlist-kinds/follow-song";
 
 /**
  * A playlist entry's path following its song renamed or moved (#176): only
@@ -70,5 +70,11 @@ describe("followedPath", () => {
     expect(followedPath({ platform: "PLATFORM_MACOS" }, "Libraries/Default/Other.pro", "Libraries/Default/Grace.pro")).toBeUndefined();
     expect(followedPath(mac("", "file:///P/Libraries/Default/%E0%A4%A.pro"), "Libraries/Default/Other.pro", "Libraries/Default/Grace.pro")).toBeUndefined();
     expect(followedPath(mac("Libraries/Default/Other.pro", ""), "Libraries/Default/Other.pro", "Libraries/Other.pro")).toBeUndefined();
+  });
+});
+
+describe("followedLocal", () => {
+  it("follows nothing between paths of different depths, which no rename or move makes", () => {
+    expect(followedLocal("Libraries/Songs/Vision.pro", "Libraries/Songs/Vision.pro", "Libraries/Vision.pro", false)).toBeUndefined();
   });
 });

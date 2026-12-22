@@ -156,6 +156,67 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
     expect(() => checkPlaylistWrite(fresh, before, changes, made)).toThrow(FixError);
   });
 
+  describe("an entry replaced keeps every field of its song's URL the conversion does not read", () => {
+    const vision = { path: "Libraries/Songs/Be Thou My Vision.pro", file: "Libraries/Songs/Be Thou My Vision.pro" };
+    const song = { ...AMAZING, ...vision, name: "Be Thou My Vision" };
+    const at = { playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision" };
+    const gone = (read: any) => new Set([String(rawItems(rawNode(read, SUNDAY))[1].uuid.string).toUpperCase()]);
+    const cases: [string, PlaylistRequest[], (read: any) => Set<string>][] = [
+      ["setArrangement", [{ kind: "setArrangement", ...at, arrangement: "Long", song }], () => new Set()],
+      ["pointEntry", [{ kind: "pointEntry", ...at, song: AMAZING }], gone],
+      ["followSong", [{ kind: "followSong", ...at, from: vision, to: { path: "Libraries/Songs/Vision.pro", file: "Libraries/Songs/Vision.pro" } }], () => new Set()],
+    ];
+    /** The library with the entry's URL holding two fields no schema declares: a true boolean and a number not 0, which a write made from the conversion would reset. */
+    function holding() {
+      const root = workspacePlaylists(document());
+      const entry = treeOf(root).nodes.find((node) => node.meta?.name === "Be Thou My Vision")!;
+      Object.assign(entry.meta.Kind.item.ItemType.presentation.document_path, { bookmarked: true, generation: 7 });
+      return { root, uuid: String(entry.meta.uuid).toUpperCase() };
+    }
+    const urlOf = (doc: LoroDoc, uuid: string) => treeOf(rootOf(doc)).byUuid.get(uuid)!.meta.Kind.item.ItemType.presentation.document_path;
+
+    it.each(cases)("%s", (_, requests, missing) => {
+      const { root, uuid } = holding();
+      const { doc } = edited(requests, { doc: documentOf(root), missing });
+      expect(urlOf(doc, uuid)).toMatchObject({ bookmarked: true, generation: 7 });
+
+      // Lost in the write, the read-back refuses it.
+      const fresh = documentOf(root);
+      const before = rootOf(fresh);
+      const read = playlistDocumentFromDatabase(before).message;
+      const changes = planPlaylistChanges(read, requests, { location: MAC, missing: missing(read) });
+      fresh.setPeerId(42n);
+      const made = editPlaylists(fresh, changes, {});
+      const node = (fresh.getMap("root").get("playlists") as any).getNodes().find((n: any) => n.data.get("name") === (requests[0].kind === "pointEntry" ? "Amazing Grace" : "Be Thou My Vision"));
+      const url = node.data.get("Kind").get("item").get("ItemType").get("presentation").get("document_path");
+      url.set("bookmarked", false);
+      url.set("generation", 0);
+      fresh.commit();
+      expect(() => checkPlaylistWrite(fresh, before, changes, made)).toThrow(FixError);
+    });
+
+    it("refuses an entry whose URL no longer holds what the plan read", () => {
+      const { root } = holding();
+      const doc = documentOf(root);
+      const before = rootOf(doc);
+      const read = playlistDocumentFromDatabase(before).message;
+      const changes = planPlaylistChanges(read, cases[2][1], { location: MAC, missing: new Set() });
+      // ProPresenter has pointed the entry elsewhere since the plan.
+      const node = (doc.getMap("root").get("playlists") as any).getNodes().find((n: any) => n.data.get("name") === "Be Thou My Vision");
+      node.data.get("Kind").get("item").get("ItemType").get("presentation").get("document_path").get("RelativeFilePath").get("local").set("path", "Libraries/Songs/Elsewhere.pro");
+      doc.commit();
+      doc.setPeerId(42n);
+      expect(() => editPlaylists(doc, changes, {})).toThrow(expect.objectContaining({ reason: "documentShape" }));
+    });
+
+    it("sets nothing of the URL for a change of arrangement", () => {
+      const { root, uuid } = holding();
+      const before = structuredClone(treeOf(root).byUuid.get(uuid)!.meta.Kind.item.ItemType.presentation.document_path);
+      const { doc } = edited(cases[0][1], { doc: documentOf(root) });
+      expect(urlOf(doc, uuid)).toEqual(before);
+    });
+  });
+
   it("takes the top as the conversion does: one group alone, never a lone playlist", () => {
     const { root } = library();
     const { nodes, byUuid } = treeOf(root);

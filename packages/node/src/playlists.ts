@@ -243,55 +243,44 @@ export function playlistUses(playlists: readonly Playlist[], files: readonly str
   return uses;
 }
 
-/**
- * The song of `files` an entry plays, by the longest tail of its path that
- * is a song's (`playlistUses()`), or undefined: as written first, then
- * however it is cased or composed, but only where that names one song, so
- * two paths a case-sensitive disk keeps apart never take each other's
- * entries. A missing entry plays none.
- */
-export function entryMatcher(files: readonly string[]): (entry: PlaylistEntry) => string | undefined {
-  const exactKey = (p: string) => p.normalize("NFC").replaceAll("\\", "/");
-  const exact = new Map(files.map((file) => [exactKey(file), file]));
-  const loose = new Map<string, string | null>();
-  for (const file of files) loose.set(pathKey(file), loose.has(pathKey(file)) ? null : file);
-  const lookup = (tail: string) => exact.get(exactKey(tail)) ?? loose.get(pathKey(tail)) ?? undefined;
-  return (entry) => {
-    if (entry.kind !== "presentation" || !entry.file || entry.missing) return undefined;
-    const segments = entry.file.replaceAll("\\", "/").split("/").filter(Boolean);
-    let file: string | undefined;
-    for (let i = 0; i < segments.length && !file; i++) file = lookup(segments.slice(i).join("/"));
-    return file;
-  };
+/** The song of `files` an entry plays, the tail of its path naming it, and whether that tail is spelled as the song's path is. */
+interface EntryMatch {
+  file: string;
+  tail: string;
+  exact: boolean;
 }
 
 /**
- * The songs beside `file` whose names a disk ignoring case and composition
- * reads as its own, by their paths from ProPresenter's folder `show`: none
- * but on a disk that keeps such names apart, where an entry naming one of
- * them plays that one, never `file` (`entriesPlaying()`). `file` itself,
- * however its name is spelled, is never one, told by its disk and inode;
- * nor is anything where its folder is not on disk, as in a ProPresenter 22
- * workspace, whose songs are rows.
+ * The song of `files` an entry plays, by the longest tail of its path that
+ * is a song's (`playlistUses()`), or undefined: spelled exactly as written
+ * first, then however it is cased or composed, but only where that names
+ * one song, so two paths a disk keeps apart, by case or by composition,
+ * never take each other's entries. A missing entry plays none.
  */
-export async function songsAlike(show: string, file: string): Promise<string[]> {
-  const folder = path.dirname(file);
-  const name = path.basename(file);
-  let names: string[];
-  try {
-    names = await fs.readdir(folder);
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT" || (e as NodeJS.ErrnoException).code === "ENOTDIR") return [];
-    throw e;
-  }
-  const own = await fs.stat(file).catch(() => undefined);
-  const out: string[] = [];
-  for (const other of names) {
-    if (other === name || pathKey(other) !== pathKey(name)) continue;
-    const found = await fs.stat(path.join(folder, other)).catch(() => undefined);
-    if (found && (!own || found.dev !== own.dev || found.ino !== own.ino)) out.push(path.relative(show, path.join(folder, other)).split(path.sep).join("/"));
-  }
-  return out;
+function entryMatch(files: readonly string[]): (entry: PlaylistEntry) => EntryMatch | undefined {
+  // Spelled as written, but for the separator: NFC and NFD can be two files where a disk keeps them apart.
+  const exactKey = (p: string) => p.replaceAll("\\", "/");
+  const exact = new Map(files.map((file) => [exactKey(file), file]));
+  const loose = new Map<string, string | null>();
+  for (const file of files) loose.set(pathKey(file), loose.has(pathKey(file)) ? null : file);
+  return (entry) => {
+    if (entry.kind !== "presentation" || !entry.file || entry.missing) return undefined;
+    const segments = entry.file.replaceAll("\\", "/").split("/").filter(Boolean);
+    for (let i = 0; i < segments.length; i++) {
+      const tail = segments.slice(i).join("/");
+      const named = exact.get(tail);
+      if (named) return { file: named, tail, exact: true };
+      const alike = loose.get(pathKey(tail));
+      if (alike) return { file: alike, tail, exact: false };
+    }
+    return undefined;
+  };
+}
+
+/** The song of `files` an entry plays, as `entryMatch()` finds it. */
+export function entryMatcher(files: readonly string[]): (entry: PlaylistEntry) => string | undefined {
+  const match = entryMatch(files);
+  return (entry) => match(entry)?.file;
 }
 
 /** An entry playing a song: its playlist, by uuid and path, its place there as read, from 0, its own uuid and its name. */
@@ -305,23 +294,68 @@ export interface EntryPlaying {
 
 /**
  * Every entry of a decoded playlists document playing the song at
- * `relative`, its path from ProPresenter's folder, matched as
- * `playlistUses()` matches one among `relative` and `alike`, the songs
- * beside it a disk ignoring case reads as it (`songsAlike()`), so an entry
- * naming one of those is never taken for it; `playlists` is the document
- * read (`readPresentationPlaylists()`), in `playlistNodes()`' order.
+ * `relative`, its path from ProPresenter's folder, matched alone as
+ * `playlistUses()` matches one, with the tail of its path that names it
+ * where that tail is spelled otherwise (`loose`); `playlists` is the
+ * document read (`readPresentationPlaylists()`), in `playlistNodes()`'
+ * order. In a folder of `.pro` files, `entriesPlayingOnDisk()`, which holds
+ * a loose match to the disk.
  */
-export function entriesPlaying(decoded: RawDoc, playlists: readonly Playlist[], relative: string, alike: readonly string[] = []): EntryPlaying[] {
-  const songOf = entryMatcher([relative, ...alike]);
-  const out: EntryPlaying[] = [];
+export function entriesPlaying(decoded: RawDoc, playlists: readonly Playlist[], relative: string): (EntryPlaying & { loose?: string })[] {
+  const match = entryMatch([relative]);
+  const out: (EntryPlaying & { loose?: string })[] = [];
   playlistNodes(decoded).forEach(({ node }, i) => {
     const playlist = playlists[i];
     rawItems(node).forEach((item: any, at: number) => {
       const entry = playlist?.items[at];
-      if (!entry || songOf(entry) !== relative) return;
-      out.push({ playlist: String(node.uuid?.string ?? ""), path: playlist.path, at, entry: String(item.uuid?.string ?? ""), name: String(item.name ?? "") });
+      const found = entry && match(entry);
+      if (!found) return;
+      out.push({
+        playlist: String(node.uuid?.string ?? ""),
+        path: playlist.path,
+        at,
+        entry: String(item.uuid?.string ?? ""),
+        name: String(item.name ?? ""),
+        ...(!found.exact && { loose: found.tail }),
+      });
     });
   });
+  return out;
+}
+
+/** A file's disk and inode, or undefined where nothing is at its path. Throws where whether anything is cannot be told. */
+async function identity(file: string): Promise<{ dev: number; ino: number } | undefined> {
+  try {
+    const { dev, ino } = await fs.stat(file);
+    return { dev, ino };
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return undefined;
+    throw e;
+  }
+}
+
+/**
+ * The entries of a decoded playlists document playing the song `file`, from
+ * ProPresenter's folder `show`, as `entriesPlaying()` finds them, but an
+ * entry whose path names the song only however it is cased or composed
+ * plays it only where that spelling, resolved in `show`, is the song's own
+ * file or nothing: on a disk keeping such names apart it can be another
+ * song, beside it or in a folder of another case (`Libraries/default`),
+ * whose entry must never follow this one. With no song on disk to tell
+ * another by, as a ProPresenter 22 workspace's rows, every match is kept.
+ */
+export async function entriesPlayingOnDisk(decoded: RawDoc, playlists: readonly Playlist[], show: string, file: string): Promise<EntryPlaying[]> {
+  const found = entriesPlaying(decoded, playlists, path.relative(show, file).split(path.sep).join("/"));
+  const own = found.some(({ loose }) => loose !== undefined) ? await identity(file) : undefined;
+  const out: EntryPlaying[] = [];
+  for (const { loose, ...entry } of found) {
+    if (loose !== undefined && own) {
+      const named = await identity(path.join(show, ...loose.split("/")));
+      if (named && (named.dev !== own.dev || named.ino !== own.ino)) continue;
+    }
+    out.push(entry);
+  }
   return out;
 }
 

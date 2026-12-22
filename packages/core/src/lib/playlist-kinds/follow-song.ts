@@ -20,7 +20,11 @@ import { playingArrangement, playlistOnly } from "./shared";
  * and on a Mac in the Unicode form it uses (on Windows, as the file is
  * named): its name, arrangement and every other field stay, as
  * ProPresenter 22 leaves an entry's name when it renames a song itself.
- * Written as every entry replaced is (`replace-entry.ts`).
+ * In a `.pro` file it is written as every entry replaced is
+ * (`replace-entry.ts`), there and in a ProPresenter 22 workspace: in the
+ * latter only the leaves of its URL the follow changes are set
+ * (`changedLeaves()`), so every field of that URL the conversion does not
+ * read stays as it is, and the read-back holds the rest to the node as read.
  */
 
 type FollowRequest = Extract<PlaylistRequest, { kind: "followSong" }>;

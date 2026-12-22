@@ -285,6 +285,26 @@ export function needNewPlan(review: Review): number[] {
 }
 
 /**
+ * The changes a run wrote into a presentation, or the playlists, that did
+ * not read back as written (`readBackFailed`, as a ProPresenter 22 row
+ * committed but read wrong from a fresh connection), and every entry
+ * following a rename among them: each is said beside its row as written
+ * but not as promised, never as plainly written, and stays closed, its
+ * backup the way back.
+ */
+export function unreadIn(review: Pick<Review, "runs" | "plan">): number[] {
+  const failed = new Set(review.runs.flatMap((run) => run.files.filter((file) => file.written && file.reason === "readBackFailed").map((file) => file.path)));
+  if (failed.size === 0) return [];
+  const written = writtenIn(review);
+  const own = everyChange(review.plan).filter(({ n, path: p }) => written.has(n) && failed.has(p)).map(({ n }) => n);
+  const ownSet = new Set(own);
+  const playlistsFailed = review.plan.playlists !== undefined && failed.has(review.plan.playlists.path);
+  const { written: followed } = followsOutcome(review);
+  const followsOf = new Map(review.plan.playlists?.changes.map(({ n, follows }) => [n, follows]) ?? []);
+  return [...own, ...followed.filter((n) => playlistsFailed || ownSet.has(followsOf.get(n)!))];
+}
+
+/**
  * The entries following a song renamed or moved, which have no tick box and
  * no number in a run's `written`, as the page shows each: `written` where a
  * run wrote its rename and the playlists both, `needNewPlan` where its

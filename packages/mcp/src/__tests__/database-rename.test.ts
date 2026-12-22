@@ -7,7 +7,7 @@ import { ElicitRequestSchema, type ElicitRequest, type ElicitResult } from "@mod
 import { playlistDocumentFromDatabase } from "@presenter-garage/core/lib/database";
 import { workspacePlaylists } from "@presenter-garage/core/lib/__tests__/database-fixtures";
 import { sqlite, storeOf } from "@presenter-garage/node/__tests__/database-db";
-import { createWritableWorkspace, libraryPaths, presentationRoot, putLibraryData, putPlaylistLibrary, putPresentation } from "@presenter-garage/node/__tests__/database-writable";
+import { createWritableWorkspace, libraryPaths, presentationRoot, putLibraryData, putPlaylistLibrary, putPresentation, replacePresentation } from "@presenter-garage/node/__tests__/database-writable";
 import { writePlaylists } from "@presenter-garage/node/__tests__/songs";
 import { connect } from "./connect";
 
@@ -37,6 +37,24 @@ function putPlaylists(playlists: Record<string, string[]>) {
   const show = fs.mkdtempSync(path.join(dir, "show-"));
   writePlaylists(show, Object.fromEntries(Object.entries(playlists).map(([name, songs]) => [name, songs.map((song) => ({ path: song }))])));
   putPlaylistLibrary(root, workspacePlaylists(new Uint8Array(fs.readFileSync(path.join(show, "Playlists", "Library")))));
+}
+
+/** Every song entry's URL in the playlist library as stored, in the form its nodes hold it. */
+function storedUrls(): any[] {
+  const db = new sqlite!.DatabaseSync(storeOf(root), { readOnly: true });
+  const row = db.prepare("SELECT snapshot FROM workspace_streams WHERE kind = 'PlaylistLibrary'").get() as { snapshot: Uint8Array };
+  db.close();
+  const doc = new LoroDoc();
+  doc.import(row.snapshot);
+  const urls: any[] = [];
+  const walk = (v: any): void => {
+    if (v === null || typeof v !== "object") return;
+    if (v.document_path && typeof v.document_path === "object") urls.push(v.document_path);
+    Object.values(v).forEach(walk);
+  };
+  walk(doc.toJSON());
+  doc.free();
+  return urls;
 }
 
 /** Every row of the store by its kind and path, with its key and hash, as the store holds them now. */
@@ -126,6 +144,42 @@ describe.skipIf(!sqlite)("renaming a presentation of a ProPresenter 22 workspace
     // Each row it changed backed up first: the library list among them, as a snapshot and its JSON.
     const saved = fs.readdirSync(result.backupFolder, { recursive: true }).map(String);
     expect(saved.filter((f) => f.endsWith("LibraryData.loro") || f.endsWith("LibraryData.json") || f.endsWith("Song.pro.loro"))).toHaveLength(3);
+  });
+
+  it("sets only the path of a followed entry's URL, keeping every field of it the conversion does not read", async () => {
+    const show = fs.mkdtempSync(path.join(dir, "show-"));
+    writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Song.pro" }] });
+    const json = workspacePlaylists(new Uint8Array(fs.readFileSync(path.join(show, "Playlists", "Library"))));
+    // Two fields no schema of ours declares, as a later ProPresenter could keep: a true and a number not zero.
+    const mark = (v: any): void => {
+      if (v === null || typeof v !== "object") return;
+      if (v.document_path && typeof v.document_path === "object") Object.assign(v.document_path, { bookmarked: true, generation: 7 });
+      Object.values(v).forEach(mark);
+    };
+    mark(json);
+    putPlaylistLibrary(root, json);
+    const call = await server();
+    const { planId } = (await call("plan_edits", rename("Song", "Grace"))).json();
+    const result = (await call("apply_edits", { planId })).json();
+    expect(result.files.map((f: { written: boolean }) => f.written)).toEqual([true, true]);
+    expect(storedUrls()).toEqual([expect.objectContaining({ bookmarked: true, generation: 7, RelativeFilePath: expect.objectContaining({ local: expect.objectContaining({ path: "Libraries/Default/Grace.pro" }) }) })]);
+  });
+
+  it("marks no copy of a song whose kept copy changed since its set was shown, as in a folder", async () => {
+    const call = await server();
+    const planned = (await call("plan_edits", { markDuplicates: { keep: ["Libraries/Default/Song.pro"], prefix: "zz " } })).json();
+    // Every song of this workspace holds the same words: each other one is a copy of the one kept.
+    expect(planned.files.map((f: { path: string }) => f.path)).toEqual(["Libraries/Chants/Hymn.pro", "Libraries/Default/Other.pro"]);
+    // ProPresenter saves the kept copy after the comparison: the set the person was shown is not the set there now.
+    replacePresentation(root, "Default/Song", presentationRoot(() => []));
+    const before = rows();
+    const result = (await call("apply_edits", { planId: planned.planId })).json();
+    expect(result.files).toEqual([
+      expect.objectContaining({ path: "Libraries/Chants/Hymn.pro", written: false, reason: "keptChanged" }),
+      expect.objectContaining({ path: "Libraries/Default/Other.pro", written: false, reason: "keptChanged" }),
+    ]);
+    expect(rows()).toEqual(before);
+    expect(libraryPaths(root)).toEqual([["Libraries/Default/Song.pro", "Libraries/Default/Other.pro"], ["Libraries/Chants/Hymn.pro"]]);
   });
 
   it("renames one no playlist plays, its library item with it", async () => {

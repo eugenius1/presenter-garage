@@ -342,8 +342,7 @@ async function applyPlanNow(
       const follows = playlistChanges!.follows.filter((_, i) => keep[i]);
       if (changes.length === 0) {
         delete playlistFile!.structural;
-        playlistFile!.reason = "needsChange";
-        playlistFile!.detail = "every song its entries were to follow was left as it was";
+        playlistFile!.reason = "noneFollowed";
       } else {
         playlistFile!.structural = changes.length;
         const held = (await Promise.all(playlistLocks.map((lock) => samePath(lock.path, playlists!.path)))).some(Boolean);
@@ -372,7 +371,7 @@ async function applyPlanNow(
         if (to === undefined) continue;
         if (file.written) file.renamedTo = to;
         else if (file.reason === "rolledBack" && library?.reason && library.reason !== "rolledBack") {
-          file.detail = `the library list could not be changed with it (${[library.reason, library.detail].filter(Boolean).join(": ")})`;
+          Object.assign(file, { reason: "libraryUnwritten", detail: library.detail });
         }
       }
     };

@@ -140,7 +140,13 @@ describe("playlist changes on the review page", () => {
     expect([box(2).checked, box(2).disabled]).toEqual([false, true]);
     unticked.unmount();
     // Its rename written without it: said by its own outcome, never as written with the rename.
-    served({ ...followed(true), written: [1], needNewPlan: [2] });
+    const unplanned = served({ ...followed(true), written: [1], needNewPlan: [2] });
     expect(screen.getByText(/its presentation was written since: plan it again to make it · written with change 1/)).toBeInTheDocument();
+    unplanned.unmount();
+    // Its rename committed but not read back as written: said so beside it, closed, never as plainly written.
+    served({ ...followed(true), written: [1, 2], unread: [1, 2] });
+    expect(screen.getAllByText(/written, but it did not read back as written: see the run below, and restore from the backup/)).toHaveLength(2);
+    expect(screen.queryByText(/\. Other · written(?!,)/)).not.toBeInTheDocument();
+    expect(box(2).disabled).toBe(true);
   });
 });

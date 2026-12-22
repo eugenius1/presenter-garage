@@ -64,6 +64,8 @@ export interface ReviewData {
   written: number[];
   /** Changes in a presentation an apply wrote, which only a new plan can make. */
   needNewPlan: number[];
+  /** Changes written, among `written`, whose presentation or playlists did not read back as written: said so beside each, never as plainly written. */
+  unread?: number[];
   /**
    * Every apply, `pending` for one whose outcome is not saved: `running`
    * while it is under way, `unsaved` once it is not, when nothing more can

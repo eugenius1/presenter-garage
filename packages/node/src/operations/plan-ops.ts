@@ -341,7 +341,7 @@ export const planEdits = defineOperation({
     // Playlists alone plan no presentation: `planFiles()` refuses an empty plan.
     const planned = edits.length + requested.length > 0 ? await planFiles([open.root], edits, requested, limit, radius, followIn) : [];
     // Only the songs an entry plays: one no entry plays changes nothing in the playlists, which are then neither planned nor gated.
-    const follows = followRead ? await followsPlayed(followRead, open.root, pathsChanged(planned)) : [];
+    const follows = followRead ? await followsPlayed(followRead, pathsChanged(planned)) : [];
     const playlists =
       askedCount(asks) > 0 || follows.length > 0 ? await planPlaylists([open.root], open.root, asks ?? {}, nextNumber(planned), follows) : undefined;
     const total = planned.reduce((sum, f) => sum + f.edits.length, 0) + (playlists?.changes.length ?? 0);

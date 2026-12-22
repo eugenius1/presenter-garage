@@ -16,7 +16,7 @@ import { stillSeen } from "@presenter-garage/core/lib/playlist-plan";
 import { AttributeRangeError } from "@presenter-garage/core/lib/ranges";
 import { encodeVersionVector, onlyPeerAdded, planDatabaseEdit, type DatabaseEdit } from "@presenter-garage/core/lib/database-edit";
 import { checkEdited, COMMIT, editDocument } from "./loro-edit";
-import { checkLibrary, checkPathChange, libraryValues, PathRefused, pathReadsBack, writePath, type LibraryItemChange, type PathChange } from "./database-path";
+import { checkLibrary, checkPathChange, corePathOf, libraryValues, PathRefused, pathReadsBack, writePath, type LibraryItemChange, type PathChange } from "./database-path";
 import type { ValueEdit } from "@presenter-garage/core/lib/database-structure";
 import { checkPlaylistWrite, editPlaylists, mediaBinEntries, mediaWanted, rehearsePlaylists, type MediaBin, type PlaylistEdited } from "./playlist-loro";
 import { hashed, restoredSince, showFolderOf, songChange, type SongDocument } from "./playlist-write";
@@ -177,7 +177,9 @@ export type DatabaseRefusal =
   | "readBackFailed"
   | "nameTaken"
   | "inPlaylist"
-  | "playlistsUnread";
+  | "playlistsUnread"
+  | "playlistsAway"
+  | "keptChanged";
 
 export interface DatabaseOutcome extends Omit<WriteOutcome, "reason"> {
   reason?: DatabaseRefusal;
@@ -452,6 +454,7 @@ function prepare(db: Sqlite, workspace: string, index: number, replacement: Data
   if (replacement.pathChange) {
     // Never in a Cloud workspace, whose other computers' way of learning a new path has not been seen (planned so, and still so).
     if (cloud) throw new FixError("renameInCloud");
+    keptStillIn(db, workspace, replacement.edits);
     checkPathChange(db, documentId, row.core_path, replacement.pathChange, playlistsNow(db));
     return { index, replacement, documentId, row, root, version };
   }
@@ -481,6 +484,25 @@ function prepare(db: Sqlite, workspace: string, index: number, replacement: Data
 }
 
 /**
+ * For a duplicate marked: the copy kept, read on the locked connection,
+ * still at the path it was compared at, with the snapshot it was compared
+ * from, as `keptStill()` asks of a folder's; otherwise `keptChanged`, so a
+ * set is never left with no unmarked copy.
+ */
+function keptStillIn(db: Sqlite, workspace: string, edits: readonly Edit[]): void {
+  const idAt = documentIdAt(db, workspace);
+  for (const edit of edits) {
+    if (edit.kind !== "renamePresentation" || !edit.keep) continue;
+    const id = idAt(edit.keep.path);
+    const kept = id && (db.prepare(SELECT_ROW).get(id) as Row | undefined);
+    if (!kept || !kept.snapshot || kept.kind !== "Presentation" || Number(kept.availability) !== 0 || hex(kept.sha256) !== edit.keep.sha256) {
+      // The path alone, as a path: the reason's sentence is each surface's own.
+      throw new WriteFailed("keptChanged", corePathOf(workspace, edit.keep.path));
+    }
+  }
+}
+
+/**
  * The workspace's playlist libraries as the lock holds them, decoded, for a
  * rename's check that only the entries following it play it. One that does
  * not pass the gate cannot be read, so whether it plays the song cannot be
@@ -489,7 +511,7 @@ function prepare(db: Sqlite, workspace: string, index: number, replacement: Data
 function playlistsNow(db: Sqlite) {
   const rows = db.prepare("SELECT * FROM workspace_streams WHERE kind = 'PlaylistLibrary' AND scope = 0").all() as Row[];
   return rows.flatMap((row) => {
-    if (!row.snapshot || Number(row.availability) !== 0) throw new WriteFailed("playlistsUnread", "a playlist library is not on this computer");
+    if (!row.snapshot || Number(row.availability) !== 0) throw new WriteFailed("playlistsAway");
     try {
       return [playlistDocumentFromDatabase(gate(row).root).message];
     } catch (e) {

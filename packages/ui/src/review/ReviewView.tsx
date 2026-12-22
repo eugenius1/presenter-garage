@@ -300,6 +300,7 @@ function FileView({
       change={byN.get(n)!}
       choice={choices[n] ?? { ticked: false }}
       written={data.written.includes(n)}
+      unread={data.unread?.includes(n)}
       needNewPlan={data.needNewPlan.includes(n)}
       readOnly={readOnly}
       disabled={disabled}
