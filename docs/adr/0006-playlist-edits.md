@@ -140,7 +140,12 @@ locked, and so only while it is closed, as for presentations.
   `clears` (`ValueEdit.clears`), the one null a value may set over a
   string, and read back as null with its key kept (`checkValues()`). A
   name Presenter Garage wrote beside it is set to `""`, as ProPresenter
-  keeps it. The uuid the plan read is compared in any case. The entry's
+  keeps it. The uuid the plan read is compared in any case. An arrangement
+  given, by `setArrangement`, by `pointEntry` or with an entry added, is
+  written as ProPresenter 22 writes one: its uuid alone, in upper case,
+  `arrangement_name` left `""` (`arrangedAs()`), a name Presenter Garage
+  wrote before set to `""` with it; a ProPresenter 7 library still gets
+  both, as ProPresenter 7 writes them. The entry's
   arrangement is named from its song by that uuid wherever the entry
   holds no name, as `read_playlists` and every plan say it (#188).
 - **A ProPresenter 22 media entry from the media bin's own node.** The

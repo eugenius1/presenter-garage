@@ -313,7 +313,7 @@ export async function planPlaylists(roots: readonly string[], root: string, asks
 
   let changes;
   try {
-    changes = planPlaylistChanges(doc, requests, { location, missing: missingIn(doc, read.playlists) });
+    changes = planPlaylistChanges(doc, requests, { location, missing: missingIn(doc, read.playlists), ...(stored && { workspace: true as const }) });
   } catch (e) {
     if (e instanceof PlaylistError) throw new UserError(`${said(e.request)}: ${words.refusal(e.reason)}. Nothing was planned.`);
     throw e;

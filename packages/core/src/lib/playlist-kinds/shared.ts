@@ -122,14 +122,32 @@ export function arrangementOf(song: SongRef, name: string, request: PlaylistRequ
  * none, the song's own. Refused where ProPresenter's folder is not known:
  * the entry's absolute path would be a guess.
  */
-export function songEntry(song: SongRef, arrangement: string | undefined, location: ShowLocation | undefined, request: PlaylistRequest): { item: any; arrangement?: string } {
+export function songEntry(
+  song: SongRef,
+  arrangement: string | undefined,
+  location: ShowLocation | undefined,
+  request: PlaylistRequest,
+  workspace?: boolean
+): { item: any; arrangement?: string } {
   if (!location) throw new PlaylistError("noLocation", request);
   const item: any = presentationEntry({ path: song.path, location });
   if (arrangement === undefined) return { item };
   const chosen = arrangementOf(song, arrangement, request);
-  item.presentation.arrangement = { string: chosen.uuid };
-  item.presentation.arrangement_name = chosen.name;
+  arrangedAs(item.presentation, chosen, workspace);
   return { item, arrangement: chosen.name };
+}
+
+/**
+ * An entry's song given an arrangement as its playlists keep one: in a
+ * ProPresenter 7 library its uuid and its name, as ProPresenter 7 writes
+ * them; in a ProPresenter 22 workspace its uuid alone, its name "", as
+ * ProPresenter 22.0.1 writes it (the uuid written in upper case by
+ * `replaced.toLoro()` and `entryMeta()`), so a name Presenter Garage wrote
+ * before is taken off with it.
+ */
+export function arrangedAs(presentation: any, chosen: { uuid: string; name: string }, workspace?: boolean): void {
+  presentation.arrangement = { string: chosen.uuid };
+  presentation.arrangement_name = workspace ? "" : chosen.name;
 }
 
 /** Where a new or moved node goes in the document's tree: before the node of an entry, or at its playlist's end. */

@@ -254,6 +254,9 @@ const Item = messageType("rv.data.PlaylistItem");
 /** An entry's node as it should hold `item`, its uuid left as the node's own for the copy to rename. */
 export function entryMeta(item: RawDoc, meta: Json): Json {
   const { uuid: _uuid, name, ...rest } = workspaceForm(Item, item);
+  // An arrangement's uuid in upper case, as ProPresenter 22 writes it (`arrangedAs()`).
+  const song = rest.ItemType?.presentation;
+  if (typeof song?.arrangement === "string") song.arrangement = song.arrangement.toUpperCase();
   return { ...meta, uuid: meta?.uuid, name: name ?? "", Kind: { __tag: "item", item: rest } };
 }
 

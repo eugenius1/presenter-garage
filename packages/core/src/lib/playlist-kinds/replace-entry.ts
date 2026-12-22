@@ -8,7 +8,7 @@ import { isObject } from "../database";
 import { messageType } from "../decode";
 import type { PlaylistKind, PlaylistResolveContext } from "../playlist-kinds";
 import type { PlaylistLoroContext } from "../playlist-database";
-import { arrangementOf, playingArrangement, insertInModel, loroNode, modelNode, plannedEntry, playlistOnly, rawNode, songEntry, takeFromModel } from "./shared";
+import { arrangedAs, arrangementOf, playingArrangement, insertInModel, loroNode, modelNode, plannedEntry, playlistOnly, rawNode, songEntry, takeFromModel } from "./shared";
 
 /**
  * An entry made again with one thing changed, keeping its uuid and its
@@ -163,6 +163,8 @@ export const replaced = {
       // An arrangement's name taken off is "", as ProPresenter keeps it for an entry with none: never null over a string.
       if (to === undefined && key === NAMED && typeof held === "string") holder[key] = "";
       else if (to === undefined) delete holder[key];
+      // An arrangement given is its uuid in upper case, as ProPresenter 22 writes it; the conversion writes every uuid in lower.
+      else if (key === CLEARED && p.length === SONG_AT.length + 1 && typeof to === "string") holder[key] = to.toUpperCase();
       else holder[key] = structuredClone(to);
     }
     const sets = typed && setsToHold(typed, want);
@@ -187,8 +189,7 @@ export const setArrangement: PlaylistKind<EntryReplace, SetRequest> = {
     } else {
       const chosen = arrangementOf(request.song, request.arrangement, request);
       if (was && was.toUpperCase() === chosen.uuid.toUpperCase()) throw new PlaylistError("unchanged", request);
-      after.presentation.arrangement = { string: chosen.uuid };
-      after.presentation.arrangement_name = chosen.name;
+      arrangedAs(after.presentation, chosen, ctx.workspace);
       arrangement = chosen.name;
     }
     const before = plannedEntry(item, "presentation", request.song, playingArrangement(item, request.song));
@@ -201,7 +202,7 @@ export const pointEntry: PlaylistKind<EntryReplace, PointRequest> = {
   resolve(request, ctx) {
     const { playlist, item } = found(request, ctx);
     if (!ctx.missing.has(item.uuid.string.toUpperCase())) throw new PlaylistError("notMissing", request);
-    const made = songEntry(request.song, request.arrangement, ctx.location, request);
+    const made = songEntry(request.song, request.arrangement, ctx.location, request, ctx.workspace);
     // The entry as it is -- its tags, whether it is hidden, where it shows -- with only its name, its song and its arrangement changed.
     const after = structuredClone(item);
     after.name = made.item.name;
