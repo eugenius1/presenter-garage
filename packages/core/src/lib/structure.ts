@@ -395,6 +395,8 @@ export interface PresentationRename {
   set?: MarkedSet;
   /** The team's rules with an exception naming the presentation by the name it has now: said, never written. */
   exceptions?: string[];
+  /** Set in a ProPresenter 22 workspace, which keeps no file: its name is its path there, and is said so. */
+  database?: true;
   /**
    * Where the rename marks a duplicate, the copy kept, as the set was shown:
    * its path and its bytes' SHA-256. The planner's note, never written or

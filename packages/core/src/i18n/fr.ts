@@ -841,6 +841,8 @@ export const fr: Dictionary = {
     arrangementsKeep: "Les arrangements désignent les groupes par leur uuid, qui ne change pas : chacun garde donc le groupe où il était.",
     presentationRenamed: "Présentation renommée : {before} → {after}, son fichier dans la même bibliothèque.",
     innerNameKept: "Seul son fichier est renommé : le nom qu’elle porte peut-être à l’intérieur reste tel quel, comme ProPresenter le laisse.",
+    presentationRenamedInWorkspace: "Présentation renommée : {before} → {after}, dans la même bibliothèque.",
+    nothingInsideChanges: "Seul son nom dans l’espace de travail change : rien de ce qu’elle contient ne change, comme ProPresenter le laisse.",
     presentationMoved: "Présentation déplacée : de la bibliothèque {before} vers la bibliothèque {after}.",
     movedAsItIs: "Seul son fichier change de place, sous le même nom ; rien de ce qu’elle contient ne change.",
     exceptionsLeft:
