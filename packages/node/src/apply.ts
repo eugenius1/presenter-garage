@@ -6,7 +6,8 @@ import { FixError, fixFiles } from "@presenter-garage/core/lib/fixes";
 import { UserError, readFoundFile } from "./workspace";
 import { tickedEdits, type Plan } from "./plans";
 import { databaseAt } from "./database";
-import { stageDatabaseEdits, type StagedDatabaseWrite } from "./database-write";
+import { stageDatabaseEdits, type DatabaseOutcome, type StagedDatabaseWrite } from "./database-write";
+import { corePathOf } from "./database-path";
 import { checkLockFolder, lockFile } from "./file-lock";
 import { backUpReplacements, backupFailed, errorDetail, openBackupDir, replaceBackedUp, sha256, type Replacement } from "./write";
 import { pathAfter } from "./path-change";
@@ -171,7 +172,8 @@ async function applyPlanNow(
   const openBackups = async () => (opened ??= await openBackupDir(backupDir, roots));
 
   const inDatabases: AppliedFile[] = [];
-  const staged: { write: StagedDatabaseWrite; files: AppliedFile[] }[] = [];
+  /** Each database's run, with its presentations renamed, by path, and the library list it changes with them. */
+  const staged: { write: StagedDatabaseWrite; files: AppliedFile[]; renamed: Map<string, string>; library: string }[] = [];
   // The playlist changes left ticked, written with the database they are in or beside the `.pro` files.
   const playlists = plan.playlists;
   // A change into a playlist whose creation was left unticked is left out alone; the others are written.
@@ -209,6 +211,22 @@ async function applyPlanNow(
       const database = await databaseAt(root);
       if (!database) throw new UserError(`${root} is no longer a ProPresenter 22 workspace, so nothing in it was written.`);
       stopIfCancelled(signal);
+      // Each presentation renamed, by its path: the path it would have, and the number of its change, which its entries follow.
+      const renamed = new Map<string, string>();
+      const renameOf = new Map<string, number>();
+      group.forEach((file, i) => {
+        const to = pathAfter(file.path, chosen[i]);
+        const n = file.edits.find(({ edit }) => edit.kind === "renamePresentation")?.n;
+        if (to === undefined || n === undefined) return;
+        renamed.set(file.path, to);
+        renameOf.set(file.path, n);
+      });
+      const follow = withPlaylists && renamed.size > 0 ? followedBy(playlists!, playlistChanges!, renameOf) : undefined;
+      // A rename, the library list's item and the playlist entries following it: written together or not at all (`bound`).
+      const bound = renamed.size > 0 ? { bound: true as const } : {};
+      const cloud = group.some((file) => file.database!.cloud === true);
+      // The library list has no path of its own: its outcome and backup go by this name, beside the workspace's folders.
+      const library = path.join(root, "LibraryData");
       const write = await stageDatabaseEdits(
         database,
         roots,
@@ -220,7 +238,24 @@ async function applyPlanNow(
             sha256: file.sha256,
             cloud: file.database!.cloud === true,
             edits: chosen[i],
+            ...(renamed.has(file.path) && {
+              pathChange: { from: corePathOf(root, file.path), to: corePathOf(root, renamed.get(file.path)!), follows: [...(follow?.entries.get(file.path) ?? [])] },
+              bound: true as const,
+            }),
           })),
+          ...(renamed.size > 0
+            ? [
+                {
+                  path: library,
+                  documentId: new Uint8Array(0),
+                  sha256: "",
+                  cloud,
+                  edits: [],
+                  library: [...renamed].map(([from, to]) => ({ from: corePathOf(root, from), to: corePathOf(root, to) })),
+                  bound: true as const,
+                },
+              ]
+            : []),
           ...(withPlaylists
             ? [
                 {
@@ -235,12 +270,13 @@ async function applyPlanNow(
                     songs: await songDocuments(playlistChanges!.changes),
                     ...(playlists!.database!.media && { media: playlists!.database!.media }),
                   },
+                  ...(playlistChanges!.follows.some((n) => n !== undefined) && bound),
                 },
               ]
             : []),
         ]
       );
-      staged.push({ write, files });
+      staged.push({ write, files, renamed, library });
     }
 
     const onDisk = plan.files.filter((file) => !file.database);
@@ -323,6 +359,23 @@ async function applyPlanNow(
       const byPath = new Map(outcomes.map((outcome) => [outcome.path, outcome]));
       for (const file of files) Object.assign(file, byPath.get(file.path));
     };
+    /**
+     * A database's outcomes, as `record()`, with each presentation renamed
+     * given its new path once written, and, where the library list was
+     * refused, why beside each rename it took with it.
+     */
+    const recordDatabase = (files: AppliedFile[], outcomes: readonly DatabaseOutcome[], renamed: ReadonlyMap<string, string>, libraryAt: string) => {
+      record(files, outcomes);
+      const library = outcomes.find((outcome) => outcome.path === libraryAt);
+      for (const file of files) {
+        const to = renamed.get(file.path);
+        if (to === undefined) continue;
+        if (file.written) file.renamedTo = to;
+        else if (file.reason === "rolledBack" && library?.reason && library.reason !== "rolledBack") {
+          file.detail = `the library list could not be changed with it (${[library.reason, library.detail].filter(Boolean).join(": ")})`;
+        }
+      }
+    };
     const waiting = new Set(replacements.map((r) => r.path));
     const onDiskWaiting = onDiskFiles.filter((file) => waiting.has(file.path));
 
@@ -333,15 +386,15 @@ async function applyPlanNow(
       if (dropped && playlistFile && !playlistFile.reason) playlistFile.detail = dropped;
       return [...new Set([...inDatabases, ...onDiskFiles, ...playlistFiles])];
     };
-    for (const { write, files } of staged) record(files, write.outcomes);
+    for (const { write, files, renamed, library } of staged) recordDatabase(files, write.outcomes, renamed, library);
 
     // Why a backup could not be made, wherever one could not.
     const failed = [...staged.map(({ write }) => write.backupFailed), backedUp?.detail].find((detail) => detail !== undefined);
     if (failed !== undefined) {
       const elsewhere = `another file's backup could not be made (${failed}), so nothing at all was written`;
-      for (const { write, files } of staged) {
+      for (const { write, files, renamed, library } of staged) {
         write.abandon("backupFailed", elsewhere);
-        record(files, write.outcomes);
+        recordDatabase(files, write.outcomes, renamed, library);
       }
       if (backedUp) record(onDiskWaiting, backupFailed(replacements, backedUp.backups ? elsewhere : backedUp.detail));
       return { backupFolder, files: everyFile() };
@@ -366,10 +419,10 @@ async function applyPlanNow(
       if (!inDatabases.some((file) => file.written)) throw e;
       for (const file of files) Object.assign(file, { written: false, reason: "writeFailed", detail: (e as Error).message });
     };
-    for (const { write, files } of staged) {
+    for (const { write, files, renamed, library } of staged) {
       try {
         await write.commit();
-        record(files, write.outcomes);
+        recordDatabase(files, write.outcomes, renamed, library);
       } catch (e) {
         refuseOrRecord(e, files.filter((file) => !file.reason));
       }

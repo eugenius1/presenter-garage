@@ -4,7 +4,7 @@ import { applyFixes, FixError, planLineEdits } from "../fixes";
 import { decodePresentation, readPresentation } from "../presentation";
 import { readStructure, StructureError, type PresentationRename, type StructureRequest } from "../structure";
 import { planStructure } from "../structure-plan";
-import { isFileName } from "../edit-kinds/rename-presentation";
+import { databaseName, isFileName } from "../edit-kinds/rename-presentation";
 import { wordsFor } from "../change-words";
 import { syntheticBridgeSong, syntheticTextPresentation } from "./synthetic";
 import { kindOf } from "../edit";
@@ -170,8 +170,15 @@ describe("renaming a presentation", () => {
     expect(fixRefusal(() => applyFixes(named, [...line, ...rename("x")]))).toBe("renameAlone");
   });
 
-  it("is never written into a ProPresenter 22 document", () => {
+  it("is never written into a ProPresenter 22 document: its name there is its row's path", () => {
     expect(kindOf(rename("x")[0]).slides(rename("x")[0])).toEqual([]);
-    expect(() => kindOf(rename("x")[0]).toLoro(rename("x")[0], {} as never)).toThrow(FixError);
+    expect(kindOf(rename("x")[0]).toLoro(rename("x")[0], {} as never)).toEqual({ values: [], ops: [] });
+  });
+
+  it("keeps the form an old name in a ProPresenter 22 workspace shows, and refuses one that cannot be told", () => {
+    expect(databaseName("Éloge".normalize("NFD"), "Été")).toBe("Été".normalize("NFD"));
+    expect(databaseName("Éloge".normalize("NFC"), "Été".normalize("NFD"))).toBe("Été".normalize("NFC"));
+    expect(databaseName("Song", "Grace")).toBe("Grace");
+    expect(databaseName("Song", "Été")).toBeUndefined();
   });
 });

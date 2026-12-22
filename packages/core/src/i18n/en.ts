@@ -493,7 +493,8 @@ export const en = {
         restyleAlone:
           "a slide given a style's look is restyled on its own, with no other change to the same presentation, so nothing was written",
         renameAlone: "a presentation is renamed on its own, with no other change to it, so nothing was written",
-        renameInDatabase: "a presentation of a ProPresenter 22 workspace cannot be renamed here yet; rename it in ProPresenter",
+        renameInCloud:
+          "a presentation of a ProPresenter 22 Cloud workspace cannot be renamed here yet, since how its other computers learn of a new name has not been seen; rename it in ProPresenter",
         moveAlone: "a presentation is moved on its own, with no other change to it, so nothing was written",
         moveInDatabase: "a presentation of a ProPresenter 22 workspace cannot be moved to another library here yet; move it in ProPresenter",
         nameTaken: "a presentation of that name is already in the library it would be in, so it was left as it was",
@@ -569,6 +570,8 @@ export const en = {
         badFileName:
           "that cannot be a file's name on both macOS and Windows: it needs some text, none of / \\ : < > \" | ? * or a control character, no space at either end, no dot at its start or end, no .pro of its own (the extension is kept), no name Windows keeps for a device (CON, NUL, COM1...), and at most 255 bytes with its extension",
         caseOnly: "the new name differs only in capitals or in how its accents are encoded, which most disks read as the same name; rename it in ProPresenter",
+        nameForm:
+          "its accents could be kept composed or decomposed, and which ProPresenter 22 keeps for a name it is given has not been seen, nor does the old name say; rename it in ProPresenter",
         renameAlone: "a presentation is renamed on its own: plan no other change to it with the rename",
         noFile: "the presentation's file name is not known, so it cannot be renamed or moved",
         moveAlone: "a presentation is moved on its own: plan no other change to it with the move",

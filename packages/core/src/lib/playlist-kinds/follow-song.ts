@@ -67,6 +67,23 @@ const decoded = (segment: string): string | undefined => {
 };
 
 /**
+ * A path relative to a root (`Libraries/<library>/<name>.pro`) once its song
+ * has moved from `from` to `to`, its last segments changed as they read and
+ * every other kept, with its separators: a playlist entry's `local.path`, or
+ * a ProPresenter 22 library item's. Undefined where it does not end in
+ * `from`.
+ */
+export function followedLocal(local: string, from: string, to: string, windows: boolean): string | undefined {
+  const fromParts = from.split("/");
+  const toParts = to.split("/");
+  if (fromParts.length !== toParts.length) return undefined;
+  // A backslash separates only on Windows; on a Mac it is part of a name.
+  const separator = windows && local.includes("\\") ? "\\" : "/";
+  const same = (s: string) => s;
+  return followed(local.split(windows ? /[\\/]/ : "/"), fromParts, toParts, same, same, !windows)?.join(separator);
+}
+
+/**
  * A song entry's `document_path` once its song has moved from `from` to
  * `to`, both relative to ProPresenter's folder (`Libraries/<library>/<name>.pro`):
  * the path relative to its root, and the absolute one where there is one,
@@ -86,11 +103,9 @@ export function followedPath(url: any, from: string, to: string): any | undefine
   const absolute: string | undefined = url?.absolute_string || undefined;
   if (!local && !absolute) return undefined;
   if (local) {
-    // A backslash separates only on Windows; on a Mac it is part of a name.
-    const separator = windows && local.includes("\\") ? "\\" : "/";
-    const parts = followed(local.split(windows ? /[\\/]/ : "/"), fromParts, toParts, same, same, mac);
-    if (!parts) return undefined;
-    out.local.path = parts.join(separator);
+    const followedTo = followedLocal(local, from, to, windows);
+    if (followedTo === undefined) return undefined;
+    out.local.path = followedTo;
   }
   if (absolute) {
     if (windows) {

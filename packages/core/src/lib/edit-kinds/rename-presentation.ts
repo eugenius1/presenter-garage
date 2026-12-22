@@ -10,6 +10,14 @@ import type { Edit, StructureKind } from "../edit";
  * most; the file's path is the writer's (`pathAfter()` and `relocateOne()`
  * in `packages/node`), which makes the new file, reads it back and only
  * then takes the old one away. docs/adr/0005-path-changes.md says why.
+ *
+ * In a ProPresenter 22 workspace there is no file: the name is the last
+ * segment of its row's path (`core_path`), which the writer sets with the
+ * library list's item and every playlist entry playing it
+ * (`stageDatabaseEdits()` in `packages/node`). The document is left as it
+ * is, the name inside included, as ProPresenter 22 leaves it when it renames
+ * a presentation itself (docs/propresenter-22-workspaces.md, "A
+ * presentation's path").
  */
 
 /** Names Windows keeps for devices, whatever follows them after a dot. */
@@ -50,6 +58,20 @@ export function isFileName(name: string, extension: string): boolean {
   );
 }
 
+/**
+ * `wanted` as a ProPresenter 22 workspace's path is to hold it beside a
+ * presentation named `old`: in the Unicode form `old` shows, decomposed or
+ * composed, so the path, its library item and its playlist entries keep the
+ * one form they share. Undefined where `wanted` reads otherwise in the two
+ * forms and `old` reads the same in both, so says nothing: which form
+ * ProPresenter 22 gives a name it is given has not been seen.
+ */
+export function databaseName(old: string, wanted: string): string | undefined {
+  if (old !== old.normalize("NFC")) return wanted.normalize("NFD");
+  if (old !== old.normalize("NFD")) return wanted.normalize("NFC");
+  return wanted.normalize("NFC") === wanted.normalize("NFD") ? wanted : undefined;
+}
+
 /** One spelling of a file's name, as a disk that ignores case and how accents are composed reads it. */
 export const fileNameKey = (name: string) => name.normalize("NFC").toLowerCase();
 
@@ -72,11 +94,14 @@ export const renamePresentation: StructureKind<PresentationRename> = {
     if (name === file.name) throw new StructureError("unchanged", request);
     // The old file and the new would be one on most disks, so it would collide with itself; ProPresenter can do it.
     if (fileNameKey(name) === fileNameKey(file.name)) throw new StructureError("caseOnly", request);
-    const inner = innerName(raw);
+    // A workspace's document is left as it is, the name inside it too; its path keeps the form its old name shows.
+    const after = file.database ? databaseName(file.name, name) : name;
+    if (after === undefined) throw new StructureError("nameForm", request);
+    const inner = file.database ? undefined : innerName(raw);
     return {
       kind: "renamePresentation",
       before: file.name,
-      after: name,
+      after,
       ...(inner !== undefined && { inner }),
       ...(request.set !== undefined && { set: request.set }),
       ...(request.exceptions?.length && { exceptions: [...request.exceptions] }),
@@ -93,10 +118,9 @@ export const renamePresentation: StructureKind<PresentationRename> = {
     if (change.inner !== undefined) (raw as { name?: string }).name = change.after;
   },
 
-  // A ProPresenter 22 workspace keeps a presentation's name and library in its own columns, which nothing writes yet.
-  toLoro() {
-    throw new FixError("renameInDatabase");
-  },
+  // Nothing in a ProPresenter 22 workspace's document, which ProPresenter leaves as it is: its name is its row's path, which
+  // the writer sets itself, and only so (`pathChange` in `stageDatabaseEdits()`, which refuses a rename without one).
+  toLoro: () => ({ values: [], ops: [] }),
 
   view: (n, { before, after, inner, set, exceptions }) => ({
     n,

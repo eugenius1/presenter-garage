@@ -214,7 +214,7 @@ export async function planFiles(
     const read = await readForPlan(real);
     const { doc, raw } = open(real, read.bytes);
     // Refused before anything is planned in it: written in no database, and with nothing else; a move, only into a library there.
-    const renamed = renaming(real, wanted, read.database !== undefined);
+    const renamed = renaming(real, wanted, read.database && { cloud: read.database.cloud === true });
     const moved = await moving(roots, real, wanted, read.database !== undefined);
     // A copy marked as its set was compared: changed since, the comparison shown would describe another song.
     if (wanted.structure.some((request) => request.kind === "renamePresentation" && request.seen !== undefined && request.seen !== read.sha256)) {
@@ -254,8 +254,11 @@ export async function planFiles(
         // All of them, and each on its own as the person may leave it: any change a group dropped does not wait on.
         const rehearse = (some: readonly StructureChange[]) =>
           read.snapshot ? rehearseDatabaseEdit(read.snapshot, [...fixes, ...some]) : applyFixes(read.bytes, [...fixes, ...some]);
-        rehearse(changes);
-        if (changes.length > 1) for (const change of changes) if (!(change.kind === "dropGroup" && change.leftBy.length > 0)) rehearse([change]);
+        // A workspace's rename changes nothing in its document, only its row's path, which the writer checks inside its lock.
+        if (!(read.snapshot && changes.every((change) => change.kind === "renamePresentation"))) {
+          rehearse(changes);
+          if (changes.length > 1) for (const change of changes) if (!(change.kind === "dropGroup" && change.leftBy.length > 0)) rehearse([change]);
+        }
       } catch (e) {
         if (!(e instanceof FixError)) throw e;
         throw new UserError(`${real}: ${refusals[e.reason]}. Nothing was planned.`);

@@ -503,7 +503,8 @@ export const fr: Dictionary = {
         restyleAlone:
           "une diapositive qui prend l’apparence d’un style est modifiée seule, sans autre modification de la même présentation, donc rien n’a été écrit",
         renameAlone: "une présentation est renommée seule, sans autre modification, donc rien n’a été écrit",
-        renameInDatabase: "une présentation d’un espace de travail ProPresenter 22 ne peut pas encore être renommée ici ; renommez-la dans ProPresenter",
+        renameInCloud:
+          "une présentation d’un espace de travail ProPresenter 22 Cloud ne peut pas encore être renommée ici, car on n’a pas encore vu comment ses autres ordinateurs apprennent un nouveau nom ; renommez-la dans ProPresenter",
         moveAlone: "une présentation est déplacée seule, sans autre modification, donc rien n’a été écrit",
         moveInDatabase:
           "une présentation d’un espace de travail ProPresenter 22 ne peut pas encore être déplacée dans une autre bibliothèque ici ; déplacez-la dans ProPresenter",
@@ -581,6 +582,8 @@ export const fr: Dictionary = {
         badFileName:
           "ce nom ne peut pas être celui d’un fichier à la fois sur macOS et sur Windows : il lui faut du texte, aucun des caractères / \\ : < > \" | ? * ni caractère de contrôle, aucune espace au début ni à la fin, aucun point au début ni à la fin, pas de .pro à lui (l’extension est gardée), aucun nom que Windows réserve à un périphérique (CON, NUL, COM1…), et au plus 255 octets avec son extension",
         caseOnly: "le nouveau nom ne diffère que par des majuscules ou par l’encodage de ses accents, que la plupart des disques lisent comme le même nom ; renommez-la dans ProPresenter",
+        nameForm:
+          "ses accents pourraient être gardés composés ou décomposés, et on n’a pas encore vu lequel ProPresenter 22 garde pour un nom qu’on lui donne, ni l’ancien nom ne le dit ; renommez-la dans ProPresenter",
         renameAlone: "une présentation est renommée seule : ne planifiez aucune autre modification de cette présentation avec le changement de nom",
         noFile: "le nom du fichier de la présentation n’est pas connu, donc elle ne peut être ni renommée ni déplacée",
         moveAlone: "une présentation est déplacée seule : ne planifiez aucune autre modification de cette présentation avec le déplacement",

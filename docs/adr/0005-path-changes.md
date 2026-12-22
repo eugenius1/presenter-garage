@@ -87,7 +87,8 @@ is there, a song saved under it meanwhile included.
   composition alone (ProPresenter itself does that), a name the library
   holds however cased or composed, two renames to one name, a rename beside
   any other change to the same presentation (`writtenAlone()`), a song a
-  playlist plays, naming the playlists (those of every folder from the
+  playlist plays whose entry the plan cannot make follow it (below), naming
+  the playlists (those of every folder from the
   song's up to the folder given, and of that folder's `ProPresenter`, each
   looking the song up by its path from its own folder, whether or not it
   looks like ProPresenter's, `playlistUsesByShow()`), a song whose
@@ -95,8 +96,12 @@ is there, a song saved under it meanwhile included.
   is outside the folder given, as when the folder given is the library
   itself, or any folder above the folder given holds a `Playlists/Library`
   or cannot be looked into for one; or a playlists folder that cannot be
-  looked into, which is never taken as empty), and any rename in a ProPresenter 22
-  workspace, whose presentations have no files.
+  looked into, which is never taken as empty); and in a ProPresenter 22
+  workspace, a rename in a Cloud one (`renameInCloud`), since how its other
+  computers learn a new path has not been seen, a new name whose accents
+  could be kept composed or decomposed where the old name shows neither
+  (`nameForm`), and a song the library list does not hold exactly once
+  (`checkLibraryForPlanning()`).
 - **A move is refused alike, and for its library** (`moving()` and
   `checkRenames()` in `renames.ts`, and the kind's `resolve()`): only into a
   library already beside the one it is in, a folder of the same `Libraries`
@@ -108,13 +113,53 @@ is there, a song saved under it meanwhile included.
   to the same presentation, a rename included, nor twice; never to a name
   the library it would go to holds however cased or composed, nor two to one
   name, checked when planned and again by the writer (`nameTakenBy()`); never
-  a song a playlist plays, nor one whose playlists cannot be read, as for a
-  rename, since a playlist finds it by its path, the library included; and
+  a song a playlist plays whose entry cannot follow it, nor one whose
+  playlists cannot be read, as for a rename, since a playlist finds it by
+  its path, the library included; and
   never in a ProPresenter 22 workspace (`moveInDatabase`), whose library is a
   column of its own that nothing writes yet. The team's rules' exceptions name
   a song by its name and, maybe, its library, so beside each move the person
   is told of those naming it in the library it leaves, which stop matching,
   and in the one it goes to, which start; one naming no library follows it.
+- **A song's playlist entries follow it** ([#176](https://github.com/eugenius1/presenter-garage/issues/176),
+  [#177](https://github.com/eugenius1/presenter-garage/issues/177)), as they
+  do when ProPresenter renames or moves it itself. Where the playlists of
+  the song's own ProPresenter folder, or its workspace, play it, the plan
+  holds a `followSong` change for each entry (`pathsChanged()` and
+  `planPlaylists()` in `playlist-planning.ts`), which changes only its
+  `document_path`, and of that only the segments that change, in the form
+  and escaping the entry already uses (`followedPath()` in
+  `packages/core/src/lib/playlist-kinds/follow-song.ts`); its own name stays,
+  as ProPresenter leaves it. A follow has no tick box: its lines are shown
+  under its rename's or move's, its playlist as it is and as it would be,
+  and it is written only with it (`follows`). Entries of any other playlist
+  document still refuse the rename, and so do playlist changes asked for in
+  the same plan. In a folder of `.pro` files the presentations are written
+  first, under the `Playlists/Library` lock taken for their check, then the
+  playlists, from the path changes actually written (`playlistsAfter()` in
+  `playlist-follow.ts`); a rename whose entries cannot be written, or that a
+  playlist has come to play since the plan (`notFollowed()`), is not written
+  (`playlistsUnwritten`, `inPlaylist`), and one whose path changed before the
+  playlists then failed is said to leave its entries on the old path, with
+  the playlists' backup (`brokenEntries()`).
+- **In a ProPresenter 22 workspace a rename is three writes in one
+  transaction**, the ones ProPresenter makes
+  ([propresenter-22-workspaces.md](../propresenter-22-workspaces.md), *A
+  presentation's path*): the row's `core_path`, `core_path_key` (the path
+  composed and in lower case, as every row of a real store holds it) and
+  `updated_at_ms`, its snapshot untouched (`writePath()` in
+  `packages/node/src/database-path.ts`); the library list's item for it, its
+  `url` set whole with only its path changed (`libraryValues()`); and every
+  playlist entry following it. All three are `bound`: inside the store's
+  exclusive lock each is checked as the store holds it (the row still at its
+  old path, no other row holding the new one however cased or composed, no
+  playlist entry but those following it playing it, `checkPathChange()`),
+  backed up, and written, or none is. The document's own name is left as it
+  is, as ProPresenter leaves it, and the new name keeps the Unicode form the
+  old one shows (`databaseName()`). A move (`moveInDatabase`) and a Cloud
+  workspace's rename stay refused until ProPresenter has been seen doing
+  them, and nothing writes the `workspace_operation_receipts` ProPresenter
+  adds, which no read of the store has been seen to need.
 - **Duplicates are marked, not chosen.** `markDuplicates` takes the copy the
   person keeps of each song; the server finds the sets again as
   `find_duplicates` does and plans a rename, with the prefix or suffix

@@ -528,6 +528,7 @@ export type StructureRequest =
  * - `changed`: the presentation is no longer as it was read when the slide to restyle was chosen.
  * - `badFileName`: the new name cannot be a file's name on both macOS and Windows (`isFileName()`).
  * - `caseOnly`: the new name differs from the old only in case or in how its accents are composed.
+ * - `nameForm`: in a ProPresenter 22 workspace, the new name's accents could be kept composed or decomposed, and nothing the old name holds says which (`databaseName()`).
  * - `renameAlone`: a presentation renamed with another change to it, which a rename is never planned with.
  * - `noFile`: the presentation has no file to rename or move: whoever planned it gave no name it has now.
  * - `moveAlone`: a presentation moved with another change to it, which a move is never planned with.
@@ -569,6 +570,7 @@ export type StructureRefusal =
   | "notConfigured"
   | "badFileName"
   | "caseOnly"
+  | "nameForm"
   | "renameAlone"
   | "noFile"
   | "moveAlone"

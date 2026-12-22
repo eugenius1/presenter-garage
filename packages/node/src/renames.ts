@@ -11,18 +11,22 @@ import { playlistUses, readPresentationPlaylists, type PlaylistUse } from "./pla
 import { keptChange } from "./write";
 import { errorDetail } from "./new-file";
 import { isInside, showFileIn, UserError } from "./workspace";
-import { databaseOf } from "./database";
+import { databaseOf, documentAt, isInDatabase, type Database } from "./database";
+import { corePathOf, type LibraryItemChange } from "./database-path";
+import { checkLibraryForPlanning } from "./database-write";
 import { libraryPlace, showsAbove } from "./library-place";
 
 /**
  * What a plan renaming presentations, or moving them to another library, is
  * refused for, beyond what the kinds themselves refuse (`renamePresentation`
- * and `movePresentation` in core's `edit-kinds/`): only in a folder of `.pro`
- * files, never beside another change to the same song, a move only into a
- * library already beside its own, never to a name the library it would be in
- * holds or another change of the plan gives, and never a song a playlist
- * plays, since ProPresenter finds a playlist's songs by their path. Each
- * refuses the whole plan before anybody is asked.
+ * and `movePresentation` in core's `edit-kinds/`): a move only in a folder
+ * of `.pro` files, a rename in a ProPresenter 22 workspace only where it is
+ * not a Cloud one, never beside another change to the same song, a move only
+ * into a library already beside its own, never to a name the library it
+ * would be in holds or another change of the plan gives, and never a song a
+ * playlist plays but where the plan's playlist entries follow it, since
+ * ProPresenter finds a playlist's songs by their path. Each refuses the
+ * whole plan before anybody is asked.
  */
 
 const { t } = createI18n("en");
@@ -30,18 +34,23 @@ const structureRefusals = t.tools.presentations.structureRefusals;
 
 /**
  * The file a rename starts from, where the requests for `real` rename it;
- * undefined where they do not. Refuses a rename in a ProPresenter 22
- * workspace, and one asked for with any other change to the same file.
+ * undefined where they do not. Refuses a rename in a ProPresenter 22 Cloud
+ * workspace, whose other computers' way of learning a new name has not been
+ * seen, and one asked for with any other change to the same file.
  */
-export function renaming(real: string, wanted: { lines: readonly LineChange[]; structure: readonly StructureRequest[] }, inDatabase: boolean): PresentationFile | undefined {
+export function renaming(
+  real: string,
+  wanted: { lines: readonly LineChange[]; structure: readonly StructureRequest[] },
+  database: { cloud: boolean } | undefined
+): PresentationFile | undefined {
   if (!wanted.structure.some((request) => request.kind === "renamePresentation")) return undefined;
-  if (inDatabase) throw new UserError(`${real}, its name: ${t.tools.presentations.refusals.renameInDatabase}. Nothing was planned.`);
+  if (database?.cloud) throw new UserError(`${real}, its name: ${t.tools.presentations.refusals.renameInCloud}. Nothing was planned.`);
   if (wanted.lines.length === 0 && wanted.structure.every((request) => request.kind === "renamePresentation") && wanted.structure.length > 1) {
     throw new UserError(`${real}, its name: a presentation is renamed once in a plan, to one name. Nothing was planned.`);
   }
   if (wanted.lines.length > 0 || wanted.structure.length > 1) throw new UserError(`${real}, its name: ${structureRefusals.renameAlone}. Nothing was planned.`);
   const extension = path.extname(real);
-  return { name: path.basename(real, extension), extension };
+  return { name: path.basename(real, extension), extension, ...(database && { database: true as const }) };
 }
 
 /**
@@ -140,7 +149,8 @@ export async function checkRenames(roots: readonly string[], files: readonly Pla
     targets.set(key, file);
     let taken;
     try {
-      taken = await nameTakenBy(to);
+      // In a ProPresenter 22 workspace, a path its store holds, of any kind, however cased or composed, as `core_path_key` reads it.
+      taken = (await isInDatabase(to)) ? (await documentAt(to))?.document.path : await nameTakenBy(to);
     } catch (e) {
       throw new UserError(
         `${file}, ${site}: the folder it would be in could not be listed (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}), so whether the name is free cannot be told. Nothing was planned.`
@@ -150,6 +160,17 @@ export async function checkRenames(roots: readonly string[], files: readonly Pla
       throw new UserError(`${file}, ${site}: ${taken} is already in the library it would be in, however it is cased or composed. Nothing was planned.`);
     }
   }
+
+  // A workspace's library list, holding each song it renames once and taking its new path, as the write will make it.
+  const byDatabase = new Map<string, { database: Database; items: LibraryItemChange[] }>();
+  for (const { file, to } of renamed) {
+    const database = await databaseOf(file);
+    if (!database) continue;
+    const held = byDatabase.get(database.root) ?? { database, items: [] };
+    held.items.push({ from: corePathOf(database.root, file), to: corePathOf(database.root, to) });
+    byDatabase.set(database.root, held);
+  }
+  for (const { database, items } of byDatabase.values()) await checkLibraryForPlanning(database, items);
 
   let playing;
   try {
