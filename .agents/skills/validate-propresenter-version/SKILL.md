@@ -336,6 +336,30 @@ the store will not match the backup again, because ProPresenter writes to the
 presentation it reopens and to its own settings document. Say in the record
 what you restored and what ProPresenter then changed.
 
+In a Cloud workspace, copying the files back undoes only changes that never
+reached Cloud. ProPresenter 22 syncs as it runs, so once it has opened the
+workspace after a write, the restored store is just behind Cloud, and the
+next sync brings every change back. Seen in 22.0.1: a write that ProPresenter
+never opened stayed undone (#179), while #181's checks, after two launches
+with Sync Status "Active", came back on the first launch after the restore.
+Holding sync off until the restore keeps the change local. Let ProPresenter
+sync and quit before turning sync off: a document holding anything not yet
+synced, such as an arrangement ProPresenter recorded when a song was opened,
+refuses even the first write as `UnsyncedDocument`. And it only suits a check
+with one write per document, since a second write to the same document is
+refused the same way until ProPresenter has synced the first. Otherwise, undo
+the changes as edits, planned and written like any other, **instead of**
+copying the files back: a plan reads the store as it is, so one made after
+the copy reads a store without the change and undoes nothing in Cloud. Let
+ProPresenter sync the change and quit before planning its undo, which is
+refused as `UnsyncedDocument` too until then. `plan_revert` undoes words,
+structure and a group's colour, but not a slide's look: a restyle comes back
+"in what no edit can change". Undo one with `applyStyles` from a slide of the
+same workspace that still has the old look (`fromPresentation`); its element
+uuids are new, so it reads alike but not byte for byte. Where no such slide is
+left, restyle only a song that may stay restyled. Say in the record which way
+was taken.
+
 Add an entry to
 [docs/propresenter-versions.md](../../../docs/propresenter-versions.md) under
 the version's heading, adding the heading if it is new: the date, the
