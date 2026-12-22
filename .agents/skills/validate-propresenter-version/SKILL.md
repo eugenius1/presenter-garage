@@ -350,8 +350,15 @@ with one write per document, since a second write to the same document is
 refused the same way until ProPresenter has synced the first. Otherwise, undo
 the changes as edits, planned and written like any other, **instead of**
 copying the files back: a plan reads the store as it is, so one made after
-the copy reads a store without the change and undoes nothing in Cloud. Say
-in the record which way was taken.
+the copy reads a store without the change and undoes nothing in Cloud. Let
+ProPresenter sync the change and quit before planning its undo, which is
+refused as `UnsyncedDocument` too until then. `plan_revert` undoes words,
+structure and a group's colour, but not a slide's look: a restyle comes back
+"in what no edit can change". Undo one with `applyStyles` from a slide of the
+same workspace that still has the old look (`fromPresentation`); its element
+uuids are new, so it reads alike but not byte for byte. Where no such slide is
+left, restyle only a song that may stay restyled. Say in the record which way
+was taken.
 
 Add an entry to
 [docs/propresenter-versions.md](../../../docs/propresenter-versions.md) under
