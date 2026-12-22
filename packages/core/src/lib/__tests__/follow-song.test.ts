@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { followedLocal, followedPath } from "../playlist-kinds/follow-song";
+import { marked } from "../playlist-kinds/replace-entry";
+import { DOUBLE } from "../database-structure";
 
 /**
  * A playlist entry's path following its song renamed or moved (#176): only
@@ -76,5 +78,12 @@ describe("followedPath", () => {
 describe("followedLocal", () => {
   it("follows nothing between paths of different depths, which no rename or move makes", () => {
     expect(followedLocal("Libraries/Songs/Vision.pro", "Libraries/Songs/Vision.pro", "Libraries/Vision.pro", false)).toBeUndefined();
+  });
+});
+
+describe("marked", () => {
+  it("finds a number marked a double at any depth, and nothing in plain values", () => {
+    expect([marked(null), marked(1), marked("x"), marked({ a: 1, b: [2] })]).toEqual([false, false, false, false]);
+    expect([marked({ [DOUBLE]: 1 }), marked({ a: { b: [{ [DOUBLE]: 2 }] } })]).toEqual([true, true]);
   });
 });

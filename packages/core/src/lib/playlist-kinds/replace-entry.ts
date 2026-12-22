@@ -41,7 +41,8 @@ const leaf = (value: unknown, keys: readonly string[]): unknown => keys.reduce<u
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** A scalar at its default, which the conversion leaves out as it leaves out a field not held: null, "", 0 or false. */
-const isDefault = (v: unknown): boolean => v === undefined || v === null || v === "" || v === 0 || v === false;
+const DEFAULTS: readonly unknown[] = [undefined, null, "", 0, false];
+const isDefault = (v: unknown): boolean => DEFAULTS.includes(v);
 
 /** Whether a value is a map to look inside: an object that is not bytes nor a number marked a double. */
 const isMap = (v: unknown): v is Record<string, unknown> => isObject(v) && !ArrayBuffer.isView(v) && !(DOUBLE in v);

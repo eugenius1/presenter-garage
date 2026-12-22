@@ -190,6 +190,35 @@ describe.skipIf(!sqlite)("renaming a presentation of a ProPresenter 22 workspace
     expect(libraryPaths(root)).toEqual([["Libraries/Default/Song.pro", "Libraries/Default/Elsewhere.pro"], ["Libraries/Chants/Hymn.pro"]]);
   });
 
+  it.each([
+    ["playlistsAway", "UPDATE workspace_streams SET availability = 1 WHERE kind = 'PlaylistLibrary'"],
+    ["playlistsUnread", "UPDATE workspace_streams SET sha256 = zeroblob(32) WHERE kind = 'PlaylistLibrary'"],
+  ])("refuses a rename as %s once the playlists cannot be read in the lock, and writes nothing of it", async (reason, sql) => {
+    putPlaylists({ Sunday: ["Libraries/Default/Song.pro"] });
+    const call = await server();
+    const { planId } = (await call("plan_edits", rename("Other", "Elsewhere"))).json();
+    const db = new sqlite!.DatabaseSync(storeOf(root));
+    db.prepare(sql).run();
+    db.close();
+    const before = rows();
+    const result = (await call("apply_edits", { planId })).json();
+    expect(result.files).toEqual([expect.objectContaining({ path: "Libraries/Default/Other.pro", written: false, reason })]);
+    expect(rows()).toEqual(before);
+  });
+
+  it("refuses as stale a rename whose row ProPresenter moved since the plan, and writes nothing of it", async () => {
+    const call = await server();
+    const { planId } = (await call("plan_edits", rename("Other", "Elsewhere"))).json();
+    const db = new sqlite!.DatabaseSync(storeOf(root));
+    db.prepare("UPDATE workspace_streams SET core_path = 'Default/Moved' WHERE core_path = 'Default/Other'").run();
+    db.close();
+    const before = rows();
+    const result = (await call("apply_edits", { planId })).json();
+    expect(result.files).toEqual([expect.objectContaining({ written: false, reason: "stale" })]);
+    expect(rows()).toEqual(before);
+    expect(libraryPaths(root)).toEqual([["Libraries/Default/Song.pro", "Libraries/Default/Other.pro"], ["Libraries/Chants/Hymn.pro"]]);
+  });
+
   it("refuses at plan time a name the workspace holds however cased, and one whose accents could be kept either way", async () => {
     const call = await server();
     const taken = await call("plan_edits", rename("Song", "OTHER"));
