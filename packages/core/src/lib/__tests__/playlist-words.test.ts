@@ -32,6 +32,8 @@ describe("an entry following its song, in words", () => {
   it("says in a line only which entry follows, and its new name, where the song is shown beside it as it is and as it would be", () => {
     expect(playlistWords("en").followedShort(FOLLOW)).toBe("“Majeste” (entry 2) in “Mariage” follows its song, and is renamed “Majésté Élan”");
     expect(playlistWords("en").followedShort({ ...FOLLOW, named: undefined })).toBe("“Majeste” (entry 2) in “Mariage” follows its song");
+    // An entry without a place, or a name, is still said: unnamed, where it is.
+    expect(playlistWords("en").followedShort({ ...FOLLOW, place: undefined, entry: "", named: undefined })).toBe("“(no name)” in “Mariage” follows its song");
     expect(playlistWords("fr").followedShort(FOLLOW)).toMatch(/^«.Majeste.» \(entrée 2\) dans «.Mariage.» suit son chant, et est renommée «.Majésté Élan.»$/);
   });
 });

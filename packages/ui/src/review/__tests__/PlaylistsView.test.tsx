@@ -5,6 +5,7 @@ import type { PlaylistChangeView } from "@presenter-garage/core/lib/playlist-vie
 import { createI18n } from "@presenter-garage/core/i18n/core";
 import { I18nProvider } from "../../i18n";
 import { ReviewView, type ReviewConnection } from "../ReviewView";
+import { FollowChange } from "../PlaylistsView";
 import { SAVE_DELAY_MS } from "../saving";
 
 /** A review of playlist changes alone, as `reviewData()` builds one. */
@@ -238,5 +239,20 @@ describe("playlist changes on the review page", () => {
       expect(summary).not.toContain("Majésté");
       page.unmount();
     }
+  });
+
+  it("shows every cell's text whole where its marks would not spell it, and a song it does not know as a dash", () => {
+    // A tab in a name: the marks show it as a visible mark, so they no longer spell the text, which is shown as it is instead.
+    const view = followOf({ songWas: undefined, song: { library: "Default", name: "Majésté\tÉlan" } });
+    render(
+      <I18nProvider lang="en">
+        <FollowChange view={view} />
+      </I18nProvider>
+    );
+    const rows = [...document.querySelectorAll("table.follow-change tbody tr")].map((tr) => [...tr.children].map((cell) => cell.textContent));
+    expect(rows).toEqual([
+      ["now", "—", "—"],
+      ["becomes", "added: Default", "Majésté\tÉlan"],
+    ]);
   });
 });

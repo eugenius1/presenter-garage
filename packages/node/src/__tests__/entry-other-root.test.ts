@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { entryRule } from "../entry-rule";
+import { entryRule, usesOf, type ClassedEntry } from "../entry-rule";
 import { planFiles, type RequestedChange } from "../planning";
 import { followsPlayed, pathsChanged, planPlaylists } from "../playlist-planning";
 import { nextNumber } from "../plans";
@@ -55,5 +55,39 @@ describe("an entry relative to another root, with no absolute path", () => {
     await expect(planPlaylists([root!], root!, {}, nextNumber(files), follows)).rejects.toThrow(
       /its playlist entries “Sunday: x \(1\)”, “Sunday: x \(2\)”, “Sunday: x \(3\)” cannot follow it to its new path: .*from a path not on this computer, where its new path cannot be checked.*Nothing was planned/
     );
+  });
+
+  it("passes over an entry with no path at all, and refuses for one whose path cannot be looked up", async () => {
+    const locked = path.join(dir, "Locked");
+    fs.mkdirSync(locked);
+    writePlaylists(show, {
+      Sunday: [
+        { path: "x", documentsOnly: "" },
+        { path: "Locked/Other.pro", recordedAt: dir, absoluteOnly: true },
+        { path: "Libraries/Default/Other.pro", arrangement: "Short" },
+      ],
+    });
+    fs.chmodSync(locked, 0o000);
+    try {
+      const [root] = await openRoots([show]);
+      const read = (await readPresentationPlaylists(root!))!;
+      const classed = await entryRule(read, show)({ file: song() });
+      // Unreadable unless the run is root's, which reads it as it would any folder: nothing there, so left alone.
+      const lookedUp = process.getuid?.() === 0 ? [] : [[1, "refuse", "3"]];
+      expect(classed.map(({ at, verdict, rule }) => [at, verdict, rule])).toEqual([...lookedUp, [2, "follow", "1a"]]);
+    } finally {
+      fs.chmodSync(locked, 0o755);
+    }
+  });
+});
+
+describe("the playlists an entry rule's entries are in", () => {
+  it("counts each playlist once, with every arrangement its entries play, once each", () => {
+    const entry = (playlist: string, at: number, arrangement?: string) =>
+      ({ playlist, path: playlist, at, entry: "u", name: "Other", verdict: "follow", rule: "1a", ...(arrangement && { arrangement }) }) as ClassedEntry;
+    expect(usesOf([entry("Sunday", 0, "Short"), entry("Sunday", 1, "Short"), entry("Sunday", 2), entry("Later", 0, "Long")])).toEqual([
+      { playlist: "Sunday", entries: 3, arrangements: ["Short"] },
+      { playlist: "Later", entries: 1, arrangements: ["Long"] },
+    ]);
   });
 });

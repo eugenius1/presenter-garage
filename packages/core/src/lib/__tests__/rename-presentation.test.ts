@@ -93,6 +93,15 @@ describe("renaming a presentation", () => {
     expect(rename("New Song", unnamed)[0]).toEqual({ kind: "renamePresentation", before: "Bridge Song", after: "New Song" });
   });
 
+  it("names a file, and the name inside it, decomposed where its file is to be, as ProPresenter names one on a Mac, and as given elsewhere", () => {
+    const typed = "Gr\u00e2ce";
+    const onAMac = planStructure(decodePresentation(named), [{ kind: "renamePresentation", name: typed }], {}, { ...FILE, fileNameForm: "NFD" }) as PresentationRename[];
+    // The name inside as it is now; it becomes `after`, decomposed too, when written.
+    expect(onAMac[0]!.after).toBe(typed.normalize("NFD"));
+    expect(onAMac[0]!.after).not.toBe(typed);
+    expect(rename(typed)[0]!.after).toBe(typed);
+  });
+
   it("carries its duplicate set and the rules' exceptions, said and never written", () => {
     const set: MarkedSet = {
       copies: [

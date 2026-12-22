@@ -72,6 +72,10 @@ describe("followedPath", () => {
     expect(followedPath({ platform: "PLATFORM_MACOS" }, "Libraries/Default/Other.pro", "Libraries/Default/Grace.pro")).toBeUndefined();
     expect(followedPath(mac("", "file:///P/Libraries/Default/%E0%A4%A.pro"), "Libraries/Default/Other.pro", "Libraries/Default/Grace.pro")).toBeUndefined();
     expect(followedPath(mac("Libraries/Default/Other.pro", ""), "Libraries/Default/Other.pro", "Libraries/Other.pro")).toBeUndefined();
+    // On Windows too: an absolute path naming another song, though the relative one matches.
+    expect(
+      followedPath(windows("Libraries\\Default\\Other.pro", "C:\\P\\Libraries\\Default\\Else.pro"), "Libraries/Default/Other.pro", "Libraries/Default/Grace.pro")
+    ).toBeUndefined();
   });
 });
 
