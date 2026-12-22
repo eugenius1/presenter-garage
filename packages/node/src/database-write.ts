@@ -190,6 +190,8 @@ export interface DatabaseOutcome extends Omit<WriteOutcome, "reason"> {
 /** Seams for the tests, to make a row read back wrong. Never set in use. */
 export interface WriteHooks {
   afterUpdate?: (db: Sqlite, documentId: Uint8Array) => void;
+  /** Called as each row is read back after the commit, from the fresh connection. */
+  readingBack?: (documentId: Uint8Array) => void;
 }
 
 /** A presentation that passed its checks and is about to be backed up and written. */
@@ -390,7 +392,7 @@ export async function stageDatabaseEdits(
       release(true);
       for (const { index } of ready) outcomes[index].written = true;
       // Once more, from a connection of its own, as the next reader will see it.
-      await readBack(database.store, written, outcomes);
+      await readBack(database.store, written, outcomes, hooks);
     },
   };
 }
@@ -761,13 +763,15 @@ function writeOne(db: Sqlite, item: Ready, hooks: WriteHooks | undefined): Uint8
 async function readBack(
   store: string,
   written: readonly { item: Ready; snapshot: Uint8Array }[],
-  outcomes: DatabaseOutcome[]
+  outcomes: DatabaseOutcome[],
+  hooks: WriteHooks | undefined
 ): Promise<void> {
   if (written.length === 0) return;
   let db: Sqlite | undefined;
   try {
     db = await openDatabase(store);
     for (const { item, snapshot } of written) {
+      hooks?.readingBack?.(item.documentId);
       const row = db.prepare(SELECT_ROW).get(item.documentId) as Row | undefined;
       const path = item.replacement.pathChange;
       if (!row || !same(row.snapshot, snapshot) || hex(row.sha256) !== sha256(snapshot) || (path && !pathReadsBack(db, item.documentId, row.sha256, path))) {
@@ -778,7 +782,11 @@ async function readBack(
       }
     }
   } catch (e) {
-    for (const { item } of written) Object.assign(outcomes[item.index], { reason: "readBackFailed", detail: errorDetail(e) });
+    // Every row is then said not to have read back, the ones checked before the failure too: none keeps `verified`.
+    for (const { item } of written) {
+      Object.assign(outcomes[item.index], { reason: "readBackFailed", detail: errorDetail(e) });
+      delete outcomes[item.index].verified;
+    }
   } finally {
     db?.close();
   }

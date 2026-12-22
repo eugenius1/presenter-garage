@@ -242,10 +242,12 @@ export const planEdits = defineOperation({
     "first of its text boxes with words reading `lines`. A group is dropped only when the plan leaves it empty, and " +
     "from every arrangement too. " +
     APPLY_STYLES_SAID +
-    "A rename, alone in its file, renames the file in its library, leaving the name inside as ProPresenter does; refused for a name taken (case " +
-    "aside), one macOS or Windows refuses, a case change alone, a song a playlist plays, or ProPresenter 22. " +
-    "A move, alone in its file too, takes the file under the same name into a library list_libraries gives beside its " +
-    "own, changing nothing in it; refused alike, and for a library not there (none is ever made). " +
+    "A rename, alone in its file, renames the file in its library, leaving the name inside as ProPresenter does, " +
+    "never in a Cloud workspace; refused for a name taken (case aside), one macOS or Windows refuses, or a case " +
+    "change alone. A move, alone in its file too, takes it under the same name into a library list_libraries gives " +
+    "beside its own, never in ProPresenter 22; refused for a name taken there, or a library not there (none is made). " +
+    "Entries playing the song follow it, shown under its tick box; one that cannot follow (reaching it another way, " +
+    "or naming a path not checkable) refuses the change. " +
     "`playlists` makes or renames a playlist; adds, removes or moves an entry, sets its arrangement, or points a " +
     "missing song's entry at a song; never in a plan that renames or moves a presentation. " +
     "`markDuplicates` renames every other copy of each duplicate set (find_duplicates, run again) a `keep` file is in, " +
