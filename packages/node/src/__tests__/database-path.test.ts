@@ -185,6 +185,30 @@ describe("a library list's item moved to another library", () => {
     expect([(thrown as PathRefused).reason, (thrown as PathRefused).detail]).toEqual(["nameTaken", taken]);
   });
 
+  it("passes over a library holding no items list, and refuses to move an item whose url is a container, not a plain value", () => {
+    const url = itemUrl("Default/Song");
+    const root = { rootLibrary: { ChildType: { libraryChildren: { libraries: [{ url: { RelativeFilePath: { local: { path: "Libraries/Empty" } } } }, { url: { RelativeFilePath: { local: { path: "Libraries/Default" } } }, ChildType: { libraryItems: { items: [{ url }] } } }] } } } };
+    expect(libraryEdit(new LoroDoc(), root, [{ from: "Default/Song", to: "Default/Grace" }]).values).toHaveLength(1);
+
+    const doc = libraryDoc({ Default: [], Chants: [] });
+    const items = containerAt(doc, ["rootLibrary", "ChildType", "libraryChildren", "libraries", 0, "ChildType", "libraryItems", "items"]) as LoroMovableList;
+    items.pushContainer(new LoroMap()).setContainer("url", new LoroMap()).set("RelativeFilePath", url.RelativeFilePath);
+    doc.commit();
+    expect(refusal(() => libraryEdit(doc, rootOf(doc), [{ from: "Default/Song", to: "Chants/Song" }]))).toBe("documentShape");
+  });
+
+  it.each<[string, (root: LoroMap) => void, string[]]>([
+    ["a path to no map", (root) => root.setContainer("list", new LoroMovableList()), ["list"]],
+    ["a key holding no list", (root) => root.setContainer("map", new LoroMap()).set("items", "none"), ["map"]],
+    ["a list whose items are no maps", (root) => root.setContainer("map", new LoroMap()).setContainer("items", new LoroMovableList()).push("Libraries/Default/Song.pro"), ["map"]],
+  ])("takes nothing out of %s", (_what, make, path) => {
+    const doc = new LoroDoc();
+    make(doc.getMap("root"));
+    doc.commit();
+    const op = { op: "deleteHolding" as const, path, key: path[0] === "list" ? "0" : "items", holding: ["url", "RelativeFilePath", "local", "path"], value: "Libraries/Default/Song.pro" };
+    expect(refusal(() => editDocument(doc, { boxes: [], values: [], ops: [op] }))).toBe("documentShape");
+  });
+
   it("is told from a rename by its library, however cased", () => {
     expect([isMove({ from: "Default/Song", to: "Chants/Song" }), isMove({ from: "Default/Song", to: "default/Grace" })]).toEqual([true, false]);
   });

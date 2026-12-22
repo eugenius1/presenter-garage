@@ -410,9 +410,10 @@ export const libraryUrl = (corePath: string) => ({
  * Store the library list (`LibraryData`), as ProPresenter keeps it: one
  * library a map in a movable list, each holding its items, one map a
  * presentation holding a plain `url`, by `libraries`' paths, `<library>/<name>`.
- * Returns its id.
+ * `edit`, where given, changes the list before it is stored, as no list
+ * ProPresenter keeps would be. Returns its id.
  */
-export function putLibraryData(root: string, libraries: Record<string, string[]>): Uint8Array {
+export function putLibraryData(root: string, libraries: Record<string, string[]>, edit?: (doc: LoroDoc) => void): Uint8Array {
   const doc = new LoroDoc();
   doc.setPeerId(1);
   const children = doc.getMap("root").setContainer("rootLibrary", new LoroMap()).setContainer("ChildType", new LoroMap());
@@ -431,6 +432,7 @@ export function putLibraryData(root: string, libraries: Record<string, string[]>
       platform: 1,
     });
   }
+  edit?.(doc);
   doc.commit();
   const snapshot = doc.export({ mode: "snapshot" });
   const vv = encodeVersionVector(doc.version().toJSON());

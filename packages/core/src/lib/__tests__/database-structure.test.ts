@@ -6,7 +6,7 @@ import { readStructure, type StructureConfiguration, type StructureRequest } fro
 import { planStructure } from "../structure-plan";
 import { presentationFromDatabase } from "../database";
 import { checkDatabaseEdit, editedRoot, planDatabaseEdit, valueAt } from "../database-edit";
-import { comparable, DOUBLE, keepsKind, kindsLike, kindUnknown } from "../database-structure";
+import { comparable, DOUBLE, keepsKind, kindsLike, kindUnknown, setsKeepKinds } from "../database-structure";
 import { MACROS, syntheticGroupsFile, syntheticMacroSong, syntheticMacrosFile } from "./synthetic";
 import { workspacePresentation } from "./database-fixtures";
 
@@ -258,5 +258,19 @@ describe("the kinds of a value set over one a document holds", () => {
     expect(kindsLike("Verse", "Chorus")).toBe("Chorus");
     expect(kindsLike(null, { red: 1 })).toEqual({ red: 1 });
     expect(kindsLike({ red: 1 }, d(1))).toEqual(d(1));
+  });
+
+  it("keeps every key the value it replaces held, the default of its kind where the new one leaves it out", () => {
+    expect(kindsLike({ red: d(1), green: 2, on: true, name: "Verse", extra: null }, { red: 1 })).toEqual({ red: d(1), green: 0, on: false, name: null, extra: null });
+  });
+
+  it("reads a value set in a copy against its original through lists as through maps", () => {
+    const value = (v: unknown) => ({ type: "Value" as const, value: v });
+    const listed = (v: unknown) => ({ type: "Map" as const, value: { items: { type: "List" as const, value: [{ type: "Map" as const, value: { n: value(v) } }] } } });
+    const sets = [{ path: ["items", 0], key: "n" }];
+    expect(setsKeepKinds(listed(d(1)), listed(d(2)), sets)).toBe(true);
+    expect(setsKeepKinds(listed(d(1)), listed(2), sets)).toBe(false);
+    // A step through a value, not a container: nothing there in the original, so nothing to keep.
+    expect(setsKeepKinds(value(1), value(2), sets)).toBe(true);
   });
 });

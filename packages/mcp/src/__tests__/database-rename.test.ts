@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { LoroDoc } from "loro-crdt/base64";
+import { LoroDoc, LoroMap, LoroMovableList } from "loro-crdt/base64";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ElicitRequestSchema, type ElicitRequest, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import { playlistDocumentFromDatabase } from "@presenter-garage/core/lib/database";
@@ -9,6 +9,7 @@ import { workspacePlaylists } from "@presenter-garage/core/lib/__tests__/databas
 import { sqlite, storeOf } from "@presenter-garage/node/__tests__/database-db";
 import { createWritableWorkspace, libraryPaths, presentationRoot, putLibraryData, putPlaylistLibrary, putPresentation, replacePresentation } from "@presenter-garage/node/__tests__/database-writable";
 import { writePlaylists } from "@presenter-garage/node/__tests__/songs";
+import { REGISTRY } from "@presenter-garage/node/database";
 import { pathFormOf } from "@presenter-garage/node/renames";
 import { connect } from "./connect";
 
@@ -98,13 +99,19 @@ async function server(options: { reviewsDir?: string } = {}) {
 const rename = (name: string, to: string) => ({ files: [{ path: `Libraries/Default/${name}.pro`, renamePresentations: [{ name: to }] }] });
 const move = (song: string, library: string) => ({ files: [{ path: `Libraries/${song}.pro`, movePresentations: [{ library }] }] });
 
-/** Replace the library list with one holding `libraries`, as ProPresenter would have left it. */
-function relist(libraries: Record<string, string[]>) {
+/** Replace the library list with one holding `libraries`, as ProPresenter would have left it, but for what `edit` changes. */
+function relist(libraries: Record<string, string[]>, edit?: (doc: LoroDoc) => void) {
   const db = new sqlite!.DatabaseSync(storeOf(root));
   db.prepare("DELETE FROM workspace_streams WHERE kind = 'LibraryData'").run();
   db.close();
-  putLibraryData(root, libraries);
+  putLibraryData(root, libraries, edit);
 }
+
+/** The libraries of a list as `putLibraryData()` makes it, and the items of the one at `i`. */
+const librariesOf = (doc: LoroDoc) =>
+  (((doc.getMap("root").get("rootLibrary") as LoroMap).get("ChildType") as LoroMap).get("libraryChildren") as LoroMap).get("libraries") as LoroMovableList;
+const itemsOf = (doc: LoroDoc, i: number) =>
+  (((librariesOf(doc).get(i) as LoroMap).get("ChildType") as LoroMap).get("libraryItems") as LoroMap).get("items") as LoroMovableList;
 
 beforeEach(() => {
   dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-mcp-database-rename-")));
@@ -474,6 +481,47 @@ describe.skipIf(!sqlite)("moving a presentation of a ProPresenter 22 workspace t
     expect(result.files.every((file: { written: boolean }) => !file.written)).toBe(true);
     expect(rows()).toEqual(before);
     expect(entryPaths()).toEqual({ Sunday: ["Libraries/Default/Song.pro"] });
+  });
+
+  it.each<[string, Record<string, string[]>, ((doc: LoroDoc) => void) | undefined, RegExp]>([
+    [
+      "a library list not holding it in its library",
+      { Default: ["Default/Other"], Chants: ["Chants/Hymn"] },
+      undefined,
+      /Default\/Song: the workspace's library list does not hold it exactly once, in its library, or the library it would go to, as ProPresenter keeps them, so its path cannot be changed there/,
+    ],
+    [
+      "an item holding more than its url, which a move would lose",
+      { Default: ["Default/Song", "Default/Other"], Chants: ["Chants/Hymn"] },
+      (doc) => (itemsOf(doc, 0).get(0) as LoroMap).set("bookmark", "kept"),
+      /Default\/Song: the workspace's library list .*, so its path cannot be changed there/,
+    ],
+    [
+      "a library naming itself otherwise than as one straight under Libraries",
+      { Default: ["Default/Song", "Default/Other"], Chants: ["Chants/Hymn"] },
+      (doc) => (librariesOf(doc).get(1) as LoroMap).set("url", { RelativeFilePath: { local: { root: 10, path: "Elsewhere/Chants" }, __tag: "local" }, Storage: null, platform: 1 }),
+      /The workspace's library list .*Nothing was planned/,
+    ],
+  ])("refuses at plan time %s", async (_what, libraries, edit, refusal) => {
+    relist(libraries, edit);
+    const call = await server();
+    const refused = await call("plan_edits", move("Default/Song", "Chants"));
+    expect([refused.isError, refused.text]).toEqual([true, expect.stringMatching(refusal)]);
+  });
+
+  it("writes none of the three, as stale, where the workspace has become a Cloud one since the plan", async () => {
+    putPresentation(root, "Shared", presentationRoot(), { lastShared: "synced" });
+    relist({ Default: ["Default/Song", "Default/Other", "Default/Shared"], Chants: ["Chants/Hymn"] });
+    const call = await server();
+    const { planId } = (await call("plan_edits", move("Default/Shared", "Chants"))).json();
+    const registry = new sqlite!.DatabaseSync(path.join(dir, "Workspaces", REGISTRY));
+    registry.prepare("UPDATE workspaces SET cloud_uuid = 'cloud-1'").run();
+    registry.close();
+    const before = rows();
+    const result = (await call("apply_edits", { planId })).json();
+    expect(result.files).toEqual([expect.objectContaining({ written: false, reason: "stale" })]);
+    expect(result.files.every((file: { written: boolean }) => !file.written)).toBe(true);
+    expect(rows()).toEqual(before);
   });
 
   it("refuses a move in a Cloud workspace before anybody is asked", async () => {
