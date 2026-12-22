@@ -17,7 +17,7 @@ import { LossyFile } from "./paths";
 import { mediaBinEntries, mediaWanted, rehearsePlaylists, withMediaHashes, withTemplateHashes, type MediaBin } from "./playlist-loro";
 import type { Plan, PlannedFile, PlannedPlaylists } from "./plans";
 import { pathAfter } from "./path-change";
-import { entriesPlaying, playlistNodes, readPresentationPlaylists, type Playlist } from "./playlists";
+import { entriesPlaying, playlistNodes, readPresentationPlaylists, songsAlike, type Playlist } from "./playlists";
 import { findMediaBin, readFoundFile, readWorkspaceFile, resolveInRoots, UserError } from "./workspace";
 
 /**
@@ -175,6 +175,21 @@ const followedPath = (show: string, root: string, file: string) => ({
 });
 
 /**
+ * Of `follows`, the songs an entry of `read`, the workspace's playlists as
+ * they read now, plays: a song no entry plays has none to follow it, so its
+ * rename or move plans nothing in the playlists, and is never refused for
+ * them (`planPlaylists()` gates the whole document).
+ */
+export async function followsPlayed(read: { path: string; decoded: RawDoc; playlists: readonly Playlist[] }, root: string, follows: readonly FollowAsk[]): Promise<FollowAsk[]> {
+  const show = path.dirname(path.dirname(read.path));
+  const played: FollowAsk[] = [];
+  for (const ask of follows) {
+    if (entriesPlaying(read.decoded, read.playlists, followedPath(show, root, ask.file).path, await songsAlike(show, ask.file)).length > 0) played.push(ask);
+  }
+  return played;
+}
+
+/**
  * The playlist changes asked for, and an entry following each song a
  * change of the plan renames or moves (`follows`) for every entry of the
  * document playing it, planned against the workspace's playlists as they
@@ -243,7 +258,7 @@ export async function planPlaylists(roots: readonly string[], root: string, asks
   for (const ask of follows) {
     const from = followedPath(show, root, ask.file);
     const to = followedPath(show, root, ask.to);
-    for (const entry of entriesPlaying(doc, read.playlists, from.path)) {
+    for (const entry of entriesPlaying(doc, read.playlists, from.path, await songsAlike(show, ask.file))) {
       requests.push({ kind: "followSong", playlist: entry.playlist, at: entry.at, name: entry.name, from, to });
       followed.push(ask.n);
     }

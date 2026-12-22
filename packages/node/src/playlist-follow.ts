@@ -5,7 +5,7 @@ import { applyPlaylistChanges } from "@presenter-garage/core/lib/playlist-plan";
 import type { PlaylistChange } from "@presenter-garage/core/lib/playlist-change";
 import type { AppliedFile } from "./apply";
 import type { PlannedPlaylists } from "./plans";
-import { entriesPlaying, readPresentationPlaylists } from "./playlists";
+import { entriesPlaying, readPresentationPlaylists, songsAlike } from "./playlists";
 import { hashed } from "./playlist-write";
 import { isInside } from "./workspace";
 import type { Replacement } from "./write";
@@ -57,7 +57,7 @@ export async function notFollowed(roots: readonly string[], follow: Followed, fi
   for (const file of files) {
     const relative = path.relative(show, file).split(path.sep).join("/");
     const following = follow.entries.get(file) ?? new Set<string>();
-    const left = entriesPlaying(read.decoded, read.playlists, relative).filter((entry) => !following.has(entry.entry.toUpperCase()));
+    const left = entriesPlaying(read.decoded, read.playlists, relative, await songsAlike(show, file)).filter((entry) => !following.has(entry.entry.toUpperCase()));
     if (left.length > 0) out.set(file, [...new Set(left.map((entry) => entry.path))]);
   }
   return out;

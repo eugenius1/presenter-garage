@@ -2,7 +2,7 @@ import { showChanges } from "@presenter-garage/core/lib/change-view";
 import { visibleWhitespace } from "@presenter-garage/core/lib/whitespace";
 import { lineMarks } from "@presenter-garage/core/lib/word-diff";
 import { PAGE_CONTEXT_SLIDES, type PlannedFile } from "@presenter-garage/node/edits";
-import { applyingNow, lockHolder, needNewPlan, planWrites, writtenIn, type Review } from "@presenter-garage/node/review";
+import { applyingNow, followsOutcome, lockHolder, needNewPlan, planWrites, writtenIn, type Review } from "@presenter-garage/node/review";
 import type { ReviewData, ViewChange, ViewFile } from "@presenter-garage/core/lib/review-data";
 import { destinations, shownChanges, writingTo, writtenFiles } from "./wording";
 
@@ -44,6 +44,8 @@ function viewFile(file: PlannedFile, radius: number): ViewFile {
  */
 export function reviewData(review: Review, { portable = false } = {}): ReviewData {
   const radius = review.plan.shown?.contextSlides ?? PAGE_CONTEXT_SLIDES;
+  // An entry following a song renamed or moved, said by its own outcome: its rename written does not make it so.
+  const follows = followsOutcome(review);
   return {
     files: review.plan.files.map((file) => viewFile(file, radius)),
     ...(review.plan.playlists && { playlists: { changes: review.plan.playlists.changes.map(({ view }) => view) } }),
@@ -54,8 +56,8 @@ export function reviewData(review: Review, { portable = false } = {}): ReviewDat
       ...(review.plan.playlists && { playlists: true }),
     },
     choices: review.choices.changes,
-    written: [...writtenIn(review)],
-    needNewPlan: needNewPlan(review),
+    written: [...writtenIn(review), ...follows.written],
+    needNewPlan: [...needNewPlan(review), ...follows.needNewPlan],
     runs: review.runs.map((run) => ({
       at: run.at,
       ...(run.pending && pendingOf(review)),

@@ -42,6 +42,16 @@ describe("followedPath", () => {
     expect(composed.absolute_string).toBe("");
   });
 
+  it("writes a Windows entry's new name exactly as the file is named, NTFS telling the forms apart", () => {
+    const nfc = "Libraries\\Chants\\Église.pro".normalize("NFC");
+    const given = "Libraries/Chants/Été.pro".normalize("NFD");
+    const url = windows(nfc, `C:\\P\\${nfc}`);
+    expect(followedPath(url, "Libraries/Chants/Église.pro", given)).toMatchObject({
+      local: { path: "Libraries\\Chants\\" + "Été.pro".normalize("NFD") },
+      absolute_string: "C:\\P\\Libraries\\Chants\\" + "Été.pro".normalize("NFD"),
+    });
+  });
+
   it("follows a Windows entry by its backslashes, and a backslash in a Mac name is part of the name", () => {
     const url = windows("Libraries\\Default\\Other.pro", "C:\\Users\\me\\Documents\\ProPresenter\\Libraries\\Default\\Other.pro");
     expect(followedPath(url, "Libraries/Default/Other.pro", "Libraries/Default/Grace.pro")).toMatchObject({

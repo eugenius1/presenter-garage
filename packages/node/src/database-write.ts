@@ -547,18 +547,31 @@ function rehearseLibrary(row: Row, items: readonly LibraryItemChange[]): Pick<Re
  * it would refuse is refused before anybody is asked. Throws `UserError`.
  */
 export async function checkLibraryForPlanning(database: Database, items: readonly LibraryItemChange[]): Promise<void> {
-  if (!(await isOwnPath(database.store))) throw new UserError(`Could not read ${database.store}: it is reached through a symlink`);
+  const symlinked = () => new UserError(`Could not read ${database.store}: it is reached through a symlink`);
+  if (!(await isOwnPath(database.store))) throw symlinked();
   const db = await openDatabase(database.store);
+  let row: Row;
   try {
     checkStoreVersion(db);
-    rehearseLibrary(libraryRow(db), items);
+    row = libraryRow(db);
   } catch (e) {
-    if (!(e instanceof FixError)) throw e;
-    const why = e.reason === "stale" ? "does not hold it exactly once, as ProPresenter keeps it" : refusals[e.reason];
-    throw new UserError(`${items.map(({ from }) => from).join(", ")}: the workspace's library list ${why}, so its name cannot be changed there. Nothing was planned.`);
+    throw e instanceof FixError ? libraryRefused(items, e) : e;
   } finally {
     db.close();
   }
+  // And again once read, as `readRowForPlanning()` does: SQLite opens by path, so a store swapped for a link in between is caught here.
+  if (!(await isOwnPath(database.store))) throw symlinked();
+  try {
+    rehearseLibrary(row, items);
+  } catch (e) {
+    throw e instanceof FixError ? libraryRefused(items, e) : e;
+  }
+}
+
+/** Why the library list refuses a plan's renames, in its words. */
+function libraryRefused(items: readonly LibraryItemChange[], e: FixError): UserError {
+  const why = e.reason === "stale" ? "does not hold it exactly once, as ProPresenter keeps it" : refusals[e.reason];
+  return new UserError(`${items.map(({ from }) => from).join(", ")}: the workspace's library list ${why}, so its name cannot be changed there. Nothing was planned.`);
 }
 
 /**

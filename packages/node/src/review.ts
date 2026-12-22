@@ -285,6 +285,30 @@ export function needNewPlan(review: Review): number[] {
 }
 
 /**
+ * The entries following a song renamed or moved, which have no tick box and
+ * no number in a run's `written`, as the page shows each: `written` where a
+ * run wrote its rename and the playlists both, `needNewPlan` where its
+ * rename's presentation was written without it, as when the playlists could
+ * not be, so only a new plan can make it follow.
+ */
+export function followsOutcome(review: Pick<Review, "runs" | "plan">): { written: number[]; needNewPlan: number[] } {
+  const playlists = review.plan.playlists;
+  const follows = playlists?.changes.filter((change) => change.follows !== undefined) ?? [];
+  if (!playlists || follows.length === 0) return { written: [], needNewPlan: [] };
+  const done = new Set(
+    review.runs.flatMap((run) =>
+      run.files.some((file) => file.written && file.path === playlists.path) ? follows.filter(({ follows: of }) => run.written.includes(of!)).map(({ n }) => n) : []
+    )
+  );
+  const closed = closedIn(review);
+  const pathOf = new Map(changesByFile(review.plan).map(({ n, path: p }) => [n, p]));
+  return {
+    written: [...done],
+    needNewPlan: follows.filter(({ n, follows: of }) => !done.has(n) && closed.has(pathOf.get(of!) ?? "")).map(({ n }) => n),
+  };
+}
+
+/**
  * The person's choices as the page sent them, checked against the plan:
  * every change named is one the plan has, every tick a boolean, every note
  * one line of text. A change left out keeps its last choice, and a change

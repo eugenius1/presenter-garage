@@ -7,6 +7,8 @@ import { ElicitRequestSchema, type ElicitRequest, type ElicitResult } from "@mod
 import { decodePresentation } from "@presenter-garage/core/lib/presentation";
 import { decodePlaylistsDocument } from "@presenter-garage/core/lib/playlists";
 import { encodeDocument } from "@presenter-garage/core/lib/decode";
+import { followsOutcome, type Review } from "@presenter-garage/node/review";
+import { entriesPlaying, readPresentationPlaylists, songsAlike } from "@presenter-garage/node/playlists";
 import { proFile, writeLibrary, writePlaylists } from "@presenter-garage/node/__tests__/songs";
 import { connect } from "./connect";
 
@@ -314,6 +316,40 @@ describe("a renamed song's playlist entries", () => {
     const saved = fs.readdirSync(result.backupFolder, { recursive: true }).map(String);
     expect(saved.some((f) => f.endsWith("Other.pro"))).toBe(true);
     expect(saved.some((f) => f.endsWith(path.join("Playlists", "Library")))).toBe(true);
+  });
+
+  it("never take the entries of a song beside it whose name differs only in case, which a disk can keep apart", async () => {
+    writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Other.pro", recordedAt: show }, { path: "Libraries/Default/other.pro", recordedAt: show }] });
+    const read = (await readPresentationPlaylists(show))!;
+    const places = (alike: string[]) => entriesPlaying(read.decoded, read.playlists, "Libraries/Default/Other.pro", alike).map(({ at }) => at);
+    // Alone, a loose match takes both; beside a song of that name, each keeps its own.
+    expect([places([]), places(["Libraries/Default/other.pro"])]).toEqual([[0, 1], [0]]);
+    // The song itself, however its name is spelled, is never one beside it.
+    expect(await songsAlike(show, at("Other"))).toEqual([]);
+    if (fs.existsSync(path.join(songs, "other.pro"))) {
+      // A disk ignoring case holds no second song of that name, and the song spelled otherwise is still itself.
+      expect(await songsAlike(show, path.join(songs, "other.pro"))).toEqual([]);
+      return;
+    }
+    fs.copyFileSync(at("Other"), path.join(songs, "other.pro"));
+    expect(await songsAlike(show, at("Other"))).toEqual(["Libraries/Default/other.pro"]);
+    const call = await server();
+    const planned = (await call("plan_edits", rename("Other", "Something Else"))).json();
+    expect(planned.playlists.changes).toHaveLength(1);
+    await call("apply_edits", { planId: planned.planId });
+    expect(playlistPaths()).toEqual({ Sunday: [entryAt("Something Else"), entryAt("other")] });
+  });
+
+  it("never hold back a song no entry plays, though the playlists could not be written whole", async () => {
+    // A field the schema does not declare: the playlists fail the fidelity gate, but nothing in them would change.
+    const file = path.join(show, "Playlists", "Library");
+    fs.writeFileSync(file, Buffer.concat([fs.readFileSync(file), Buffer.from([0xb8, 0x3e, 0x01])]));
+    const call = await server();
+    const planned = (await call("plan_edits", rename("Amazing Grace 2", "Amazing"))).json();
+    expect(planned.playlists).toBeUndefined();
+    // One played, though, is refused for them, its entries unable to follow it.
+    const played = await call("plan_edits", rename("Other", "Something Else"));
+    expect([played.isError, played.text]).toEqual([true, expect.stringMatching(/Playlists[/\\]Library: .*Nothing was planned/)]);
   });
 
   it("are left as they are with the song when its tick box is left unticked", async () => {
@@ -650,6 +686,19 @@ describe("renaming from a review page", () => {
       expect.objectContaining({ path: "Playlists/Library", written: true }),
     ]);
     expect(playlistPaths()).toEqual({ "Sunday 5 Jan": [entryAt("Something Else")] });
+    // Each said written on the page by its own outcome.
+    const after = JSON.parse((await request(`${planned.url}review.json`)).body);
+    expect([after.written.sort(), after.needNewPlan]).toEqual([[1, 2], []]);
+  });
+
+  it("says an entry following a rename written without the playlists needs a new plan, not written", () => {
+    const plan = { files: [{ path: "Libraries/Default/Other.pro", edits: [{ n: 1 }] }], playlists: { path: "Playlists/Library", changes: [{ n: 2, follows: 1 }] } };
+    const run = (files: { path: string; written: boolean }[]) => ({ at: "", written: [1], files });
+    const song = { path: "Libraries/Default/Other.pro", written: true };
+    const outcome = (files: { path: string; written: boolean }[]) => followsOutcome({ plan, runs: [run(files)] } as unknown as Review);
+    expect(outcome([song, { path: "Playlists/Library", written: false }])).toEqual({ written: [], needNewPlan: [2] });
+    expect(outcome([song, { path: "Playlists/Library", written: true }])).toEqual({ written: [2], needNewPlan: [] });
+    expect(followsOutcome({ plan, runs: [] } as unknown as Review)).toEqual({ written: [], needNewPlan: [] });
   });
 
   it("shows a marked copy's lines to the person on the page, and never to the model reading the review", async () => {

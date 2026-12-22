@@ -67,8 +67,8 @@ export function PlaylistsView({
               n={view.n}
               where={words.where(view)}
               choice={choices[view.follows ?? view.n] ?? { ticked: false }}
-              written={data.written.includes(view.follows ?? view.n)}
-              needNewPlan={data.needNewPlan.includes(view.follows ?? view.n)}
+              written={data.written.includes(view.n)}
+              needNewPlan={data.needNewPlan.includes(view.n)}
               follows={view.follows}
               readOnly={readOnly}
               disabled={disabled}

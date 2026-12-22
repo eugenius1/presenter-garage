@@ -265,6 +265,35 @@ export function entryMatcher(files: readonly string[]): (entry: PlaylistEntry) =
   };
 }
 
+/**
+ * The songs beside `file` whose names a disk ignoring case and composition
+ * reads as its own, by their paths from ProPresenter's folder `show`: none
+ * but on a disk that keeps such names apart, where an entry naming one of
+ * them plays that one, never `file` (`entriesPlaying()`). `file` itself,
+ * however its name is spelled, is never one, told by its disk and inode;
+ * nor is anything where its folder is not on disk, as in a ProPresenter 22
+ * workspace, whose songs are rows.
+ */
+export async function songsAlike(show: string, file: string): Promise<string[]> {
+  const folder = path.dirname(file);
+  const name = path.basename(file);
+  let names: string[];
+  try {
+    names = await fs.readdir(folder);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT" || (e as NodeJS.ErrnoException).code === "ENOTDIR") return [];
+    throw e;
+  }
+  const own = await fs.stat(file).catch(() => undefined);
+  const out: string[] = [];
+  for (const other of names) {
+    if (other === name || pathKey(other) !== pathKey(name)) continue;
+    const found = await fs.stat(path.join(folder, other)).catch(() => undefined);
+    if (found && (!own || found.dev !== own.dev || found.ino !== own.ino)) out.push(path.relative(show, path.join(folder, other)).split(path.sep).join("/"));
+  }
+  return out;
+}
+
 /** An entry playing a song: its playlist, by uuid and path, its place there as read, from 0, its own uuid and its name. */
 export interface EntryPlaying {
   playlist: string;
@@ -276,18 +305,20 @@ export interface EntryPlaying {
 
 /**
  * Every entry of a decoded playlists document playing the song at
- * `relative`, its path from ProPresenter's folder, matched alone as
- * `playlistUses()` matches one; `playlists` is the document read
- * (`readPresentationPlaylists()`), in `playlistNodes()`' order.
+ * `relative`, its path from ProPresenter's folder, matched as
+ * `playlistUses()` matches one among `relative` and `alike`, the songs
+ * beside it a disk ignoring case reads as it (`songsAlike()`), so an entry
+ * naming one of those is never taken for it; `playlists` is the document
+ * read (`readPresentationPlaylists()`), in `playlistNodes()`' order.
  */
-export function entriesPlaying(decoded: RawDoc, playlists: readonly Playlist[], relative: string): EntryPlaying[] {
-  const songOf = entryMatcher([relative]);
+export function entriesPlaying(decoded: RawDoc, playlists: readonly Playlist[], relative: string, alike: readonly string[] = []): EntryPlaying[] {
+  const songOf = entryMatcher([relative, ...alike]);
   const out: EntryPlaying[] = [];
   playlistNodes(decoded).forEach(({ node }, i) => {
     const playlist = playlists[i];
     rawItems(node).forEach((item: any, at: number) => {
       const entry = playlist?.items[at];
-      if (!entry || !songOf(entry)) return;
+      if (!entry || songOf(entry) !== relative) return;
       out.push({ playlist: String(node.uuid?.string ?? ""), path: playlist.path, at, entry: String(item.uuid?.string ?? ""), name: String(item.name ?? "") });
     });
   });

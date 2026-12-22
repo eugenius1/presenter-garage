@@ -31,7 +31,7 @@ import { APPLY_STYLE, APPLY_STYLES_SAID } from "./styles";
 import { bySlide, groupsNamed, inFiles, RENAME_GROUPS_NAMED, SLIDES } from "./plan-requests";
 import { inRoot } from "./lean";
 import { duplicatesMarked, MARK_DUPLICATES, withExceptions } from "./mark-duplicates";
-import { askedCount, pathsChanged, planPlaylists, playlistsView, type PlaylistAsks } from "../playlist-planning";
+import { askedCount, followsPlayed, pathsChanged, planPlaylists, playlistsView, type PlaylistAsks } from "../playlist-planning";
 import { readPresentationPlaylists } from "../playlists";
 import { nextNumber, type PlannedPlaylists } from "../plans";
 
@@ -333,13 +333,15 @@ export const planEdits = defineOperation({
       throw new UserError("Playlists cannot be changed in a plan that renames or moves a presentation: plan them apart. Nothing was planned.");
     }
     // The workspace's playlists, whose entries playing a song renamed or moved follow it to its new path.
-    const followIn = pathChanges ? (await readPresentationPlaylists(open.root))?.path : undefined;
+    const followRead = pathChanges ? await readPresentationPlaylists(open.root) : undefined;
+    const followIn = followRead?.path;
     // The team's rules whose exceptions name a renamed or moved song, which the person is told of.
     const requested = await withExceptions(ctx, open.root, structural);
     const limit = review !== undefined ? MAX_REVIEW_LINES : MAX_PLAN_LINES;
     // Playlists alone plan no presentation: `planFiles()` refuses an empty plan.
     const planned = edits.length + requested.length > 0 ? await planFiles([open.root], edits, requested, limit, radius, followIn) : [];
-    const follows = followIn !== undefined ? pathsChanged(planned) : [];
+    // Only the songs an entry plays: one no entry plays changes nothing in the playlists, which are then neither planned nor gated.
+    const follows = followRead ? await followsPlayed(followRead, open.root, pathsChanged(planned)) : [];
     const playlists =
       askedCount(asks) > 0 || follows.length > 0 ? await planPlaylists([open.root], open.root, asks ?? {}, nextNumber(planned), follows) : undefined;
     const total = planned.reduce((sum, f) => sum + f.edits.length, 0) + (playlists?.changes.length ?? 0);

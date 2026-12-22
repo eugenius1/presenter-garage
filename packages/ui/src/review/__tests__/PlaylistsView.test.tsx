@@ -136,7 +136,11 @@ describe("playlist changes on the review page", () => {
     expect(screen.getAllByRole("textbox", { hidden: true })).toHaveLength(1);
     expect(screen.getByText(/1 change in 1 presentation\b/)).toBeInTheDocument();
     page.unmount();
-    served(followed(false));
+    const unticked = served(followed(false));
     expect([box(2).checked, box(2).disabled]).toEqual([false, true]);
+    unticked.unmount();
+    // Its rename written without it: said by its own outcome, never as written with the rename.
+    served({ ...followed(true), written: [1], needNewPlan: [2] });
+    expect(screen.getByText(/its presentation was written since: plan it again to make it · written with change 1/)).toBeInTheDocument();
   });
 });

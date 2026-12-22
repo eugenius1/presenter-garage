@@ -129,8 +129,14 @@ is there, a song saved under it meanwhile included.
   `planPlaylists()` in `playlist-planning.ts`), which changes only its
   `document_path`, and of that only the segments that change, in the form
   and escaping the entry already uses (`followedPath()` in
-  `packages/core/src/lib/playlist-kinds/follow-song.ts`); its own name stays,
-  as ProPresenter leaves it. A follow has no tick box: its lines are shown
+  `packages/core/src/lib/playlist-kinds/follow-song.ts`), in a Mac's
+  Unicode form the one the entry shows and on Windows the file's own name as
+  given; its own name stays, as ProPresenter leaves it. An entry naming a
+  song beside it whose name differs only in case, which a disk can keep
+  apart, is that song's and never follows (`songsAlike()` in
+  `playlists.ts`), and a song no entry plays plans nothing in the playlists,
+  so they never hold its rename back (`followsPlayed()`). A follow has no
+  tick box: its lines are shown
   under its rename's or move's, its playlist as it is and as it would be,
   and it is written only with it (`follows`). Entries of any other playlist
   document still refuse the rename, and so do playlist changes asked for in

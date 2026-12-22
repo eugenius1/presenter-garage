@@ -16,8 +16,9 @@ import { playingArrangement, playlistOnly } from "./shared";
  * playlist change), so it has no tick box of its own.
  *
  * Only the entry's path changes, the segments the rename or move changes
- * and nothing else, each written in the Unicode form and the escaping the
- * entry already uses: its name, arrangement and every other field stay, as
+ * and nothing else, each written in the escaping the entry already uses,
+ * and on a Mac in the Unicode form it uses (on Windows, as the file is
+ * named): its name, arrangement and every other field stay, as
  * ProPresenter 22 leaves an entry's name when it renames a song itself.
  * Written as every entry replaced is (`replace-entry.ts`).
  */
@@ -27,12 +28,18 @@ type FollowRequest = Extract<PlaylistRequest, { kind: "followSong" }>;
 /** Path segments compared as a disk ignoring case and composition reads them, as a playlist entry is matched to its song. */
 const key = (segment: string) => segment.normalize("NFC").toLowerCase();
 
-/** The Unicode form a new segment is written in: the form its old one shows, else ProPresenter's own on that platform. */
+/**
+ * The Unicode form a new segment is written in on a Mac: the form its old one
+ * shows, else ProPresenter's own, a Mac's disks reading either form as the
+ * file. None on Windows, whose disks tell the forms apart: there the segment
+ * is the file's own name, as given.
+ */
 function formFor(old: string, mac: boolean): "NFC" | "NFD" | undefined {
+  if (!mac) return undefined;
   if (old !== old.normalize("NFC")) return "NFD";
   if (old !== old.normalize("NFD")) return "NFC";
-  // As `presentationEntry()` writes one: decomposed on a Mac, as given elsewhere.
-  return mac ? "NFD" : undefined;
+  // As `presentationEntry()` writes one on a Mac: decomposed.
+  return "NFD";
 }
 
 /**
