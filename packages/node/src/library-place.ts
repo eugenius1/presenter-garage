@@ -62,14 +62,13 @@ export async function libraryPlace(file: string, seen = new Map<string, Promise<
  * under, nearest first: each of `librariesAbove()`'s shows that holds one of
  * ProPresenter's own folders (`SHOW_FOLDERS`). A playlist in any of them can
  * play the song, so a rename read from a root inside one is refused
- * (`showsToRead()`). None for a file of a ProPresenter 22 workspace, whose
- * root is the only one. `seen` as `libraryPlace()` takes it.
+ * (`showsToRead()`), which never asks it of a file of a ProPresenter 22
+ * workspace, whose root is the only one. `seen` as `libraryPlace()` takes
+ * it.
  */
 export async function showsAbove(file: string, seen = new Map<string, Promise<boolean>>()): Promise<string[]> {
-  const real = path.resolve(file);
-  if (await databaseOf(real)) return [];
   const shows: string[] = [];
-  for (const { show } of librariesAbove(real)) if (await isShowFolder(show, seen)) shows.push(show);
+  for (const { show } of librariesAbove(path.resolve(file))) if (await isShowFolder(show, seen)) shows.push(show);
   return shows;
 }
 

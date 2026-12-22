@@ -9,6 +9,7 @@ import type { PlannedFile } from "./plans";
 import { nameTakenBy, pathAfter } from "./path-change";
 import { playlistUses, readPresentationPlaylists, type PlaylistUse } from "./playlists";
 import { keptChange } from "./write";
+import { errorDetail } from "./new-file";
 import { isInside, showFileIn, UserError } from "./workspace";
 import { databaseOf } from "./database";
 import { libraryPlace, showsAbove } from "./library-place";
@@ -213,7 +214,7 @@ export async function showsToRead(root: string, file: string, seen = new Map<str
 /** Why a song's playlists cannot be read from `root`: the ProPresenter folder holding them is above it. */
 function unread(root: string, file: string): UserError {
   return new UserError(
-    `${path.relative(root, file) || path.basename(file)} is in a ProPresenter folder, holding its playlists, that is not the folder given ` +
+    `${path.relative(root, file)} is in a ProPresenter folder, holding its playlists, that is not the folder given ` +
       "(or a folder inside it), so its playlists cannot be read; give the ProPresenter folder itself"
   );
 }
@@ -234,8 +235,8 @@ async function playlistsAbove(root: string, file: string, seen: Map<string, Prom
       found = await held;
     } catch (e) {
       throw new UserError(
-        `${path.relative(root, file) || path.basename(file)}: whether ${dir}, above the folder given, holds playlists that play it could not be looked at ` +
-          `(${(e as NodeJS.ErrnoException).code ?? (e as Error).message}), so its playlists cannot be read; give the ProPresenter folder itself`
+        `${path.relative(root, file)}: whether ${dir}, above the folder given, holds playlists that play it could not be looked at ` +
+          `(${errorDetail(e)}), so its playlists cannot be read; give the ProPresenter folder itself`
       );
     }
     if (found) throw unread(root, file);
@@ -302,7 +303,8 @@ export async function playlistUsesByShow(root: string, files: readonly string[],
   for (const [show, songs] of shows) {
     const at = await showFileIn(show, "Playlists", "Library");
     if (at === undefined) continue;
-    const playlists = (await readPresentationPlaylists(root, at))?.playlists ?? [];
+    // Given its file, the reader reads it or throws.
+    const { playlists } = (await readPresentationPlaylists(root, at))!;
     for (const { file, relative } of songs) {
       // Each song matched on its own: an entry that could name two songs counts for both, never taken by the one with the longer
       // path, nor by neither where two differ only in case.
