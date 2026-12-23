@@ -67,6 +67,11 @@ export async function checkLibraryForPlanning(database: Database, items: readonl
   try {
     rehearseLibrary(row, items);
   } catch (e) {
+    if (e instanceof PathRefused && e.reason === "stale") {
+      throw new UserError(
+        `${items.map(({ from }) => from).join(", ")}: the workspace's library list spells the library it would go to ${e.detail}, not as the move names it: ask for it as list_libraries gives it. Nothing was planned.`
+      );
+    }
     if (e instanceof PathRefused) {
       throw new UserError(
         `${items.map(({ from }) => from).join(", ")}: the workspace's library list already holds ${e.detail} where it would go, however it is cased or composed, though no presentation is there, so its path is not changed. Nothing was planned.`

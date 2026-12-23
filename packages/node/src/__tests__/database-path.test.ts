@@ -159,7 +159,21 @@ describe("a library list's item moved to another library", () => {
   ])("refuses as stale a library spelled otherwise than the move's path, %s, as one renamed since the plan is", (_what, to) => {
     // The row would take the path as planned and the item the library as it is: the two would no longer agree.
     const doc = libraryDoc({ Default: [itemUrl("Default/Song")], "\u00c9glise": [] });
-    expect(refusal(() => libraryEdit(doc, rootOf(doc), [{ from: "Default/Song", to }]))).toBe("stale");
+    let thrown: unknown;
+    try {
+      libraryEdit(doc, rootOf(doc), [{ from: "Default/Song", to }]);
+    } catch (e) {
+      thrown = e;
+    }
+    expect(thrown).toBeInstanceOf(PathRefused);
+    expect([(thrown as PathRefused).reason, (thrown as PathRefused).detail]).toEqual(["stale", "Libraries/\u00c9glise"]);
+  });
+
+  it("refuses a library the list holds once but keeping no items as not as ProPresenter keeps it", () => {
+    const doc = libraryDoc({ Default: [itemUrl("Default/Song")], Chants: [] });
+    const root = rootOf(doc) as { rootLibrary: { ChildType: { libraryChildren: { libraries: { ChildType?: unknown }[] } } } };
+    delete root.rootLibrary.ChildType.libraryChildren.libraries[1].ChildType;
+    expect(refusal(() => libraryEdit(doc, root, [{ from: "Default/Song", to: "Chants/Song" }]))).toBe("documentShape");
   });
 
   it.each<[string, Record<string, Json[]>, LibraryItemChange, string | undefined, string]>([

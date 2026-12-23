@@ -34,6 +34,13 @@ describe.skipIf(!sqlite)("a workspace's library list, as a rename is planned", (
     await expect(check("Default/Other")).rejects.toThrow(/^Default\/Other: the workspace's library list .*Nothing was planned\.$/);
   });
 
+  it("refuses a move into a library the list spells otherwise than asked, naming it as the list spells it", async () => {
+    putLibraryData(root, { Default: ["Default/Song"], CHANTS: [] });
+    await expect(checkLibraryForPlanning((await databaseAt(root))!, [{ from: "Default/Song", to: "Chants/Song" }])).rejects.toThrow(
+      /^Default\/Song: the workspace's library list spells the library it would go to Libraries\/CHANTS, .*Nothing was planned\.$/
+    );
+  });
+
   it("refuses a workspace with no library list", async () => {
     await expect(check("Default/Song")).rejects.toThrow(/library list does not hold it exactly once.*Nothing was planned/);
   });

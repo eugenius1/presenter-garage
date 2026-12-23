@@ -508,6 +508,19 @@ describe.skipIf(!sqlite)("moving a presentation of a ProPresenter 22 workspace t
     expect(entryPaths()).toEqual({ Sunday: ["Libraries/Default/Song.pro"] });
   });
 
+  it("writes none of the three, inside the lock, where the library it goes to is spelled otherwise since the plan", async () => {
+    putPlaylists({ Sunday: ["Libraries/Default/Song.pro"] });
+    const call = await server();
+    const { planId } = (await call("plan_edits", move("Default/Song", "Chants"))).json();
+    relist({ Default: ["Default/Song", "Default/Other"], CHANTS: ["Chants/Hymn"] });
+    const before = rows();
+    const result = (await call("apply_edits", { planId })).json();
+    expect(result.files[0]).toMatchObject({ reason: "libraryUnwritten", detail: expect.stringMatching(/: Libraries\/CHANTS$/) });
+    expect(result.files.every((file: { written: boolean }) => !file.written)).toBe(true);
+    expect(rows()).toEqual(before);
+    expect(entryPaths()).toEqual({ Sunday: ["Libraries/Default/Song.pro"] });
+  });
+
   it.each<[string, Record<string, string[]>, ((doc: LoroDoc) => void) | undefined, RegExp]>([
     [
       "a library list not holding it in its library",
