@@ -412,6 +412,27 @@ describe.skipIf(!sqlite)("moving a presentation of a ProPresenter 22 workspace t
     ]);
   });
 
+  it("lists a library once however its presentations' paths case it, where the library list cannot be read", async () => {
+    putPresentation(root, "Psalm", presentationRoot(), { library: "chants" });
+    const db = new sqlite!.DatabaseSync(storeOf(root));
+    db.prepare("DELETE FROM workspace_streams WHERE kind = 'LibraryData'").run();
+    db.close();
+    const call = await server();
+    expect((await call("list_libraries")).json().libraries).toEqual([
+      { name: "Chants", path: "Libraries/Chants", presentations: 2 },
+      { name: "Default", path: "Libraries/Default", presentations: 2 },
+    ]);
+  });
+
+  it("searches a library the list holds with nothing in it, named however cased, and finds nothing there", async () => {
+    relist({ Default: ["Default/Song", "Default/Other"], Chants: ["Chants/Hymn"], Archive: [] });
+    const call = await server();
+    const search = (await call("list_presentations", { text: "anything", folder: "Libraries/archive" })).json();
+    expect(search).toMatchObject({ filesSearched: 0 });
+    expect(search.matches ?? []).toEqual([]);
+    expect((await call("list_presentations", { text: "anything", folder: "Libraries/Nowhere" })).text).toMatch(/Not found/);
+  });
+
   it("moves into a library the list holds with nothing in it, named however cased", async () => {
     relist({ Default: ["Default/Song", "Default/Other"], Chants: ["Chants/Hymn"], Archive: [] });
     const call = await server();
