@@ -435,6 +435,16 @@ describe("an entry pointed at another song", () => {
     delete now.tags;
     expect(modelDifference(model, playlistModel(written))).toBeDefined();
   });
+
+  it("records the arrangement it played as the uuid it holds, with no song to name it from", () => {
+    const doc = decoded();
+    const entry = rawItems(rawNode(doc, SUNDAY))[1];
+    entry.presentation.arrangement = { string: "DDDDDDDD-0000-4000-8000-000000000009" };
+    entry.presentation.arrangement_name = "";
+    const request: PlaylistRequest[] = [{ kind: "pointEntry", playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", song: AMAZING }];
+    const [change] = planPlaylistChanges(doc, request, input({ missing: new Set([songUuid(doc)]) }));
+    expect(change.kind === "pointEntry" && change.before.arrangement).toBe("DDDDDDDD-0000-4000-8000-000000000009");
+  });
 });
 
 describe("an entry said by its place", () => {

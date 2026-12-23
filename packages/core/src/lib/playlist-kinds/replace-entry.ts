@@ -91,6 +91,20 @@ export function changedLeaves(change: Pick<EntryReplace, "before" | "after">): {
   return paths.map((p) => ({ at: p[0] === "name" ? p : [...SONG_AT.slice(0, 2), ...p], from: leaf(was, p), to: leaf(now, p) }));
 }
 
+/**
+ * The leaves a replacement sets: those that differ, and an arrangement given
+ * by the person, which the node may hold in lower case where the conversion
+ * tells no case apart, so that it is written in upper case as ProPresenter 22
+ * writes it (`arrangedAs()`). A follow gives none, and sets only its path.
+ */
+function leavesSet(change: EntryReplace): ReturnType<typeof changedLeaves> {
+  const leaves = changedLeaves(change);
+  const at = [...SONG_AT, CLEARED];
+  const given = leaf(nodeForm(change.after), [...SONG_AT.slice(2), CLEARED]);
+  if (change.kind !== "followSong" && typeof given === "string" && !leaves.some((l) => same(l.at, at))) leaves.push({ at, from: given, to: given });
+  return leaves;
+}
+
 /** A song entry's node with the leaves a replacement sets taken out: the read-back holds the rest to the map as read. */
 function without(meta: any, leaves: readonly { at: string[] }[]): any {
   const copy = structuredClone(meta ?? {});
@@ -120,7 +134,7 @@ export const replaced = {
   touches: (change: EntryReplace) => [change.playlist],
   owns: (change: EntryReplace) => [change.entry],
   outside: (change: EntryReplace) => {
-    const leaves = changedLeaves(change);
+    const leaves = leavesSet(change);
     return { node: change.entry, without: (meta: any) => without(meta, leaves) };
   },
 
@@ -144,7 +158,7 @@ export const replaced = {
     const want = structuredClone(node.meta);
     if (!songIn(want)) throw new FixError("documentShape");
     const cleared: ValueEdit[] = [];
-    for (const { at: p, from, to } of changedLeaves(change)) {
+    for (const { at: p, from, to } of leavesSet(change)) {
       const key = p[p.length - 1];
       const held = leaf(want, p);
       // The node must hold each as the plan read it.
@@ -213,7 +227,8 @@ export const pointEntry: PlaylistKind<EntryReplace, PointRequest> = {
       after.presentation.arrangement = made.item.presentation.arrangement;
       after.presentation.arrangement_name = made.item.presentation.arrangement_name;
     }
-    const before = plannedEntry(item, "presentation", undefined, playingArrangement(item));
+    // With no song to name it from, the arrangement it played is the uuid it holds.
+    const before = plannedEntry(item, "presentation", undefined, playingArrangement(item) || item.presentation.arrangement?.string);
     return { kind: "pointEntry", playlist: playlist.id, entry: item.uuid.string, before, after: plannedEntry(after, "presentation", request.song, made.arrangement) };
   },
 };

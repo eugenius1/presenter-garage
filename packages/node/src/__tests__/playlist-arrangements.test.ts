@@ -58,4 +58,16 @@ describe("an arrangement kept by its uuid alone", () => {
     const { playlists } = (await readPresentationPlaylists(root!))!;
     expect(playlists[0].items.map(({ arrangement, unknownArrangement }) => ({ arrangement, unknownArrangement }))).toEqual([{ arrangement: SELF, unknownArrangement: undefined }]);
   });
+
+  it("names none from a song found only by a path left relative to another root, which may be another song of that uuid", async () => {
+    const SHARED = "EEEEEEEE-0000-4000-8000-000000000002";
+    const song = decodePresentation(proFile({ name: "Here", groups: [{ name: "Verse", slides: [["One line"]] }] })) as any;
+    song.arrangements = [{ uuid: { string: SHARED }, name: "Here's own", group_identifiers: [] }];
+    fs.writeFileSync(path.join(show, "Libraries", "Default", "Here.pro"), encodePresentation(song));
+    // Relative to Documents on the computer that recorded it: the same path here, inside the show, is not known to be that song.
+    writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Here.pro", documentsOnly: "Libraries/Default/Here.pro", arrangementUuid: SHARED }] });
+    const [root] = await openRoots([show]);
+    const { playlists } = (await readPresentationPlaylists(root!))!;
+    expect(playlists[0].items.map(({ arrangement, unknownArrangement }) => ({ arrangement, unknownArrangement }))).toEqual([{ arrangement: SHARED, unknownArrangement: true }]);
+  });
 });

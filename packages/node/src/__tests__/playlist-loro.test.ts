@@ -209,6 +209,31 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
       expect(now.presentation.arrangement).toBeFalsy();
     });
 
+    it("writes in upper case an arrangement given that the entry, or the entry it copies, held in lower case", () => {
+      // As Presenter Garage wrote an arrangement before it wrote one as ProPresenter 22 does: its uuid in lower case.
+      const lower = () => {
+        const root = workspacePlaylists(document());
+        const entry = treeOf(root).nodes.find((node) => node.meta?.name === "Be Thou My Vision")!;
+        Object.assign(entry.meta.Kind.item.ItemType.presentation, { arrangement: LONG.toLowerCase(), arrangement_name: "Long" });
+        return { root, entry };
+      };
+      // Pointed at a song with the same arrangement: the uuid held is the one given, its case all that changes.
+      const { root, entry } = lower();
+      const gone = (read: any) => new Set([String(rawItems(rawNode(read, SUNDAY))[1].uuid.string).toUpperCase()]);
+      const pointed = edited([{ kind: "pointEntry", playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", song: AMAZING, arrangement: "Long" }], {
+        doc: documentOf(root),
+        missing: gone,
+      });
+      expect(treeOf(rootOf(pointed.doc)).byUuid.get(String(entry.meta.uuid).toUpperCase())!.meta.Kind.item.ItemType.presentation).toMatchObject({
+        arrangement: LONG.toUpperCase(),
+        arrangement_name: "",
+      });
+      // Added as a copy of that entry, which already holds the arrangement given.
+      const added = edited([{ kind: "addEntry", playlist: "Later", source: { song: AMAZING, arrangement: "Long" } }], { doc: documentOf(lower().root) });
+      const uuid = added.changes[0].kind === "addEntry" ? added.changes[0].uuid.toUpperCase() : "";
+      expect(treeOf(rootOf(added.doc)).byUuid.get(uuid)!.meta.Kind.item.ItemType.presentation).toMatchObject({ arrangement: LONG.toUpperCase(), arrangement_name: "" });
+    });
+
     it("refuses a read-back where the arrangement's key was taken out rather than set to null", () => {
       const doc = arranged();
       const before = rootOf(doc);

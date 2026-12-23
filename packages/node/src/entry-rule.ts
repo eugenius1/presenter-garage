@@ -149,7 +149,8 @@ export function entryRule(read: { path: string; decoded: RawDoc; playlists: read
             name: String(item.name ?? ""),
             verdict,
             rule,
-            ...(entry.arrangement !== undefined && { arrangement: entry.arrangement }),
+            // An arrangement named, never a uuid its song does not name (`unknownArrangement`).
+            ...(entry.arrangement !== undefined && !entry.unknownArrangement && { arrangement: entry.arrangement }),
             ...(lands !== undefined && { lands }),
           });
         // The path the entry names once followed, as an entry is read.

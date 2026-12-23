@@ -225,9 +225,9 @@ async function markMissing(root: string, playlists: Playlist[]): Promise<void> {
 /**
  * Name each arrangement an entry holds by its uuid alone, as ProPresenter 22
  * holds every one it gives (#188), from its song's own arrangements, the
- * uuid in any case; each song read once. One whose song is missing, cannot be
- * read, or has no arrangement of that uuid keeps the uuid, marked
- * `unknownArrangement`.
+ * uuid in any case; each song read once. One whose song is missing, named by
+ * a path left relative, cannot be read, or has no arrangement of that uuid
+ * keeps the uuid, marked `unknownArrangement`.
  */
 async function nameArrangements(root: string, playlists: Playlist[]): Promise<void> {
   const songs = new Map<string, Promise<{ uuid: string; name: string }[] | undefined>>();
@@ -249,7 +249,8 @@ async function nameArrangements(root: string, playlists: Playlist[]): Promise<vo
   for (const playlist of playlists) {
     playlist.items = await Promise.all(
       playlist.items.map(async (entry) => {
-        if (!entry.unknownArrangement || entry.missing || !entry.file) return entry;
+        // Only a song found where the entry says: a path left relative to a root not known here could open another song holding that uuid.
+        if (!entry.unknownArrangement || entry.missing || !entry.file || !path.isAbsolute(entry.file)) return entry;
         const arrangements = await arrangementsOf(entry.file);
         const name = arrangements && arrangementNamed(arrangements, entry.arrangement!);
         if (name === undefined) return entry;
@@ -291,7 +292,8 @@ export function playlistUses(playlists: readonly Playlist[], files: readonly str
       let use = list.find((u) => u.playlist === playlist.path);
       if (!use) list.push((use = { playlist: playlist.path, entries: 0 }));
       use.entries++;
-      if (entry.arrangement && !use.arrangements?.includes(entry.arrangement)) use.arrangements = [...(use.arrangements ?? []), entry.arrangement];
+      // A uuid its song does not name is no arrangement to list: the entry is counted, its arrangement left out.
+      if (entry.arrangement && !entry.unknownArrangement && !use.arrangements?.includes(entry.arrangement)) use.arrangements = [...(use.arrangements ?? []), entry.arrangement];
       uses.set(file, list);
     }
   }

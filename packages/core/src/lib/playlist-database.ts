@@ -182,9 +182,12 @@ export function setsToHold(typed: TypedNode, want: Json, path: LoroKey[] = [], o
       continue;
     }
     if (has.type === "Value") {
-      if (alike(has.value, w, key) || (w === undefined && empty(unmarked(has.value)))) continue;
+      // An arrangement's uuid is compared exactly: one held in lower case is set to the upper case asked, as ProPresenter 22 writes it (`arrangedAs()`).
+      const kept = key === "arrangement" ? stableJson(unmarked(has.value ?? null)) === stableJson(unmarked(w ?? null)) : alike(has.value, w, key);
+      if (kept || (w === undefined && empty(unmarked(has.value)))) continue;
       // What the plan leaves out is the field's default, of the kind the document holds it: never null over a number.
-      const value = w === undefined ? defaultLike(has.value) : kindsLike(has.value, w);
+      // An arrangement's name a copy leaves out is "", as ProPresenter 22 keeps it, over the name an entry Presenter Garage arranged holds: never null over a string.
+      const value = key === "arrangement_name" && w == null && typeof has.value === "string" ? "" : w === undefined ? defaultLike(has.value) : kindsLike(has.value, w);
       // A value of another kind, null over a string among them, is no set this template allows: another may.
       if (!keepsKind(has.value, value)) return undefined;
       out.push({ path, key, value });
