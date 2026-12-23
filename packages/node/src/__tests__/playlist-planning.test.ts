@@ -141,6 +141,9 @@ describe("playlist changes planned from plan_edits", () => {
     for (const arrangement of ["Short", null]) {
       expect((await refused({ arrange: [{ playlist: "Sunday", at: 0, name: "Amazing Grace", arrangement }] }))?.message).toMatch(/relative to a folder of another computer \(Libraries\/Default\/Amazing Grace\.pro\)/);
     }
+    // The same entry naming the song by its path in the show folder is given it.
+    writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Amazing Grace.pro" }] });
+    expect((await planned({ arrange: [{ playlist: "Sunday", at: 0, name: "Amazing Grace", arrangement: "Short" }] })).changes[0].view).toMatchObject({ kind: "setArrangement", becomes: "Short" });
   });
 
   it("refuses, with nothing planned, what cannot be found or planned", async () => {

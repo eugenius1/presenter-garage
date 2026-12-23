@@ -70,4 +70,31 @@ describe("an arrangement kept by its uuid alone", () => {
     const { playlists } = (await readPresentationPlaylists(root!))!;
     expect(playlists[0].items.map(({ arrangement, unknownArrangement }) => ({ arrangement, unknownArrangement }))).toEqual([{ arrangement: SHARED, unknownArrangement: true }]);
   });
+
+  it("reads no more songs than its limit to name arrangements, the entries of the rest keeping their uuid, and none when asked for no names", async () => {
+    const uuid = (n: number) => `EEEEEEEE-0000-4000-8000-00000000001${n}`;
+    for (const n of [1, 2]) {
+      const song = decodePresentation(proFile({ name: `Song ${n}`, groups: [{ name: "Verse", slides: [["One line"]] }] })) as any;
+      song.arrangements = [{ uuid: { string: uuid(n) }, name: `Arranged ${n}`, group_identifiers: [] }];
+      fs.writeFileSync(path.join(show, "Libraries", "Default", `Song ${n}.pro`), encodePresentation(song));
+    }
+    writePlaylists(show, {
+      Sunday: [
+        { path: "Libraries/Default/Song 1.pro", arrangementUuid: uuid(1) },
+        { path: "Libraries/Default/Song 2.pro", arrangementUuid: uuid(2) },
+        { path: "Libraries/Default/Song 1.pro", arrangementUuid: uuid(1) },
+      ],
+    });
+    const [root] = await openRoots([show]);
+    const said = async (options: Parameters<typeof readPresentationPlaylists>[2]) =>
+      (await readPresentationPlaylists(root!, undefined, options))!.playlists[0].items.map(({ arrangement, unknownArrangement }) => ({ arrangement, unknownArrangement }));
+    // The first song the playlists name is read, its two entries named; the second is beyond the limit.
+    expect(await said({ maxSongs: 1 })).toEqual([
+      { arrangement: "Arranged 1", unknownArrangement: undefined },
+      { arrangement: uuid(2), unknownArrangement: true },
+      { arrangement: "Arranged 1", unknownArrangement: undefined },
+    ]);
+    expect(await said({ names: false })).toEqual([1, 2, 1].map((n) => ({ arrangement: uuid(n), unknownArrangement: true })));
+    expect((await said({})).every(({ unknownArrangement }) => !unknownArrangement)).toBe(true);
+  });
 });

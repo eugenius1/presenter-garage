@@ -132,6 +132,16 @@ export function playlistTree(node: any, showFolder: string | undefined, ancestry
 }
 
 /**
+ * Whether to name the arrangements entries hold by uuid alone, reading their
+ * songs (`nameArrangements()`), and at most how many songs to read for it.
+ */
+export interface PlaylistReadOptions {
+  /** False where nothing reads an entry's arrangement by name, as when planning playlist changes. */
+  names?: boolean;
+  maxSongs?: number;
+}
+
+/**
  * ProPresenter's presentation playlists, found where it keeps them unless
  * the caller names a file, and decoded.
  *
@@ -148,7 +158,7 @@ export function playlistTree(node: any, showFolder: string | undefined, ancestry
  * it was read. Undefined when no file is named and none is where
  * ProPresenter keeps it.
  */
-export async function readPresentationPlaylists(root: string, file?: string) {
+export async function readPresentationPlaylists(root: string, file?: string, options: PlaylistReadOptions = {}) {
   const target = file ?? (await findPlaylists([root]));
   if (!target) return undefined;
   const { path: real, bytes, converted } = await readWorkspaceFile([root], target);
@@ -168,7 +178,7 @@ export async function readPresentationPlaylists(root: string, file?: string) {
         : undefined;
   const playlists = playlistTree(decoded.root_node, showFolder);
   await markMissing(root, playlists);
-  await nameArrangements(root, playlists);
+  if (options.names !== false) await nameArrangements(root, playlists, options.maxSongs);
   return { path: real, bytes, converted, decoded, playlists };
 }
 
@@ -224,20 +234,24 @@ async function markMissing(root: string, playlists: Playlist[]): Promise<void> {
 }
 
 /** How many songs naming arrangements reads at once: a playlist library can name hundreds. */
-const READ_CONCURRENCY = 8;
+const READ_CONCURRENCY = 4;
+
+/** How many songs one read of the playlists opens at most to name arrangements; the entries of any beyond keep their uuid. */
+export const MAX_SONGS_NAMED = 200;
 
 /**
  * Name each arrangement an entry holds by its uuid alone, as ProPresenter 22
  * holds every one it gives (#188), from its song's own arrangements, the
  * uuid in any case; each song read once, at most `READ_CONCURRENCY` at a
- * time. One whose song is missing, named by a path left relative, cannot be
- * read, or has no arrangement of that uuid keeps the uuid, marked
- * `unknownArrangement`.
+ * time, and no more than `maxSongs` songs, the first the playlists name.
+ * One whose song is missing, named by a path left relative, cannot be read,
+ * is beyond that count, or has no arrangement of that uuid keeps the uuid,
+ * marked `unknownArrangement`; the playlists are read either way.
  */
-async function nameArrangements(root: string, playlists: Playlist[]): Promise<void> {
+async function nameArrangements(root: string, playlists: Playlist[], maxSongs = MAX_SONGS_NAMED): Promise<void> {
   // Only a song found where the entry says: a path left relative to a root not known here could open another song holding that uuid.
   const named = (entry: PlaylistEntry) => entry.kind === "presentation" && entry.unknownArrangement && !entry.missing && entry.file && path.isAbsolute(entry.file);
-  const files = [...new Set(playlists.flatMap((playlist) => playlist.items.filter(named).map((entry) => entry.file!)))];
+  const files = [...new Set(playlists.flatMap((playlist) => playlist.items.filter(named).map((entry) => entry.file!)))].slice(0, Math.max(0, maxSongs));
   const read = await mapLimit(files, READ_CONCURRENCY, (file) =>
     readWorkspaceFile([root], file)
       .then(({ bytes }): { uuid: string; name: string }[] =>
