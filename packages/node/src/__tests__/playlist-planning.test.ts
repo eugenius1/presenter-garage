@@ -133,6 +133,19 @@ describe("playlist changes planned from plan_edits", () => {
     expect(playlists.changes[1].view.song).toMatchObject({ library: "Default", name: "Amazing Grace" });
   });
 
+  it("refuses an arrangement for an entry naming its song by a path relative to another computer's folder, though the same path here holds a song", async () => {
+    const song = decodePresentation(proFile(SONG)) as any;
+    song.arrangements = [{ uuid: { string: "EEEEEEEE-0000-4000-8000-000000000003" }, name: "Short" }];
+    fs.writeFileSync(path.join(show, "Libraries", "Default", "Amazing Grace.pro"), encodePresentation(song));
+    writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Amazing Grace.pro", documentsOnly: "Libraries/Default/Amazing Grace.pro" }] });
+    for (const arrangement of ["Short", null]) {
+      expect((await refused({ arrange: [{ playlist: "Sunday", at: 0, name: "Amazing Grace", arrangement }] }))?.message).toMatch(/relative to a folder of another computer \(Libraries\/Default\/Amazing Grace\.pro\)/);
+    }
+    // The same entry naming the song by its path in the show folder is given it.
+    writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Amazing Grace.pro" }] });
+    expect((await planned({ arrange: [{ playlist: "Sunday", at: 0, name: "Amazing Grace", arrangement: "Short" }] })).changes[0].view).toMatchObject({ kind: "setArrangement", becomes: "Short" });
+  });
+
   it("refuses, with nothing planned, what cannot be found or planned", async () => {
     expect((await refused({ add: [{ playlist: "Later", song: "Elsewhere/Stray.pro" }] }))?.message).toMatch(/not a presentation in one of the workspace's libraries/);
     expect((await refused({ add: [{ playlist: "Later", header: "x", song: "Libraries/Default/Amazing Grace.pro" }] }))?.message).toMatch(/one of `song`, `header` or `media`/);

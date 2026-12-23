@@ -1053,6 +1053,8 @@ export const en = {
     movedTo: "Move {entry} from {where} to {to}",
     arrangement: "{entry} in {where} plays {becomes} instead of {was}",
     ownArrangement: "the song's own arrangement",
+    // An entry's arrangement whose uuid names none of the song's: ProPresenter 22 keeps only the uuid, and the song has none of it now.
+    unknownArrangement: "the arrangement {uuid}, which the song no longer has",
     // An entry already in a playlist, with its place there, from 1: two entries can have one name.
     placed: "{entry} (entry {place})",
     pointed: "Point the missing entry {entry} in {where} at the song {song}, playing {arrangement}",

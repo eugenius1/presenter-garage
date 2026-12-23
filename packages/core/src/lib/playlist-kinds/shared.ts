@@ -83,9 +83,30 @@ export function plannedEntry(item: any, kind: PlannedEntry["kind"], song?: SongR
  * The name of the arrangement an entry plays, "" for one with no name; nothing
  * where it plays the song's own, which only an arrangement uuid tells: an
  * empty `arrangement` message is none, whatever name is beside it.
+ *
+ * The name is the one the entry holds; where it holds none, as ProPresenter 22
+ * leaves every entry it gives an arrangement (#188), the song's arrangement of
+ * that uuid, in any case, names it, when the song is given; and where the
+ * song has none of that uuid, the uuid itself, so an entry that plays an
+ * arrangement is never said as one that plays none (`arrangementUnknown()`
+ * tells that case, whatever the arrangements are named).
  */
-export const playingArrangement = (item: any): string | undefined =>
-  item.presentation?.arrangement?.string ? String(item.presentation.arrangement_name ?? "") : undefined;
+export function playingArrangement(item: any, song?: Pick<SongRef, "arrangements">): string | undefined {
+  const uuid = item.presentation?.arrangement?.string;
+  if (!uuid) return undefined;
+  const name = String(item.presentation.arrangement_name ?? "");
+  return name || !song ? name : (arrangementNamed(song.arrangements, uuid) ?? uuid);
+}
+
+/** Whether `playingArrangement()` says an entry's arrangement by its uuid because its song has none of that uuid: it holds no name, and the lookup found nothing. */
+export function arrangementUnknown(item: any, song: Pick<SongRef, "arrangements">): boolean {
+  const uuid = item.presentation?.arrangement?.string;
+  return !!uuid && !item.presentation.arrangement_name && arrangementNamed(song.arrangements, uuid) === undefined;
+}
+
+/** The name of a song's arrangement by its uuid, in any case; nothing where the song has none of that uuid. */
+export const arrangementNamed = (arrangements: readonly { uuid: string; name: string }[], uuid: string): string | undefined =>
+  arrangements.find((a) => up(a.uuid) === up(uuid))?.name;
 
 /**
  * A song's arrangement by name: the one named exactly; else the one alike as
@@ -108,14 +129,32 @@ export function arrangementOf(song: SongRef, name: string, request: PlaylistRequ
  * none, the song's own. Refused where ProPresenter's folder is not known:
  * the entry's absolute path would be a guess.
  */
-export function songEntry(song: SongRef, arrangement: string | undefined, location: ShowLocation | undefined, request: PlaylistRequest): { item: any; arrangement?: string } {
+export function songEntry(
+  song: SongRef,
+  arrangement: string | undefined,
+  location: ShowLocation | undefined,
+  request: PlaylistRequest,
+  workspace?: boolean
+): { item: any; arrangement?: string } {
   if (!location) throw new PlaylistError("noLocation", request);
   const item: any = presentationEntry({ path: song.path, location });
   if (arrangement === undefined) return { item };
   const chosen = arrangementOf(song, arrangement, request);
-  item.presentation.arrangement = { string: chosen.uuid };
-  item.presentation.arrangement_name = chosen.name;
+  arrangedAs(item.presentation, chosen, workspace);
   return { item, arrangement: chosen.name };
+}
+
+/**
+ * An entry's song given an arrangement as its playlists keep one: in a
+ * ProPresenter 7 library its uuid and its name, as ProPresenter 7 writes
+ * them; in a ProPresenter 22 workspace its uuid alone, its name "", as
+ * ProPresenter 22.0.1 writes it (the uuid written in upper case by
+ * `replaced.toLoro()` and `entryMeta()`), so a name Presenter Garage wrote
+ * before is taken off with it.
+ */
+export function arrangedAs(presentation: any, chosen: { uuid: string; name: string }, workspace?: boolean): void {
+  presentation.arrangement = { string: chosen.uuid };
+  presentation.arrangement_name = workspace ? "" : chosen.name;
 }
 
 /** Where a new or moved node goes in the document's tree: before the node of an entry, or at its playlist's end. */

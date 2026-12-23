@@ -115,7 +115,7 @@ export const addEntry: PlaylistKind<EntryAdd, Request> = {
     let media: EntryAdd["media"];
     let template: any;
     if ("song" in source) {
-      const { item, arrangement } = songEntry(source.song, source.arrangement, ctx.location, request);
+      const { item, arrangement } = songEntry(source.song, source.arrangement, ctx.location, request, ctx.workspace);
       entry = plannedEntry(item, "presentation", source.song, arrangement);
     } else if ("header" in source) {
       checkName(source.header, request);

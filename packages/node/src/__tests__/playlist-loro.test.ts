@@ -27,7 +27,7 @@ const rootOf = (doc: LoroDoc) => (doc.toJSON() as { root?: unknown }).root;
 function edited(requests: PlaylistRequest[], { doc = library().doc, peer = 42n, missing = (_: any) => new Set<string>(), bin = undefined as Uint8Array | undefined } = {}) {
   const before = rootOf(doc);
   const read = playlistDocumentFromDatabase(before).message;
-  const planned = planPlaylistChanges(read, requests, { location: MAC, missing: missing(read) });
+  const planned = planPlaylistChanges(read, requests, { location: MAC, missing: missing(read), workspace: true });
   const media = bin && mediaBinEntries(bin, mediaWanted(planned));
   // Each header's template fingerprinted as the library holds it when planned, as the planning does.
   const changes = withTemplateHashes(media ? withMediaHashes(planned, media) : planned, doc.export({ mode: "snapshot" }));
@@ -42,6 +42,12 @@ function edited(requests: PlaylistRequest[], { doc = library().doc, peer = 42n, 
 
 const names = (message: any, uuid: string) => rawItems(rawNode(message, uuid)).map((item: any) => item.name);
 
+/** An entry playing one of the song's arrangements as ProPresenter 22 keeps it: by its uuid alone, in upper case, its name "". */
+const plays = (item: any, name: string) => {
+  expect(item.presentation.arrangement.string).toBe(AMAZING.arrangements.find((a) => a.name === name)!.uuid.toUpperCase());
+  expect(item.presentation.arrangement_name ?? "").toBe("");
+};
+
 describe("playlist changes in a ProPresenter 22 workspace", () => {
   it("adds entries as copies of entries of their kind, moves and removes them as nodes", () => {
     const { message } = edited([
@@ -51,7 +57,7 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
     ]);
     expect(names(message, SUNDAY)).toEqual(["Amazing Grace", "Be Thou My Vision", "Offering"]);
     expect(names(message, LATER)).toEqual(["Welcome"]);
-    expect(rawItems(rawNode(message, SUNDAY))[0].presentation.arrangement_name).toBe("Long");
+    plays(rawItems(rawNode(message, SUNDAY))[0], "Long");
   });
 
   it("creates a playlist as a copy of one the library holds, renames one, and fills the new one", () => {
@@ -73,7 +79,7 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
       peer: 43n,
     });
     const entry = rawItems(rawNode(message, LATER))[0];
-    expect(entry.presentation.arrangement_name).toBe("Long");
+    plays(entry, "Long");
     expect(entry.uuid.string).toBe(rawItems(rawNode(first.message, LATER))[0].uuid.string);
 
     const gone = (read: any) => new Set([String(rawItems(rawNode(read, SUNDAY))[1].uuid.string).toUpperCase()]);
@@ -112,10 +118,157 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
     expect(node.data.get("name")).toBe("Notes");
   });
 
-  it("gives an arrangement to an entry that played the song's own, as plain values in its node", () => {
+  it("gives an arrangement to an entry that played the song's own as ProPresenter 22 gives one: its uuid alone, in upper case, one op", () => {
     const song = { ...AMAZING, path: "Libraries/Songs/Be Thou My Vision.pro", file: "Libraries/Songs/Be Thou My Vision.pro", name: "Be Thou My Vision" };
-    const { message } = edited([{ kind: "setArrangement", playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", arrangement: "Long", song }]);
-    expect(rawItems(rawNode(message, SUNDAY))[1].presentation.arrangement_name).toBe("Long");
+    const doc = library().doc;
+    const from = doc.oplogVersion();
+    const { message } = edited([{ kind: "setArrangement", playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", arrangement: "Long", song }], { doc });
+    plays(rawItems(rawNode(message, SUNDAY))[1], "Long");
+    const ops = doc.exportJsonUpdates(from, undefined, false).changes.flatMap((change) => change.ops);
+    expect(ops.map((op) => op.content)).toEqual([{ type: "insert", key: "arrangement", value: AMAZING.arrangements[1].uuid.toUpperCase() }]);
+  });
+
+  describe("an arrangement taken off an entry, as ProPresenter 22 takes it off (#185)", () => {
+    const BE_THOU = { ...AMAZING, path: "Libraries/Songs/Be Thou My Vision.pro", file: "Libraries/Songs/Be Thou My Vision.pro", name: "Be Thou My Vision" };
+    const LONG = AMAZING.arrangements[1].uuid;
+    const arrange = (arrangement: string | null): PlaylistRequest[] => [{ kind: "setArrangement", playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", arrangement, song: BE_THOU }];
+    /** The library with Be Thou My Vision's entry playing "Long" as ProPresenter 22 records it: its uuid in upper case, its name left "". */
+    function arranged() {
+      const root = workspacePlaylists(document());
+      const entry = treeOf(root).nodes.find((node) => node.meta?.name === "Be Thou My Vision")!;
+      Object.assign(entry.meta.Kind.item.ItemType.presentation, { arrangement: LONG.toUpperCase(), arrangement_name: "" });
+      return documentOf(root);
+    }
+    const song = (doc: LoroDoc) => treeOf(rootOf(doc)).nodes.find((node) => node.meta?.name === "Be Thou My Vision")!.meta.Kind.item.ItemType.presentation;
+    /** Every op the edit made, as Loro's JSON form gives them. */
+    function opsOf(requests: PlaylistRequest[], doc: LoroDoc) {
+      const from = doc.oplogVersion();
+      const { doc: again, message } = edited(requests, { doc });
+      return { ops: doc.exportJsonUpdates(from, undefined, false).changes.flatMap((change) => change.ops), again, message };
+    }
+
+    it("sets null over its uuid and nothing else: the key kept, its name left as it is", () => {
+      const doc = arranged();
+      expect(rawItems(rawNode(playlistDocumentFromDatabase(rootOf(doc)).message, SUNDAY))[1].presentation.arrangement.string.toUpperCase()).toBe(LONG);
+      const { ops, again, message } = opsOf(arrange(null), doc);
+      expect(ops).toHaveLength(1);
+      expect(ops[0].content).toEqual({ type: "insert", key: "arrangement", value: null });
+      expect(song(again)).toMatchObject({ arrangement: null, arrangement_name: "" });
+      expect("arrangement" in song(again)).toBe(true);
+      expect(rawItems(rawNode(message, SUNDAY))[1].presentation.arrangement).toBeFalsy();
+    });
+
+    it.each([null, ""])("gives one to an entry ProPresenter never arranged, its name held as %j: the uuid alone, in upper case, its name left as it is", (name) => {
+      const root = workspacePlaylists(document());
+      const entry = treeOf(root).nodes.find((node) => node.meta?.name === "Be Thou My Vision")!;
+      Object.assign(entry.meta.Kind.item.ItemType.presentation, { arrangement: null, arrangement_name: name });
+      const { ops, again } = opsOf(arrange("Short"), documentOf(root));
+      expect(ops.map((op) => op.content)).toEqual([{ type: "insert", key: "arrangement", value: AMAZING.arrangements[0].uuid.toUpperCase() }]);
+      expect(song(again)).toMatchObject({ arrangement: AMAZING.arrangements[0].uuid.toUpperCase(), arrangement_name: name });
+    });
+
+    it("reads its uuid in either case, to give it another", () => {
+      const { ops, message } = opsOf(arrange("Short"), arranged());
+      expect(rawItems(rawNode(message, SUNDAY))[1].presentation.arrangement.string.toUpperCase()).toBe(AMAZING.arrangements[0].uuid);
+      expect(ops.map((op) => op.content)).toEqual([{ type: "insert", key: "arrangement", value: AMAZING.arrangements[0].uuid.toUpperCase() }]);
+    });
+
+    it("takes off one Presenter Garage gave with its name, the name made \"\" as ProPresenter keeps it", () => {
+      // As Presenter Garage wrote an arrangement before it wrote one as ProPresenter 22 does: its uuid in lower case, and its name.
+      const root = workspacePlaylists(document());
+      const entry = treeOf(root).nodes.find((node) => node.meta?.name === "Be Thou My Vision")!;
+      Object.assign(entry.meta.Kind.item.ItemType.presentation, { arrangement: LONG.toLowerCase(), arrangement_name: "Long" });
+      const { ops, again } = opsOf(arrange(null), documentOf(root));
+      expect(song(again)).toMatchObject({ arrangement: null, arrangement_name: "" });
+      expect(ops).toHaveLength(2);
+    });
+
+    it("gives another to one Presenter Garage gave with its name, the name made \"\" with it", () => {
+      const root = workspacePlaylists(document());
+      const entry = treeOf(root).nodes.find((node) => node.meta?.name === "Be Thou My Vision")!;
+      Object.assign(entry.meta.Kind.item.ItemType.presentation, { arrangement: LONG.toLowerCase(), arrangement_name: "Long" });
+      const { ops, again } = opsOf(arrange("Short"), documentOf(root));
+      expect(song(again)).toMatchObject({ arrangement: AMAZING.arrangements[0].uuid.toUpperCase(), arrangement_name: "" });
+      // The two values and nothing else.
+      expect(ops).toHaveLength(2);
+      expect(ops.map((op) => op.content)).toEqual(
+        expect.arrayContaining([
+          { type: "insert", key: "arrangement", value: AMAZING.arrangements[0].uuid.toUpperCase() },
+          { type: "insert", key: "arrangement_name", value: "" },
+        ])
+      );
+    });
+
+    it("takes the arrangement off a missing song's entry pointed at a song with none asked, as it takes one off any entry", () => {
+      const root = workspacePlaylists(document());
+      const entry = treeOf(root).nodes.find((node) => node.meta?.name === "Be Thou My Vision")!;
+      Object.assign(entry.meta.Kind.item.ItemType.presentation, { arrangement: LONG.toUpperCase(), arrangement_name: "Long" });
+      const gone = (read: any) => new Set([String(rawItems(rawNode(read, SUNDAY))[1].uuid.string).toUpperCase()]);
+      const { doc, message } = edited([{ kind: "pointEntry", playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", song: AMAZING }], {
+        doc: documentOf(root),
+        missing: gone,
+      });
+      // Found by its uuid: pointed at Amazing Grace, the entry takes its name.
+      const pointed = treeOf(rootOf(doc)).byUuid.get(String(entry.meta.uuid).toUpperCase())!.meta.Kind.item.ItemType.presentation;
+      expect(pointed).toMatchObject({ arrangement: null, arrangement_name: "" });
+      expect("arrangement" in pointed).toBe(true);
+      const now = rawItems(rawNode(message, SUNDAY))[1];
+      expect(now.presentation.document_path.local.path).toBe(AMAZING.path);
+      expect(now.presentation.arrangement).toBeFalsy();
+    });
+
+    it("writes in upper case an arrangement given that the entry, or the entry it copies, held in lower case", () => {
+      // As Presenter Garage wrote an arrangement before it wrote one as ProPresenter 22 does: its uuid in lower case.
+      const held = (arrangement: string, name: string) => {
+        const root = workspacePlaylists(document());
+        const entry = treeOf(root).nodes.find((node) => node.meta?.name === "Be Thou My Vision")!;
+        Object.assign(entry.meta.Kind.item.ItemType.presentation, { arrangement, arrangement_name: name });
+        return { root, entry };
+      };
+      const lower = () => held(LONG.toLowerCase(), "Long");
+      const gone = (read: any) => new Set([String(rawItems(rawNode(read, SUNDAY))[1].uuid.string).toUpperCase()]);
+      /** The entry pointed at a song with the same arrangement, and the ops on its arrangement's two keys. */
+      const point = ({ root, entry }: ReturnType<typeof held>) => {
+        const doc = documentOf(root);
+        const from = doc.oplogVersion();
+        const pointed = edited([{ kind: "pointEntry", playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", song: AMAZING, arrangement: "Long" }], { doc, missing: gone });
+        const ops = doc
+          .exportJsonUpdates(from, undefined, false)
+          .changes.flatMap((change) => change.ops)
+          .map((op) => op.content as any)
+          .filter((content) => content.key === "arrangement" || content.key === "arrangement_name");
+        return { ops, held: treeOf(rootOf(pointed.doc)).byUuid.get(String(entry.meta.uuid).toUpperCase())!.meta.Kind.item.ItemType.presentation };
+      };
+      // The uuid held is the one given, its case all that changes, and the name Presenter Garage wrote beside it made "".
+      const pointed = point(lower());
+      expect(pointed.held).toMatchObject({ arrangement: LONG.toUpperCase(), arrangement_name: "" });
+      expect(pointed.ops).toHaveLength(2);
+      expect(pointed.ops).toEqual(
+        expect.arrayContaining([
+          { type: "insert", key: "arrangement", value: LONG.toUpperCase() },
+          { type: "insert", key: "arrangement_name", value: "" },
+        ])
+      );
+      // As ProPresenter 22 holds it already: nothing set on either.
+      expect(point(held(LONG.toUpperCase(), "")).ops).toEqual([]);
+      // Added as a copy of that entry, which already holds the arrangement given.
+      const added = edited([{ kind: "addEntry", playlist: "Later", source: { song: AMAZING, arrangement: "Long" } }], { doc: documentOf(lower().root) });
+      const uuid = added.changes[0].kind === "addEntry" ? added.changes[0].uuid.toUpperCase() : "";
+      expect(treeOf(rootOf(added.doc)).byUuid.get(uuid)!.meta.Kind.item.ItemType.presentation).toMatchObject({ arrangement: LONG.toUpperCase(), arrangement_name: "" });
+    });
+
+    it("refuses a read-back where the arrangement's key was taken out rather than set to null", () => {
+      const doc = arranged();
+      const before = rootOf(doc);
+      const changes = planPlaylistChanges(playlistDocumentFromDatabase(before).message, arrange(null), { location: MAC, missing: new Set(), workspace: true });
+      doc.setPeerId(42n);
+      const made = editPlaylists(doc, changes, {});
+      const tree = doc.getMap("root").get("playlists") as any;
+      const node = tree.getNodes().find((n: any) => n.data.get("name") === "Be Thou My Vision");
+      node.data.get("Kind").get("item").get("ItemType").get("presentation").delete("arrangement");
+      doc.commit();
+      expect(() => checkPlaylistWrite(doc, before, changes, made)).toThrow(FixError);
+    });
   });
 
   it("refuses a read-back that finds anything but the plan", () => {
@@ -146,7 +299,7 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
 
     const fresh = documentOf(root);
     const before = rootOf(fresh);
-    const changes = planPlaylistChanges(playlistDocumentFromDatabase(before).message, arrange, { location: MAC, missing: new Set() });
+    const changes = planPlaylistChanges(playlistDocumentFromDatabase(before).message, arrange, { location: MAC, missing: new Set(), workspace: true });
     fresh.setPeerId(42n);
     const made = editPlaylists(fresh, changes, {});
     const tree = fresh.getMap("root").get("playlists") as any;
@@ -200,7 +353,7 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
       const doc = documentOf(root);
       const before = rootOf(doc);
       const read = playlistDocumentFromDatabase(before).message;
-      const changes = planPlaylistChanges(read, cases[2][1], { location: MAC, missing: new Set() });
+      const changes = planPlaylistChanges(read, cases[2][1], { location: MAC, missing: new Set(), workspace: true });
       // ProPresenter has pointed the entry elsewhere since the plan.
       const node = (doc.getMap("root").get("playlists") as any).getNodes().find((n: any) => n.data.get("name") === "Be Thou My Vision");
       node.data.get("Kind").get("item").get("ItemType").get("presentation").get("document_path").get("RelativeFilePath").get("local").set("path", "Libraries/Songs/Elsewhere.pro");
@@ -292,7 +445,7 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
       const { snapshot, entry } = bin();
       const library0 = library().doc;
       const before = rootOf(library0);
-      const planned = planPlaylistChanges(playlistDocumentFromDatabase(before).message, add(entry), { location: MAC, missing: new Set() });
+      const planned = planPlaylistChanges(playlistDocumentFromDatabase(before).message, add(entry), { location: MAC, missing: new Set(), workspace: true });
       const media = mediaBinEntries(snapshot, mediaWanted(planned));
       const changes = withMediaHashes(planned, media);
       library0.setPeerId(42n);
@@ -310,7 +463,7 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
       const { snapshot, entry } = bin();
       const { doc } = library();
       const before = rootOf(doc);
-      const planned = planPlaylistChanges(playlistDocumentFromDatabase(before).message, add(entry), { location: MAC, missing: new Set() });
+      const planned = planPlaylistChanges(playlistDocumentFromDatabase(before).message, add(entry), { location: MAC, missing: new Set(), workspace: true });
       const media = mediaBinEntries(snapshot, mediaWanted(planned));
       const changes = withMediaHashes(planned, media);
       doc.setPeerId(42n);
@@ -351,7 +504,7 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
     it("refuses as stale a bin entry whose file changed since the plan, though the conversion reads it the same", () => {
       const { snapshot, entry } = bin();
       const { doc } = library();
-      const planned = planPlaylistChanges(playlistDocumentFromDatabase(rootOf(doc)).message, add(entry), { location: MAC, missing: new Set() });
+      const planned = planPlaylistChanges(playlistDocumentFromDatabase(rootOf(doc)).message, add(entry), { location: MAC, missing: new Set(), workspace: true });
       const changes = withMediaHashes(planned, mediaBinEntries(snapshot, mediaWanted(planned)));
       const moved = documentOf(mediaBin("Dawn 01", { url: "file:///Users/me/Movies/Dusk.mov" }));
       const now = moved.export({ mode: "snapshot" });
@@ -365,7 +518,7 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
     const read = document({ headerColor: { red: 1, green: 0.25, blue: 0.5, alpha: 1 }, headerTimer: true });
     const doc = documentOf(workspacePlaylists(read));
     const message = playlistDocumentFromDatabase(rootOf(doc)).message;
-    const planned = planPlaylistChanges(message, [{ kind: "addEntry", playlist: "Later", source: { header: "Notes" } }], { location: MAC, missing: new Set() });
+    const planned = planPlaylistChanges(message, [{ kind: "addEntry", playlist: "Later", source: { header: "Notes" } }], { location: MAC, missing: new Set(), workspace: true });
     const changes = withTemplateHashes(planned, doc.export({ mode: "snapshot" }));
     expect(() => editPlaylists(documentOf(workspacePlaylists(read)), planned, {})).toThrow(expect.objectContaining({ reason: "stale" }));
     // Changed since in a field the conversion does not read, which neither the plan nor its entry would show.

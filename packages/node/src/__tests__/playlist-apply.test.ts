@@ -312,10 +312,10 @@ describe.skipIf(!sqlite)("playlist changes in a ProPresenter 22 workspace", () =
     expect(top.map((p: any) => p.name)).toEqual(["Services", "Afterwards", "Evening"]);
     expect(top[1].uuid.string.toUpperCase()).toBe(LATER);
     expect(rawItems(top[2])).toEqual([]);
-    // Welcome gone; the song left playing the arrangement chosen, by its uuid as ProPresenter 22 writes it.
+    // Welcome gone; the song left playing the arrangement chosen as ProPresenter 22 writes one: its uuid alone, in upper case, its name "".
     const sunday = rawItems(top[0].playlists.playlists[0]);
-    expect(sunday.map((item: any) => [item.name, item.presentation.arrangement?.string.toUpperCase(), item.presentation.arrangement_name])).toEqual([
-      ["Be Thou My Vision", "EEEEEEEE-0000-4000-8000-000000000001", "Short"],
+    expect(sunday.map((item: any) => [item.name, item.presentation.arrangement?.string, item.presentation.arrangement_name ?? ""])).toEqual([
+      ["Be Thou My Vision", "EEEEEEEE-0000-4000-8000-000000000001", ""],
     ]);
   });
 

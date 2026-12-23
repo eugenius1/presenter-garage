@@ -346,14 +346,17 @@ export async function playlistLibraries(roots: readonly string[], files: readonl
  * is the song's (`playlistUses()`). Throws where a ProPresenter folder
  * above it is outside the root, or playlists cannot be looked at or read.
  * The document at `except`, whose entries follow the songs, is not read
- * here.
+ * here. With `names` false, no song is read to name the arrangements its
+ * entries hold by uuid alone (`nameArrangements()`): for a check that asks
+ * only which playlists play a song.
  */
 export async function playlistUsesByShow(
   root: string,
   files: readonly string[],
   seen = new Map<string, Promise<boolean>>(),
   except?: string,
-  to: ReadonlyMap<string, string> = new Map()
+  to: ReadonlyMap<string, string> = new Map(),
+  names = true
 ): Promise<Map<string, PlaylistUse[]>> {
   const shows = new Map<string, { file: string; relative: string }[]>();
   const add = (show: string, file: string, relative: string) => {
@@ -367,7 +370,7 @@ export async function playlistUsesByShow(
     const at = await showFileIn(show, "Playlists", "Library");
     if (at === undefined || (except !== undefined && (await samePath(at, except)))) continue;
     // Given its file, the reader reads it or throws.
-    const read = (await readPresentationPlaylists(root, at))!;
+    const read = (await readPresentationPlaylists(root, at, { names }))!;
     const rule = (await documentAt(read.path)) ? undefined : entryRule(read, root);
     for (const { file, relative } of songs) {
       // Each song looked up on its own: an entry that could name two songs counts for both, never taken by the one with the
@@ -429,7 +432,8 @@ export async function playedNow(
   for (const root of roots) {
     const inRoot = files.filter((file) => isInside(root, file));
     if (inRoot.length === 0) continue;
-    const uses = await playlistUsesByShow(root, inRoot, seen, except, to);
+    // Which playlists play it, by name, and no arrangement: read just before a rename is written, under the playlists' lock.
+    const uses = await playlistUsesByShow(root, inRoot, seen, except, to, false);
     for (const file of inRoot) {
       const playing = uses.get(file);
       if (playing?.length) played.set(file, [...new Set(playing.map((use) => use.playlist))]);

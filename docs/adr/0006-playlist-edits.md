@@ -131,6 +131,23 @@ locked, and so only while it is closed, as for presentations.
   `noTemplate`, where the document holds none of that kind, the person
   told to add one in ProPresenter first. A move is a tree move, a removal a
   node deleted. The expanded-folders row (`scope = 1`) is left alone.
+- **An arrangement taken off as ProPresenter 22 takes it off** (#185).
+  ProPresenter 22.0.1 keeps an entry's arrangement as its uuid alone, a
+  bare upper-case string, its `arrangement_name` left `""`; an entry with
+  none holds `arrangement: null`, both keys there. Its own "Arrangement →
+  Master" writes one op: `arrangement` set to null in the same map, the key
+  kept, nothing else touched. So does the plan: one value set,
+  `clears` (`ValueEdit.clears`), the one null a value may set over a
+  string, and read back as null with its key kept (`checkValues()`). A
+  name Presenter Garage wrote beside it is set to `""`, as ProPresenter
+  keeps it. The uuid the plan read is compared in any case. An arrangement
+  given, by `setArrangement`, by `pointEntry` or with an entry added, is
+  written as ProPresenter 22 writes one: its uuid alone, in upper case,
+  `arrangement_name` left `""` (`arrangedAs()`), a name Presenter Garage
+  wrote before set to `""` with it; a ProPresenter 7 library still gets
+  both, as ProPresenter 7 writes them. The entry's
+  arrangement is named from its song by that uuid wherever the entry
+  holds no name, as `read_playlists` and every plan say it (#188).
 - **A ProPresenter 22 media entry from the media bin's own node.** The
   conversion to the old message drops where a ProPresenter 22 media
   element's file is (`TypeProperties.video.source.SourceType.file.url`) and

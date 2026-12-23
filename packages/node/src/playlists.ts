@@ -4,8 +4,11 @@ import { fileURLToPath } from "node:url";
 import { DecodeError, enumLabel, type RawDoc } from "@presenter-garage/core/lib/decode";
 import { LOCAL_ROOT, rawChildren, rawItems } from "@presenter-garage/core/lib/model";
 import { decodePlaylistsDocument } from "@presenter-garage/core/lib/playlists";
+import { arrangementNamed } from "@presenter-garage/core/lib/playlist-kinds/shared";
+import { decodePresentation } from "@presenter-garage/core/lib/presentation";
 import { documentAt } from "./database";
 import { findPlaylists, isInside, readWorkspaceFile, UserError } from "./workspace";
+import { mapLimit } from "./map-limit";
 
 /**
  * ProPresenter's presentation playlists, the services built from songs,
@@ -21,8 +24,19 @@ export interface PlaylistEntry {
   name?: string;
   /** Absolute where the entry says where it is; else as stored. */
   file?: string;
-  /** The arrangement a presentation entry plays, when it names one. */
+  /**
+   * The arrangement a presentation entry plays, when it names one: by the
+   * name the entry holds, or, where it holds only the arrangement's uuid, as
+   * ProPresenter 22 does, the name the song gives that uuid
+   * (`nameArrangements()`).
+   */
   arrangement?: string;
+  /**
+   * `arrangement` is the uuid the entry holds, which names none of its song's
+   * arrangements, or whose song could not be read: an entry that plays an
+   * arrangement is never said to play the song's own.
+   */
+  unknownArrangement?: true;
   /**
    * A presentation entry whose presentation is gone: it names no file, or a
    * file inside the workspace that is no longer there. ProPresenter shows
@@ -76,11 +90,14 @@ export function playlistEntry(item: any, showFolder: string | undefined): Playli
   };
   if (item.presentation) {
     const file = fileOf(item.presentation.document_path);
-    const arrangement = item.presentation.arrangement_name || undefined;
+    // ProPresenter 22 keeps an arrangement by its uuid alone, its name ""; named from the song once read.
+    const uuid: string | undefined = item.presentation.arrangement?.string || undefined;
+    const named: string | undefined = item.presentation.arrangement_name || undefined;
+    const arrangement = named ? { arrangement: named } : uuid ? { arrangement: uuid, unknownArrangement: true as const } : {};
     // A presentation deleted elsewhere and synced here leaves its entry
     // behind with no path at all, still under the song's old name.
-    if (!file) return { kind: "presentation", missing: true, lastKnownName: name || undefined, arrangement };
-    return { kind: "presentation", name, file, arrangement };
+    if (!file) return { kind: "presentation", missing: true, lastKnownName: name || undefined, ...arrangement };
+    return { kind: "presentation", name, file, ...arrangement };
   }
   if (item.header) return { kind: "header", name };
   if (item.cue) {
@@ -115,6 +132,16 @@ export function playlistTree(node: any, showFolder: string | undefined, ancestry
 }
 
 /**
+ * Whether to name the arrangements entries hold by uuid alone, reading their
+ * songs (`nameArrangements()`), and at most how many songs to read for it.
+ */
+export interface PlaylistReadOptions {
+  /** False where nothing reads an entry's arrangement by name, as when planning playlist changes. */
+  names?: boolean;
+  maxSongs?: number;
+}
+
+/**
  * ProPresenter's presentation playlists, found where it keeps them unless
  * the caller names a file, and decoded.
  *
@@ -131,7 +158,7 @@ export function playlistTree(node: any, showFolder: string | undefined, ancestry
  * it was read. Undefined when no file is named and none is where
  * ProPresenter keeps it.
  */
-export async function readPresentationPlaylists(root: string, file?: string) {
+export async function readPresentationPlaylists(root: string, file?: string, options: PlaylistReadOptions = {}) {
   const target = file ?? (await findPlaylists([root]));
   if (!target) return undefined;
   const { path: real, bytes, converted } = await readWorkspaceFile([root], target);
@@ -151,6 +178,7 @@ export async function readPresentationPlaylists(root: string, file?: string) {
         : undefined;
   const playlists = playlistTree(decoded.root_node, showFolder);
   await markMissing(root, playlists);
+  if (options.names !== false) await nameArrangements(root, playlists, options.maxSongs);
   return { path: real, bytes, converted, decoded, playlists };
 }
 
@@ -205,6 +233,48 @@ async function markMissing(root: string, playlists: Playlist[]): Promise<void> {
   }
 }
 
+/** How many songs naming arrangements reads at once: a playlist library can name hundreds. */
+const READ_CONCURRENCY = 4;
+
+/** How many songs one read of the playlists opens at most to name arrangements; the entries of any beyond keep their uuid. */
+export const MAX_SONGS_NAMED = 200;
+
+/**
+ * Name each arrangement an entry holds by its uuid alone, as ProPresenter 22
+ * holds every one it gives (#188), from its song's own arrangements, the
+ * uuid in any case; each song read once, at most `READ_CONCURRENCY` at a
+ * time, and no more than `maxSongs` songs, the first the playlists name.
+ * One whose song is missing, named by a path left relative, cannot be read,
+ * is beyond that count, or has no arrangement of that uuid keeps the uuid,
+ * marked `unknownArrangement`; the playlists are read either way.
+ */
+async function nameArrangements(root: string, playlists: Playlist[], maxSongs = MAX_SONGS_NAMED): Promise<void> {
+  // Only a song found where the entry says: a path left relative to a root not known here could open another song holding that uuid.
+  const named = (entry: PlaylistEntry) => entry.kind === "presentation" && entry.unknownArrangement && !entry.missing && entry.file && path.isAbsolute(entry.file);
+  const files = [...new Set(playlists.flatMap((playlist) => playlist.items.filter(named).map((entry) => entry.file!)))].slice(0, Math.max(0, maxSongs));
+  const read = await mapLimit(files, READ_CONCURRENCY, (file) =>
+    readWorkspaceFile([root], file)
+      .then(({ bytes }): { uuid: string; name: string }[] =>
+        ((decodePresentation(bytes) as any).arrangements ?? [])
+          .filter((a: any) => typeof a.uuid?.string === "string")
+          .map((a: any) => ({ uuid: String(a.uuid.string), name: String(a.name ?? "") }))
+      )
+      // A song that cannot be read, or read as a presentation, names nothing: its entries keep the uuid.
+      .catch(() => undefined)
+  );
+  const songs = new Map(files.map((file, i) => [file, read[i]]));
+  for (const playlist of playlists) {
+    playlist.items = playlist.items.map((entry) => {
+      if (!named(entry)) return entry;
+      const arrangements = songs.get(entry.file!);
+      const name = arrangements && arrangementNamed(arrangements, entry.arrangement!);
+      if (name === undefined) return entry;
+      const { unknownArrangement: _, ...rest } = entry;
+      return { ...rest, arrangement: name };
+    });
+  }
+}
+
 /** Where a song is used: one playlist, and how often and with which arrangements it plays the song there. */
 export interface PlaylistUse {
   playlist: string;
@@ -236,7 +306,8 @@ export function playlistUses(playlists: readonly Playlist[], files: readonly str
       let use = list.find((u) => u.playlist === playlist.path);
       if (!use) list.push((use = { playlist: playlist.path, entries: 0 }));
       use.entries++;
-      if (entry.arrangement && !use.arrangements?.includes(entry.arrangement)) use.arrangements = [...(use.arrangements ?? []), entry.arrangement];
+      // A uuid its song does not name is no arrangement to list: the entry is counted, its arrangement left out.
+      if (entry.arrangement && !entry.unknownArrangement && !use.arrangements?.includes(entry.arrangement)) use.arrangements = [...(use.arrangements ?? []), entry.arrangement];
       uses.set(file, list);
     }
   }
