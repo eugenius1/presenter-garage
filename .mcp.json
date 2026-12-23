@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "presenter-garage-dev": {
+      "command": "node",
+      "args": ["packages/mcp/dist/presenter-garage-mcp.mjs"]
+    }
+  }
+}
