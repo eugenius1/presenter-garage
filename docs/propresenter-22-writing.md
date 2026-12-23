@@ -774,26 +774,40 @@ configured group; on 9 December 2026 none was refused there in either.
 None planned read
 otherwise than its revision.
 
-### A presentation renamed
+### A presentation renamed or moved
 
-A presentation's name is its row's path, `core_path` (`<library>/<name>`),
-not anything in its document, and the library list and every playlist
-entry name it by path too: ProPresenter does not follow a row changed
-alone (*A presentation's path* in
+A presentation's name and library are its row's path, `core_path`
+(`<library>/<name>`), not anything in its document, and the library list
+and every playlist entry name it by path too: ProPresenter does not follow
+a row changed alone (*A presentation's path* in
 [propresenter-22-workspaces.md](propresenter-22-workspaces.md)). So a
-rename, in a workspace that is not Cloud's, is written as ProPresenter
-writes one, in the same transaction as the rest of the run
-(`packages/node/src/database-path.ts`):
+rename, or a move to another library, in a workspace that is not Cloud's,
+is written as ProPresenter writes one, in the same transaction as the rest
+of the run (`packages/node/src/database-path.ts`):
 
 - the row's `core_path`, `core_path_key` (`core_path` composed and in lower
   case, as all 491 rows of the copied store hold it) and `updated_at_ms`,
   `WHERE` it is still at its old path with the snapshot planned, and nothing
   else of it (`writePath()`);
 - the library list (`LibraryData`), found by its kind: the one item whose
-  path is the song's, its `url` -- a plain value, not a container -- set
-  whole with only `RelativeFilePath.local.path` changed (`libraryValues()`),
-  rehearsed on a copy in memory at plan time and inside the lock, and read
-  back as the list as read with exactly those values (`checkLibrary()`);
+  path is the song's (`libraryEdit()`). For a rename, its `url` -- a plain
+  value, not a container -- set whole with only `RelativeFilePath.local.path`
+  changed. For a move, the item taken out of its library's `items`
+  (`deleteHolding`, found by that path, since an item has no uuid), and a
+  new map holding only the `url`, its path under the other library's own as
+  that library spells it (as the row's path takes it), put at the end of
+  the other library's `items` (`put`), as ProPresenter 22.0.1 moves one: the first
+  container a write makes in the list, so made through Loro's JSON form,
+  every number of the kind the old item held (`readKinds()`). A library is
+  found by its own `url`, `Libraries/<library>` with no extension, exactly
+  once, and the item must be in the library its path names and hold its
+  `url` alone. A rename or a move onto a path an item of that library
+  already holds, however cased or composed, is refused (`nameTaken`): an
+  item left by a song whose row has gone is seen by no row's check, and a
+  second item at one path lists the song twice. All of it rehearsed on a copy in memory at plan time and
+  inside the lock, and read back as the list as read with exactly those
+  changes, each value set and each map put of the kinds planned
+  (`checkLibrary()`);
 - the playlist library, through its own write: every entry the plan found
   playing the song, its `document_path` alone changed (`followSong`).
 
@@ -805,10 +819,13 @@ list as its snapshot, its columns, and its document as JSON, since it has no
 `.pro` form. The presentation's document, the name it holds inside
 included, is left as it is, as ProPresenter leaves it; the new name keeps
 the Unicode form the old one shows, and one whose form cannot be told is
-refused (`databaseName()`, `nameForm`). The receipts ProPresenter adds in
-`workspace_operation_receipts` are not written: nothing read from the store
-has been seen to need them, and a local workspace's rename by ProPresenter
-has not been looked at yet.
+refused (`databaseName()`, `nameForm`). A move goes only into a library the
+list holds beside its own, one with nothing in it included
+(`librariesForPlanning()`), never its own, and never in a Cloud workspace
+(`moveInCloud`). The receipts ProPresenter adds in
+`workspace_operation_receipts` are not written: a local workspace's
+ProPresenter was seen listing a song renamed without them (#184's check
+D2); a moved one has still to be seen.
 
 ### The four guards
 
@@ -963,12 +980,10 @@ Windows.
 - Anything but a presentation's text, its groups' names, colours and ties,
   the order of its slides, which slides and groups it has, the macros on
   its slides, and their look: playlists, the media bin.
-- Move a presentation to another library, which takes its library item out
-  of one library's `items` and into another's, a container ProPresenter
-  makes that has not been seen made yet; or rename one in a Cloud workspace,
-  whose other computers have still to be seen learning of it
-  ([#177](https://github.com/eugenius1/presenter-garage/issues/177)). A
-  rename elsewhere is under *A presentation renamed*.
+- Rename a presentation, or move it to another library, in a Cloud
+  workspace, whose other computers have still to be seen learning of it
+  ([#177](https://github.com/eugenius1/presenter-garage/issues/177)). One
+  elsewhere is under *A presentation renamed or moved*.
 - Restore from a backup on request. Putting a row back is a write, and wants
   the same lock and the same person choosing it.
 - Write from the web app, which cannot read a ProPresenter 22 workspace yet

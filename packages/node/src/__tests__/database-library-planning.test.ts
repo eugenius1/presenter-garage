@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { databaseAt } from "../database";
-import { checkLibraryForPlanning } from "../database-write";
+import { checkLibraryForPlanning } from "../database-library";
 import { sqlite, storeOf } from "./database-db";
 import { createWritableWorkspace, putLibraryData } from "./database-writable";
 
@@ -32,6 +32,13 @@ describe.skipIf(!sqlite)("a workspace's library list, as a rename is planned", (
   it("refuses a rename of an item it does not list, naming the song", async () => {
     putLibraryData(root, { Default: ["Default/Song"] });
     await expect(check("Default/Other")).rejects.toThrow(/^Default\/Other: the workspace's library list .*Nothing was planned\.$/);
+  });
+
+  it("refuses a move into a library the list spells otherwise than asked, naming it as the list spells it", async () => {
+    putLibraryData(root, { Default: ["Default/Song"], CHANTS: [] });
+    await expect(checkLibraryForPlanning((await databaseAt(root))!, [{ from: "Default/Song", to: "Chants/Song" }])).rejects.toThrow(
+      /^Default\/Song: the workspace's library list spells the library it would go to Libraries\/CHANTS, .*Nothing was planned\.$/
+    );
   });
 
   it("refuses a workspace with no library list", async () => {

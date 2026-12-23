@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { LoroDoc } from "loro-crdt/base64";
+import { LoroDoc, LoroMap, LoroMovableList } from "loro-crdt/base64";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ElicitRequestSchema, type ElicitRequest, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import { playlistDocumentFromDatabase } from "@presenter-garage/core/lib/database";
@@ -9,15 +9,16 @@ import { workspacePlaylists } from "@presenter-garage/core/lib/__tests__/databas
 import { sqlite, storeOf } from "@presenter-garage/node/__tests__/database-db";
 import { createWritableWorkspace, libraryPaths, presentationRoot, putLibraryData, putPlaylistLibrary, putPresentation, replacePresentation } from "@presenter-garage/node/__tests__/database-writable";
 import { writePlaylists } from "@presenter-garage/node/__tests__/songs";
+import { REGISTRY } from "@presenter-garage/node/database";
 import { pathFormOf } from "@presenter-garage/node/renames";
 import { connect } from "./connect";
 
 /**
  * Renaming a presentation of a ProPresenter 22 workspace through the MCP
- * server (#177): its row's path, the library list's item and every
- * playlist entry playing it, written together in one transaction under
- * the store's lock, the document itself left as it is, as ProPresenter 22
- * leaves it. Synthetic workspaces only.
+ * server (#177), or moving it to another library (#186): its row's path,
+ * the library list's item and every playlist entry playing it, written
+ * together in one transaction under the store's lock, the document itself
+ * left as it is, as ProPresenter 22 leaves it. Synthetic workspaces only.
  */
 
 let dir: string;
@@ -96,6 +97,21 @@ async function server(options: { reviewsDir?: string } = {}) {
 }
 
 const rename = (name: string, to: string) => ({ files: [{ path: `Libraries/Default/${name}.pro`, renamePresentations: [{ name: to }] }] });
+const move = (song: string, library: string) => ({ files: [{ path: `Libraries/${song}.pro`, movePresentations: [{ library }] }] });
+
+/** Replace the library list with one holding `libraries`, as ProPresenter would have left it, but for what `edit` changes. */
+function relist(libraries: Record<string, string[]>, edit?: (doc: LoroDoc) => void) {
+  const db = new sqlite!.DatabaseSync(storeOf(root));
+  db.prepare("DELETE FROM workspace_streams WHERE kind = 'LibraryData'").run();
+  db.close();
+  putLibraryData(root, libraries, edit);
+}
+
+/** The libraries of a list as `putLibraryData()` makes it, and the items of the one at `i`. */
+const librariesOf = (doc: LoroDoc) =>
+  (((doc.getMap("root").get("rootLibrary") as LoroMap).get("ChildType") as LoroMap).get("libraryChildren") as LoroMap).get("libraries") as LoroMovableList;
+const itemsOf = (doc: LoroDoc, i: number) =>
+  (((librariesOf(doc).get(i) as LoroMap).get("ChildType") as LoroMap).get("libraryItems") as LoroMap).get("items") as LoroMovableList;
 
 beforeEach(() => {
   dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-mcp-database-rename-")));
@@ -352,6 +368,232 @@ describe.skipIf(!sqlite)("renaming a presentation of a ProPresenter 22 workspace
       const call = await server();
       const refused = await call("plan_edits", rename("Song", "Grace"));
       expect([refused.isError, refused.text]).toEqual([true, expect.stringMatching(/Cloud workspace cannot be renamed here yet.*Nothing was planned/)]);
+      expect(asked).toEqual([]);
+    } finally {
+      fs.rmSync(cloudDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe.skipIf(!sqlite)("moving a presentation of a ProPresenter 22 workspace to another library", () => {
+  it("changes its row's path, moves its library item to the end of the other library and its playlist entries with it, and nothing of its document", async () => {
+    putPlaylists({ Sunday: ["Libraries/Default/Song.pro", "Libraries/Chants/Hymn.pro"], Later: ["Libraries/Default/Song.pro"] });
+    const before = rows();
+    const call = await server();
+    const planned = (await call("plan_edits", move("Default/Song", "Chants"))).json();
+    expect(planned.files).toEqual([{ path: "Libraries/Default/Song.pro", changes: [{ n: 1, kind: "movePresentation", summary: expect.stringMatching(/Default.*Chants/) }] }]);
+    expect(planned.playlists.changes.map((c: { kind: string; follows: number }) => [c.kind, c.follows])).toEqual([
+      ["followSong", 1],
+      ["followSong", 1],
+    ]);
+
+    const result = (await call("apply_edits", { planId: planned.planId })).json();
+    expect(result.files).toEqual([
+      expect.objectContaining({ path: "Libraries/Default/Song.pro", written: true, renamedTo: "Libraries/Chants/Song.pro", verified: "lockedAndReadBack" }),
+      expect.objectContaining({ path: "Playlists/Library", written: true, verified: "lockedAndReadBack" }),
+    ]);
+
+    const after = rows();
+    const song = (all: typeof after, at: string) => all.find((row) => row.kind === "Presentation" && row.core_path === at);
+    expect(song(after, "Chants/Song")).toEqual({ ...song(before, "Default/Song"), core_path: "Chants/Song", core_path_key: "chants/song" });
+    expect(after.filter((row) => row.kind === "Presentation" && row.core_path !== "Chants/Song")).toEqual(
+      before.filter((row) => row.kind === "Presentation" && row.core_path !== "Default/Song")
+    );
+    expect(libraryPaths(root)).toEqual([["Libraries/Default/Other.pro"], ["Libraries/Chants/Hymn.pro", "Libraries/Chants/Song.pro"]]);
+    expect(entryPaths()).toEqual({ Sunday: ["Libraries/Chants/Song.pro", "Libraries/Chants/Hymn.pro"], Later: ["Libraries/Chants/Song.pro"] });
+    const saved = fs.readdirSync(result.backupFolder, { recursive: true }).map(String);
+    expect(saved.filter((f) => f.endsWith("LibraryData.loro") || f.endsWith("LibraryData.json") || f.endsWith("Song.pro.loro"))).toHaveLength(3);
+  });
+
+  it("lists, for a move to choose from, every library the library list holds, an empty one included, as the list spells it", async () => {
+    relist({ Default: ["Default/Song", "Default/Other"], chants: ["Chants/Hymn"], Archive: [] });
+    const call = await server();
+    expect((await call("list_libraries")).json().libraries).toEqual([
+      { name: "Archive", path: "Libraries/Archive", presentations: 0 },
+      { name: "chants", path: "Libraries/chants", presentations: 1 },
+      { name: "Default", path: "Libraries/Default", presentations: 2 },
+    ]);
+  });
+
+  it("lists a library once however its presentations' paths case it, where the library list cannot be read", async () => {
+    putPresentation(root, "Psalm", presentationRoot(), { library: "chants" });
+    const db = new sqlite!.DatabaseSync(storeOf(root));
+    db.prepare("DELETE FROM workspace_streams WHERE kind = 'LibraryData'").run();
+    db.close();
+    const call = await server();
+    expect((await call("list_libraries")).json().libraries).toEqual([
+      { name: "Chants", path: "Libraries/Chants", presentations: 2 },
+      { name: "Default", path: "Libraries/Default", presentations: 2 },
+    ]);
+  });
+
+  it("searches a library the list holds with nothing in it, named however cased, and finds nothing there", async () => {
+    relist({ Default: ["Default/Song", "Default/Other"], Chants: ["Chants/Hymn"], Archive: [] });
+    const call = await server();
+    const search = (await call("list_presentations", { text: "anything", folder: "Libraries/archive" })).json();
+    expect(search).toMatchObject({ filesSearched: 0 });
+    expect(search.matches ?? []).toEqual([]);
+    expect((await call("list_presentations", { text: "anything", folder: "Libraries/Nowhere" })).text).toMatch(/Not found/);
+  });
+
+  it("moves into a library the list holds with nothing in it, named however cased", async () => {
+    relist({ Default: ["Default/Song", "Default/Other"], Chants: ["Chants/Hymn"], Archive: [] });
+    const call = await server();
+    const { planId } = (await call("plan_edits", move("Default/Other", "archive"))).json();
+    const result = (await call("apply_edits", { planId })).json();
+    expect(result.files).toEqual([expect.objectContaining({ written: true, renamedTo: "Libraries/Archive/Other.pro" })]);
+    expect(libraryPaths(root)).toEqual([["Libraries/Default/Song.pro"], ["Libraries/Chants/Hymn.pro"], ["Libraries/Archive/Other.pro"]]);
+  });
+
+  it("moves and renames in one plan, each item where it belongs", async () => {
+    const call = await server();
+    const { planId } = (
+      await call("plan_edits", {
+        files: [
+          { path: "Libraries/Default/Song.pro", movePresentations: [{ library: "Chants" }] },
+          { path: "Libraries/Default/Other.pro", renamePresentations: [{ name: "Renamed" }] },
+        ],
+      })
+    ).json();
+    const result = (await call("apply_edits", { planId })).json();
+    expect(result.files.map((f: { written: boolean; renamedTo: string }) => [f.written, f.renamedTo]).sort()).toEqual([
+      [true, "Libraries/Chants/Song.pro"],
+      [true, "Libraries/Default/Renamed.pro"],
+    ]);
+    expect(libraryPaths(root)).toEqual([["Libraries/Default/Renamed.pro"], ["Libraries/Chants/Hymn.pro", "Libraries/Chants/Song.pro"]]);
+  });
+
+  it("refuses at plan time a library the list does not hold, naming those it does", async () => {
+    const call = await server();
+    const refused = await call("plan_edits", move("Default/Song", "Elsewhere"));
+    expect([refused.isError, refused.text]).toEqual([true, expect.stringMatching(/no library beside its own is named “Elsewhere” \(there are “Chants”\).*Nothing was planned/)]);
+  });
+
+  it("refuses at plan time two songs of one name moved into one library", async () => {
+    putPresentation(root, "Song", presentationRoot(), { library: "Chants" });
+    relist({ Default: ["Default/Song", "Default/Other"], Chants: ["Chants/Hymn", "Chants/Song"], Other: [] });
+    const before = rows();
+    const call = await server();
+    const both = await call("plan_edits", {
+      files: [
+        { path: "Libraries/Default/Song.pro", movePresentations: [{ library: "Other" }] },
+        { path: "Libraries/Chants/Song.pro", movePresentations: [{ library: "Other" }] },
+      ],
+    });
+    expect([both.isError, both.text]).toEqual([true, expect.stringMatching(/would be given the same name in the same library\. Nothing was planned/)]);
+    expect(rows()).toEqual(before);
+  });
+
+  it("refuses at plan time a name the library it would go to holds however cased", async () => {
+    putPresentation(root, "song", presentationRoot(), { library: "Chants" });
+    const call = await server();
+    const taken = await call("plan_edits", move("Default/Song", "Chants"));
+    expect([taken.isError, taken.text]).toEqual([true, expect.stringMatching(/song\.pro is already in the library it would be in/)]);
+  });
+
+  it("refuses a move within its own library", async () => {
+    const call = await server();
+    const same = await call("plan_edits", move("Default/Song", "DEFAULT"));
+    expect([same.isError, same.text]).toEqual([true, expect.stringMatching(/in that library already.*Nothing was planned/)]);
+  });
+
+  it("writes none of the three, inside the lock, where the library it would go to has gone from the list since the plan", async () => {
+    putPlaylists({ Sunday: ["Libraries/Default/Song.pro"] });
+    const call = await server();
+    const { planId } = (await call("plan_edits", move("Default/Song", "Chants"))).json();
+    relist({ Default: ["Default/Song", "Default/Other"] });
+    const before = rows();
+    const result = (await call("apply_edits", { planId })).json();
+    expect(result.files.every((file: { written: boolean }) => !file.written)).toBe(true);
+    expect(result.files[0]).toMatchObject({ reason: "libraryUnwritten" });
+    expect(rows()).toEqual(before);
+    expect(entryPaths()).toEqual({ Sunday: ["Libraries/Default/Song.pro"] });
+  });
+
+  it("refuses at plan time a library list holding an item at the new path whose song has no row", async () => {
+    relist({ Default: ["Default/Song", "Default/Other"], Chants: ["Chants/Hymn", "Chants/Song"] });
+    const before = rows();
+    const call = await server();
+    const refused = await call("plan_edits", move("Default/Song", "Chants"));
+    expect([refused.isError, refused.text]).toEqual([true, expect.stringMatching(/library list already holds Libraries\/Chants\/Song\.pro.*Nothing was planned/)]);
+    expect(rows()).toEqual(before);
+  });
+
+  it("writes none of the three, inside the lock, where such an item has come to the library list since the plan", async () => {
+    putPlaylists({ Sunday: ["Libraries/Default/Song.pro"] });
+    const call = await server();
+    const { planId } = (await call("plan_edits", move("Default/Song", "Chants"))).json();
+    relist({ Default: ["Default/Song", "Default/Other"], Chants: ["Chants/Hymn", "Chants/song"] });
+    const before = rows();
+    const result = (await call("apply_edits", { planId })).json();
+    expect(result.files[0]).toMatchObject({ reason: "libraryUnwritten", detail: expect.stringMatching(/Libraries\/Chants\/song\.pro$/) });
+    expect(result.files.every((file: { written: boolean }) => !file.written)).toBe(true);
+    expect(rows()).toEqual(before);
+    expect(entryPaths()).toEqual({ Sunday: ["Libraries/Default/Song.pro"] });
+  });
+
+  it("writes none of the three, inside the lock, where the library it goes to is spelled otherwise since the plan", async () => {
+    putPlaylists({ Sunday: ["Libraries/Default/Song.pro"] });
+    const call = await server();
+    const { planId } = (await call("plan_edits", move("Default/Song", "Chants"))).json();
+    relist({ Default: ["Default/Song", "Default/Other"], CHANTS: ["Chants/Hymn"] });
+    const before = rows();
+    const result = (await call("apply_edits", { planId })).json();
+    expect(result.files[0]).toMatchObject({ reason: "libraryUnwritten", detail: expect.stringMatching(/: Libraries\/CHANTS$/) });
+    expect(result.files.every((file: { written: boolean }) => !file.written)).toBe(true);
+    expect(rows()).toEqual(before);
+    expect(entryPaths()).toEqual({ Sunday: ["Libraries/Default/Song.pro"] });
+  });
+
+  it.each<[string, Record<string, string[]>, ((doc: LoroDoc) => void) | undefined, RegExp]>([
+    [
+      "a library list not holding it in its library",
+      { Default: ["Default/Other"], Chants: ["Chants/Hymn"] },
+      undefined,
+      /Default\/Song: the workspace's library list does not hold it exactly once, in its library, or the library it would go to, as ProPresenter keeps them, so its path cannot be changed there/,
+    ],
+    [
+      "an item holding more than its url, which a move would lose",
+      { Default: ["Default/Song", "Default/Other"], Chants: ["Chants/Hymn"] },
+      (doc) => (itemsOf(doc, 0).get(0) as LoroMap).set("bookmark", "kept"),
+      /Default\/Song: the workspace's library list .*, so its path cannot be changed there/,
+    ],
+    [
+      "a library naming itself otherwise than as one straight under Libraries",
+      { Default: ["Default/Song", "Default/Other"], Chants: ["Chants/Hymn"] },
+      (doc) => (librariesOf(doc).get(1) as LoroMap).set("url", { RelativeFilePath: { local: { root: 10, path: "Elsewhere/Chants" }, __tag: "local" }, Storage: null, platform: 1 }),
+      /The workspace's library list .*Nothing was planned/,
+    ],
+  ])("refuses at plan time %s", async (_what, libraries, edit, refusal) => {
+    relist(libraries, edit);
+    const call = await server();
+    const refused = await call("plan_edits", move("Default/Song", "Chants"));
+    expect([refused.isError, refused.text]).toEqual([true, expect.stringMatching(refusal)]);
+  });
+
+  it("writes none of the three, as stale, where the workspace has become a Cloud one since the plan", async () => {
+    putPresentation(root, "Shared", presentationRoot(), { lastShared: "synced" });
+    relist({ Default: ["Default/Song", "Default/Other", "Default/Shared"], Chants: ["Chants/Hymn"] });
+    const call = await server();
+    const { planId } = (await call("plan_edits", move("Default/Shared", "Chants"))).json();
+    const registry = new sqlite!.DatabaseSync(path.join(dir, "Workspaces", REGISTRY));
+    registry.prepare("UPDATE workspaces SET cloud_uuid = 'cloud-1'").run();
+    registry.close();
+    const before = rows();
+    const result = (await call("apply_edits", { planId })).json();
+    expect(result.files).toEqual([expect.objectContaining({ written: false, reason: "stale" })]);
+    expect(result.files.every((file: { written: boolean }) => !file.written)).toBe(true);
+    expect(rows()).toEqual(before);
+  });
+
+  it("refuses a move in a Cloud workspace before anybody is asked", async () => {
+    const cloudDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-mcp-database-move-cloud-")));
+    try {
+      root = createWritableWorkspace(cloudDir, { cloud: true });
+      putPresentation(root, "Song", presentationRoot(), { lastShared: "synced" });
+      const call = await server();
+      const refused = await call("plan_edits", move("Default/Song", "Chants"));
+      expect([refused.isError, refused.text]).toEqual([true, expect.stringMatching(/Cloud workspace cannot be moved to another library here yet.*Nothing was planned/)]);
       expect(asked).toEqual([]);
     } finally {
       fs.rmSync(cloudDir, { recursive: true, force: true });

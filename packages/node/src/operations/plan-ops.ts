@@ -245,7 +245,7 @@ export const planEdits = defineOperation({
     "A rename, alone in its file, renames the file in its library, leaving the name inside as ProPresenter does, " +
     "never in a Cloud workspace; refused for a name taken (case aside), one macOS or Windows refuses, or a case " +
     "change alone. A move, alone in its file too, takes it under the same name into a library list_libraries gives " +
-    "beside its own, never in ProPresenter 22; refused for a name taken there, or a library not there (none is made). " +
+    "beside its own, never in a Cloud workspace; refused for a name taken there, or a library not there (none is made). " +
     "Entries playing the song follow it, shown under its tick box; one that cannot follow (reaching it another way, " +
     "or naming a path not checkable) refuses the change. " +
     "`playlists` makes or renames a playlist; adds, removes or moves an entry, sets its arrangement, or points a " +

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { LoroDoc } from "loro-crdt/base64";
 import { createI18n } from "@presenter-garage/core/i18n/core";
 import { FixError } from "@presenter-garage/core/lib/fixes";
@@ -197,5 +198,14 @@ export function checkStoreVersion(db: Sqlite): void {
   const version = Number((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
   if (version !== VERIFIED_USER_VERSION) {
     throw new DatabaseRefused(unverified(`document store is version ${version}, not ${VERIFIED_USER_VERSION}`), "unverifiedWorkspace");
+  }
+}
+
+/** A peer id nobody has used in this document: random, and never one already in its version vector. */
+export function newPeer(version: Map<string, number>): bigint {
+  for (;;) {
+    // 63 bits: Loro reserves the top of the range.
+    const peer = randomBytes(8).readBigUInt64LE() >> 1n;
+    if (peer > 0n && !version.has(String(peer))) return peer;
   }
 }

@@ -461,8 +461,8 @@ export type FixRefusal =
   | "needsChange"
   /** A slide restyled with another edit in the same file: a restyle is written on its own (`applyStyle` in `edit-kinds/`). */
   | "restyleAlone"
-  /** A presentation renamed or moved with another edit to it, or in a ProPresenter 22 workspace (`renamePresentation`, `movePresentation` in `edit-kinds/`). */
-  | ("renameAlone" | "renameInCloud" | "moveAlone" | "moveInDatabase");
+  /** A presentation renamed or moved with another edit to it, or in a ProPresenter 22 Cloud workspace (`renamePresentation`, `movePresentation` in `edit-kinds/`). */
+  | ("renameAlone" | "renameInCloud" | "moveAlone" | "moveInCloud");
 
 export class FixError extends Error {
   readonly reason: FixRefusal;

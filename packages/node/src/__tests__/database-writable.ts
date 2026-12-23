@@ -410,9 +410,10 @@ export const libraryUrl = (corePath: string) => ({
  * Store the library list (`LibraryData`), as ProPresenter keeps it: one
  * library a map in a movable list, each holding its items, one map a
  * presentation holding a plain `url`, by `libraries`' paths, `<library>/<name>`.
- * Returns its id.
+ * `edit`, where given, changes the list before it is stored, as no list
+ * ProPresenter keeps would be. Returns its id.
  */
-export function putLibraryData(root: string, libraries: Record<string, string[]>): Uint8Array {
+export function putLibraryData(root: string, libraries: Record<string, string[]>, edit?: (doc: LoroDoc) => void): Uint8Array {
   const doc = new LoroDoc();
   doc.setPeerId(1);
   const children = doc.getMap("root").setContainer("rootLibrary", new LoroMap()).setContainer("ChildType", new LoroMap());
@@ -424,8 +425,14 @@ export function putLibraryData(root: string, libraries: Record<string, string[]>
     type.set("__tag", "libraryItems");
     const items = type.setContainer("libraryItems", new LoroMap()).setContainer("items", new LoroMovableList());
     for (const p of paths) items.pushContainer(new LoroMap()).set("url", libraryUrl(p));
-    library.set("url", { ...libraryUrl(name), Storage: { __tag: "absolute_string", absolute_string: `file:///Users/me/Documents/ProPresenter/Libraries/${name}` } });
+    // A library's own path has no extension, as ProPresenter 22.0.1 keeps it.
+    library.set("url", {
+      RelativeFilePath: { local: { root: 10, path: `Libraries/${name}` }, __tag: "local" },
+      Storage: { __tag: "absolute_string", absolute_string: `file:///Users/me/Documents/ProPresenter/Libraries/${name}` },
+      platform: 1,
+    });
   }
+  edit?.(doc);
   doc.commit();
   const snapshot = doc.export({ mode: "snapshot" });
   const vv = encodeVersionVector(doc.version().toJSON());
