@@ -335,7 +335,8 @@ export const planEdits = defineOperation({
       throw new UserError("Playlists cannot be changed in a plan that renames or moves a presentation: plan them apart. Nothing was planned.");
     }
     // The workspace's playlists, whose entries playing a song renamed or moved follow it to its new path.
-    const followRead = pathChanges ? await readPresentationPlaylists(open.root) : undefined;
+    // Which entries follow is told by their place and path alone: no arrangement named.
+    const followRead = pathChanges ? await readPresentationPlaylists(open.root, undefined, { names: false }) : undefined;
     const followIn = followRead?.path;
     // The team's rules whose exceptions name a renamed or moved song, which the person is told of.
     const requested = await withExceptions(ctx, open.root, structural);

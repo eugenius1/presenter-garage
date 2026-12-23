@@ -2,7 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readPresentationPlaylists } from "../playlists";
+import { playlistUses, readPresentationPlaylists } from "../playlists";
+import { playlistUsesByShow } from "../renames";
 import { openRoots } from "../workspace";
 import { decodePresentation, encodePresentation } from "@presenter-garage/core/lib/presentation";
 import { proFile, writeLibrary, writePlaylists } from "./songs";
@@ -94,7 +95,23 @@ describe("an arrangement kept by its uuid alone", () => {
       { arrangement: uuid(2), unknownArrangement: true },
       { arrangement: "Arranged 1", unknownArrangement: undefined },
     ]);
+    // A song's uses list the arrangements its entries play by name, never the uuid of one beyond the limit.
+    const capped = (await readPresentationPlaylists(root!, undefined, { maxSongs: 1 }))!.playlists;
+    const uses = playlistUses(capped, ["Default/Song 1.pro", "Default/Song 2.pro"]);
+    expect([uses.get("Default/Song 1.pro"), uses.get("Default/Song 2.pro")]).toEqual([[{ playlist: "Sunday", entries: 2, arrangements: ["Arranged 1"] }], [{ playlist: "Sunday", entries: 1 }]]);
     expect(await said({ names: false })).toEqual([1, 2, 1].map((n) => ({ arrangement: uuid(n), unknownArrangement: true })));
     expect((await said({})).every(({ unknownArrangement }) => !unknownArrangement)).toBe(true);
+  });
+
+  it("lists a song's arrangements where its playlists are read for them, and reads no song where only which playlists play it is asked", async () => {
+    const SHORT = "EEEEEEEE-0000-4000-8000-000000000021";
+    const song = decodePresentation(proFile({ name: "Used", groups: [{ name: "Verse", slides: [["One line"]] }] })) as any;
+    song.arrangements = [{ uuid: { string: SHORT }, name: "Short", group_identifiers: [] }];
+    const file = path.join(show, "Libraries", "Default", "Used.pro");
+    fs.writeFileSync(file, encodePresentation(song));
+    writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Used.pro", arrangementUuid: SHORT }] });
+    const [root] = await openRoots([show]);
+    expect((await playlistUsesByShow(root!, [file])).get(file)).toEqual([{ playlist: "Sunday", entries: 1, arrangements: ["Short"] }]);
+    expect((await playlistUsesByShow(root!, [file], undefined, undefined, undefined, false)).get(file)).toEqual([{ playlist: "Sunday", entries: 1 }]);
   });
 });

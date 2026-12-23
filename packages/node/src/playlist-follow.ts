@@ -57,7 +57,8 @@ export async function notFollowed(
   songs: readonly { path: string; to: string }[]
 ): Promise<{ unfollowed: Map<string, string[]>; gone: Map<string, string[]> }> {
   const root = roots.find((r) => isInside(r, follow.document));
-  const read = root === undefined ? undefined : await readPresentationPlaylists(root, follow.document);
+  // Which entries follow, by their place and path: no arrangement named, as this is read under the playlists' lock.
+  const read = root === undefined ? undefined : await readPresentationPlaylists(root, follow.document, { names: false });
   if (!read) throw new Error(`${follow.document} could not be read`);
   const rule = entryRule(read, root!);
   const unfollowed = new Map<string, string[]>();
