@@ -8,6 +8,7 @@ import { arrangementNamed } from "@presenter-garage/core/lib/playlist-kinds/shar
 import { decodePresentation } from "@presenter-garage/core/lib/presentation";
 import { documentAt } from "./database";
 import { findPlaylists, isInside, readWorkspaceFile, UserError } from "./workspace";
+import { mapLimit } from "./map-limit";
 
 /**
  * ProPresenter's presentation playlists, the services built from songs,
@@ -222,42 +223,41 @@ async function markMissing(root: string, playlists: Playlist[]): Promise<void> {
   }
 }
 
+/** How many songs naming arrangements reads at once: a playlist library can name hundreds. */
+const READ_CONCURRENCY = 8;
+
 /**
  * Name each arrangement an entry holds by its uuid alone, as ProPresenter 22
  * holds every one it gives (#188), from its song's own arrangements, the
- * uuid in any case; each song read once. One whose song is missing, named by
- * a path left relative, cannot be read, or has no arrangement of that uuid
- * keeps the uuid, marked `unknownArrangement`.
+ * uuid in any case; each song read once, at most `READ_CONCURRENCY` at a
+ * time. One whose song is missing, named by a path left relative, cannot be
+ * read, or has no arrangement of that uuid keeps the uuid, marked
+ * `unknownArrangement`.
  */
 async function nameArrangements(root: string, playlists: Playlist[]): Promise<void> {
-  const songs = new Map<string, Promise<{ uuid: string; name: string }[] | undefined>>();
-  const arrangementsOf = (file: string) => {
-    let found = songs.get(file);
-    if (!found) {
-      found = readWorkspaceFile([root], file)
-        .then(({ bytes }) =>
-          ((decodePresentation(bytes) as any).arrangements ?? [])
-            .filter((a: any) => typeof a.uuid?.string === "string")
-            .map((a: any) => ({ uuid: String(a.uuid.string), name: String(a.name ?? "") }))
-        )
-        // A song that cannot be read, or read as a presentation, names nothing: its entries keep the uuid.
-        .catch(() => undefined);
-      songs.set(file, found);
-    }
-    return found;
-  };
+  // Only a song found where the entry says: a path left relative to a root not known here could open another song holding that uuid.
+  const named = (entry: PlaylistEntry) => entry.kind === "presentation" && entry.unknownArrangement && !entry.missing && entry.file && path.isAbsolute(entry.file);
+  const files = [...new Set(playlists.flatMap((playlist) => playlist.items.filter(named).map((entry) => entry.file!)))];
+  const read = await mapLimit(files, READ_CONCURRENCY, (file) =>
+    readWorkspaceFile([root], file)
+      .then(({ bytes }): { uuid: string; name: string }[] =>
+        ((decodePresentation(bytes) as any).arrangements ?? [])
+          .filter((a: any) => typeof a.uuid?.string === "string")
+          .map((a: any) => ({ uuid: String(a.uuid.string), name: String(a.name ?? "") }))
+      )
+      // A song that cannot be read, or read as a presentation, names nothing: its entries keep the uuid.
+      .catch(() => undefined)
+  );
+  const songs = new Map(files.map((file, i) => [file, read[i]]));
   for (const playlist of playlists) {
-    playlist.items = await Promise.all(
-      playlist.items.map(async (entry) => {
-        // Only a song found where the entry says: a path left relative to a root not known here could open another song holding that uuid.
-        if (!entry.unknownArrangement || entry.missing || !entry.file || !path.isAbsolute(entry.file)) return entry;
-        const arrangements = await arrangementsOf(entry.file);
-        const name = arrangements && arrangementNamed(arrangements, entry.arrangement!);
-        if (name === undefined) return entry;
-        const { unknownArrangement: _, ...rest } = entry;
-        return { ...rest, arrangement: name };
-      })
-    );
+    playlist.items = playlist.items.map((entry) => {
+      if (!named(entry)) return entry;
+      const arrangements = songs.get(entry.file!);
+      const name = arrangements && arrangementNamed(arrangements, entry.arrangement!);
+      if (name === undefined) return entry;
+      const { unknownArrangement: _, ...rest } = entry;
+      return { ...rest, arrangement: name };
+    });
   }
 }
 

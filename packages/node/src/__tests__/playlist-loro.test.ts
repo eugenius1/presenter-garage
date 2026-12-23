@@ -187,8 +187,16 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
       const root = workspacePlaylists(document());
       const entry = treeOf(root).nodes.find((node) => node.meta?.name === "Be Thou My Vision")!;
       Object.assign(entry.meta.Kind.item.ItemType.presentation, { arrangement: LONG.toLowerCase(), arrangement_name: "Long" });
-      const { again } = opsOf(arrange("Short"), documentOf(root));
+      const { ops, again } = opsOf(arrange("Short"), documentOf(root));
       expect(song(again)).toMatchObject({ arrangement: AMAZING.arrangements[0].uuid.toUpperCase(), arrangement_name: "" });
+      // The two values and nothing else.
+      expect(ops).toHaveLength(2);
+      expect(ops.map((op) => op.content)).toEqual(
+        expect.arrayContaining([
+          { type: "insert", key: "arrangement", value: AMAZING.arrangements[0].uuid.toUpperCase() },
+          { type: "insert", key: "arrangement_name", value: "" },
+        ])
+      );
     });
 
     it("takes the arrangement off a missing song's entry pointed at a song with none asked, as it takes one off any entry", () => {
@@ -211,23 +219,38 @@ describe("playlist changes in a ProPresenter 22 workspace", () => {
 
     it("writes in upper case an arrangement given that the entry, or the entry it copies, held in lower case", () => {
       // As Presenter Garage wrote an arrangement before it wrote one as ProPresenter 22 does: its uuid in lower case.
-      const lower = () => {
+      const held = (arrangement: string, name: string) => {
         const root = workspacePlaylists(document());
         const entry = treeOf(root).nodes.find((node) => node.meta?.name === "Be Thou My Vision")!;
-        Object.assign(entry.meta.Kind.item.ItemType.presentation, { arrangement: LONG.toLowerCase(), arrangement_name: "Long" });
+        Object.assign(entry.meta.Kind.item.ItemType.presentation, { arrangement, arrangement_name: name });
         return { root, entry };
       };
-      // Pointed at a song with the same arrangement: the uuid held is the one given, its case all that changes.
-      const { root, entry } = lower();
+      const lower = () => held(LONG.toLowerCase(), "Long");
       const gone = (read: any) => new Set([String(rawItems(rawNode(read, SUNDAY))[1].uuid.string).toUpperCase()]);
-      const pointed = edited([{ kind: "pointEntry", playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", song: AMAZING, arrangement: "Long" }], {
-        doc: documentOf(root),
-        missing: gone,
-      });
-      expect(treeOf(rootOf(pointed.doc)).byUuid.get(String(entry.meta.uuid).toUpperCase())!.meta.Kind.item.ItemType.presentation).toMatchObject({
-        arrangement: LONG.toUpperCase(),
-        arrangement_name: "",
-      });
+      /** The entry pointed at a song with the same arrangement, and the ops on its arrangement's two keys. */
+      const point = ({ root, entry }: ReturnType<typeof held>) => {
+        const doc = documentOf(root);
+        const from = doc.oplogVersion();
+        const pointed = edited([{ kind: "pointEntry", playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", song: AMAZING, arrangement: "Long" }], { doc, missing: gone });
+        const ops = doc
+          .exportJsonUpdates(from, undefined, false)
+          .changes.flatMap((change) => change.ops)
+          .map((op) => op.content as any)
+          .filter((content) => content.key === "arrangement" || content.key === "arrangement_name");
+        return { ops, held: treeOf(rootOf(pointed.doc)).byUuid.get(String(entry.meta.uuid).toUpperCase())!.meta.Kind.item.ItemType.presentation };
+      };
+      // The uuid held is the one given, its case all that changes, and the name Presenter Garage wrote beside it made "".
+      const pointed = point(lower());
+      expect(pointed.held).toMatchObject({ arrangement: LONG.toUpperCase(), arrangement_name: "" });
+      expect(pointed.ops).toHaveLength(2);
+      expect(pointed.ops).toEqual(
+        expect.arrayContaining([
+          { type: "insert", key: "arrangement", value: LONG.toUpperCase() },
+          { type: "insert", key: "arrangement_name", value: "" },
+        ])
+      );
+      // As ProPresenter 22 holds it already: nothing set on either.
+      expect(point(held(LONG.toUpperCase(), "")).ops).toEqual([]);
       // Added as a copy of that entry, which already holds the arrangement given.
       const added = edited([{ kind: "addEntry", playlist: "Later", source: { song: AMAZING, arrangement: "Long" } }], { doc: documentOf(lower().root) });
       const uuid = added.changes[0].kind === "addEntry" ? added.changes[0].uuid.toUpperCase() : "";

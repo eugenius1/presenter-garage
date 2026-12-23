@@ -278,6 +278,10 @@ export async function planPlaylists(roots: readonly string[], root: string, asks
       throw e;
     }
     if (!file) throw new UserError(`${said(request)}: ${words.refusal("notASong")}. Nothing was planned.`);
+    // Relative to a folder of the computer that recorded it, as `read_playlists` leaves it: the same path here may be another song.
+    if (!path.isAbsolute(file)) {
+      throw new UserError(`${said(request)}: the entry names its song by a path relative to a folder of another computer (${file}), so which song it plays here cannot be told. Point it at the song first. Nothing was planned.`);
+    }
     requests.push({ kind: "setArrangement", ...r, song: await songAt(roots, root, show, file) });
   }
   for (const r of asks.point ?? []) {
