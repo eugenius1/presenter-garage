@@ -8,7 +8,7 @@ import { isObject } from "../database";
 import { messageType } from "../decode";
 import type { PlaylistKind, PlaylistResolveContext } from "../playlist-kinds";
 import type { PlaylistLoroContext } from "../playlist-database";
-import { arrangedAs, arrangementOf, playingArrangement, insertInModel, loroNode, modelNode, plannedEntry, playlistOnly, rawNode, songEntry, takeFromModel } from "./shared";
+import { arrangedAs, arrangementOf, arrangementUnknown, playingArrangement, insertInModel, loroNode, modelNode, plannedEntry, playlistOnly, rawNode, songEntry, takeFromModel } from "./shared";
 
 /**
  * An entry made again with one thing changed, keeping its uuid and its
@@ -192,7 +192,7 @@ export const setArrangement: PlaylistKind<EntryReplace, SetRequest> = {
       arrangedAs(after.presentation, chosen, ctx.workspace);
       arrangement = chosen.name;
     }
-    const before = plannedEntry(item, "presentation", request.song, playingArrangement(item, request.song));
+    const before = { ...plannedEntry(item, "presentation", request.song, playingArrangement(item, request.song)), ...(arrangementUnknown(item, request.song) && { arrangementUnknown: true as const }) };
     return { kind: "setArrangement", playlist: playlist.id, entry: item.uuid.string, before, after: plannedEntry(after, "presentation", request.song, arrangement) };
   },
 };

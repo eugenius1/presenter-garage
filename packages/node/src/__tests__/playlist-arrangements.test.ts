@@ -4,7 +4,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readPresentationPlaylists } from "../playlists";
 import { openRoots } from "../workspace";
-import { writeLibrary, writePlaylists } from "./songs";
+import { decodePresentation, encodePresentation } from "@presenter-garage/core/lib/presentation";
+import { proFile, writeLibrary, writePlaylists } from "./songs";
 
 /**
  * An entry that keeps its arrangement by uuid alone, as ProPresenter 22 keeps
@@ -45,5 +46,16 @@ describe("an arrangement kept by its uuid alone", () => {
       { arrangement: "Named", unknownArrangement: undefined },
       { arrangement: undefined, unknownArrangement: undefined },
     ]);
+  });
+
+  it("names one the song has, though its name is its own uuid, and marks none", async () => {
+    const SELF = "EEEEEEEE-0000-4000-8000-000000000001";
+    const song = decodePresentation(proFile({ name: "Self", groups: [{ name: "Verse", slides: [["One line"]] }] })) as any;
+    song.arrangements = [{ uuid: { string: SELF }, name: SELF, group_identifiers: [] }];
+    fs.writeFileSync(path.join(show, "Libraries", "Default", "Self.pro"), encodePresentation(song));
+    writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Self.pro", arrangementUuid: SELF }] });
+    const [root] = await openRoots([show]);
+    const { playlists } = (await readPresentationPlaylists(root!))!;
+    expect(playlists[0].items.map(({ arrangement, unknownArrangement }) => ({ arrangement, unknownArrangement }))).toEqual([{ arrangement: SELF, unknownArrangement: undefined }]);
   });
 });

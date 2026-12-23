@@ -88,18 +88,25 @@ export function plannedEntry(item: any, kind: PlannedEntry["kind"], song?: SongR
  * leaves every entry it gives an arrangement (#188), the song's arrangement of
  * that uuid, in any case, names it, when the song is given; and where the
  * song has none of that uuid, the uuid itself, so an entry that plays an
- * arrangement is never said as one that plays none (`arrangementNamed()`).
+ * arrangement is never said as one that plays none (`arrangementUnknown()`
+ * tells that case, whatever the arrangements are named).
  */
 export function playingArrangement(item: any, song?: Pick<SongRef, "arrangements">): string | undefined {
   const uuid = item.presentation?.arrangement?.string;
   if (!uuid) return undefined;
   const name = String(item.presentation.arrangement_name ?? "");
-  return name || !song ? name : arrangementNamed(song.arrangements, uuid);
+  return name || !song ? name : (arrangementNamed(song.arrangements, uuid) ?? uuid);
 }
 
-/** The name of a song's arrangement by its uuid, in any case; the uuid itself where the song has none of that uuid. */
-export const arrangementNamed = (arrangements: readonly { uuid: string; name: string }[], uuid: string): string =>
-  arrangements.find((a) => up(a.uuid) === up(uuid))?.name ?? uuid;
+/** Whether `playingArrangement()` says an entry's arrangement by its uuid because its song has none of that uuid: it holds no name, and the lookup found nothing. */
+export function arrangementUnknown(item: any, song: Pick<SongRef, "arrangements">): boolean {
+  const uuid = item.presentation?.arrangement?.string;
+  return !!uuid && !item.presentation.arrangement_name && arrangementNamed(song.arrangements, uuid) === undefined;
+}
+
+/** The name of a song's arrangement by its uuid, in any case; nothing where the song has none of that uuid. */
+export const arrangementNamed = (arrangements: readonly { uuid: string; name: string }[], uuid: string): string | undefined =>
+  arrangements.find((a) => up(a.uuid) === up(uuid))?.name;
 
 /**
  * A song's arrangement by name: the one named exactly; else the one alike as

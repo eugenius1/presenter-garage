@@ -252,7 +252,7 @@ async function nameArrangements(root: string, playlists: Playlist[]): Promise<vo
         if (!entry.unknownArrangement || entry.missing || !entry.file) return entry;
         const arrangements = await arrangementsOf(entry.file);
         const name = arrangements && arrangementNamed(arrangements, entry.arrangement!);
-        if (name === undefined || name === entry.arrangement) return entry;
+        if (name === undefined) return entry;
         const { unknownArrangement: _, ...rest } = entry;
         return { ...rest, arrangement: name };
       })

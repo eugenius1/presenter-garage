@@ -572,5 +572,14 @@ describe("an entry's place and arrangement as said", () => {
     expect(gone.view).toMatchObject({ was: "DDDDDDDD-0000-4000-8000-000000000009", wasUnknown: true });
     expect(gone.en).toContain("instead of the arrangement DDDDDDDD-0000-4000-8000-000000000009, which the song no longer has");
     expect(gone.fr).toContain("au lieu de l'arrangement DDDDDDDD-0000-4000-8000-000000000009, que le chant n'a plus");
+
+    // An arrangement the song has, named by its own uuid, is one it has: said by that name, never as one it no longer has.
+    const self = { ...long, name: long.uuid.toLowerCase() };
+    const selfNamed = { ...song, arrangements: [AMAZING.arrangements[0], self] };
+    const doc = decoded();
+    Object.assign(rawItems(rawNode(doc, SUNDAY))[1].presentation, { arrangement: { string: long.uuid.toUpperCase() }, arrangement_name: "" });
+    const [view] = viewPlaylistChanges(playlistModel(doc), planPlaylistChanges(doc, [{ kind: "setArrangement", playlist: "Services / Sunday", at: 1, name: "Be Thou My Vision", arrangement: null, song: selfNamed }], input()), 1);
+    expect(view).toMatchObject({ was: self.name });
+    expect(view.wasUnknown).toBeUndefined();
   });
 });
