@@ -39,6 +39,7 @@ import { lockFile, lockFolder, lockFolderNeeds } from "./file-lock";
 
 /** What `plan.json` holds: the plan, and the workspace it was made in, which `refuseUnlessOpen()` compares. */
 /**
+ * Version 14: in a ProPresenter 22 workspace, an arrangement given to a playlist entry is its uuid alone, in upper case, its name "", and one taken off is null set over its uuid (`arrangedAs()`, `ValueEdit.clears`), which an earlier server would write as a lower-case uuid with its name, or refuse as `newContainer`.
  * Version 13: a rename or move of a song a playlist plays, its entries following it (`followSong` changes, `PlannedPlaylistChange.follows`), which an earlier server would offer apart, with tick boxes of their own, or not know.
  * Version 12: a song an entry plays carries the uuid it held when planned (`PlannedEntry.songUuid`), which an earlier server would not hold the song read at apply time to, writing an entry for whatever presentation is at its path.
  * Version 11: a header's template carries its fingerprint (`EntryAdd.templateHash`), which an earlier server would not hold the node to, and a playlist change's view says a song by its library and arrangement and a header by what it copies, which an earlier page would not show.
@@ -52,7 +53,7 @@ import { lockFile, lockFolder, lockFolderNeeds } from "./file-lock";
  * Version 3: a line's styling as notes rather than English sentences, and how the plan is shown (`Plan.shown`).
  * Version 2 put each file's edits in one list (`PlannedFile.edits`), a line among them by `kind`.
  */
-const PLAN_VERSION = 13;
+const PLAN_VERSION = 14;
 
 interface PlanFile {
   version: typeof PLAN_VERSION;
