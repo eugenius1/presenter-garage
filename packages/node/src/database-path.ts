@@ -152,8 +152,8 @@ export function librariesListed(root: unknown): string[] {
  * map holding only its `url`, so changed, put at the end of the other's
  * `items` (`put`, through Loro's JSON form, every number of the kind the old
  * one held), as ProPresenter 22.0.1 moves one: its path that library's own,
- * spelled as the library spells it, as the row's path takes it
- * (`librariesListed()`), then its file name as it was. Throws `FixError("stale")`
+ * the row's new path, the library spelled as it spells it
+ * (`librariesListed()`), whatever the old item's path spelled. Throws `FixError("stale")`
  * where an item is not exactly one of the list's, read as a key reads it,
  * or is not in the library its path names, or the library it goes to is
  * not exactly one of the list's; `PathRefused("stale")`, naming it, where
@@ -235,8 +235,8 @@ export function libraryEdit(doc: LoroDoc, root: unknown, items: readonly Library
     const spelled = at(libraries[into], URL_PATH) as string;
     if (spelled !== libraryPath(toLibrary)) throw new PathRefused("stale", spelled);
     const value = structuredClone(urlNode.value) as any;
-    // Under the library's own path as it spells it, as the row's path takes it: the old library's form says nothing of the new one's.
-    value.RelativeFilePath.local.path = `${libraryPath(toLibrary)}/${url.RelativeFilePath.local.path.split("/").at(-1)}`;
+    // The row's new path, the library as it spells it: one spelling for the row and the item, whatever the old item's said.
+    value.RelativeFilePath.local.path = shownPath(to);
     holding(into, value.RelativeFilePath.local.path);
     moves.push({ library, item, local: url.RelativeFilePath.local.path, into, url: { type: "Value", value } });
   }

@@ -102,6 +102,18 @@ describe("a library list's item moved to another library", () => {
     expect(Object.keys((rootOf(after) as Json).rootLibrary.ChildType.libraryChildren.libraries[1].ChildType.libraryItems.items[1])).toEqual(["url"]);
   });
 
+  it("is found by the path its item holds, spelled otherwise than its row, and put at the row's new path exactly", () => {
+    for (const stored of ["Default/song", `Default/${"Éloge".normalize("NFD")}`]) {
+      const row = stored === "Default/song" ? "Default/Song" : `Default/${"Éloge".normalize("NFC")}`;
+      const doc = libraryDoc({ Default: [itemUrl(stored), itemUrl("Default/Other")], Chants: [] });
+      const to = `Chants/${row.split("/")[1]}`;
+      const edit = libraryEdit(doc, rootOf(doc), [{ from: row, to }]);
+      expect(edit.ops[0]).toMatchObject({ op: "deleteHolding", value: `Libraries/${stored}.pro` });
+      const after = made(doc, [{ from: row, to }]);
+      expect(paths(after)).toEqual([["Libraries/Default/Other.pro"], [`Libraries/${to}.pro`]]);
+    }
+  });
+
   it("keeps every number of its url of the kind it was, a whole double included", () => {
     const doc = libraryDoc({ Default: [itemUrl("Default/Song", true)], Chants: [] });
     const before = readKinds(doc, [containerAt(doc, ["rootLibrary", "ChildType", "libraryChildren", "libraries", 0, "ChildType", "libraryItems", "items", 0])!]);
