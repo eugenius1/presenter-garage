@@ -156,7 +156,8 @@ export function librariesListed(root: unknown): string[] {
  * (`librariesListed()`), then its file name as it was. Throws `FixError("stale")`
  * where an item is not exactly one of the list's, read as a key reads it,
  * or is not in the library its path names, or the library it goes to is
- * not exactly one of the list's; `PathRefused("nameTaken")`, naming it,
+ * not exactly one of the list's, keeping `items`, or is no longer spelled as
+ * the move's path spells it; `PathRefused("nameTaken")`, naming it,
  * where the library it would be in already holds an item at its new path,
  * or another change of `items` gives one that path, read as a key reads it, which no row's check sees where its song's row
  * has gone; and `documentShape` where the list or the item is not as
@@ -167,13 +168,15 @@ export function libraryEdit(doc: LoroDoc, root: unknown, items: readonly Library
   if (!Array.isArray(libraries)) throw new FixError("documentShape");
   const expected = structuredClone(root);
   const listed = (json: unknown, library: number) => at(json, [...LIBRARIES, library, ...ITEMS]) as unknown[];
+  // The one library of the list at `name`'s path, read as a key reads it, and only then its `items`: two libraries of
+  // one name are refused whether or not either keeps a list.
   const libraryAt = (name: string) => {
     const want = pathKey(libraryPath(name));
     const found = libraries.flatMap((library, i) => {
       const own = at(library, URL_PATH);
-      return typeof own === "string" && pathKey(own) === want && Array.isArray(at(library, ITEMS)) ? [i] : [];
+      return typeof own === "string" && pathKey(own) === want ? [i] : [];
     });
-    if (found.length !== 1) throw new FixError("stale");
+    if (found.length !== 1 || !Array.isArray(at(libraries[found[0]], ITEMS))) throw new FixError("stale");
     return found[0];
   };
   // An item of a library already at `path`, read as a key reads it, but `except`: one left by a song whose row has gone
@@ -226,9 +229,12 @@ export function libraryEdit(doc: LoroDoc, root: unknown, items: readonly Library
     const urlNode = kinds.type === "Map" ? (kinds.value as Record<string, TypedNode>).url : undefined;
     if (urlNode?.type !== "Value") throw new FixError("documentShape");
     const into = libraryAt(toLibrary);
+    // The row's new path takes the library as the plan read it spelled: one spelled otherwise since would leave the row
+    // and the item apart, so the plan no longer says what is there.
+    if (at(libraries[into], URL_PATH) !== libraryPath(toLibrary)) throw new FixError("stale");
     const value = structuredClone(urlNode.value) as any;
     // Under the library's own path as it spells it, as the row's path takes it: the old library's form says nothing of the new one's.
-    value.RelativeFilePath.local.path = `${at(libraries[into], URL_PATH)}/${url.RelativeFilePath.local.path.split("/").at(-1)}`;
+    value.RelativeFilePath.local.path = `${libraryPath(toLibrary)}/${url.RelativeFilePath.local.path.split("/").at(-1)}`;
     holding(into, value.RelativeFilePath.local.path);
     moves.push({ library, item, local: url.RelativeFilePath.local.path, into, url: { type: "Value", value } });
   }

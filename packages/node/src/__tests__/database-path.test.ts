@@ -147,13 +147,19 @@ describe("a library list's item moved to another library", () => {
     expect(paths(made(doc, items))).toEqual([["Libraries/Default/Other.pro", "Libraries/Default/Renamed.pro"], ["Libraries/Chants/Song.pro"]]);
   });
 
-  it.each([
-    ["as asked", "\u00c9glise/Song"],
-    ["asked in another case and form", "e\u0301glise/Song"],
-  ])("goes under the library's path as the library spells it, %s", (_what, to) => {
+  it("goes under the library's path as the library spells it", () => {
     // Composed, where the old library's ASCII name would have it decomposed as a Mac's new segment is.
     const doc = libraryDoc({ Default: [itemUrl("Default/Song")], "\u00c9glise": [] });
-    expect(paths(made(doc, [{ from: "Default/Song", to }]))).toEqual([[], ["Libraries/\u00c9glise/Song.pro"]]);
+    expect(paths(made(doc, [{ from: "Default/Song", to: "\u00c9glise/Song" }]))).toEqual([[], ["Libraries/\u00c9glise/Song.pro"]]);
+  });
+
+  it.each([
+    ["cased otherwise", "\u00c9GLISE/Song"],
+    ["composed otherwise", "E\u0301glise/Song"],
+  ])("refuses as stale a library spelled otherwise than the move's path, %s, as one renamed since the plan is", (_what, to) => {
+    // The row would take the path as planned and the item the library as it is: the two would no longer agree.
+    const doc = libraryDoc({ Default: [itemUrl("Default/Song")], "\u00c9glise": [] });
+    expect(refusal(() => libraryEdit(doc, rootOf(doc), [{ from: "Default/Song", to }]))).toBe("stale");
   });
 
   it.each<[string, Record<string, Json[]>, LibraryItemChange, string | undefined, string]>([
@@ -183,6 +189,13 @@ describe("a library list's item moved to another library", () => {
     }
     expect(thrown).toBeInstanceOf(PathRefused);
     expect([(thrown as PathRefused).reason, (thrown as PathRefused).detail]).toEqual(["nameTaken", taken]);
+  });
+
+  it("refuses a library the list holds twice where only one keeps items, whichever is asked", () => {
+    const doc = libraryDoc({ Default: [itemUrl("Default/Song")], Chants: [], chants: [] });
+    const root = rootOf(doc) as { rootLibrary: { ChildType: { libraryChildren: { libraries: { ChildType?: unknown }[] } } } };
+    delete root.rootLibrary.ChildType.libraryChildren.libraries[1].ChildType;
+    for (const to of ["Chants/Song", "chants/Song"]) expect(refusal(() => libraryEdit(doc, root, [{ from: "Default/Song", to }]))).toBe("stale");
   });
 
   it("passes over a library holding no items list, and refuses to move an item whose url is a container, not a plain value", () => {
