@@ -214,7 +214,9 @@ noise aside before calling anything a difference.
 There is no file to save under a new name: a document is a row of the
 database, and ProPresenter has no way to open a workspace somewhere else. So
 a write can only be checked in the workspace itself. Agree that with the user
-each time, back up as in step 3, and restore as in step 8.
+each time, back up as in step 3, and restore as in step 8. In a Cloud
+workspace, write only to a song or playlist made for the check: the backup may
+not undo the write (*Undoing a change in Cloud*, step 8).
 
 What 22.0.1 on macOS does, which decides the order of everything:
 
@@ -322,10 +324,8 @@ writes them when it quits. To replace them:
 
 ## 8. Restore and record
 
-**In a Cloud workspace, choose how to undo before you touch a file**, as
-*Undoing a change in Cloud* below says. Undoing by edits replaces steps 1 to
-4 and the copying below: a plan reads the store as it is, so one made after the
-files are copied back undoes nothing in Cloud.
+**In a Cloud workspace, read *Undoing a change in Cloud* below first**:
+copying the files back may undo nothing.
 
 1. Quit ProPresenter.
 2. Restore everything that differs from the backup, including
@@ -345,37 +345,24 @@ what you restored and what ProPresenter then changed.
 
 Copying the files back undoes only changes that never reached Cloud.
 ProPresenter 22 syncs as it runs, so once it has opened the workspace after a
-write, the restored store is just behind Cloud, and the next sync brings every
-change back. Seen in 22.0.1: a write that ProPresenter never opened stayed
-undone (#179), while #181's checks, after two launches with Sync Status
-"Active", came back on the first launch after the restore. So choose one:
+write, the next sync brings every change back. Seen in 22.0.1: a write that
+ProPresenter never opened stayed undone (#179), while #181's checks, after two
+launches with Sync Status "Active", came back on the first launch after the
+restore.
 
-- **Hold sync off until the restore**, and copy the files back as above. Let
-  ProPresenter sync and quit before turning sync off: a document holding
-  anything not yet synced, such as an arrangement ProPresenter recorded when a
-  song was opened, refuses even the first write as `UnsyncedDocument`. This
-  only suits a check with one write per document, since a second write to the
-  same document is refused the same way until ProPresenter has synced the
-  first.
-- **Undo the changes as edits**, planned and written like any other, and copy
-  no files back. Let ProPresenter sync the change and quit before planning its
-  undo, which is refused as `UnsyncedDocument` too until then.
+So **write only to a song or playlist made for the check**: duplicate one in
+ProPresenter, and delete the copy there afterwards instead of copying files
+back. Let ProPresenter sync and quit before each write, or it is refused as
+`UnsyncedDocument`.
 
-`plan_revert` undoes words, structure and a group's colour, but not a slide's
-look. It does not compare looks, so after a restyle it can say there is
-nothing to change; where the restyle left a slide with other text boxes, it
-refuses. Undo a restyle with `applyStyles` instead, from slides of the same
-workspace that still have the old look (`fromPresentation`):
+If something else was changed, copy no files back: a plan reads the store as
+it is, so one made after the copy undoes nothing in Cloud. Plan the opposite
+edits with `plan_edits`, or try `plan_revert`. Neither undoes everything:
+`plan_revert` refuses a deleted slide or group, among others, and does not see
+a changed look at all. So never delete from, or restyle, a song that must come
+back as it was.
 
-- It gives one look to every slide it does not leave alone. Where the slides
-  had different looks, plan one restyle for each old look, from a slide that
-  has it, with only the slides that had it in `slides`.
-- A box that takes the slide's words keeps its uuid, and the style's other
-  elements are given new ones, so the slide reads alike but not byte for byte.
-- An old look that no slide still has cannot be put back this way. Before the
-  check, restyle only a song that may stay restyled, or copy the song first.
-
-Say in the record which way was taken.
+Say in the record what was left changed.
 
 Add an entry to
 [docs/propresenter-versions.md](../../../docs/propresenter-versions.md) under
