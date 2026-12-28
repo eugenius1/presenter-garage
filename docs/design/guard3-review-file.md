@@ -54,10 +54,12 @@ It does not work for a cleanup across a workspace:
 5. **Apply.** When the person says they are done, the model calls
    `apply_edits` with the folder.
    - **A client with form elicitation:** the server asks the person once
-     to confirm the set they chose, naming each presentation with how many
-     of its changes are chosen. For example: "Write 37 of the 40 changes,
-     in 6 presentations (Amazing Grace: 5 of 6, …)? Each is backed up to …
-     first."
+     to confirm the set they chose, counted, with the presentations it
+     touches, or the first and the last of more than two. For example:
+     "Updating Sunday Services (local workspace)", then "37 of 40 changes
+     in 6 of 6 presentations in Songs, including Amazing Grace and Way
+     Maker", then to quit ProPresenter first, and that a backup is made
+     before anything changes. Where the backup went is in the answer.
    - **A client without it:** the saved choices are taken as the person's,
      and the server writes without asking.
 
@@ -125,7 +127,7 @@ since. Every file that has is refused alone (see *Applying*).
   the cost of a step the person must remember; that was judged not worth it.
 - **Where it writes.** At the top, one line to each root the plan writes
   in: a ProPresenter 22 workspace by the name ProPresenter gives it, and
-  whether it is a Cloud workspace ("Writing to Sunday Services (Cloud
+  whether it is a Cloud workspace ("Updating Sunday Services (Cloud
   workspace)"); a folder of `.pro` files by its folder, which the
   read-only snapshot names by its last segment alone. Beside it, the
   plan's size: "42 changes in 7 presentations". The form, and the one

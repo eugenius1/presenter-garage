@@ -138,7 +138,7 @@ describe.skipIf(!sqlite)("renaming a presentation of a ProPresenter 22 workspace
     expect(planned.files).toEqual([{ path: "Libraries/Default/Song.pro", changes: [{ n: 1, kind: "renamePresentation", summary: expect.stringMatching(/“Song” → “Grace”/) }] }]);
     // A workspace keeps no file: only its name there changes, nothing the document holds, and it is said so.
     expect(planned.files[0].changes[0].summary).toMatch(
-      /^Presentation renamed: “Song” → “Grace”, in the same library\. Only its name in the workspace changes: nothing it holds does, as ProPresenter leaves it\./
+      /^Renamed: “Song” → “Grace”, in the same library\. Nothing inside it changes\./
     );
     expect(planned.files[0].changes[0].summary).not.toMatch(/file/);
     expect(planned.playlists.changes.map((c: { kind: string; follows: number }) => [c.kind, c.follows])).toEqual([

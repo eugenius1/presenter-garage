@@ -600,8 +600,8 @@ describe("reading and applying a review", () => {
     expect(asked).toHaveLength(1);
     const { message, requestedSchema } = asked[0].params as { message: string; requestedSchema: { properties: object } };
     // What it writes into first, then the chosen set counted as the page counts it.
-    expect(message.startsWith(`Writing to ${library} (folder of .pro files). Write 2 of 3 changes in 2 of 2 presentations in Default (Song and Other)?`)).toBe(true);
-    expect(message).toContain(backups);
+    expect(message.startsWith(`Updating ${library} (folder of .pro files)\n2 of 3 changes in 2 of 2 presentations in Default: Song and Other\n\n`)).toBe(true);
+    expect(message).toContain("A backup is made before anything changes.");
     expect(requestedSchema.properties).toEqual({});
     expect(result).toMatchObject({ answer: "accept", files: [{ written: true }, { written: true }] });
     expect(result.notes).toEqual([expect.objectContaining({ n: 2, note: "Leave it", ticked: false })]);
@@ -868,9 +868,9 @@ describe("reading and applying a review", () => {
     await call("apply_edits", { review });
     const { message } = asked[0].params as { message: string };
     expect(message).toContain(
-      `Écriture dans ${library} (dossier de fichiers .pro). Écrire 3 sur 3 modifications dans 2 sur 2 présentations dans Default (Song et Other)\u202f?`
+      `Mise à jour de ${library} (dossier de fichiers .pro)\n3 sur 3 modifications dans 2 sur 2 présentations dans Default\u202f: Song et Other\n\n`
     );
-    expect(message).toContain("Chaque présentation est sauvegardée dans");
+    expect(message).toContain("Une sauvegarde est faite avant toute modification.");
   });
 
   it("skips a presentation changed since the plan, and writes the rest", async () => {

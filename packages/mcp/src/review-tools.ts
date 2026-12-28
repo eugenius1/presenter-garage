@@ -11,7 +11,7 @@ import { openInBrowser } from "./loopback";
 import { reviewHost } from "./review-server";
 import { nextAfter, showPage } from "./show-page";
 import { wordsFor } from "@presenter-garage/core/lib/change-words";
-import { beforeWriting, osLanguage, presentationsNamed, writtenFiles } from "./wording";
+import { beforeWriting, osLanguage, paragraphs, presentationsNamed, writtenFiles } from "./wording";
 import { everyChange, ownPlaylistChanges, playlistChangesChosen } from "@presenter-garage/node/edits";
 import { tickedPlaylistChanges } from "@presenter-garage/node/playlist-write";
 
@@ -77,19 +77,16 @@ export function summaryRequest(review: Review, chosen: ReadonlySet<number>) {
   const where = libraries.length > 0 ? f(c.inLibraries, { libraries: words.list(libraries) }) : "";
   const write =
     named.length === 0
-      ? f(t.playlistChange.write, { what })
+      ? what
       : named.length > 2
       ? f(c.writeChosenSome, { what, libraries: where, first: named[0], last: named[named.length - 1] })
       : f(c.writeChosen, { what, libraries: where, names: words.list(named) });
   return {
-    message: [
-      to + cloud + write,
-      written.size > 0 ? plural(c.writtenBefore, written.size, { n: written.size }) : "",
-      f(c.backedUp, { dir: review.backupDir }),
-      closed,
-    ]
-      .filter(Boolean)
-      .join(" "),
+    message: paragraphs(
+      [...to, write, written.size > 0 && plural(c.writtenBefore, written.size, { n: written.size })],
+      [closed, c.backedUp],
+      [cloud]
+    ),
     requestedSchema: { type: "object" as const, properties: {} },
   };
 }

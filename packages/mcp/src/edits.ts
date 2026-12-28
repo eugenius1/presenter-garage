@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { FORM_CONTEXT_SLIDES, type AppliedFile, type Plan } from "@presenter-garage/node/edits";
 import { isLine } from "@presenter-garage/core/lib/edit";
 import { showChanges } from "@presenter-garage/core/lib/change-view";
-import { changesAsText, marksExplained, type Mark } from "@presenter-garage/core/lib/change-text";
+import { changesAsText, marksExplained, marksSpace, type Mark } from "@presenter-garage/core/lib/change-text";
 import { wordsFor } from "@presenter-garage/core/lib/change-words";
 import { UserError } from "@presenter-garage/node/workspace";
 import { sayRefusals } from "@presenter-garage/node/operations/review-ops";
@@ -10,7 +10,7 @@ import { lean } from "@presenter-garage/node/operations/lean";
 import { CONFIRM_TIMEOUT_MS } from "./answer";
 import { refuseUnlessOpen, type KeptIn, type WorkspaceSession } from "@presenter-garage/node/session";
 import type { ReviewApplyResult, ReviewSurface } from "./review-tools";
-import { beforeWriting, changesAsked, osLanguage, shownChanges, writtenFiles } from "./wording";
+import { beforeWriting, changesAsked, osLanguage, paragraphs, shownChanges, writtenFiles } from "./wording";
 import { playlistWords } from "@presenter-garage/core/lib/playlist-words";
 
 export { MAX_PLAN_LINES, planSlideEdits, PlanStore, type Plan } from "@presenter-garage/node/edits";
@@ -45,9 +45,7 @@ export function confirmationRequest(plan: Plan, made: KeptIn) {
   const following = new Map<number, string[]>();
   for (const { view, follows } of plan.playlists?.changes ?? []) {
     if (follows === undefined) continue;
-    // Each with its playlist as it is and as it would be, as an ordinary playlist change says it.
-    const { summary, details } = said.said(view);
-    following.set(follows, [...(following.get(follows) ?? []), `${said.where(view)}: ${summary}`, ...(details ?? [])]);
+    following.set(follows, [...(following.get(follows) ?? []), `${said.where(view)}: ${said.said(view).summary}.`]);
   }
   for (const file of plan.files) {
     const changes = shownChanges(file);
@@ -57,8 +55,7 @@ export function confirmationRequest(plan: Plan, made: KeptIn) {
     // Lines first, then structural changes, as the person has always been asked them.
     for (const { n, edit } of [...file.edits.filter(({ edit }) => isLine(edit)), ...file.edits.filter(({ edit }) => !isLine(edit))]) {
       const { title, description } = text.get(n)!;
-      const entries = following.get(n);
-      const full = entries ? [description, said.followsIt, ...entries].filter(Boolean).join("\n") : description;
+      const full = [description, ...(following.get(n) ?? [])].join("\n");
       properties[`${isLine(edit) ? "line" : "change"}${n}`] = { type: "boolean", title, description: full, default: true };
     }
   }
@@ -66,22 +63,19 @@ export function confirmationRequest(plan: Plan, made: KeptIn) {
   for (const { n, view, follows } of plan.playlists?.changes ?? []) {
     if (follows !== undefined) continue;
     const { summary, details } = said.said(view);
+    if ([said.where(view), summary, ...(details ?? [])].some(marksSpace)) used.add("space");
     properties[`playlist${n}`] = { type: "boolean", title: `${said.where(view)}: ${summary}`, description: (details ?? []).join("\n"), default: true };
   }
   const { to, cloud, closed } = beforeWriting(writtenFiles(plan), made, lang, plan.playlists !== undefined);
   const around = radius === 0 ? c.aroundNone : words.plural(c.around, radius, { n: radius });
   return {
-    message: [
-      to + cloud + words.f(c.ask, { what: changesAsked(plan, lang) }),
-      c.untick,
-      words.f(c.backedUp, { dir: made.backupDir }),
-      closed,
+    message: paragraphs(
+      [...to, changesAsked(plan, lang)],
+      [closed, c.backedUp, Object.keys(properties).length > 1 && c.untick],
+      [cloud],
       // Only where some change has slides under it to read it by.
-      shownAny && around,
-      marksExplained(words, used),
-    ]
-      .filter(Boolean)
-      .join(" "),
+      [shownAny && around, marksExplained(words, used)]
+    ),
     requestedSchema: { type: "object" as const, properties },
   };
 }
