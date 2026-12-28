@@ -1,0 +1,302 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { applyPlaylistChanges } from "@presenter-garage/core/lib/playlist-plan";
+import type { PlaylistChange } from "@presenter-garage/core/lib/playlist-change";
+import type { PlaylistChangeView } from "@presenter-garage/core/lib/playlist-view";
+import { appDataDir, PRIVATE_DIR, syncDir } from "./backup-dir";
+import { lockFile } from "./file-lock";
+import { sha256 } from "./hash";
+import { bytesReplacer, bytesReviver } from "./json-bytes";
+import { writeNew } from "./new-file";
+import { nameTakenBy } from "./path-change";
+import { findPlaylists, isInside, readFoundFile } from "./workspace";
+
+/**
+ * The journal of a run that renames or moves a song in a folder of `.pro`
+ * files and makes its playlist entries follow it: two writes, the songs
+ * then `Playlists/Library`, with nothing between them to finish or undo the
+ * pair if the run stops there (#189, docs/adr/0005-path-changes.md).
+ *
+ * Written into the run's own backup folder after the backups and before the
+ * first write, and read back, as a backup is (guard 2); a run that cannot
+ * make it writes nothing. The run holds its lock from before it is written
+ * until it is closed or the run ends, so no other server takes a run still
+ * under way for one that stopped. Closed by a second file beside it, made
+ * once (`journal.done.json`), never by rewriting it: once the playlists are
+ * written, once nothing is left half done, or once a person has chosen how
+ * to recover it, or seen that it can no longer be.
+ *
+ * Only a journal this server wrote is taken: each is recorded by its hash
+ * in the app's own `Journals` folder (as a plan's is in `Reviews`), and one
+ * naming any file but a `.pro` file inside its workspace, or playlists but
+ * its workspace's own, is not taken at all. What recovering one writes is
+ * `applyRecovery()`'s, under the four guards.
+ */
+
+export const JOURNAL = "journal.json";
+export const JOURNAL_DONE = "journal.done.json";
+
+/** Where journals are recorded when nobody says: the app's own data folder, beside its backups and reviews. */
+export const defaultJournalsDir = () => appDataDir("Journals");
+
+/** A song whose path the run changes, and whose playlist entries follow it. */
+export interface JournalSong {
+  /** The number of its rename's or move's change, which its entries follow. */
+  n: number;
+  from: string;
+  to: string;
+  /** The change as planned: a rename's names, or a move's libraries, as they are and as they would be. */
+  edit: { kind: "renamePresentation" | "movePresentation"; before: string; after: string };
+  /** SHA-256 of the file as it was, at `from`, and as written, at `to`. */
+  original: string;
+  written: string;
+}
+
+export interface Journal {
+  version: 1;
+  root: string;
+  at: string;
+  songs: JournalSong[];
+  playlists: {
+    path: string;
+    /** Of the playlists as they were before the run, which the run backed up at `backup`. */
+    sha256: string;
+    backup: string;
+    seen: Record<string, string>;
+    /** The entries following each song, as planned, with how a person is shown each. */
+    changes: { n: number; follows: number; change: PlaylistChange; view: PlaylistChangeView }[];
+    /** How many of the run's playlist changes follow none of these songs: never written by a recovery, to be planned again. */
+    others: number;
+  };
+  /** By song, the follows of its own file, read back once it is written (`astrayAfter()`). */
+  lands: { song: string; to: string; entries: { said: string; lands: string }[] }[];
+}
+
+/** What the disk says of a journal now. */
+export type JournalState =
+  /** The run's songs whose path did change, the playlists as they were: a person may finish it, or put the songs back. */
+  | { kind: "open"; moved: JournalSong[] }
+  /** The disk no longer matches it: neither is offered, and its backup folder is named. */
+  | { kind: "mismatch"; backup: string; why: { path: string; how: "changed" | "gone" | "both" }[] }
+  /** Another process holds it: a run still under way, or one recovering it. */
+  | { kind: "inProgress" };
+
+export interface FoundJournal {
+  file: string;
+  hash: string;
+  backupFolder: string;
+  journal: Journal;
+  state: JournalState;
+}
+
+/** How a journal was closed. */
+export type ClosedAs = "written" | "nothingHalfDone" | "recovered" | "mismatched";
+
+/** A journal a live run holds: closed once nothing is half done, and let go when the run ends. */
+export interface OpenJournal {
+  file: string;
+  close(how: ClosedAs): Promise<void>;
+  release(): Promise<void>;
+}
+
+/** The folder journals are recorded in, made if need be, refused inside a workspace: there it would be a write to it. */
+async function openJournalsDir(dir: string, roots: readonly string[]): Promise<string> {
+  await fs.mkdir(dir, { recursive: true, mode: PRIVATE_DIR });
+  const real = await fs.realpath(dir);
+  if (roots.some((root) => root === real || isInside(root, real))) throw new Error(`the folder journals are recorded in, ${real}, is inside a workspace`);
+  return real;
+}
+
+/**
+ * Write `journal` into `backupFolder` and record it, holding its lock from
+ * before the first byte: written once, read back, its folder flushed, then
+ * its hash recorded in `journalsDir` and that folder flushed. Throws, with
+ * its lock let go, where any step fails: the run then writes nothing.
+ */
+export async function startJournal(backupFolder: string, journal: Journal, journalsDir: string, roots: readonly string[]): Promise<OpenJournal> {
+  const file = path.join(backupFolder, JOURNAL);
+  const lock = await lockFile(file);
+  if (!("release" in lock)) throw new Error(`its journal is locked: ${lock.detail}`);
+  try {
+    const bytes = new TextEncoder().encode(JSON.stringify(journal, bytesReplacer, 1));
+    await writeNew(file, bytes, 0o600);
+    if (Buffer.compare(await fs.readFile(file), bytes) !== 0) throw new Error(`${file} did not read back`);
+    await syncDir(backupFolder);
+    const recorded = await openJournalsDir(journalsDir, roots);
+    const hash = sha256(bytes);
+    await fs.writeFile(path.join(recorded, hash), JSON.stringify({ file }), { flag: "wx", mode: 0o600 });
+    await syncDir(recorded);
+    return { file, close: (how) => closeJournal(file, hash, recorded, how), release: lock.release };
+  } catch (e) {
+    await lock.release().catch(() => undefined);
+    throw e;
+  }
+}
+
+/**
+ * Close a journal: its done file made once, beside it, and flushed; then
+ * its record taken away, best effort, since the done file is what says it
+ * is closed. Called holding its lock.
+ */
+export async function closeJournal(file: string, hash: string, journalsDir: string, how: ClosedAs): Promise<void> {
+  const done = path.join(path.dirname(file), JOURNAL_DONE);
+  try {
+    await writeNew(done, new TextEncoder().encode(JSON.stringify({ at: new Date().toISOString(), how })), 0o600);
+  } catch (e) {
+    // Closed already, by another process between its look and this one's: closed all the same.
+    if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+  }
+  await syncDir(path.dirname(file));
+  await fs.rm(path.join(journalsDir, hash), { force: true }).catch(() => undefined);
+  await syncDir(journalsDir).catch(() => undefined);
+}
+
+/**
+ * Close a journal whose files no longer match it once a person has been
+ * told so (on a review's page, or in a question put to them): never on an
+ * answer only the model reads. Left as it is while another process holds it.
+ */
+export async function closeSeen(journalsDir: string, found: Pick<FoundJournal, "file" | "hash">): Promise<void> {
+  const lock = await lockFile(found.file);
+  if (!("release" in lock)) return;
+  try {
+    await closeJournal(found.file, found.hash, journalsDir, "mismatched");
+  } finally {
+    await lock.release();
+  }
+}
+
+const exists = (file: string) => fs.stat(file).then(() => true, () => false);
+
+/** Whether a journal names only what a run in `root` could have written: songs inside it, its own playlists, its backups beside it. */
+async function trusted(journal: Journal, file: string, root: string): Promise<boolean> {
+  const own = (p: unknown, extension?: string) =>
+    typeof p === "string" && path.isAbsolute(p) && isInside(root, p) && (extension === undefined || path.extname(p).toLowerCase() === extension);
+  if (!Array.isArray(journal.songs) || journal.songs.length === 0 || !journal.playlists) return false;
+  if (!journal.songs.every((s) => own(s.from, ".pro") && own(s.to, ".pro") && (s.edit?.kind === "renamePresentation" || s.edit?.kind === "movePresentation"))) return false;
+  if (typeof journal.playlists.backup !== "string" || !isInside(path.dirname(file), journal.playlists.backup)) return false;
+  const playlists = await findPlaylists([root]);
+  return playlists !== undefined && (await fs.realpath(playlists).catch(() => undefined)) === journal.playlists.path;
+}
+
+/**
+ * The first journal recorded in `journalsDir` for `root` that is not
+ * closed, with what the disk says of it now; undefined where there is none.
+ * One the disk shows nothing half done in, or the playlists already as
+ * finishing it would leave them, is closed here, writing nothing in the
+ * workspace. A journal another process holds is said to be in progress,
+ * after any it does not hold.
+ */
+export async function findJournal(journalsDir: string, root: string): Promise<FoundJournal | undefined> {
+  const names = await fs.readdir(journalsDir).catch(() => [] as string[]);
+  const found: Omit<FoundJournal, "state">[] = [];
+  for (const hash of names.filter((n) => /^[0-9a-f]{64}$/.test(n))) {
+    const record = path.join(journalsDir, hash);
+    try {
+      const { file } = JSON.parse(await fs.readFile(record, "utf8")) as { file?: unknown };
+      if (typeof file !== "string" || !path.isAbsolute(file)) continue;
+      const bytes = await fs.readFile(file).catch((e: NodeJS.ErrnoException) => {
+        if (e.code !== "ENOENT") throw e;
+        return undefined;
+      });
+      // Its backup folder deleted: nothing is left to recover from, so its record goes too.
+      if (bytes === undefined) {
+        await fs.rm(record, { force: true }).catch(() => undefined);
+        continue;
+      }
+      if (sha256(bytes) !== hash) continue;
+      const journal = JSON.parse(bytes.toString("utf8"), bytesReviver) as Journal;
+      if (journal?.version !== 1 || journal.root !== root) continue;
+      if (await exists(path.join(path.dirname(file), JOURNAL_DONE))) {
+        await fs.rm(record, { force: true }).catch(() => undefined);
+        continue;
+      }
+      if (!(await trusted(journal, file, root))) continue;
+      found.push({ file, hash, backupFolder: path.dirname(file), journal });
+    } catch {
+      // A record or journal that cannot be read names nothing a person could be offered.
+    }
+  }
+  found.sort((a, b) => a.journal.at.localeCompare(b.journal.at));
+  let held: FoundJournal | undefined;
+  for (const one of found) {
+    const lock = await lockFile(one.file);
+    if (!("release" in lock)) {
+      held ??= { ...one, state: { kind: "inProgress" } };
+      continue;
+    }
+    try {
+      const state = await journalState(one.journal, one.backupFolder);
+      if (state === "nothingHalfDone" || state === "written") {
+        await closeJournal(one.file, one.hash, journalsDir, state);
+        continue;
+      }
+      return { ...one, state };
+    } finally {
+      await lock.release();
+    }
+  }
+  return held;
+}
+
+/** A file's SHA-256, `absent` where its folder holds nothing of its name however cased or composed, `other` where it holds another spelling or cannot be read. */
+async function hashAt(file: string): Promise<string> {
+  let taken: string | undefined;
+  try {
+    taken = await nameTakenBy(file);
+  } catch {
+    // Its folder gone (a move's library taken away, say): nothing is there.
+    return "absent";
+  }
+  if (taken === undefined) return "absent";
+  if (taken !== file) return "other";
+  try {
+    return sha256((await readFoundFile(file)).bytes);
+  } catch {
+    return "other";
+  }
+}
+
+/** The changes following `songs`, in the order the run planned them. */
+export const followsOf = (journal: Journal, songs: readonly JournalSong[]): PlaylistChange[] =>
+  journal.playlists.changes.filter((c) => songs.some((s) => s.n === c.follows)).map((c) => c.change);
+
+/**
+ * What the disk says of `journal`: every song moved (its new path holding
+ * what was written, nothing at its old one) or not (the reverse), and the
+ * playlists as they were. `nothingHalfDone` where no song moved, `written`
+ * where the playlists hold exactly what finishing it would make, and a
+ * mismatch where anything else is found, each file said with how.
+ */
+export async function journalState(journal: Journal, backupFolder: string): Promise<Exclude<JournalState, { kind: "inProgress" }> | "nothingHalfDone" | "written"> {
+  const why: Extract<JournalState, { kind: "mismatch" }>["why"] = [];
+  const moved: JournalSong[] = [];
+  for (const s of journal.songs) {
+    const [at, was] = [await hashAt(s.to), await hashAt(s.from)];
+    if (at === s.written && was === "absent") moved.push(s);
+    else if (was === s.original && at === "absent") continue;
+    // A crash between the new file's link and the old one's unlink (`relocateOne()`) leaves both.
+    else if (at === s.written && was === s.original) why.push({ path: s.from, how: "both" });
+    else if (at === "absent" && was === "absent") why.push({ path: s.from, how: "gone" });
+    else why.push({ path: at === "absent" ? s.from : s.to, how: "changed" });
+  }
+  if (why.length === 0 && moved.length === 0) return "nothingHalfDone";
+  const now = await hashAt(journal.playlists.path);
+  if (now !== journal.playlists.sha256) {
+    if (why.length === 0 && now === (await finished(journal, moved))) return "written";
+    why.push({ path: journal.playlists.path, how: now === "absent" ? "gone" : "changed" });
+  }
+  return why.length > 0 ? { kind: "mismatch", backup: backupFolder, why } : { kind: "open", moved };
+}
+
+/** The SHA-256 of the playlists as finishing `moved` would leave them, made from the run's backup of them; undefined where it cannot be made. */
+async function finished(journal: Journal, moved: readonly JournalSong[]): Promise<string | undefined> {
+  try {
+    const before = await fs.readFile(journal.playlists.backup);
+    if (sha256(before) !== journal.playlists.sha256) return undefined;
+    return sha256(applyPlaylistChanges(before, followsOf(journal, moved), journal.playlists.seen, (text) => sha256(new TextEncoder().encode(text))));
+  } catch {
+    // A backup gone or a change that no longer applies: the playlists cannot be said to be finished.
+    return undefined;
+  }
+}

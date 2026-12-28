@@ -285,6 +285,13 @@ with how many of its changes are chosen, so a swap that keeps every count
 the same would still pass. That is the price of a friendly review that does
 not block clients without elicitation, and AGENTS.md's guard 3 now says so.
 
+The same risk extends to a run stopped between a rename's songs and its
+playlists (#189, docs/adr/0005-path-changes.md): where the client cannot
+ask, what the person chose for each song on a review page that showed that
+very run (`markRecoveryShown()`) is taken as theirs, and so is a model
+posting it there. Where the client can ask, the server asks them itself,
+the page's choices only filled in.
+
 **Unchanged:** the per-change form without `review` keeps today's strength. The
 person's answer comes from the client, and a client that cannot ask gets
 nothing written.

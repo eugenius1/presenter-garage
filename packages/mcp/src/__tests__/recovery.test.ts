@@ -1,0 +1,251 @@
+import fs from "node:fs";
+import fsp from "node:fs/promises";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ElicitRequestSchema, type ElicitRequest, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
+import { writeLibrary, writePlaylists } from "@presenter-garage/node/__tests__/songs";
+import { connect } from "./connect";
+
+/**
+ * A run stopped between renaming a song and writing the playlist entries
+ * following it (#189), as the MCP server offers it at the next apply_edits:
+ * asked song by song where the client can ask, taken from the review's page
+ * where it cannot, nothing else written in that call, and said to the
+ * person, with neither choice, where its files no longer match.
+ */
+
+const OTHER = { name: "Other", groups: [{ name: "Verse", slides: [["Nothing like the others at all here"]] }] };
+const SONG = { name: "Song", groups: [{ name: "Verse", slides: [["A line to tidy up"]] }] };
+
+let dir: string;
+let show: string;
+let backups: string;
+let reviewsDir: string;
+let out: string;
+let asked: ElicitRequest[];
+let reply: (request: ElicitRequest) => ElicitResult;
+const clients: { close(): Promise<void> }[] = [];
+
+type Form = { message: string; requestedSchema: { properties: Record<string, { title: string; description: string; oneOf?: { const: string }[]; default?: string }>; required?: string[] } };
+const form = (request: ElicitRequest) => request.params as unknown as Form;
+const tickAll = (request: ElicitRequest): ElicitResult => ({
+  action: "accept",
+  content: Object.fromEntries(Object.keys(form(request).requestedSchema.properties).map((k) => [k, true])),
+});
+const songAt = (name: string) => path.join(show, "Libraries", "Default", `${name}.pro`);
+const playlistsFile = () => path.join(show, "Playlists", "Library");
+const entries = () => {
+  const text = fs.readFileSync(playlistsFile()).toString("latin1");
+  return { old: text.includes("Other.pro"), renamed: text.includes("Grace.pro") };
+};
+
+beforeEach(() => {
+  dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-mcp-recovery-")));
+  show = path.join(dir, "ProPresenter");
+  writeLibrary(show, { "Libraries/Default/Other.pro": OTHER, "Libraries/Default/Song.pro": SONG });
+  writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Other.pro", recordedAt: show }] });
+  backups = path.join(dir, "Backups");
+  reviewsDir = path.join(dir, "Reviews");
+  out = path.join(dir, "out");
+  fs.mkdirSync(out);
+  asked = [];
+  reply = tickAll;
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+afterAll(async () => {
+  for (const client of clients) await client.close();
+});
+
+async function server({ ask = true } = {}) {
+  const { client, call } = await connect(show, { backupDir: backups, reviewsDir, openUrl: async () => true }, ask ? { elicitation: { form: {} } } : {}, (c) =>
+    ask &&
+    c.setRequestHandler(ElicitRequestSchema, (request) => {
+      asked.push(request);
+      return reply(request);
+    })
+  );
+  clients.push(client);
+  return call;
+}
+
+/** Rename Other, played on Sunday, to Grace, and stop the run after the song, as a process killed between the two writes. */
+async function stop(call: Awaited<ReturnType<typeof server>>) {
+  const { planId } = (await call("plan_edits", { files: [{ path: "Libraries/Default/Other.pro", renamePresentations: [{ name: "Grace" }] }] })).json();
+  const rename = fsp.rename.bind(fsp);
+  const spy = vi.spyOn(fsp, "rename").mockImplementation(async (from, to) => {
+    if (String(to) === playlistsFile()) throw Object.assign(new Error("killed"), { code: "EIO" });
+    return rename(from, to);
+  });
+  const run = await call("apply_edits", { planId });
+  spy.mockRestore();
+  expect(run.isError, run.text).toBe(false);
+  expect(fs.existsSync(songAt("Grace"))).toBe(true);
+  expect(entries()).toEqual({ old: true, renamed: false });
+  asked = [];
+}
+
+const lineEdit = { files: [{ path: "Libraries/Default/Song.pro", edits: [{ boxIndex: 0, lineIndex: 0, text: "A tidier line" }] }] };
+
+function request(url: string, init: { method?: string; body?: string } = {}) {
+  const { hostname, port, pathname } = new URL(url);
+  return new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const req = http.request({ hostname, port, path: pathname, method: init.method ?? "GET", headers: { "Content-Type": "application/json" } }, (res) => {
+      let body = "";
+      res.on("data", (chunk) => (body += chunk));
+      res.on("end", () => resolve({ status: res.statusCode!, body }));
+    });
+    req.on("error", reject);
+    req.end(init.body);
+  });
+}
+
+describe("a run stopped half done, at the next apply_edits", () => {
+  it("is asked song by song, with no choice made, and finished, nothing else written; the plan applies at the next call", async () => {
+    const call = await server();
+    await stop(call);
+    const { planId } = (await call("plan_edits", lineEdit)).json();
+    const song = fs.readFileSync(songAt("Song"));
+    reply = (request) => ({ action: "accept", content: Object.fromEntries(Object.keys(form(request).requestedSchema.properties).map((k) => [k, "finish"])) });
+    const result = (await call("apply_edits", { planId })).json();
+    const { message, requestedSchema } = form(asked[0]);
+    expect(message).toMatch(/^A run stopped after it renamed or moved 1 song/);
+    expect(message).toContain("Nothing else is written now");
+    const [key] = Object.keys(requestedSchema.properties);
+    expect(requestedSchema.properties[key]).toMatchObject({ title: "Libraries/Default/Other.pro → Libraries/Default/Grace.pro", oneOf: [{ const: "finish" }, { const: "putBack" }] });
+    expect(requestedSchema.properties[key].default).toBeUndefined();
+    expect(requestedSchema.properties[key].description).toContain("Sunday");
+    expect(requestedSchema.required).toEqual([key]);
+    expect(result).toMatchObject({ answer: "accept", recovered: { closed: true, files: [{ path: "Playlists/Library", written: true }] } });
+    expect(entries()).toEqual({ old: false, renamed: true });
+    // The plan was not taken: nothing else written, and it applies now.
+    expect(fs.readFileSync(songAt("Song"))).toEqual(song);
+    reply = tickAll;
+    const applied = (await call("apply_edits", { planId })).json();
+    expect(applied).toMatchObject({ answer: "accept", files: [{ path: "Libraries/Default/Song.pro", written: true }] });
+  });
+
+  it("puts the song back where the person chooses, the playlists left as they are", async () => {
+    const call = await server();
+    await stop(call);
+    const { planId } = (await call("plan_edits", lineEdit)).json();
+    reply = (request) => ({ action: "accept", content: Object.fromEntries(Object.keys(form(request).requestedSchema.properties).map((k) => [k, "putBack"])) });
+    const result = (await call("apply_edits", { planId })).json();
+    expect(result).toMatchObject({ answer: "accept", recovered: { closed: true, files: [{ path: "Libraries/Default/Grace.pro", written: true, renamedTo: "Libraries/Default/Other.pro" }] } });
+    expect(fs.existsSync(songAt("Other"))).toBe(true);
+    expect(fs.existsSync(songAt("Grace"))).toBe(false);
+    expect(entries()).toEqual({ old: true, renamed: false });
+  });
+
+  it("writes nothing where the person declines, or leaves a song without a choice", async () => {
+    const call = await server();
+    await stop(call);
+    const { planId } = (await call("plan_edits", lineEdit)).json();
+    reply = () => ({ action: "decline" });
+    expect((await call("apply_edits", { planId })).json()).toMatchObject({ answer: "decline" });
+    reply = () => ({ action: "accept", content: {} });
+    // The client itself refuses an answer leaving a song without a choice: either way, nothing is written.
+    const unchosen = await call("apply_edits", { planId });
+    expect(unchosen.isError).toBe(true);
+    expect(unchosen.text).toMatch(/nothing was written/);
+    expect(fs.existsSync(songAt("Grace"))).toBe(true);
+    expect(entries()).toEqual({ old: true, renamed: false });
+  });
+
+  it("is never chosen for a client that cannot ask: a form's plan is refused, pointing to the review page", async () => {
+    const call = await server();
+    await stop(call);
+    const quiet = await server({ ask: false });
+    const { planId } = (await quiet("plan_edits", lineEdit)).json();
+    const refused = await quiet("apply_edits", { planId });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toMatch(/cannot ask its user, and a run stopped half done.*Plan with `review`/);
+    expect(fs.existsSync(songAt("Grace"))).toBe(true);
+  });
+
+  it("is taken from the review's page for a client that cannot ask, only once the page showed that run", async () => {
+    const call = await server();
+    await stop(call);
+    const quiet = await server({ ask: false });
+    const planned = (await quiet("plan_edits", { ...lineEdit, review: out })).json();
+    // Not yet shown on its page: nothing taken.
+    expect((await quiet("apply_edits", { review: planned.review })).text).toMatch(/run stopped half done.*open_review/);
+    const data = JSON.parse((await request(`${planned.url}review.json`)).body);
+    expect(data.recovery).toMatchObject({ kind: "open", songs: [{ from: "Libraries/Default/Other.pro", to: "Libraries/Default/Grace.pro" }], chosen: {} });
+    const n = data.recovery.songs[0].n;
+    // A choice for another run than the one shown is refused.
+    expect((await request(`${planned.url}choices`, { method: "PUT", body: JSON.stringify({ changes: {}, recovery: { journal: "0".repeat(64), songs: { [n]: "finish" } } }) })).status).not.toBe(200);
+    const saved = await request(`${planned.url}choices`, { method: "PUT", body: JSON.stringify({ changes: {}, recovery: { journal: data.recovery.journal, songs: { [n]: "finish" } } }) });
+    expect(saved.status).toBe(200);
+    const applied = await quiet("apply_edits", { review: planned.review });
+    expect(applied.isError, applied.text).toBe(false);
+    const result = applied.json();
+    expect(result).toMatchObject({ answer: "notAsked", recovered: { closed: true } });
+    expect(entries()).toEqual({ old: false, renamed: true });
+    // The review's own changes were not written in that call.
+    expect(fs.readFileSync(songAt("Song")).toString("latin1")).not.toContain("tidier");
+  });
+
+  it("offers the review page's choices filled in, to confirm, where the client can ask", async () => {
+    const call = await server();
+    await stop(call);
+    const planned = (await call("plan_edits", { ...lineEdit, review: out })).json();
+    const data = JSON.parse((await request(`${planned.url}review.json`)).body);
+    await request(`${planned.url}choices`, { method: "PUT", body: JSON.stringify({ changes: {}, recovery: { journal: data.recovery.journal, songs: { [data.recovery.songs[0].n]: "putBack" } } }) });
+    reply = (r) => ({ action: "accept", content: Object.fromEntries(Object.entries(form(r).requestedSchema.properties).map(([k, p]) => [k, p.default ?? ""])) });
+    const result = (await call("apply_edits", { review: planned.review })).json();
+    expect(Object.values(form(asked[0]).requestedSchema.properties)[0].default).toBe("putBack");
+    expect(result).toMatchObject({ answer: "accept", recovered: { closed: true } });
+    expect(fs.existsSync(songAt("Other"))).toBe(true);
+  });
+
+  it("is said to the person, with neither choice, once its files have changed, and closed once they have seen it", async () => {
+    const call = await server();
+    await stop(call);
+    fs.appendFileSync(playlistsFile(), Buffer.from([0]));
+    const { planId } = (await call("plan_edits", lineEdit)).json();
+    reply = (request) => (Object.keys(form(request).requestedSchema.properties).length === 0 ? { action: "accept", content: {} } : tickAll(request));
+    const applied = await call("apply_edits", { planId });
+    expect(applied.isError, applied.text).toBe(false);
+    const result = applied.json();
+    expect(form(asked[0]).message).toMatch(/can no longer be finished or put back here, because its files have changed since: Playlists\/Library, changed\. Its backups are in /);
+    // Seen, so closed, and the plan's own confirmation follows in the same call.
+    expect(form(asked[1]).requestedSchema.properties).toHaveProperty("line1");
+    expect(result).toMatchObject({ answer: "accept", files: [{ path: "Libraries/Default/Song.pro", written: true }] });
+    asked = [];
+    const next = (await call("plan_edits", { files: [{ path: "Libraries/Default/Song.pro", edits: [{ boxIndex: 0, lineIndex: 0, text: "Tidier still" }] }] })).json();
+    await call("apply_edits", { planId: next.planId });
+    expect(form(asked[0]).message).not.toMatch(/half done/);
+  });
+
+  it("is said on the review's page, for a client that cannot ask, and closed once the page showed it", async () => {
+    const call = await server();
+    await stop(call);
+    fs.appendFileSync(playlistsFile(), Buffer.from([0]));
+    const quiet = await server({ ask: false });
+    const planned = (await quiet("plan_edits", { ...lineEdit, review: out })).json();
+    const unseen = await quiet("apply_edits", { review: planned.review });
+    expect(unseen.text).toMatch(/can no longer be recovered, and the person has not been told, so nothing was written/);
+    const data = JSON.parse((await request(`${planned.url}review.json`)).body);
+    expect(data.recovery).toEqual({ kind: "mismatch", journal: expect.any(String), why: [{ path: "Playlists/Library", how: "changed" }] });
+    const applied = await quiet("apply_edits", { review: planned.review });
+    expect(applied.isError, applied.text).toBe(false);
+    expect(applied.json()).toMatchObject({ answer: "notAsked", files: [{ path: "Libraries/Default/Song.pro", written: true }] });
+    expect((await quiet("read_review", { folder: planned.review })).json().unfinishedRun).toBeUndefined();
+  });
+
+  it("says where it stands in read_review, writing nothing", async () => {
+    const call = await server();
+    await stop(call);
+    const planned = (await call("plan_edits", { ...lineEdit, review: out })).json();
+    const read = (await call("read_review", { folder: planned.review })).json();
+    expect(read.unfinishedRun).toMatchObject({ state: "open", songs: 1, next: expect.stringMatching(/apply_edits/) });
+    expect(fs.existsSync(songAt("Grace"))).toBe(true);
+  });
+});

@@ -651,13 +651,13 @@ describe("reading and applying a review", () => {
     expect((await call("apply_edits", { review: "out/review" })).text).toMatch(/Give an absolute folder for the review/);
   });
 
-  // 14, the last before a ProPresenter 22 entry's arrangement was written as ProPresenter 22 writes it, whose server would write it otherwise; and 16, as a later server's plan reaches this one, as this one's reaches a server of 14.
-  it.each([14, 16])("refuses a plan made by another version of the server, %i, its hash recorded as this one records it", async (version) => {
+  // 15, the last before review choices held a run stopped half done, whose server would drop what the page chose for it; and 17, as a later server's plan reaches this one, as this one's reaches a server of 15.
+  it.each([15, 17])("refuses a plan made by another version of the server, %i, its hash recorded as this one records it", async (version) => {
     const before = fs.readFileSync(song);
     const { call } = await server();
     const { review } = await planReview(call);
     const planFile = path.join(review, "plan.json");
-    expect(JSON.parse(fs.readFileSync(planFile, "utf8")).version).toBe(15);
+    expect(JSON.parse(fs.readFileSync(planFile, "utf8")).version).toBe(16);
     const older = JSON.stringify({ ...JSON.parse(fs.readFileSync(planFile, "utf8")), version }, null, 1);
     fs.writeFileSync(planFile, older);
     const hash = createHash("sha256").update(older).digest("hex");

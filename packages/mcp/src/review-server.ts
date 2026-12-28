@@ -1,4 +1,5 @@
-import { markShown, readReview, saveChoices, writeSnapshot } from "@presenter-garage/node/review";
+import { markRecoveryShown, markShown, readReview, saveChoices, writeSnapshot } from "@presenter-garage/node/review";
+import type { FoundJournal } from "@presenter-garage/node/journal";
 import { loopback, newToken, readJson, servePage } from "./loopback";
 import { reviewPage, snapshotHtml } from "./review-page";
 import { reviewData } from "./review-view";
@@ -24,7 +25,12 @@ export interface ReviewHost {
   close(): Promise<void>;
 }
 
-export function reviewHost(reviewsDir: string): ReviewHost {
+/**
+ * `unfinished` finds a run stopped half done in a review's workspace
+ * (#189), which the page offers the person to finish or put back, and
+ * records it showed them.
+ */
+export function reviewHost(reviewsDir: string, unfinished?: (root: string) => Promise<FoundJournal | undefined>): ReviewHost {
   const tokens = new Map<string, string>();
   /** The read-only copy, written again; one that cannot be written costs nothing but itself. */
   const snapshot = (folder: string) => writeSnapshot(folder, reviewsDir, snapshotHtml).catch(() => undefined);
@@ -37,9 +43,13 @@ export function reviewHost(reviewsDir: string): ReviewHost {
     if (request.method === "GET" && rest === "") return servePage(send, reviewPage);
     if (request.method === "GET" && rest === "review.json") {
       // The page has the review in front of the person: until it has, nothing is applied from it.
-      const review = await markShown(folder, reviewsDir);
+      let review = await markShown(folder, reviewsDir);
+      // A run stopped half done in its workspace, recorded as shown before the page has it: only then is what the person chooses for it taken.
+      const found = await unfinished?.(review.root).catch(() => undefined);
+      const offered = found && found.state.kind !== "inProgress" ? found : undefined;
+      if (offered) review = await markRecoveryShown(folder, reviewsDir, offered.hash);
       await snapshot(folder);
-      return send(200, JSON.stringify(reviewData(review)), "application/json");
+      return send(200, JSON.stringify(reviewData(review, { recovery: offered })), "application/json");
     }
     if (request.method === "POST" && rest === "snapshot") {
       if (!fromPage()) return;

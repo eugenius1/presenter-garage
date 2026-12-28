@@ -13,6 +13,8 @@ import { everyChange, type Plan } from "./plans";
 import { appDataDir, sha256 } from "./write";
 import { syncDir } from "./backup-dir";
 import { lockFile, lockFolder, lockFolderNeeds } from "./file-lock";
+import { bytesReplacer as replacer, bytesReviver as reviver } from "./json-bytes";
+import type { RecoveryChoice } from "./recovery";
 
 /**
  * A review folder: a plan kept on disk, beside the person's choices about
@@ -39,6 +41,7 @@ import { lockFile, lockFolder, lockFolderNeeds } from "./file-lock";
 
 /** What `plan.json` holds: the plan, and the workspace it was made in, which `refuseUnlessOpen()` compares. */
 /**
+ * Version 16: `choices.json` may hold the person's choices, song by song, for a run stopped between its songs and its playlists, which the page showed them (`Choices.recovery`), which an earlier server would ignore, applying the review's ticked changes over a workspace half done.
  * Version 15: in a ProPresenter 22 workspace, an arrangement given to a playlist entry is its uuid alone, in upper case, a name beside it that Presenter Garage wrote made "" and one held as null left null, and one taken off is null set over its uuid (`arrangedAs()`, `ValueEdit.clears`), which an earlier server would write as a lower-case uuid with its name, or refuse as `newContainer`.
  * Version 14: a presentation moved to another library in a ProPresenter 22 workspace, its row, its library list and its entries following it written together (`LibraryData`), which an earlier server would refuse while still writing the entries following it, so they would name a library the song never reached.
  * Version 13: a rename or move of a song a playlist plays, its entries following it (`followSong` changes, `PlannedPlaylistChange.follows`), which an earlier server would offer apart, with tick boxes of their own, or not know.
@@ -54,7 +57,7 @@ import { lockFile, lockFolder, lockFolderNeeds } from "./file-lock";
  * Version 3: a line's styling as notes rather than English sentences, and how the plan is shown (`Plan.shown`).
  * Version 2 put each file's edits in one list (`PlannedFile.edits`), a line among them by `kind`.
  */
-const PLAN_VERSION = 15;
+const PLAN_VERSION = 16;
 
 interface PlanFile {
   version: typeof PLAN_VERSION;
@@ -72,6 +75,13 @@ export interface Choices {
   /** When the page first showed the review: nothing is applied from a review nobody has opened. */
   shown?: string;
   changes: Record<string, Choice>;
+  /**
+   * A run stopped between its songs and its playlists in the review's
+   * workspace (#189), as the page showed it: its journal's hash, when it was
+   * shown, and what the person chose for each song there, by its change's
+   * number. Taken by an apply only for that very journal.
+   */
+  recovery?: { journal: string; shown: string; songs?: Record<string, RecoveryChoice> };
 }
 
 /** One apply of the review, as `runs.json` keeps it. */
@@ -114,24 +124,6 @@ type ReplacedFile = typeof CHOICES | typeof RUNS | typeof SNAPSHOT;
 
 /** Where plans' hashes are recorded when nobody says: the app's own data folder, beside its backups. */
 export const defaultReviewsDir = () => appDataDir("Reviews");
-
-/**
- * A database's document id, and a style a restyle carries, are bytes, which
- * JSON has no word for. Read from the holder rather than as handed in: a
- * `Buffer`, which protobuf.js encodes into under Node, has said itself as
- * `{ type, data }` by then, which nothing reads back as bytes.
- */
-function replacer(this: Record<string, unknown>, key: string, value: unknown): unknown {
-  const raw = this[key];
-  return raw instanceof Uint8Array ? { $bytes: Buffer.from(raw).toString("base64") } : value;
-}
-const reviver = (_key: string, value: unknown) => {
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    const bytes = (value as { $bytes?: unknown }).$bytes;
-    if (typeof bytes === "string" && Object.keys(value).length === 1) return new Uint8Array(Buffer.from(bytes, "base64"));
-  }
-  return value;
-};
 
 /** Every change a plan names, by number. */
 export const changeNumbers = (plan: Plan) => everyChange(plan).map(({ n }) => n);
@@ -352,7 +344,26 @@ export function mergeChoices(review: Review, sent: unknown): Choices {
     const line = note === undefined ? before.note : note.replace(/[\r\n\u2028\u2029]+/g, " ").trim().slice(0, MAX_NOTE);
     merged[key] = { ticked: ticked ?? before.ticked, ...(line ? { note: line } : {}) };
   }
-  return { ...review.choices, changes: merged };
+  return { ...review.choices, changes: merged, ...mergeRecovery(review, (sent as { recovery?: unknown }).recovery) };
+}
+
+/**
+ * The person's choices for a stopped run, as the page sent them: only for
+ * the run the page was shown (`markRecoveryShown()`), each song by its
+ * change's number, finish or put back. A song left out keeps its choice.
+ */
+function mergeRecovery(review: Review, sent: unknown): Pick<Choices, "recovery"> {
+  if (sent === undefined) return {};
+  const { journal, songs } = (sent ?? {}) as { journal?: unknown; songs?: unknown };
+  const shown = review.choices.recovery;
+  if (!shown || journal !== shown.journal) throw new UserError("The run stopped half done that was chosen for is not the one this page showed, so nothing was saved. Load the page again.");
+  if (!songs || typeof songs !== "object" || Array.isArray(songs)) throw new UserError("No choice was sent for the run stopped half done.");
+  const merged: Record<string, RecoveryChoice> = { ...shown.songs };
+  for (const [key, value] of Object.entries(songs)) {
+    if (!/^\d+$/.test(key) || (value !== "finish" && value !== "putBack")) throw new UserError(`Song ${key} of the run stopped half done is given neither finish nor put back.`);
+    merged[key] = value;
+  }
+  return { recovery: { ...shown, songs: merged } };
 }
 
 /** Writes to one review folder, one at a time: two renames racing could land the older last. */
@@ -502,6 +513,15 @@ export const saveChoices = (given: string, reviewsDir: string, sent: unknown) =>
 /** Record that the page has shown the review, the first time it does. */
 export const markShown = (given: string, reviewsDir: string) =>
   update(given, reviewsDir, (review) => (review.choices.shown ? {} : { choices: { ...review.choices, shown: new Date().toISOString() } }));
+
+/**
+ * Record that the page has shown the person the run stopped half done whose
+ * journal hashes to `journal`: what they choose there for it is taken by an
+ * apply, and nothing chosen for another run. A run shown before keeps its
+ * choices.
+ */
+export const markRecoveryShown = (given: string, reviewsDir: string, journal: string) =>
+  update(given, reviewsDir, (review) => (review.choices.recovery?.journal === journal ? {} : { choices: { ...review.choices, recovery: { journal, shown: new Date().toISOString() } } }));
 
 /** Whether an apply of this review started and its outcome was never saved: nothing more is applied from it. */
 export const unsettled = (review: Pick<Review, "runs">) => review.runs.some((run) => run.pending);

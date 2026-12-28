@@ -1215,6 +1215,37 @@ export const en = {
     },
   },
 
+  // A run stopped between renaming or moving songs and writing the playlist entries following them (#189): the person
+  // chooses, song by song, to finish it or put the song back, in the confirmation form and on the review page.
+  recovery: {
+    title: "A run stopped half done",
+    stopped: [
+      "A run stopped after it renamed or moved {n} song and before it wrote ProPresenter's playlists, so the entries playing it still name where it was, and play nothing.",
+      "A run stopped after it renamed or moved {n} songs and before it wrote ProPresenter's playlists, so the entries playing them still name where each was, and play nothing.",
+    ],
+    choose: "Choose for each song: finish, to write its entries so they follow it, or put back, to move it back where it was and leave the playlists as they are.",
+    finish: "Finish",
+    putBack: "Put back",
+    song: "{from} → {to}",
+    // What finishing a song writes: each entry following it, said as a playlist change is.
+    writes: "Finish writes:",
+    notApplied: "Nothing else is written now: apply the other changes again afterwards.",
+    backedUp: "Every file is backed up to {dir} before it is written.",
+    closeFirst: "Quit ProPresenter first.",
+    others: [
+      "{n} other change of that run to the playlists was never written: plan it again.",
+      "{n} other changes of that run to the playlists were never written: plan them again.",
+    ],
+    // The disk no longer matching the run's record: neither choice is offered.
+    mismatch: "A run that stopped half done can no longer be finished or put back here, because its files have changed since: {files}. Its backups are in {dir}.",
+    mismatchPage: "A run that stopped half done can no longer be finished or put back here, because its files have changed since: {files}. Ask Claude where its backups are.",
+    seen: "Accept to stop being told of it; nothing is written.",
+    both: "{path}, at its old path and at its new one",
+    changed: "{path}, changed",
+    gone: "{path}, gone",
+    choiceNeeded: "Choose for every song: nothing is written until each has a choice.",
+  },
+
   units: {
     bytes: "{n} B",
     kilobytes: "{n} KB",

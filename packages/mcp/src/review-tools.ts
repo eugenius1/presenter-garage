@@ -14,6 +14,7 @@ import { wordsFor } from "@presenter-garage/core/lib/change-words";
 import { beforeWriting, osLanguage, presentationsNamed, writtenFiles } from "./wording";
 import { everyChange, ownPlaylistChanges, playlistChangesChosen } from "@presenter-garage/node/edits";
 import { tickedPlaylistChanges } from "@presenter-garage/node/playlist-write";
+import { recoverFirst, type RecoveryResult } from "./recovery";
 
 /**
  * Choosing slide edits on a review page rather than in a form: the page
@@ -99,12 +100,12 @@ export interface ReviewSurface {
   reviewsDir: string;
   /** Put a review in front of the person on its page, with its read-only copy written beside it. */
   present(review: Review, signal: AbortSignal): Promise<PageShown & { snapshot?: string }>;
-  apply(folder: string, signal: AbortSignal): Promise<ReviewApplyResult>;
+  apply(folder: string, signal: AbortSignal): Promise<ReviewApplyResult | RecoveryResult>;
 }
 
 export function reviewSurface(server: McpServer, session: WorkspaceSession, options: ReviewOptions = {}): ReviewSurface {
   const reviewsDir = options.reviewsDir ?? defaultReviewsDir();
-  const host = reviewHost(reviewsDir);
+  const host = reviewHost(reviewsDir, (root) => session.unfinished({ root }));
   const openUrl = options.openUrl ?? openInBrowser;
   const closed = server.server.onclose;
   server.server.onclose = () => {
@@ -115,10 +116,13 @@ export function reviewSurface(server: McpServer, session: WorkspaceSession, opti
   /** The read-only snapshot, written beside the review; a snapshot that cannot be written costs nothing but itself. */
   const snapshot = (folder: string) => writeSnapshot(folder, reviewsDir, snapshotHtml).catch(() => undefined);
 
-  async function applyReview(review: Review, signal: AbortSignal): Promise<ReviewApplyResult> {
+  async function applyReview(review: Review, signal: AbortSignal): Promise<ReviewApplyResult | RecoveryResult> {
     const made = { root: review.root, backupDir: review.backupDir };
     // Refused before the person is asked anything when another workspace is open already.
     refuseUnlessOpen(made, await session.get().catch(() => undefined));
+    // A run stopped half done in the workspace comes first (#189): asked, or taken as the person chose it on this page.
+    const recovered = await recoverFirst(server, session, made, review.plan.shown?.lang ?? osLanguage(), { recovery: review.choices.recovery }, signal);
+    if (recovered) return recovered;
     // Every change starts ticked: a review nobody has opened would otherwise be applied whole, unseen.
     if (!review.choices.shown) {
       throw new UserError(
@@ -221,7 +225,7 @@ export function reviewSurface(server: McpServer, session: WorkspaceSession, opti
         await release();
       }
       // Once released, so a run whose outcome was not saved is drawn as that, not as one under way.
-      if (result.files) await snapshot(review.folder);
+      if ("files" in result && result.files) await snapshot(review.folder);
       return result;
     },
   };

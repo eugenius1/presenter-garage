@@ -16,7 +16,7 @@
  * screen, the fixes worked out again here from what is on disk now.
  */
 
-export { applyPlan, type AppliedFile } from "./apply";
+export { applyPlan, applyRecovery, type AppliedFile } from "./apply";
 export {
   planChosenFixes,
   plannedChange,

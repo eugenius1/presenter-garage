@@ -5,6 +5,8 @@ import { PAGE_CONTEXT_SLIDES, type PlannedFile } from "@presenter-garage/node/ed
 import { applyingNow, followsOutcome, lockHolder, needNewPlan, planWrites, unreadIn, writtenIn, type Review } from "@presenter-garage/node/review";
 import type { ReviewData, ViewChange, ViewFile } from "@presenter-garage/core/lib/review-data";
 import { destinations, shownChanges, writingTo, writtenFiles } from "./wording";
+import type { FoundJournal } from "@presenter-garage/node/journal";
+import { recoveryView } from "./recovery";
 
 /**
  * A review as its page draws it: every change, each among the slides around
@@ -42,13 +44,16 @@ function viewFile(file: PlannedFile, radius: number): ViewFile {
  * name a backup's path, and with it the workspace's and the person's; and a
  * folder of `.pro` files written to is named by its last segment alone.
  */
-export function reviewData(review: Review, { portable = false } = {}): ReviewData {
+export function reviewData(review: Review, { portable = false, recovery }: { portable?: boolean; recovery?: FoundJournal } = {}): ReviewData {
+  // A run stopped half done in the workspace, which only the served page offers.
+  const stopped = recovery && !portable ? recoveryView(recovery, review.root, review.choices.recovery) : undefined;
   const radius = review.plan.shown?.contextSlides ?? PAGE_CONTEXT_SLIDES;
   // An entry following a song renamed or moved, said by its own outcome: its rename written does not make it so.
   const follows = followsOutcome(review);
   const unread = unreadIn(review);
   return {
     files: review.plan.files.map((file) => viewFile(file, radius)),
+    ...(stopped && { recovery: stopped }),
     ...(review.plan.playlists && { playlists: { changes: review.plan.playlists.changes.map(({ view }) => view) } }),
     // Said on the page as in the form: where the client cannot ask, the page is all the person sees before a write.
     writing: {

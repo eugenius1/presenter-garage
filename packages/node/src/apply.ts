@@ -1,3 +1,5 @@
+// Kept whole: the one write path under Node, read top to bottom against the
+// four guards; its two halves, and a recovery beside them, share one queue.
 import path from "node:path";
 import { groupBy } from "@presenter-garage/core/lib/collections";
 import type { FileOutcome } from "@presenter-garage/core/lib/outcomes";
@@ -13,7 +15,9 @@ import { backUpReplacements, backupFailed, errorDetail, openBackupDir, replaceBa
 import { pathAfter } from "./path-change";
 import { keptStill, playedNow, playlistLibraries, quoted, samePath } from "./renames";
 import { astrayAfter } from "./entry-rule";
-import { brokenEntries, followedBy, notFollowed, playlistsAfter, withoutFollowed, type Followed, type PlaylistWrite } from "./playlist-follow";
+import { brokenEntries, followedBy, journalFor, notFollowed, playlistsAfter, withoutFollowed, type Followed, type PlaylistWrite } from "./playlist-follow";
+import { defaultJournalsDir, startJournal, type ClosedAs, type FoundJournal, type OpenJournal } from "./journal";
+import { recoverNow, type Recovered, type RecoveryChoice } from "./recovery";
 import { droppedDetail, playlistOutcome, playlistReplacement, songDocuments, tickedPlaylistChanges } from "./playlist-write";
 
 /**
@@ -82,9 +86,28 @@ export function applyPlan(
   plan: Plan,
   ticked: ReadonlySet<number>,
   backupDir: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  journalsDir: string = defaultJournalsDir()
 ): Promise<{ backupFolder?: string; files: AppliedFile[] }> {
-  const run = applying.then(() => applyPlanNow(roots, plan, ticked, backupDir, signal));
+  const run = applying.then(() => applyPlanNow(roots, plan, ticked, backupDir, signal, journalsDir));
+  applying = run.catch(() => undefined);
+  return run;
+}
+
+/**
+ * Recover a run stopped between its songs and its playlists (#189), as the
+ * person chose song by song, in the same queue as every apply: the one other
+ * entry to the write path from Node, under the same four guards
+ * (`recoverNow()` in `recovery.ts` says where each is kept).
+ */
+export function applyRecovery(
+  roots: readonly string[],
+  found: FoundJournal,
+  choices: ReadonlyMap<string, RecoveryChoice>,
+  backupDir: string,
+  journalsDir: string = defaultJournalsDir()
+): Promise<Recovered> {
+  const run = applying.then(() => recoverNow(roots, found, choices, backupDir, journalsDir));
   applying = run.catch(() => undefined);
   return run;
 }
@@ -200,7 +223,8 @@ async function applyPlanNow(
   plan: Plan,
   ticked: ReadonlySet<number>,
   backupDir: string,
-  signal?: AbortSignal
+  signal: AbortSignal | undefined,
+  journalsDir: string
 ): Promise<{ backupFolder?: string; files: AppliedFile[] }> {
   // Checked when this run's turn comes, not only when it joined the queue: a
   // client can give up while an earlier apply is still writing.
@@ -228,6 +252,10 @@ async function applyPlanNow(
   const playlistFiles = playlistFile ? [playlistFile] : [];
   // The playlists a rename or move reads, locked until every path change of the run has settled (`lockPlaylistsOf()`).
   const playlistLocks: { path: string; release: () => Promise<void> }[] = [];
+  // The journal of songs whose entries follow them (#189), held for the whole run; closed, unless a song's path changed
+  // and its entries' playlists were not written after it, when it is left for a person to finish or undo.
+  let journal: OpenJournal | undefined;
+  let closeAs: ClosedAs | undefined = "nothingHalfDone";
   try {
     const byDatabase = groupBy(
       plan.files.filter((file) => file.database),
@@ -390,6 +418,20 @@ async function applyPlanNow(
     }
     if (playlistWrite) replacements = [...replacements, playlistWrite.replacement];
     const backedUp = replacements.length > 0 ? await backUpReplacements(roots, await openBackups(), replacements) : undefined;
+    // Made after every backup and before any write, a database's included, and read back as a backup is: one that cannot be
+    // made fails the run as a backup that cannot.
+    let journalFailed: string | undefined;
+    const journalled =
+      playlistWrite && backedUp?.backups
+        ? journalFor(roots, replacements, pathChangeOf, playlistWrite, playlists!, follow, (p) => tickedEdits(planned.get(p)!, ticked), backedUp.backups[replacements.length - 1])
+        : undefined;
+    if (journalled) {
+      try {
+        journal = await startJournal(backedUp!.backupFolder!, journalled, journalsDir, roots);
+      } catch (e) {
+        journalFailed = `the record of the songs' playlist entries, to finish or undo them should the run stop, could not be made (${errorDetail(e)})`;
+      }
+    }
     /** These files' outcomes from the writer's, matched by path. */
     const record = (files: AppliedFile[], outcomes: readonly { path: string }[]) => {
       const byPath = new Map(outcomes.map((outcome) => [outcome.path, outcome]));
@@ -413,14 +455,14 @@ async function applyPlanNow(
     for (const { write, files, renamed, library } of staged) recordDatabase(files, write.outcomes, renamed, library);
 
     // Why a backup could not be made, wherever one could not.
-    const failed = [...staged.map(({ write }) => write.backupFailed), backedUp?.detail].find((detail) => detail !== undefined);
+    const failed = [...staged.map(({ write }) => write.backupFailed), backedUp?.detail, journalFailed].find((detail) => detail !== undefined);
     if (failed !== undefined) {
       const elsewhere = `another file's backup could not be made (${failed}), so nothing at all was written`;
       for (const { write, files, renamed, library } of staged) {
         write.abandon("backupFailed", elsewhere);
         recordDatabase(files, write.outcomes, renamed, library);
       }
-      if (backedUp) record(onDiskWaiting, backupFailed(replacements, backedUp.backups ? elsewhere : backedUp.detail));
+      if (backedUp) record(onDiskWaiting, backupFailed(replacements, journalFailed ?? (backedUp.backups ? elsewhere : backedUp.detail)));
       return { backupFolder, files: everyFile() };
     }
 
@@ -454,8 +496,11 @@ async function applyPlanNow(
     if (backedUp?.backups) {
       // The presentations first, then the playlists, their entries following only the songs whose path did change.
       const last = playlistWrite ? replacements.length - 1 : replacements.length;
+      closeAs = undefined;
       const outcomes = await replaceBackedUp(roots, replacements.slice(0, last), backedUp.backups.slice(0, last));
       record(onDiskWaiting, outcomes);
+      // No journalled song's path changed: nothing is half done, whatever the playlists do now.
+      if (!outcomes.some((o) => o.written && o.renamedTo !== undefined && journalled?.songs.some((s) => s.from === o.path))) closeAs = "nothingHalfDone";
       if (playlistWrite) {
         // Each follow of a song's own file read back first: one whose new path does not open the song written leaves the playlists as they were.
         const moved = new Set(outcomes.filter((o) => o.written && o.renamedTo !== undefined).map((o) => o.path));
@@ -463,11 +508,17 @@ async function applyPlanNow(
         if (astray.length > 0) Object.assign(playlistFile!, { reason: "followsAstray", detail: quoted(astray) });
         const written = astray.length > 0 ? undefined : playlistsAfter(playlistWrite, outcomes, pathChangeOf, playlists!, playlistFile!);
         if (written) record(onDiskWaiting, await replaceBackedUp(roots, [written], [backedUp.backups[last]]));
+        if (playlistFile!.written && (!playlistFile!.reason || playlistFile!.reason === "notFlushed")) closeAs = "written";
         brokenEntries(playlistWrite, outcomes, pathChangeOf, playlistFile!, onDiskFiles);
       }
     }
     return { backupFolder, files: everyFile() };
   } finally {
+    // Closed where nothing is left half done, the run refused, cancelled or failing before its first write among them.
+    if (journal) {
+      if (closeAs) await journal.close(closeAs).catch(() => undefined);
+      await journal.release().catch(() => undefined);
+    }
     // However the run ended, no database is kept from ProPresenter, and no playlists from another Presenter Garage.
     for (const { write } of staged) write.abandon();
     // Best effort, as a file's own lock: one left behind is taken over once this process ends.

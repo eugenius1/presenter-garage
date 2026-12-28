@@ -1199,6 +1199,33 @@ export const fr: Dictionary = {
     },
   },
 
+  recovery: {
+    title: "Une exécution interrompue à mi-chemin",
+    stopped: [
+      "Une exécution s'est arrêtée après avoir renommé ou déplacé {n} chant et avant d'écrire les playlists de ProPresenter : les entrées qui le jouent nomment encore son ancien emplacement et ne jouent rien.",
+      "Une exécution s'est arrêtée après avoir renommé ou déplacé {n} chants et avant d'écrire les playlists de ProPresenter : les entrées qui les jouent nomment encore leur ancien emplacement et ne jouent rien.",
+    ],
+    choose: "Choisissez pour chaque chant : terminer, pour écrire ses entrées afin qu'elles le suivent, ou remettre, pour le remettre à son ancien emplacement en laissant les playlists telles quelles.",
+    finish: "Terminer",
+    putBack: "Remettre",
+    song: "{from} → {to}",
+    writes: "Terminer écrit :",
+    notApplied: "Rien d'autre n'est écrit maintenant : appliquez de nouveau les autres modifications ensuite.",
+    backedUp: "Chaque fichier est sauvegardé dans {dir} avant d'être écrit.",
+    closeFirst: "Quittez d'abord ProPresenter.",
+    others: [
+      "{n} autre modification des playlists de cette exécution n'a jamais été écrite : planifiez-la de nouveau.",
+      "{n} autres modifications des playlists de cette exécution n'ont jamais été écrites : planifiez-les de nouveau.",
+    ],
+    mismatch: "Une exécution interrompue à mi-chemin ne peut plus être terminée ni annulée ici, car ses fichiers ont changé depuis : {files}. Ses sauvegardes sont dans {dir}.",
+    mismatchPage: "Une exécution interrompue à mi-chemin ne peut plus être terminée ni annulée ici, car ses fichiers ont changé depuis : {files}. Demandez à Claude où sont ses sauvegardes.",
+    seen: "Acceptez pour ne plus en être averti ; rien n'est écrit.",
+    both: "{path}, à son ancien et à son nouvel emplacement",
+    changed: "{path}, modifié",
+    gone: "{path}, disparu",
+    choiceNeeded: "Choisissez pour chaque chant : rien n'est écrit tant que chacun n'a pas de choix.",
+  },
+
   units: {
     bytes: "{n} o",
     kilobytes: "{n} ko",

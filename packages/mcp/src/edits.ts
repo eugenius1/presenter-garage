@@ -12,6 +12,7 @@ import { refuseUnlessOpen, type KeptIn, type WorkspaceSession } from "@presenter
 import type { ReviewApplyResult, ReviewSurface } from "./review-tools";
 import { beforeWriting, changesAsked, osLanguage, shownChanges, writtenFiles } from "./wording";
 import { playlistWords } from "@presenter-garage/core/lib/playlist-words";
+import { recoverFirst, type RecoveryResult } from "./recovery";
 
 export { MAX_PLAN_LINES, planSlideEdits, PlanStore, type Plan } from "@presenter-garage/node/edits";
 
@@ -110,9 +111,15 @@ const NOT_TAKEN =
  * the model cannot supply it.
  */
 export function applyEdits(server: McpServer, session: WorkspaceSession, reviews: ReviewSurface) {
-  return async ({ planId, review }: { planId?: string; review?: string }, signal: AbortSignal): Promise<ApplyResult | ReviewApplyResult> => {
+  return async ({ planId, review }: { planId?: string; review?: string }, signal: AbortSignal): Promise<ApplyResult | ReviewApplyResult | RecoveryResult> => {
     if ((planId === undefined) === (review === undefined)) throw new UserError("Give either planId or review.");
     if (review !== undefined) return lean(await reviews.apply(review, signal));
+    // A run stopped half done in the workspace open comes first (#189), before the plan is taken, which stays for the next call.
+    const open = await session.get().catch(() => undefined);
+    if (open?.backupDir) {
+      const recovered = await recoverFirst(server, session, { root: open.root, backupDir: open.backupDir }, osLanguage(), undefined, signal);
+      if (recovered) return recovered;
+    }
     const { plan, made } = session.take(planId!);
     // Refused before the person is asked anything when another workspace is open already.
     refuseUnlessOpen(made, await session.get().catch(() => undefined));

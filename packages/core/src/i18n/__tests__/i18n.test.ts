@@ -52,7 +52,7 @@ describe("dictionaries", () => {
       // Format only: two dates and an arrow.
       "tools.presentations.history.comparing",
       // Format only: an arrow, a uuid.
-      "change.lineChanged", "change.uuid",
+      "change.lineChanged", "change.uuid", "recovery.song",
     ]);
 
     const flat = (dict: unknown, prefix = ""): Record<string, string> => {

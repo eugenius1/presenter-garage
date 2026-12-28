@@ -241,6 +241,59 @@ is there, a song saved under it meanwhile included.
   asked for by name of a song a playlist plays is refused but where the
   entries of its own folder's or workspace's playlists follow it (above).
 
+### A run stopped between its songs and its playlists (#189)
+
+In a folder of `.pro` files a run renames or moves its songs before it
+writes `Playlists/Library` (`playlistsAfter()`), so a run killed, crashed
+or cut off between the two leaves the entries naming where each song was,
+playing nothing. A run that renames or moves a song that playlist entries
+follow keeps a journal of it (`packages/node/src/journal.ts`):
+
+- **Written before anything changes.** `startJournal()` writes
+  `journal.json` into the run's backup folder right after the backups,
+  reads it back and flushes its folder, and records its SHA-256 in the
+  app's own `Journals` folder. A journal not recorded there, or whose
+  bytes differ, is never read, so neither a review folder nor anything in
+  the workspace can plant one (`trusted()` also holds its paths inside its
+  root, `.pro` files, and its playlists the root's own). It names each
+  followed song's old path and new, the bytes written there, and the
+  playlists' hash as read, their backup and the changes that follow each
+  song. A journal that could not be made fails the run's backups, so
+  nothing is written. The run holds the journal's lock until it closes it;
+  a journal whose lock is held is a run still under way, and left alone.
+- **Closed** (`journal.done.json` beside it, the record removed) once the
+  playlists are written, or once the run ends with no journalled song
+  moved.
+- **Found at the next apply.** `apply_edits` on that workspace, before it
+  takes its own plan, and the review page and `read_review`, find an open
+  journal and check the disk against it (`journalState()`): each song at
+  its new path with the bytes written, nothing at its old, and the
+  playlists with the bytes as read. One that shows a song back at its old
+  path, or the playlists already as finishing writes them, closes itself.
+- **Finish or put back, song by song.** Where every file matches, the
+  person chooses for each song: finish, which writes the entries following
+  it through `applyPlaylistChanges()`, or put back, which moves it back
+  through `relocateOne()`, gated by `applyFixes()` with the plain inverse
+  path change. `applyRecovery()` in `packages/node/src/apply.ts` writes it
+  under the four guards, a fresh backup first, in turn with `applyPlan()`,
+  and refused while ProPresenter runs. Nothing else is written in that
+  call. The choice is asked through MCP elicitation, none made to start;
+  where the client cannot ask, only what the person chose on a review page
+  that showed that very run is taken (`markRecoveryShown()`), the accepted
+  risk of [guard3-review-file.md](../design/guard3-review-file.md)
+  extended to it. The model never chooses.
+- **Neither, once the disk no longer matches.** A song changed or gone,
+  or found at both its paths (a crash between the link and the unlink),
+  or the playlists changed, offers neither choice: the person is told which
+  files, and where the backups are, and the journal closes once they have
+  seen it. ProPresenter saving a song or the playlists again since the run
+  makes it such a mismatch; the backup is then the recovery.
+
+A ProPresenter 22 workspace needs none of this: a rename or move, its row,
+its library list and the playlist entries following it, are written in one
+transaction inside the store's lock (`stageDatabaseEdits()`, #192), so a run
+stopped half way leaves none of it written.
+
 ## Consequences
 
 A presentation can be renamed under the same four guards as any other
@@ -268,8 +321,10 @@ Node cannot cheaply tell one from NTFS, so there that risk goes unreported.
 Nor are the playlists flushed on Windows once their entries follow a song
 renamed or moved: a power cut soon after can keep the song at its new path
 and lose the playlists replaced after it, their entries back on its old
-path, the run already reported as written, so that case cannot be said;
-its recovery belongs to the run journal of #189.
+path, the run already reported as written. NTFS logs the playlists'
+rename before the run journal's done file is made (below), so a power
+cut that loses one loses the other, and the journal, still open, offers
+the recovery at the next apply.
 On a disk with no hard links the new file is written in place, so a crash
 while it is written can leave an incomplete file under the new name beside
 the old one, which is untouched and is the copy to keep: anyone recovering
