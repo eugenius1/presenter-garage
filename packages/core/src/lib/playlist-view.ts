@@ -57,6 +57,11 @@ export interface PlaylistChangeView {
    * share a name, so that the lists can say what of it changes where its name does not.
    */
   at?: { before?: number; after?: number };
+  /**
+   * For an entry added or moved, the entry it goes before, by its name and its place from 1, as read: true whichever of
+   * the plan's other changes are left ticked, since none changes that entry. None where it goes at the end.
+   */
+  goesBefore?: { entry: string; place: number };
   /** For a move into another playlist, that one's, as are and would be. */
   toBefore?: string[];
   toAfter?: string[];
@@ -115,6 +120,12 @@ export function viewPlaylistChanges(read: PlaylistModel, changes: readonly Playl
     if (change.kind === "removeEntry" || change.kind === "moveEntry" || change.kind === "setArrangement" || change.kind === "pointEntry" || change.kind === "followSong") {
       const i = (at(read, change.playlist)?.items ?? []).findIndex((item) => item.uuid === change.entry.toUpperCase());
       if (i >= 0) facts.place = i + 1;
+    }
+    if ((change.kind === "addEntry" || change.kind === "moveEntry") && change.before !== undefined) {
+      const next = change.before.toUpperCase();
+      const items = at(read, change.kind === "moveEntry" ? change.to : change.playlist)?.items ?? [];
+      const i = items.findIndex((item) => item.uuid === next);
+      if (i >= 0) facts.goesBefore = { entry: nameOf(items[i].json), place: i + 1 };
     }
     switch (change.kind) {
       case "createPlaylist":

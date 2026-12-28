@@ -470,6 +470,31 @@ describe("an entry said by its place", () => {
     expect(playlistWords("en").said(unnamed).summary).toBe("“Welcome” (entry 3), arrangement “(no name)” → the song's own");
   });
 
+  it("says where an entry goes in a long playlist truly, whichever changes before it are left ticked", () => {
+    const header = (name: string, at?: number): PlaylistRequest => ({ kind: "addEntry", playlist: "Later", ...(at !== undefined && { at }), source: { header: name } });
+    const write = (bytes: Uint8Array, changes: ReturnType<typeof planPlaylistChanges>) => applyPlaylistChanges(bytes, changes, seenOf(playlistModel(decoded(bytes)), changes, hash), hash);
+    // "Song", "Prayer" five times over: only its place tells one "Prayer" from another.
+    const long = write(document(), planPlaylistChanges(decoded(), Array.from({ length: 10 }, (_, i) => header(i % 2 ? "Prayer" : "Song")), input()));
+    const items = (bytes: Uint8Array) => playlistModel(decoded(bytes)).nodes.get(LATER)!.items!.map(({ uuid }) => uuid);
+    const read = items(long);
+
+    const requests: PlaylistRequest[] = [header("Welcome", 0), { kind: "moveEntry", playlist: "Later", to: "Later", at: 9, name: "Prayer", toAt: 3 }, header("Offering", 6), header("Close")];
+    const changes = planPlaylistChanges(decoded(long), requests, input());
+    const said = viewPlaylistChanges(playlistModel(decoded(long)), changes, 1).map((view) => playlistWords("en").said(view).summary);
+    expect(said[1]).toBe("“Prayer” (entry 10) moved before “Prayer” (entry 4)");
+    expect(said[2]).toMatch(/^header “Offering” \(before “Song”, entry 7\) added/);
+    expect(said[3]).toMatch(/^header “Close” \(at the end\) added/);
+    // With the additions above it or without them, the entry lands just before the one said.
+    for (const ticked of [changes, [changes[1]], changes.slice(1)]) {
+      const after = items(write(long, ticked));
+      expect(after[after.indexOf(read[9]) + 1]).toBe(read[3]);
+    }
+    for (const ticked of [changes, [changes[2]]]) {
+      const after = items(write(long, ticked));
+      expect(read.includes(after[after.indexOf(read[6]) - 1])).toBe(false);
+    }
+  });
+
   it("says a song added, or an entry pointed at one, by its library and name and the arrangement it plays: two of one name read apart", () => {
     const doc = decoded();
     const other = { ...AMAZING, path: "Libraries/Hymns/Amazing Grace.pro", file: "Libraries/Hymns/Amazing Grace.pro" };

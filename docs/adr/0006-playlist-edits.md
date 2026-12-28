@@ -45,8 +45,10 @@ locked, and so only while it is closed, as for presentations.
   `playlistWords()` with its playlist as it is and as it would be
   (`viewPlaylistChanges()`): the entry changed with the arrangement or song
   it plays where its name stays, and a playlist of more than 8 entries only
-  around what changes, with how many are left out on each side and the exact
-  place an entry added or moved would be. A plan may hold both; never a playlist change
+  around what changes, with how many are left out on each side and the entry
+  one added or moved goes before, by its place as read, or the end: never a
+  place counted after the plan's other changes, which is another once one of
+  them is left unticked. A plan may hold both; never a playlist change
   asked for beside a presentation renamed or moved, whose own entries
   follow it in the same plan instead (`followSong`, ADR 0005).
 - **Named by what the person read.** A playlist by its uuid from

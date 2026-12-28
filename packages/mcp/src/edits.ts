@@ -44,10 +44,10 @@ export function confirmationRequest(plan: Plan, made: KeptIn) {
   const properties: Record<string, { type: "boolean"; title: string; description: string; default: boolean }> = {};
   const said = playlistWords(lang);
   // The playlist entries following a song renamed or moved, said under that change's own tick box: chosen with it, never apart.
-  const following = new Map<number, PlaylistChangeView[]>();
-  for (const { view, follows } of plan.playlists?.changes ?? []) {
-    if (follows === undefined) continue;
-    following.set(follows, [...(following.get(follows) ?? []), view]);
+  const following = new Map<number, { playlist: string; view: PlaylistChangeView }[]>();
+  for (const { change, view, follows } of plan.playlists?.changes ?? []) {
+    if (follows === undefined || change.kind !== "followSong") continue;
+    following.set(follows, [...(following.get(follows) ?? []), { playlist: change.playlist, view }]);
   }
   for (const file of plan.files) {
     const changes = shownChanges(file);

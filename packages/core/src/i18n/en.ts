@@ -1048,10 +1048,14 @@ export const en = {
     removed: "{entry} removed",
     movedWithin: "{entry} moved",
     movedTo: "{entry} moved to playlist {to}",
-    // In a playlist too long to be shown whole, where entries around two places can read the same: the exact place.
-    movedWithinAt: "{entry} moved to place {place} of {of}",
-    movedToAt: "{entry} moved to playlist {to}, place {place} of {of}",
-    addedAt: "{entry} (entry {place} of {of})",
+    // In a playlist too long to be shown whole, where entries around two places can read the same: the entry it goes before, by its place as read, or the end.
+    // Never a place counted after the plan's other changes, which is another once one of them is left unticked.
+    movedBefore: "{entry} moved before {next}",
+    movedToEnd: "{entry} moved to the end",
+    movedToBefore: "{entry} moved to playlist {to}, before {next}",
+    movedToEndOf: "{entry} moved to the end of playlist {to}",
+    addedBefore: "{entry} (before {next}, entry {place})",
+    addedAtEnd: "{entry} (at the end)",
     arrangement: "{entry}, arrangement {was} → {becomes}",
     ownArrangement: "the song's own arrangement",
     // The same, where "arrangement" is said before it.

@@ -39,7 +39,7 @@ describe("an entry following its song, in words", () => {
   });
 
   it("says every entry following one song in a line, by playlist, an entry's name only where it is not the song's", () => {
-    const at = (where: string, place: number, over: Partial<PlaylistChangeView> = {}): PlaylistChangeView => ({ ...FOLLOW, named: undefined, where, place, ...over });
+    const at = (where: string, place: number, over: Partial<PlaylistChangeView> = {}, playlist = where) => ({ playlist, view: { ...FOLLOW, named: undefined, where, place, ...over } });
     const { followedIn } = playlistWords("en");
     expect(followedIn([])).toEqual([]);
     expect(followedIn([at("Sunday", 3)])).toEqual(["Updated in playlist “Sunday” (entry 3)."]);
@@ -54,8 +54,10 @@ describe("an entry following its song, in words", () => {
       "Updated in playlist “Sunday” (entry 1).",
       "Updated in playlist “Sunday” (entry 2), name included.",
     ]);
-    // Two playlists of one path, each with an entry at the same place, are two; an entry without a place is said by its name.
-    expect(followedIn([at("Sunday", 1), at("Sunday", 1)])).toEqual(["Updated in playlists “Sunday” (entry 1) and “Sunday” (entry 1)."]);
+    // Two playlists of one path are two, whether their entries are at the same place or not; an entry without a place is said by its name.
+    for (const place of [1, 2]) {
+      expect(followedIn([at("Sunday", 1, {}, "A"), at("Sunday", place, {}, "B")])).toEqual([`Updated in playlists “Sunday” (entry 1) and “Sunday” (entry ${place}).`]);
+    }
     expect(followedIn([at("Sunday", 1, { place: undefined, entry: "" })])).toEqual(["Updated in playlist “Sunday” (entry “(no name)”)."]);
   });
 
@@ -137,27 +139,33 @@ describe("a playlist before and after a change", () => {
     const names = Array.from({ length: 10 }, (_, i) => (i % 2 ? "Prayer" : "Song"));
     const moved = (to: number, more: Partial<PlaylistChangeView> = {}) => {
       const before = [...names, "Grace"];
-      return view({ kind: "moveEntry", entry: "Grace", place: 11, before, after: [...names.slice(0, to), "Grace", ...names.slice(to)], at: { before: 10, after: to }, ...more });
+      return view({ kind: "moveEntry", entry: "Grace", place: 11, before, after: [...names.slice(0, to), "Grace", ...names.slice(to)], at: { before: 10, after: to }, goesBefore: { entry: names[to], place: to + 1 }, ...more });
     };
     const words = playlistWords("en");
-    expect(words.said(moved(4)).summary).toBe("“Grace” (entry 11) moved to place 5 of 11");
-    expect(words.said(moved(6)).summary).toBe("“Grace” (entry 11) moved to place 7 of 11");
-    expect(playlistWords("fr").said(moved(4)).summary).toMatch(/^déplacement de «.Grace.» \(entrée 11\) à la place 5 sur 11$/);
+    expect(words.said(moved(4)).summary).toBe("“Grace” (entry 11) moved before “Song” (entry 5)");
+    expect(words.said(moved(6)).summary).toBe("“Grace” (entry 11) moved before “Song” (entry 7)");
+    expect(playlistWords("fr").said(moved(4)).summary).toMatch(/^déplacement de «.Grace.» \(entrée 11\) avant «.Song.» \(entrée 5\)$/);
     const added = (to: number) => {
-      const { after, at } = moved(to);
-      return view({ kind: "addEntry", entry: "Grace", before: names, after, at: { after: at!.after } });
+      const { after, at, goesBefore } = moved(to);
+      return view({ kind: "addEntry", entry: "Grace", before: names, after, at: { after: at!.after }, goesBefore });
     };
     expect(words.said(added(4))).toEqual({
-      summary: "“Grace” (entry 5 of 11) added",
+      summary: "“Grace” (before “Song”, entry 5) added",
       details: ["Before: … (2 more), “Song”, “Prayer”, “Song”, “Prayer”, … (4 more).", "After: … (2 more), “Song”, “Prayer”, “Grace”, “Song”, “Prayer”, … (4 more)."],
     });
     // The names said are the same two places on: only how many are left out tells the lists apart.
     expect(details(added(6))![1]).toBe("After: … (4 more), “Song”, “Prayer”, “Grace”, “Song”, “Prayer”, … (2 more).");
     expect(details(added(6), "fr")![1]).toMatch(/… \(4 autres\), .*, … \(2 autres\)\.$/);
     // Into another long playlist, its place there; one shown whole needs none.
-    const into = view({ kind: "moveEntry", entry: "Grace", place: 1, to: "Evening", before: ["Grace"], after: [], toBefore: names, toAfter: moved(4).after, at: { before: 0, after: 4 } });
-    expect(words.said(into).summary).toBe("“Grace” (entry 1) moved to playlist “Evening”, place 5 of 11");
-    expect(words.said({ ...into, toBefore: ["A"], toAfter: ["A", "Grace"], at: { before: 0, after: 1 } }).summary).toBe("“Grace” (entry 1) moved to playlist “Evening”");
+    const into = view({ kind: "moveEntry", entry: "Grace", place: 1, to: "Evening", before: ["Grace"], after: [], toBefore: names, toAfter: moved(4).after, at: { before: 0, after: 4 }, goesBefore: { entry: "Song", place: 5 } });
+    expect(words.said(into).summary).toBe("“Grace” (entry 1) moved to playlist “Evening”, before “Song” (entry 5)");
+    expect(words.said({ ...into, toBefore: ["A"], toAfter: ["A", "Grace"], at: { before: 0, after: 1 }, goesBefore: undefined }).summary).toBe("“Grace” (entry 1) moved to playlist “Evening”");
+    // At the end, it goes before no entry; a view that says neither, from a plan saved before it could, claims no place.
+    const last = { goesBefore: undefined, after: [...names, "Grace"], at: { before: 3, after: 10 } };
+    expect(words.said(moved(4, last)).summary).toBe("“Grace” (entry 11) moved to the end");
+    expect(words.said({ ...added(4), ...last }).summary).toBe("“Grace” (at the end) added");
+    expect(words.said({ ...into, goesBefore: undefined, toAfter: last.after, at: { before: 0, after: 10 } }).summary).toBe("“Grace” (entry 1) moved to the end of playlist “Evening”");
+    expect(words.said(moved(4, { goesBefore: undefined })).summary).toBe("“Grace” (entry 11) moved");
   });
 
   it("marks the space a playlist's rename puts in, and names the folder a playlist is made in", () => {

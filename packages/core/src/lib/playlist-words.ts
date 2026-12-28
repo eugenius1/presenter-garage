@@ -130,19 +130,38 @@ export function playlistWords(lang: Lang) {
   }
 
   /**
-   * Where an entry added or moved would be, from 1, in a playlist too long to
-   * be shown whole: the entries said around two places of it can have the
-   * same names, and the person chooses one place, not either.
+   * Where an entry added or moved goes in a playlist too long to be shown
+   * whole: the entries said around two places of it can have the same names,
+   * and the person chooses one place, not either. Said by the entry it goes
+   * before, as read, or as the end, so it stays true whichever of the plan's
+   * other changes are left ticked. A view that does not say which says neither.
    */
-  const placeAfter = (view: PlaylistChangeView) => {
+  const goes = (view: PlaylistChangeView): "end" | NonNullable<PlaylistChangeView["goesBefore"]> | undefined => {
     const [before, after] = view.to ? [view.toBefore ?? [], view.toAfter ?? []] : [view.before, view.after];
-    const at = view.at?.after;
-    return at === undefined || Math.max(before.length, after.length) <= WHOLE ? undefined : { place: String(at + 1), of: String(after.length) };
+    if (Math.max(before.length, after.length) <= WHOLE) return undefined;
+    return view.goesBefore ?? (view.at?.after === after.length - 1 ? "end" : undefined);
+  };
+
+  /** An entry added, with where it goes. */
+  const addedSaid = (view: PlaylistChangeView) => {
+    const entry = entrySaid(view);
+    const at = goes(view);
+    if (at === undefined) return entry;
+    return at === "end" ? f(p.addedAtEnd, { entry }) : f(p.addedBefore, { entry, next: q(at.entry || p.unnamed), place: String(at.place) });
+  };
+
+  /** An entry moved, with where it goes. */
+  const movedSaid = (view: PlaylistChangeView) => {
+    const at = goes(view);
+    const said = { entry: entrySaid(view), to: q(view.to ?? "") };
+    if (at === undefined) return f(view.to ? p.movedTo : p.movedWithin, said);
+    if (at === "end") return f(view.to ? p.movedToEndOf : p.movedToEnd, said);
+    const next = f(p.placed, { entry: q(at.entry || p.unnamed), place: String(at.place) });
+    return f(view.to ? p.movedToBefore : p.movedBefore, { ...said, next });
   };
 
   function summary(view: PlaylistChangeView): string {
-    const place = placeAfter(view);
-    const entry = view.kind === "addEntry" && place ? f(p.addedAt, { entry: entrySaid(view), ...place }) : entrySaid(view);
+    const entry = view.kind === "addEntry" ? addedSaid(view) : entrySaid(view);
     // What a header copies or is made with: its colour, then its actions by kind.
     const look = (h: NonNullable<PlaylistChangeView["header"]>) => {
       const colour = h.opacity === undefined ? f(p.colour, { colour: h.colour }) : f(p.colourOpacity, { colour: h.colour, opacity: String(h.opacity) });
@@ -161,8 +180,7 @@ export function playlistWords(lang: Lang) {
       case "removeEntry":
         return f(p.removed, { entry });
       case "moveEntry":
-        if (view.to) return place ? f(p.movedToAt, { entry, to: q(view.to), ...place }) : f(p.movedTo, { entry, to: q(view.to) });
-        return place ? f(p.movedWithinAt, { entry, ...place }) : f(p.movedWithin, { entry });
+        return movedSaid(view);
       case "setArrangement": {
         // Each name's whitespace made visible, so two that differ in it alone never read the same.
         const short = (name?: string) => (name === undefined ? p.own : q(visibleWhitespace(name) || p.unnamed));
@@ -200,16 +218,17 @@ export function playlistWords(lang: Lang) {
    * tick box, which says the song as it was and as it will be: each playlist
    * with its entries' places, and an entry's name only where it is not the
    * song's old one. Those whose own name changes with it are said apart.
+   * Each entry comes with its playlist's uuid: two playlists can share a path.
    */
-  const followedIn = (views: readonly PlaylistChangeView[]): string[] =>
-    [views.filter((v) => v.named === undefined), views.filter((v) => v.named !== undefined)].flatMap((alike, named) => {
-      const playlists: { where: string; views: PlaylistChangeView[] }[] = [];
-      for (const view of alike) {
-        // Two playlists can share a path: a place said already is the other's.
-        const known = playlists.find((p) => p.where === view.where && !p.views.some((v) => v.place === view.place));
+  const followedIn = (follows: readonly { playlist: string; view: PlaylistChangeView }[]): string[] =>
+    [follows.filter(({ view }) => view.named === undefined), follows.filter(({ view }) => view.named !== undefined)].flatMap((alike, named) => {
+      const byUuid = new Map<string, { where: string; views: PlaylistChangeView[] }>();
+      for (const { playlist, view } of alike) {
+        const known = byUuid.get(playlist);
         if (known) known.views.push(view);
-        else playlists.push({ where: view.where, views: [view] });
+        else byUuid.set(playlist, { where: view.where, views: [view] });
       }
+      const playlists = [...byUuid.values()];
       if (playlists.length === 0) return [];
       const place = (view: PlaylistChangeView) => {
         const entry = view.entry ?? "";
