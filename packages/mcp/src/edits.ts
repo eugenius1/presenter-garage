@@ -10,7 +10,9 @@ import { lean } from "@presenter-garage/node/operations/lean";
 import { CONFIRM_TIMEOUT_MS } from "./answer";
 import { refuseUnlessOpen, type KeptIn, type WorkspaceSession } from "@presenter-garage/node/session";
 import type { ReviewApplyResult, ReviewSurface } from "./review-tools";
-import { beforeWriting, changesAsked, osLanguage, paragraphs, shownChanges, writtenFiles } from "./wording";
+import { beforeWriting, changesAsked, osLanguage, shownChanges, writtenFiles } from "./wording";
+import { paragraphs } from "@presenter-garage/core/lib/paragraphs";
+import type { PlaylistChangeView } from "@presenter-garage/core/lib/playlist-view";
 import { playlistWords } from "@presenter-garage/core/lib/playlist-words";
 
 export { MAX_PLAN_LINES, planSlideEdits, PlanStore, type Plan } from "@presenter-garage/node/edits";
@@ -42,10 +44,10 @@ export function confirmationRequest(plan: Plan, made: KeptIn) {
   const properties: Record<string, { type: "boolean"; title: string; description: string; default: boolean }> = {};
   const said = playlistWords(lang);
   // The playlist entries following a song renamed or moved, said under that change's own tick box: chosen with it, never apart.
-  const following = new Map<number, string[]>();
+  const following = new Map<number, PlaylistChangeView[]>();
   for (const { view, follows } of plan.playlists?.changes ?? []) {
     if (follows === undefined) continue;
-    following.set(follows, [...(following.get(follows) ?? []), `${said.where(view)}: ${said.said(view).summary}.`]);
+    following.set(follows, [...(following.get(follows) ?? []), view]);
   }
   for (const file of plan.files) {
     const changes = shownChanges(file);
@@ -55,7 +57,9 @@ export function confirmationRequest(plan: Plan, made: KeptIn) {
     // Lines first, then structural changes, as the person has always been asked them.
     for (const { n, edit } of [...file.edits.filter(({ edit }) => isLine(edit)), ...file.edits.filter(({ edit }) => !isLine(edit))]) {
       const { title, description } = text.get(n)!;
-      const full = [description, ...(following.get(n) ?? [])].join("\n");
+      const followed = said.followedIn(following.get(n) ?? []);
+      if (followed.some(marksSpace)) used.add("space");
+      const full = [description, ...followed].join("\n");
       properties[`${isLine(edit) ? "line" : "change"}${n}`] = { type: "boolean", title, description: full, default: true };
     }
   }

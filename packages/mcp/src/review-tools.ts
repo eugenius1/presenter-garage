@@ -10,8 +10,9 @@ import { snapshotHtml } from "./review-page";
 import { openInBrowser } from "./loopback";
 import { reviewHost } from "./review-server";
 import { nextAfter, showPage } from "./show-page";
+import { paragraphs } from "@presenter-garage/core/lib/paragraphs";
 import { wordsFor } from "@presenter-garage/core/lib/change-words";
-import { beforeWriting, osLanguage, paragraphs, presentationsNamed, writtenFiles } from "./wording";
+import { beforeWriting, osLanguage, presentationsNamed, writtenFiles } from "./wording";
 import { everyChange, ownPlaylistChanges, playlistChangesChosen } from "@presenter-garage/node/edits";
 import { tickedPlaylistChanges } from "@presenter-garage/node/playlist-write";
 
@@ -199,7 +200,7 @@ export function reviewSurface(server: McpServer, session: WorkspaceSession, opti
       const opened = await showPage(
         server,
         url,
-        "Open the page to choose which slide edits to make. Your choices are saved as you go.",
+        "Open the page to choose which slide edits to make.\nYour choices are saved as you go.",
         openUrl,
         signal
       );

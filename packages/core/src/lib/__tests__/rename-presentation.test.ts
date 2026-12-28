@@ -115,7 +115,7 @@ describe("renaming a presentation", () => {
     expect(change).toMatchObject({ set, exceptions: ["group-order"] });
     const said = describeChange("en", kindOf(change).view(1, change as never));
     expect(said.summary).toBe(
-      "Renamed: “Bridge Song” → “x Bridge Song”, in the same library. Nothing inside it changes, not even a name it holds there. " +
+      "Renamed: “Bridge Song” → “x Bridge Song”. " +
         "The copy kept is “Bridge Song” in Chants; against it, this one is 82% alike; only here: “Verse 3”; reworded: “Chorus”; groups in another order. " +
         "The team's rules have an exception naming it by the name it has now (“group-order”), which will no longer match it."
     );
@@ -145,15 +145,15 @@ describe("renaming a presentation", () => {
     expect(change).toMatchObject({ database: true });
     const view = kindOf(change).view(1, change as never);
     expect(describeChange("en", view).summary).toBe(
-      "Renamed: “Bridge Song” → “Grace”, in the same library. Nothing inside it changes."
+      "Renamed: “Bridge Song” → “Grace”."
     );
     expect(describeChange("fr", view).summary).toMatch(
-      /^Renommée.: «.Bridge Song.» → «.Grace.», dans la même bibliothèque\. Rien de ce qu’elle contient ne change\.$/
+      /^Renommée.: «.Bridge Song.» → «.Grace.»\.$/
     );
-    // A `.pro` file can hold a name of its own, said to stay.
+    // Said no differently of a `.pro` file, whose own name inside stays too: only what changes is said.
     const [inAFolder] = rename("Grace");
     expect(inAFolder.database).toBeUndefined();
-    expect(describeChange("en", kindOf(inAFolder).view(1, inAFolder as never)).summary).toContain("not even a name it holds there");
+    expect(describeChange("en", kindOf(inAFolder).view(1, inAFolder as never)).summary).toBe("Renamed: “Bridge Song” → “Grace”.");
   });
 
   it("is refused for a bad name, the same name, a change of case, no file, or beside another change", () => {

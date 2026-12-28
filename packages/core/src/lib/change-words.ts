@@ -195,15 +195,12 @@ export function changeWords(i18n: I18n) {
         return [
           // Its whitespace made visible, as a line's is: a doubled space taken out or put in is never said as no change.
           f(c.presentationRenamed, { before: q(visibleWhitespace(change.before)), after: q(visibleWhitespace(change.after)) }),
-          // A `.pro` file can hold a name of its own, which a rename leaves as it is; in a ProPresenter 22 workspace its name is its path.
-          change.database ? c.nothingInsideChanges : c.innerNameKept,
           ...(change.set ? [marked.summary(change.set)].filter((said) => said !== undefined) : []),
           ...(change.exceptions?.length ? [f(c.exceptionsName, { rules: list(change.exceptions.map(q)) })] : []),
         ].join(" ");
       case "movePresentation":
         return [
           f(c.presentationMoved, { before: q(change.before), after: q(change.after) }),
-          c.nothingInsideChanges,
           ...(change.exceptions?.length ? [f(c.exceptionsLeft, { library: q(change.before), rules: list(change.exceptions.map(q)) })] : []),
           ...(change.exceptionsThere?.length ? [f(c.exceptionsThere, { library: q(change.after), rules: list(change.exceptionsThere.map(q)) })] : []),
         ].join(" ");
@@ -316,6 +313,9 @@ export function changeWords(i18n: I18n) {
   const writingTo = ({ name, database, cloud }: Destination) =>
     f(c.writingTo, { name, kind: database ? (cloud ? c.cloudWorkspace : c.localWorkspace) : c.proFolder });
 
+  /** The same in a confirmation, line by line: a folder of `.pro` files' path on a line of its own. */
+  const writingToLines = (to: Destination): string[] => (to.database ? [writingTo(to)] : [c.writingToFolder, to.name]);
+
   /** "42 changes in 7 presentations". */
   const changesIn = (changes: number, presentations: number) =>
     f(c.changesIn, { changes: plural(c.changes, changes), presentations: plural(c.presentations, presentations) });
@@ -374,6 +374,7 @@ export function changeWords(i18n: I18n) {
     stylingList,
     macroNames,
     writingTo,
+    writingToLines,
     changesIn,
     chosenIn,
     beforeWriting,

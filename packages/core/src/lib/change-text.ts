@@ -95,7 +95,7 @@ export function marksExplained(words: ChangeWords, used: ReadonlySet<Mark>): str
     ["space", c.markSpace],
   ];
   const said = order.filter(([mark]) => used.has(mark)).map(([, text]) => text);
-  return said.length ? words.f(c.marks, { list: said.join("; ") }) : "";
+  return [...(said.length ? [c.marks] : []), ...said.map((mark) => `• ${mark}`)].join("\n");
 }
 
 /** One slide on one line: number, group and macros, then its lines, each change on it marked where it falls. */

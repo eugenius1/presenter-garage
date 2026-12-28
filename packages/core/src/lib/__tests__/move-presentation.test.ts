@@ -66,7 +66,7 @@ describe("moving a presentation to another library", () => {
     expect(view).toEqual({ n: 1, kind: "movePresentation", name: "Bridge Song", before: "Default", after: "Archive", exceptions: ["group-order"], exceptionsThere: ["macros"] });
     expect(wordsFor("en").describeChange(view)).toEqual({
       summary:
-        "Moved: library “Default” → “Archive”. Nothing inside it changes. " +
+        "Moved: library “Default” → “Archive”. " +
         "The team's rules have an exception naming it in “Default” (“group-order”), which will no longer match it. " +
         "The team's rules have an exception naming it in “Archive” (“macros”), which will match it there.",
     });

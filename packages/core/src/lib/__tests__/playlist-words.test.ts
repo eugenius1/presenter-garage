@@ -38,6 +38,27 @@ describe("an entry following its song, in words", () => {
     expect(playlistWords("fr").followedShort(FOLLOW)).toMatch(/^«.Majeste.» \(entrée 2\) suit son chant, et est renommée «.Majésté Élan.»$/);
   });
 
+  it("says every entry following one song in a line, by playlist, an entry's name only where it is not the song's", () => {
+    const at = (where: string, place: number, over: Partial<PlaylistChangeView> = {}): PlaylistChangeView => ({ ...FOLLOW, named: undefined, where, place, ...over });
+    const { followedIn } = playlistWords("en");
+    expect(followedIn([])).toEqual([]);
+    expect(followedIn([at("Sunday", 3)])).toEqual(["Updated in playlist “Sunday” (entry 3)."]);
+    // The same name in another Unicode form is the same name.
+    const several = [at("Sunday", 1), at("Evening", 2, { entry: "Opening  song" }), at("Sunday", 5, { entry: "Majeste".normalize("NFD") })];
+    expect(followedIn(several)).toEqual(["Updated in playlists “Sunday” (entries 1 and 5) and “Evening” (entry 2, named “Opening··song”)."]);
+    expect(playlistWords("fr").followedIn(several)[0]).toMatch(
+      /^Mise à jour dans les listes de lecture «.Sunday.» \(entrées 1 et 5\) et «.Evening.» \(entrée 2, nommée «.Opening··song.»\)\.$/
+    );
+    // Those whose own name changes with the song are said apart.
+    expect(followedIn([at("Sunday", 1), at("Sunday", 2, { named: "Majésté Élan" })])).toEqual([
+      "Updated in playlist “Sunday” (entry 1).",
+      "Updated in playlist “Sunday” (entry 2), name included.",
+    ]);
+    // Two playlists of one path, each with an entry at the same place, are two; an entry without a place is said by its name.
+    expect(followedIn([at("Sunday", 1), at("Sunday", 1)])).toEqual(["Updated in playlists “Sunday” (entry 1) and “Sunday” (entry 1)."]);
+    expect(followedIn([at("Sunday", 1, { place: undefined, entry: "" })])).toEqual(["Updated in playlist “Sunday” (entry “(no name)”)."]);
+  });
+
   it("shows the whitespace a rename puts in or takes out, as the rename's own line does", () => {
     // "Move me" renamed "Move  me": a doubled space, which would read as no change unmarked.
     const doubled: PlaylistChangeView = {

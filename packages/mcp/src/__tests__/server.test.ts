@@ -1184,8 +1184,8 @@ describe("editing slide text", () => {
       ]);
       expect(message).toContain("1 either side");
       expect(message).toContain(
-        "Marks: ⏎ between lines; ∅ a blank line or a slide with no text; ⟦n: …⟧ the line change n changes; > a slide holding a change; " +
-          "[-…-] what a change takes out of a line, {+…+} what it puts in."
+        "\nMarks:\n• ⏎ between lines\n• ∅ a blank line or a slide with no text\n• ⟦n: …⟧ the line edited in change n\n• > a slide holding a change\n" +
+          "• [-…-] what a change takes out of a line, {+…+} what it puts in"
       );
       for (const unused of ["· a space", "‖", "⟦n: added⟧", "⟦n: + …⟧", "a slide's heading"]) expect(message).not.toContain(unused);
     });
@@ -1203,7 +1203,7 @@ describe("editing slide text", () => {
       reply = () => ({ action: "decline" });
       const en = await formFor(edits, { lang: "en" });
       const fr = await formFor(edits, { lang: "fr" });
-      expect(fr.message).toMatch(/^Mise à jour de .+ \(dossier de fichiers \.pro\)\n1 modification dans 1 présentation\n\n/);
+      expect(fr.message).toMatch(/^Mise à jour d'un dossier de fichiers \.pro\u202f:\n\/.+\n1 modification dans 1 présentation\n\n/);
       expect((fr.requestedSchema.properties.line1 as { title?: string }).title).toBe("1. Song (diapositive 4, Chorus, zone de texte 4, ligne 1)");
       expect(change(fr.requestedSchema.properties.line1)).toBe("«\u202fAbove\u202f» → «\u202fAbove it\u202f» (Above{+ it+}).");
       expect(Object.keys(fr.requestedSchema.properties)).toEqual(Object.keys(en.requestedSchema.properties));

@@ -192,20 +192,9 @@ export function beforeWriting(
   // The playlist document is one more file, with no edits of its own (`writtenFiles()`): every presentation has some.
   const presentations = files.some((file) => file.edits.length > 0);
   const { closed } = words.beforeWriting({ cloud, database, paths, playlists, presentations });
-  const to = destinations(files, made).map(words.writingTo);
+  const to = destinations(files, made).flatMap(words.writingToLines);
   return { to, cloud: cloud ? words.cloudWarning(presentations, playlists) : "", closed };
 }
-
-/**
- * A confirmation's message: paragraphs with an empty line between them, each
- * of lines, those with nothing to say left out. A client shows the message
- * with its lines as they are, or as one text, so each line reads alone.
- */
-export const paragraphs = (...parts: readonly (readonly (string | false)[])[]): string =>
-  parts
-    .map((lines) => lines.filter(Boolean).join("\n"))
-    .filter(Boolean)
-    .join("\n\n");
 
 /**
  * The language of the person at this computer, for a form whose plan names

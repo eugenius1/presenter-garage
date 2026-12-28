@@ -121,7 +121,7 @@ describe("where the page draws each change", () => {
     expect(where(change)).toBe("its library");
     expect(change.kind === "line" ? undefined : en.describeChange(change)).toEqual({
       summary:
-        "Moved: library “Default” → “Archive”. Nothing inside it changes. " +
+        "Moved: library “Default” → “Archive”. " +
         "The team's rules have an exception naming it in “Default” (“groupes”), which will no longer match it.",
     });
   });
@@ -143,7 +143,7 @@ describe("where the page draws each change", () => {
     // The summary in its line, the whole set behind the "?".
     expect(change.kind === "line" ? undefined : en.describeChange(change)).toEqual({
       summary:
-        "Renamed: “Song” → “zz Song”, in the same library. Nothing inside it changes, not even a name it holds there. " +
+        "Renamed: “Song” → “zz Song”. " +
         "The copy kept is “Song 2” in Default; against it, this one is the same in text, groups and macros (fonts and backgrounds not compared).",
       details: [
         "“Song 2” in Default: kept, not renamed.",
@@ -287,7 +287,7 @@ describe("the confirmation form", () => {
     expect(requestedSchema.properties.line1.description).toBe("“a” → “b”");
     expect(message).not.toMatch(/Under each change/);
     expect(message).toBe(
-      "Updating /w (folder of .pro files)\n1 change in 1 presentation\n\n" +
+      "Updating a folder of .pro files:\n/w\n1 change in 1 presentation\n\n" +
         // One tick box: nothing is said of leaving some out.
         "If one of these is open in ProPresenter, close it first, otherwise its copy may be saved over these changes.\nA backup is made before anything changes."
     );

@@ -6,6 +6,7 @@ import { labelKey, writeCompare, writeDump, writeDuplicates } from "../commands/
 import { isLabel } from "../commands/source";
 import { findRules, loadRules } from "../rules";
 import { isProPresenterWorkspace } from "../session";
+import { paragraphs } from "@presenter-garage/core/lib/paragraphs";
 import { UserError, openRoots } from "../workspace";
 import { defineOperation, OUT, outFolder, readWhole, writing } from "./operation";
 
@@ -23,7 +24,7 @@ import { defineOperation, OUT, outFolder, readWhole, writing } from "./operation
 export async function doubtAbout(root: string): Promise<string> {
   return (await isProPresenterWorkspace(root))
     ? ""
-    : " It does not look like a ProPresenter workspace: it is no ProPresenter 22 workspace and holds no Libraries or Playlists folder.";
+    : "It does not look like a ProPresenter workspace: it is no ProPresenter 22 workspace and holds no Libraries or Playlists folder.";
 }
 
 /** An absolute path given by a model or a person, `file:` URL or not. */
@@ -98,9 +99,12 @@ export const compareWorkspaces = defineOperation({
     }
     // The other workspace is read only once the person has let it be: it is not the one they opened.
     const answer = await ctx.approve({
-      message:
-        `Read ${await ctx.session.label(root)} to compare it with ${await ctx.session.label(opened.root)}? Nothing in either ` +
-        `is changed; the comparison, lyrics included, is written to ${dir}.${await doubtAbout(root)}`,
+      message: paragraphs(
+        ["Read this workspace, to compare it with the one open now?"],
+        [await ctx.session.label(root), await doubtAbout(root)],
+        ["Open now:", await ctx.session.label(opened.root)],
+        ["Nothing in either is changed. The comparison, lyrics included, is written to:", dir]
+      ),
       cannotAsk: "This MCP client cannot ask its user to approve reading another workspace, so nothing was compared.",
       unchanged: "nothing was compared",
     });

@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { LANGUAGES, type Lang } from "@presenter-garage/core/i18n/core";
+import { paragraphs } from "@presenter-garage/core/lib/paragraphs";
 import { MAX_CONTEXT_SLIDES } from "@presenter-garage/core/lib/change-view";
 import {
   FORM_CONTEXT_SLIDES,
@@ -446,10 +447,12 @@ export const planSyncOp = defineOperation({
     await openBackupDir(open.backupDir, [open.root, otherRoot]);
     // The other workspace is read only once the person has let it be, as compare_workspaces asks.
     const answer = await ctx.approve({
-      message:
-        `Read ${await ctx.session.label(otherRoot)} again, to plan the changes your decisions take from it into ` +
-        `${await ctx.session.label(open.root)}? Nothing is written: the plan goes to a review page in ${dir}, ` +
-        `where you tick each change.${await doubtAbout(otherRoot)}`,
+      message: paragraphs(
+        ["Read this workspace again, to plan the changes your decisions take from it?"],
+        [await ctx.session.label(otherRoot), await doubtAbout(otherRoot)],
+        ["They would go into:", await ctx.session.label(open.root)],
+        ["Nothing in either is changed. You tick each change on a review page, made in:", dir]
+      ),
       cannotAsk: "This MCP client cannot ask its user to approve reading another workspace, so nothing was planned.",
       unchanged: "nothing was planned",
     });

@@ -829,9 +829,7 @@ export const en = {
     retiedRestored: "Tied to configured group {will} instead of {was}, as the revision has it.",
     arrangementsKeep: "Every arrangement keeps it where it was.",
     // A presentation renamed.
-    presentationRenamed: "Renamed: {before} → {after}, in the same library.",
-    innerNameKept: "Nothing inside it changes, not even a name it holds there.",
-    nothingInsideChanges: "Nothing inside it changes.",
+    presentationRenamed: "Renamed: {before} → {after}.",
     // A presentation moved into another library.
     // Under the presentation's own name, which says which: never said again here.
     presentationMoved: "Moved: library {before} → {after}.",
@@ -935,6 +933,8 @@ export const en = {
       "Quit ProPresenter first, otherwise it may save a renamed or moved presentation again as a new one, or leave it open where it can't be edited.",
     // What a write goes into, said before it: a ProPresenter 22 workspace by its name, a folder of .pro files by its folder.
     writingTo: "Updating {name} ({kind})",
+    // In a confirmation, over the folder's path on a line of its own.
+    writingToFolder: "Updating a folder of .pro files:",
     cloudWorkspace: "Cloud workspace",
     localWorkspace: "local workspace",
     proFolder: "folder of .pro files",
@@ -960,14 +960,14 @@ export const en = {
       "Under each change are the slides around it as they read now, {n} either side, to read it by.",
     ],
     aroundNone: "Under each change is its slide as it reads now, to read it by.",
-    marks: "Marks: {list}.",
+    marks: "Marks:",
     markLine: "⏎ between lines",
     markBox: "‖ between text boxes",
     markBlank: "∅ a blank line or a slide with no text",
-    markChanged: "⟦n: …⟧ the line change n changes",
-    markAdded: "⟦n: added⟧ where change n adds a line",
-    markHead: "⟦n: …⟧ on a group or macro, the one change n renames, swaps or takes off",
-    markMacroAdded: "⟦n: + …⟧ a macro change n adds",
+    markChanged: "⟦n: …⟧ the line edited in change n",
+    markAdded: "⟦n: added⟧ a line added in change n",
+    markHead: "⟦n: …⟧ on a group or macro, the one renamed, swapped or taken off in change n",
+    markMacroAdded: "⟦n: + …⟧ a macro added in change n",
     markNote: "⟦n: …⟧ after a slide's heading, what change n does to that slide or puts beside it",
     markHolds: "> a slide holding a change",
     markDiff: "[-…-] what a change takes out of a line, {+…+} what it puts in",
@@ -1062,6 +1062,11 @@ export const en = {
     followedNamed: "{entry} now plays {song} instead of {was}, and is renamed {named}",
     // Under a rename or move of a song, before the playlist entries that follow it, which are written with it.
     // On the review page, above the entry as it is and as it would be, side by side: the song's library and name, and the entry's own name where it changes.
+    // Under a rename's or a move's own tick box, which says the song as it was and as it will be: the entries that follow it, by playlist.
+    followedIn: ["Updated in playlist {playlists}.", "Updated in playlists {playlists}."],
+    followedInNamed: ["Updated in playlist {playlists}, name included.", "Updated in playlists {playlists}, names included."],
+    followedAt: ["{where} (entry {places})", "{where} (entries {places})"],
+    followedOwnName: "{place}, named {entry}",
     followedShort: "{entry} follows its song",
     followedShortNamed: "{entry} follows its song, and is renamed {named}",
     followColumns: { library: "Library", name: "Song", entry: "Entry" },

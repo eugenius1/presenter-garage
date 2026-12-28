@@ -62,7 +62,7 @@ describe("the confirmation before a review is written", () => {
   it("names one presentation, and its library", () => {
     const files = [song("Chants", "44", 1, 2)];
     const { closeFirst, backedUp } = createI18n("en").t.change;
-    expect(ask(files)).toBe(`Updating ${root} (folder of .pro files)\n2 of 2 changes in 1 of 1 presentation in Chants: 44\n\n${closeFirst}\n${backedUp}`);
+    expect(ask(files)).toBe(`Updating a folder of .pro files:\n${root}\n2 of 2 changes in 1 of 1 presentation in Chants: 44\n\n${closeFirst}\n${backedUp}`);
   });
 
   it("names two presentations, and the changes left unticked only by count", () => {

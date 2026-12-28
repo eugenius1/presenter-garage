@@ -88,7 +88,7 @@ describe("arranging a song's slides through the MCP server", () => {
     const { planId } = (await call("plan_edits", PLAN)).json();
     const result = (await call("apply_edits", { planId })).json();
     const { message, requestedSchema } = form(asked[0]);
-    expect(message).toMatch(/^Updating .* \(folder of \.pro files\)\n5 changes in 1 presentation\n\n/);
+    expect(message).toMatch(/^Updating a folder of \.pro files:\n.+\n5 changes in 1 presentation\n\n/);
     const said = Object.fromEntries(Object.entries(requestedSchema.properties).map(([k, v]) => [k, [v.title, v.description.split("\n\n")[0]]]));
     expect(said.change1).toEqual([
       "1. Macro Song (slide 8, Bridge)",

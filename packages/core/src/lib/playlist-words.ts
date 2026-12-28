@@ -180,5 +180,32 @@ export function playlistWords(lang: Lang) {
   const followedShort = (view: PlaylistChangeView) =>
     f(view.named === undefined ? p.followedShort : p.followedShortNamed, { entry: entrySaid(view), named: q(visibleWhitespace(view.named ?? "")) });
 
-  return { said, where, refusal, followedShort };
+  /**
+   * The entries following a song renamed or moved, under that change's own
+   * tick box, which says the song as it was and as it will be: each playlist
+   * with its entries' places, and an entry's name only where it is not the
+   * song's old one. Those whose own name changes with it are said apart.
+   */
+  const followedIn = (views: readonly PlaylistChangeView[]): string[] =>
+    [views.filter((v) => v.named === undefined), views.filter((v) => v.named !== undefined)].flatMap((alike, named) => {
+      const playlists: { where: string; views: PlaylistChangeView[] }[] = [];
+      for (const view of alike) {
+        // Two playlists can share a path: a place said already is the other's.
+        const known = playlists.find((p) => p.where === view.where && !p.views.some((v) => v.place === view.place));
+        if (known) known.views.push(view);
+        else playlists.push({ where: view.where, views: [view] });
+      }
+      if (playlists.length === 0) return [];
+      const place = (view: PlaylistChangeView) => {
+        const entry = view.entry ?? "";
+        const name = q(visibleWhitespace(entry) || p.unnamed);
+        if (view.place === undefined) return name;
+        const own = entry.normalize("NFC") !== (view.songWas?.name ?? "").normalize("NFC");
+        return own ? f(p.followedOwnName, { place: String(view.place), entry: name }) : String(view.place);
+      };
+      const each = playlists.map((at) => plural(p.followedAt, at.views.length, { where: q(at.where), places: list(at.views.map(place)) }));
+      return [plural(named ? p.followedInNamed : p.followedIn, each.length, { playlists: list(each) })];
+    });
+
+  return { said, where, refusal, followedShort, followedIn };
 }

@@ -41,8 +41,8 @@ describe("a structural change among the slides, as plain text", () => {
   });
 
   it("explains only the marks used, in the reader's language", () => {
-    expect(marksExplained(wordsFor("en"), new Set<Mark>(["changed"]))).toBe("Marks: ⟦n: …⟧ the line change n changes.");
-    expect(marksExplained(wordsFor("fr"), new Set<Mark>(["changed"]))).toBe("Repères : ⟦n: …⟧ la ligne que change la modification n.");
+    expect(marksExplained(wordsFor("en"), new Set<Mark>(["changed"]))).toBe("Marks:\n• ⟦n: …⟧ the line edited in change n");
+    expect(marksExplained(wordsFor("fr"), new Set<Mark>(["changed"]))).toBe("Repères\u202f:\n• ⟦n: …⟧ la ligne modifiée par la modification n");
     expect(marksExplained(wordsFor("en"), new Set())).toBe("");
   });
 

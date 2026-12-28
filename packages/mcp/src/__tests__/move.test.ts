@@ -158,7 +158,7 @@ describe("moving a presentation through the MCP server", () => {
           {
             n: 1,
             kind: "movePresentation",
-            summary: "Moved: library “Default” → “Archive”. Nothing inside it changes.",
+            summary: "Moved: library “Default” → “Archive”.",
           },
         ],
       },
@@ -173,7 +173,7 @@ describe("moving a presentation through the MCP server", () => {
     const result = (await call("apply_edits", { planId })).json();
 
     const { message, requestedSchema } = form(asked[0]);
-    expect(message).toMatch(/^Updating .* \(folder of \.pro files\)\n1 change in 1 presentation\n\n/);
+    expect(message).toMatch(/^Updating a folder of \.pro files:\n.+\n1 change in 1 presentation\n\n/);
     expect(Object.values(requestedSchema.properties).map((p) => [p.title, p.description.split("\n\n")[0]])).toEqual([
       ["1. Third (its library)", expect.stringMatching(/^Moved: library “Default” → “Archive”\./)],
     ]);
@@ -370,6 +370,7 @@ describe("moving a presentation through the MCP server", () => {
     ]);
     const result = (await call("apply_edits", { planId: planned.planId })).json();
     expect(Object.keys(form(asked[0]).requestedSchema.properties)).toEqual(["change1"]);
+    expect(form(asked[0]).requestedSchema.properties.change1!.description).toBe("Moved: library “Default” → “Archive”.\nUpdated in playlist “Sunday 5 Jan” (entry 1).");
     expect(result.files).toEqual([
       expect.objectContaining({ path: "Libraries/Default/Third.pro", written: true, renamedTo: "Libraries/Archive/Third.pro" }),
       expect.objectContaining({ path: "Playlists/Library", written: true }),
@@ -496,7 +497,7 @@ describe("moving a presentation through the MCP server", () => {
     const out = await call("plan_edits", move("Song", "Archive", "Chants"));
     expect(out.isError, out.text).toBe(false);
     expect(out.json().files[0].changes[0].summary).toBe(
-      "Moved: library “Chants” → “Archive”. Nothing inside it changes. " +
+      "Moved: library “Chants” → “Archive”. " +
         "The team's rules have an exception naming it in “Chants” (“espaces”), which will no longer match it."
     );
 
@@ -544,7 +545,7 @@ describe("a song's library, where folders are named Libraries", () => {
     } else {
       expect(planned.isError, planned.text).toBe(false);
       expect(planned.json().files[0].changes[0].summary).toBe(
-        `Moved: library “${library}” → “Other”. Nothing inside it changes. ` +
+        `Moved: library “${library}” → “Other”. ` +
           `The team's rules have an exception naming it in “${library}” (“espaces”), which will no longer match it.`
       );
     }

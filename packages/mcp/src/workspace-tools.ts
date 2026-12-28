@@ -1,4 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { paragraphs } from "@presenter-garage/core/lib/paragraphs";
 import { UserError, openRoots } from "@presenter-garage/node/workspace";
 import type { WorkspaceSession } from "@presenter-garage/node/session";
 import type { Answer, Approval } from "@presenter-garage/node/operations/catalogue";
@@ -25,9 +26,12 @@ export function switchWorkspace(
     if (current?.root === root) return { answer: "accept", unchanged: true, workspace: await describe() };
 
     const reply = await approve(server, signal, {
-      message:
-        `Open ${await session.label(root)} in place of ${current ? await session.label(current.root) : "no workspace"}? ` +
-        `Presenter Garage would then work in that workspace alone.${await doubtAbout(root)}`,
+      message: paragraphs(
+        ["Open this workspace?"],
+        [await session.label(root), await doubtAbout(root)],
+        current ? ["In place of:", await session.label(current.root)] : ["No workspace is open now."],
+        ["Presenter Garage would then work in the new one alone."]
+      ),
       cannotAsk:
         "This MCP client cannot ask its user to approve opening another workspace, so the workspace was not " +
         `changed${current ? `: it is still ${current.root}` : ""}. Open it in a client that can ask, or as one of this client's folders.`,
