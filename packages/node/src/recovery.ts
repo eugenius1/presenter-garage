@@ -32,7 +32,8 @@ import { backUpReplacements, backupFailed, errorDetail, openBackupDir, replaceBa
  *    took from a page they were shown: never the model's.
  * 4. The writer's own read-back (`replaceBackedUp()`): the playlists byte for
  *    byte, a song put back by `relocateOne()`, made at its old path, read
- *    back, and only then taken from its new one.
+ *    back, and only then taken from its new one. The songs put back are
+ *    written first, and the playlists only once every one of them is.
  *
  * Every check is made again under the playlists' lock and the journal's: the
  * disk must still say what it said when the person was asked, the same
@@ -173,8 +174,16 @@ async function recoverHeld(
     waiting.forEach((file, i) => Object.assign(file, refused[i]));
     return { backupFolder: backedUp.backupFolder, files, closed: false, unwritten };
   }
-  const outcomes = await replaceBackedUp(roots, replacements, backedUp.backups);
-  waiting.forEach((file, i) => Object.assign(file, outcomes[i]));
+  // The songs put back first, and the playlists only once every one is: written beside a song left moved, they would
+  // hold neither what the run read nor what finishing all of it makes, and that song could never be recovered again.
+  const songsWaiting = waiting.length - (waiting.at(-1) === playlistsFile ? 1 : 0);
+  const outcomes = await replaceBackedUp(roots, replacements.slice(0, songsWaiting), backedUp.backups.slice(0, songsWaiting));
+  waiting.slice(0, songsWaiting).forEach((file, i) => Object.assign(file, outcomes[i]));
+  if (songsWaiting < waiting.length) {
+    const notBack = putBack.filter((_, i) => !songFiles[i].written);
+    if (notBack.length > 0) Object.assign(playlistsFile!, { reason: "stale", detail: `${quoted(notBack.map((s) => path.basename(s.to)))} was not put back` });
+    else Object.assign(playlistsFile!, (await replaceBackedUp(roots, replacements.slice(songsWaiting), backedUp.backups.slice(songsWaiting)))[0]);
+  }
   const recovered = files.every((file) => file.written && (!file.reason || file.reason === "notFlushed"));
   if (recovered) await closeJournal(found.file, found.hash, journalsDir, "recovered");
   return { backupFolder: backedUp.backupFolder, files, closed: recovered, unwritten };

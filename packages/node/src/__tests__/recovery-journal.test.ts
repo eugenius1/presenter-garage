@@ -173,6 +173,29 @@ describe("a run stopped between its songs and its playlists", () => {
     expect(await findJournal(journals, root)).toBeUndefined();
   });
 
+  it("leaves the playlists as they are where a song could not be put back, so the run can still be recovered", async () => {
+    const alone = path.join(show, "Libraries", "Default", "Alone.pro");
+    const lonely = path.join(show, "Libraries", "Default", "Lonely.pro");
+    writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Other.pro", recordedAt: show }, { path: "Libraries/Default/Alone.pro", recordedAt: show }] });
+    await stoppedRun();
+    const playlistsBefore = fs.readFileSync(playlistsFile());
+    const found = (await findJournal(journals, root))!;
+    expect(found.state).toMatchObject({ kind: "open", moved: [{ from: song() }, { from: alone }] });
+    // Alone's old name taken as it is put back, after every check: its relocate fails.
+    const link = fsp.link.bind(fsp);
+    vi.spyOn(fsp, "link").mockImplementation(async (from, to) => {
+      if (String(to) === alone) throw Object.assign(new Error("taken"), { code: "EEXIST" });
+      return link(from, to);
+    });
+    const recovered = await applyRecovery([root], found, new Map([[song(), "finish"], [alone, "putBack"]]), backups, journals);
+    vi.restoreAllMocks();
+    expect(recovered.files.find((f) => f.path === lonely)).toMatchObject({ written: false });
+    expect(recovered.files.find((f) => f.path === playlistsFile())).toMatchObject({ written: false, reason: "stale", detail: expect.stringContaining("Lonely.pro") });
+    expect(recovered.closed).toBe(false);
+    expect(fs.readFileSync(playlistsFile())).toEqual(playlistsBefore);
+    expect((await findJournal(journals, root))?.state).toMatchObject({ kind: "open", moved: [{ from: song() }, { from: alone }] });
+  });
+
   it("offers neither once the playlists have changed since, naming the backup", async () => {
     const run = await stoppedRun();
     // ProPresenter saving its playlists again, as it does when it quits.
