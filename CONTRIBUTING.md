@@ -46,13 +46,33 @@ left behind.
 
 The repository's `.mcp.json` gives Claude Code the MCP server as
 `presenter-garage-dev`, run from `packages/mcp/dist/` by a path relative to
-the session's folder, which is where Claude Code starts it. A session
-started in a worktree therefore runs that worktree's build. That is how a
-branch is tried out, or checked in ProPresenter, without adding a server
-for it. Build it first with `npm run mcp:build`: the server starts with the
-session, and a session left without a build has no server. Claude Code
-holds a server from a repository's `.mcp.json` until it is approved, and
-each new worktree asks again. To approve it once for every worktree, put
+the folder Claude Code starts it in. Which folder that is decides whose build
+runs:
+
+- **From a terminal**, it is the session's folder. A session started in a
+  worktree, by `claude` run there or by `claude --worktree`, runs that
+  worktree's build.
+- **In the desktop app**, it is the main checkout, for nearly every session in
+  a worktree too, and the `.mcp.json` read is that checkout's
+  ([where MCP servers start](https://code.claude.com/docs/en/desktop#where-mcp-servers-start-in-a-worktree-session)).
+  Such a session runs the main checkout's build, whatever its own branch
+  holds, and nothing says so.
+
+So try a branch out, or check it in ProPresenter, from a terminal session in
+its worktree. To do it in the app, add a server for that worktree's build,
+from the main checkout, under a name of its own so that it is never taken for
+the other, and start a new session:
+
+```bash
+claude mcp add --scope local pr-build -- node "<worktree>/packages/mcp/dist/presenter-garage-mcp.mjs"
+```
+
+Take it off again with `claude mcp remove --scope local pr-build`. Either way
+build first with `npm run mcp:build`, in the checkout whose build is to run:
+the server starts with the session and keeps the build it started with, and a
+session left without a build has no server. Claude Code holds a server from a
+repository's `.mcp.json` until it is approved, and each new worktree asks
+again. To approve it once for every worktree, put
 `"enabledMcpjsonServers": ["presenter-garage-dev"]` in your own
 `~/.claude/settings.json`. A server you added yourself under the same name
 (`claude mcp add --scope local`) takes its place in that folder, so remove
