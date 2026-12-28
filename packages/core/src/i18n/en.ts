@@ -1048,6 +1048,10 @@ export const en = {
     removed: "{entry} removed",
     movedWithin: "{entry} moved",
     movedTo: "{entry} moved to playlist {to}",
+    // In a playlist too long to be shown whole, where entries around two places can read the same: the exact place.
+    movedWithinAt: "{entry} moved to place {place} of {of}",
+    movedToAt: "{entry} moved to playlist {to}, place {place} of {of}",
+    addedAt: "{entry} (entry {place} of {of})",
     arrangement: "{entry}, arrangement {was} → {becomes}",
     ownArrangement: "the song's own arrangement",
     // The same, where "arrangement" is said before it.
@@ -1060,13 +1064,12 @@ export const en = {
     // An entry following its song to the path a rename or move of the same plan gives it.
     followed: "{entry} now plays {song} instead of {was}",
     followedNamed: "{entry} now plays {song} instead of {was}, and is renamed {named}",
-    // Under a rename or move of a song, before the playlist entries that follow it, which are written with it.
-    // On the review page, above the entry as it is and as it would be, side by side: the song's library and name, and the entry's own name where it changes.
     // Under a rename's or a move's own tick box, which says the song as it was and as it will be: the entries that follow it, by playlist.
     followedIn: ["Updated in playlist {playlists}.", "Updated in playlists {playlists}."],
     followedInNamed: ["Updated in playlist {playlists}, name included.", "Updated in playlists {playlists}, names included."],
     followedAt: ["{where} (entry {places})", "{where} (entries {places})"],
     followedOwnName: "{place}, named {entry}",
+    // On the review page, above the entry as it is and as it would be, side by side: the song's library and name, and the entry's own name where it changes.
     followedShort: "{entry} follows its song",
     followedShortNamed: "{entry} follows its song, and is renamed {named}",
     followColumns: { library: "Library", name: "Song", entry: "Entry" },
@@ -1079,7 +1082,7 @@ export const en = {
     noted: "{entry} ({note})",
     placedNote: "entry {place}",
     missing: "missing",
-    leftOut: "…",
+    leftOut: ["… ({n} more)", "… ({n} more)"],
     unnamed: "(no name)",
     // Where a change is, for its tick box's title.
     at: "Playlist {where}",
@@ -1087,6 +1090,9 @@ export const en = {
     atTop: "Playlists",
     quitFirst:
       "Quit ProPresenter first, otherwise nothing will be updated. Keep it closed until this is done: it saves its own playlists over these changes when it quits.",
+    // Where a song is renamed or moved with the entries that follow it: neither is written without the other.
+    quitFirstFollowed:
+      "Quit ProPresenter first, otherwise the playlists won't be updated, and the presentations they play won't be renamed or moved. Keep it closed until this is done: it saves its own playlists over these changes when it quits.",
     // Where presentations change too: they are written though ProPresenter runs, and only the playlists refused.
     quitFirstBoth:
       "Quit ProPresenter first, otherwise the playlists won't be updated. Keep it closed until this is done: it saves its own playlists over these changes when it quits.",

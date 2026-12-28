@@ -1039,6 +1039,9 @@ export const fr: Dictionary = {
     removed: "retrait de {entry}",
     movedWithin: "déplacement de {entry}",
     movedTo: "déplacement de {entry} vers la liste de lecture {to}",
+    movedWithinAt: "déplacement de {entry} à la place {place} sur {of}",
+    movedToAt: "déplacement de {entry} vers la liste de lecture {to}, à la place {place} sur {of}",
+    addedAt: "{entry} (entrée {place} sur {of})",
     arrangement: "{entry}, arrangement {was} → {becomes}",
     ownArrangement: "l'arrangement du chant lui-même",
     own: "celui du chant",
@@ -1064,13 +1067,15 @@ export const fr: Dictionary = {
     noted: "{entry} ({note})",
     placedNote: "entrée {place}",
     missing: "manquante",
-    leftOut: "…",
+    leftOut: ["… ({n} autre)", "… ({n} autres)"],
     unnamed: "(sans nom)",
     at: "Liste de lecture {where}",
     atFolder: "Dossier {where}",
     atTop: "Listes de lecture",
     quitFirst:
       "Quittez d'abord ProPresenter, sinon rien ne sera mis à jour. Gardez-le fermé jusqu'à la fin : en quittant, il enregistre ses propres listes de lecture par-dessus ces modifications.",
+    quitFirstFollowed:
+      "Quittez d'abord ProPresenter, sinon les listes de lecture ne seront pas mises à jour, et les présentations qu'elles contiennent ne seront ni renommées ni déplacées. Gardez-le fermé jusqu'à la fin : en quittant, il enregistre ses propres listes de lecture par-dessus ces modifications.",
     quitFirstBoth:
       "Quittez d'abord ProPresenter, sinon les listes de lecture ne seront pas mises à jour. Gardez-le fermé jusqu'à la fin : en quittant, il enregistre ses propres listes de lecture par-dessus ces modifications.",
     cloudWrite:

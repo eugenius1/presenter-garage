@@ -354,7 +354,18 @@ export function changeWords(i18n: I18n) {
   }) => ({
     cloud: cloud ? `${t.tools.presentations.cloudIntro} ${cloudWarning(presentations, playlists)}` : "",
     // ProPresenter's playlists, in a folder of `.pro` files, are refused if it runs as the run starts, and it must stay closed until the run ends: it saves them over the change when it quits.
-    closed: database ? c.quitFirst : playlists ? (presentations ? t.playlistChange.quitFirstBoth : t.playlistChange.quitFirst) : paths ? c.quitBeforePathChange : c.closeFirst,
+    // A song renamed or moved with the entries that follow it is then left as it is with them; a presentation only edited is still written.
+    closed: database
+      ? c.quitFirst
+      : playlists
+        ? paths
+          ? t.playlistChange.quitFirstFollowed
+          : presentations
+            ? t.playlistChange.quitFirstBoth
+            : t.playlistChange.quitFirst
+        : paths
+          ? c.quitBeforePathChange
+          : c.closeFirst,
   });
 
   return {

@@ -100,13 +100,15 @@ export function playlistWords(lang: Lang) {
     const said = sides.map((items, side) => {
       if (items.length === 0) return p.empty;
       const kept = placesSaid(items, sides[1 - side]);
-      return items.flatMap((item, i) => (kept[i] ? [item] : i === 0 || kept[i - 1] ? [p.leftOut] : [])).join(", ");
+      // How many are left out, so that two places whose neighbours have the same names still read apart.
+      const leftOut = (from: number) => {
+        const next = kept.indexOf(true, from);
+        return plural(p.leftOut, (next < 0 ? items.length : next) - from);
+      };
+      return items.flatMap((item, i) => (kept[i] ? [item] : i === 0 || kept[i - 1] ? [leftOut(i)] : [])).join(", ");
     });
     return { before: said[0], after: said[1], alike: sides[0].join("\n") === sides[1].join("\n") };
   }
-
-  /** A list ending in "…" ends its sentence too. */
-  const sentence = (text: string) => text.replace(/…\.$/, "…");
 
   function details(view: PlaylistChangeView): string[] | undefined {
     // A playlist renamed holds what it held, and an entry following its song is said whole in its line.
@@ -116,19 +118,31 @@ export function playlistWords(lang: Lang) {
       const from = listsSaid(view.before, view.after, { before: view.at?.before }, { before: note.before });
       const to = listsSaid(view.toBefore, view.toAfter, { after: view.at?.after }, { after: note.after });
       return [
-        sentence(f(p.asIs, { list: from.before })),
-        sentence(f(p.wouldBe, { list: from.after })),
-        sentence(f(p.otherAsIs, { where: q(view.to), list: to.before })),
-        sentence(f(p.otherWouldBe, { where: q(view.to), list: to.after })),
+        f(p.asIs, { list: from.before }),
+        f(p.wouldBe, { list: from.after }),
+        f(p.otherAsIs, { where: q(view.to), list: to.before }),
+        f(p.otherWouldBe, { where: q(view.to), list: to.after }),
       ];
     }
     const said = listsSaid(view.before, view.after, view.at, note);
     // Two lists that read the same would say that nothing changes: the line above says what does.
-    return said.alike ? undefined : [sentence(f(p.asIs, { list: said.before })), sentence(f(p.wouldBe, { list: said.after }))];
+    return said.alike ? undefined : [f(p.asIs, { list: said.before }), f(p.wouldBe, { list: said.after })];
   }
 
+  /**
+   * Where an entry added or moved would be, from 1, in a playlist too long to
+   * be shown whole: the entries said around two places of it can have the
+   * same names, and the person chooses one place, not either.
+   */
+  const placeAfter = (view: PlaylistChangeView) => {
+    const [before, after] = view.to ? [view.toBefore ?? [], view.toAfter ?? []] : [view.before, view.after];
+    const at = view.at?.after;
+    return at === undefined || Math.max(before.length, after.length) <= WHOLE ? undefined : { place: String(at + 1), of: String(after.length) };
+  };
+
   function summary(view: PlaylistChangeView): string {
-    const entry = entrySaid(view);
+    const place = placeAfter(view);
+    const entry = view.kind === "addEntry" && place ? f(p.addedAt, { entry: entrySaid(view), ...place }) : entrySaid(view);
     // What a header copies or is made with: its colour, then its actions by kind.
     const look = (h: NonNullable<PlaylistChangeView["header"]>) => {
       const colour = h.opacity === undefined ? f(p.colour, { colour: h.colour }) : f(p.colourOpacity, { colour: h.colour, opacity: String(h.opacity) });
@@ -147,7 +161,8 @@ export function playlistWords(lang: Lang) {
       case "removeEntry":
         return f(p.removed, { entry });
       case "moveEntry":
-        return view.to ? f(p.movedTo, { entry, to: q(view.to) }) : f(p.movedWithin, { entry });
+        if (view.to) return place ? f(p.movedToAt, { entry, to: q(view.to), ...place }) : f(p.movedTo, { entry, to: q(view.to) });
+        return place ? f(p.movedWithinAt, { entry, ...place }) : f(p.movedWithin, { entry });
       case "setArrangement": {
         // Each name's whitespace made visible, so two that differ in it alone never read the same.
         const short = (name?: string) => (name === undefined ? p.own : q(visibleWhitespace(name) || p.unnamed));

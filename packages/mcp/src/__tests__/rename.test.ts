@@ -306,6 +306,8 @@ describe("a renamed song's playlist entries", () => {
     ]);
     const result = (await call("apply_edits", { planId: planned.planId })).json();
 
+    // Left as it is too if ProPresenter runs: the rename is never written without the entries that follow it.
+    expect(form(asked[0]).message).toContain("otherwise the playlists won't be updated, and the presentations they play won't be renamed or moved.");
     // One tick box, the rename's: an entry never follows apart from its song.
     const { properties } = form(asked[0]).requestedSchema;
     expect(Object.keys(properties)).toEqual(["change1"]);

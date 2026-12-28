@@ -463,6 +463,8 @@ describe("an entry said by its place", () => {
     const song = { ...AMAZING, arrangements: [...AMAZING.arrangements, { uuid: "EEEEEEEE-0000-4000-8000-000000000009", name: "" }] };
     const arranged = planPlaylistChanges(doc, [{ kind: "addEntry", playlist: "Later", source: { song, arrangement: "" } }], input());
     const [added] = viewPlaylistChanges(playlistModel(doc), arranged, 1);
+    // Where it would be, which a long playlist's lists of names alone may not tell.
+    expect(added.at?.after).toBe(added.after.indexOf(added.entry!));
     expect(playlistWords("en").said(added).summary).toBe("“Amazing Grace” added: the song “Amazing Grace” from library “Songs”, playing “(no name)”");
     const unnamed = { ...removal, kind: "setArrangement" as const, was: "", becomes: undefined };
     expect(playlistWords("en").said(unnamed).summary).toBe("“Welcome” (entry 3), arrangement “(no name)” → the song's own");

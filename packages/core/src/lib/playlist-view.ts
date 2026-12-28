@@ -153,8 +153,8 @@ export function viewPlaylistChanges(read: PlaylistModel, changes: readonly Playl
         break;
     }
     const placeIn = (playlist: string): number | undefined => {
-      if (!("entry" in change) || typeof change.entry !== "string") return undefined;
-      const uuid = change.entry.toUpperCase();
+      if (!("entry" in change)) return undefined;
+      const uuid = (change.kind === "addEntry" ? change.uuid : change.entry).toUpperCase();
       const i = (at(model, playlist)?.items ?? []).findIndex((item) => item.uuid === uuid);
       return i < 0 ? undefined : i;
     };
