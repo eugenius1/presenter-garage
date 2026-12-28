@@ -232,7 +232,8 @@ function touching(root: string, read: { path: string; decoded: RawDoc; playlists
  * change's number, and it has no tick box (docs/adr/0006-playlist-edits.md).
  */
 export async function planPlaylists(roots: readonly string[], root: string, asks: PlaylistAsks, first: number, follows: readonly FollowAsk[] = []): Promise<PlannedPlaylists> {
-  const read = await readPresentationPlaylists(root);
+  // No change is planned from an arrangement's name as read: the songs a change plays are read on their own (`songAt()`).
+  const read = await readPresentationPlaylists(root, undefined, { names: false });
   if (!read) throw new UserError("No presentation playlists found in this workspace, so none can be changed. Nothing was planned.");
   const stored = await documentAt(read.path);
   // ProPresenter's own folder: where `Playlists/Library` is, in a ProPresenter 22 workspace the workspace's own.
@@ -278,6 +279,10 @@ export async function planPlaylists(roots: readonly string[], root: string, asks
       throw e;
     }
     if (!file) throw new UserError(`${said(request)}: ${words.refusal("notASong")}. Nothing was planned.`);
+    // Relative to a folder of the computer that recorded it, as `read_playlists` leaves it: the same path here may be another song.
+    if (!path.isAbsolute(file)) {
+      throw new UserError(`${said(request)}: the entry names its song by a path relative to a folder of another computer (${file}), so which song it plays here cannot be told. Point it at the song first. Nothing was planned.`);
+    }
     requests.push({ kind: "setArrangement", ...r, song: await songAt(roots, root, show, file) });
   }
   for (const r of asks.point ?? []) {
@@ -313,7 +318,7 @@ export async function planPlaylists(roots: readonly string[], root: string, asks
 
   let changes;
   try {
-    changes = planPlaylistChanges(doc, requests, { location, missing: missingIn(doc, read.playlists) });
+    changes = planPlaylistChanges(doc, requests, { location, missing: missingIn(doc, read.playlists), ...(stored && { workspace: true as const }) });
   } catch (e) {
     if (e instanceof PlaylistError) throw new UserError(`${said(e.request)}: ${words.refusal(e.reason)}. Nothing was planned.`);
     throw e;

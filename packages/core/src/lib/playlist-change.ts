@@ -29,6 +29,8 @@ export interface PlannedEntry {
   songUuid?: string;
   /** The arrangement a song's entry plays, where it names one. */
   arrangement?: string;
+  /** `arrangement` is the uuid the entry holds, which names none of its song's arrangements (`arrangementUnknown()`). */
+  arrangementUnknown?: true;
   /** The `rv.data.PlaylistItem`, encoded, in base64. */
   bytes: string;
 }

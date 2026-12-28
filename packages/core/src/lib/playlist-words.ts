@@ -57,7 +57,7 @@ export function playlistWords(lang: Lang) {
         case "moveEntry":
           return view.to ? f(p.movedTo, { entry, where: w, to: q(view.to) }) : f(p.movedWithin, { entry, where: w });
         case "setArrangement":
-          return f(p.arrangement, { entry, where: w, was: arrangement(view.was), becomes: arrangement(view.becomes) });
+          return f(p.arrangement, { entry, where: w, was: view.wasUnknown ? f(p.unknownArrangement, { uuid: view.was ?? "" }) : arrangement(view.was), becomes: arrangement(view.becomes) });
         case "pointEntry":
           return f(p.pointed, { entry, where: w, song: song(view.song ?? { name: "" }), arrangement: arrangement(view.song?.arrangement) });
         case "followSong":

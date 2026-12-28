@@ -393,7 +393,12 @@ export function checkValues(doc: LoroDoc, values: readonly ValueEdit[], before?:
   for (const [i, { path, key, value, clears, doubles }] of values.entries()) {
     const map = containerAt(doc, path);
     if (map instanceof LoroMap && isContainer(track(map.get(key)))) throw new FixError("verifyFailed");
-    if ((clears && value === null) || !(map instanceof LoroMap)) continue;
+    if (!(map instanceof LoroMap)) continue;
+    // A field cleared holds null, its key kept, as ProPresenter keeps a field that holds nothing: never taken out of its map.
+    if (clears && value === null) {
+      if (map.get(key) !== null) throw new FixError("verifyFailed");
+      continue;
+    }
     const prior = was && containerAt(was, before?.[i] ?? path);
     const held = prior instanceof LoroMap ? track(prior.get(key)) : undefined;
     if (isContainer(held)) throw new FixError("verifyFailed");
