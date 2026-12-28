@@ -161,6 +161,24 @@ describe("a run stopped half done, at the next apply_edits", () => {
     expect(of("Song")).not.toContain("Grace");
   });
 
+  it("says a run recovered once every file is written, though its journal waits for the next look to close", async () => {
+    const call = await server();
+    await stop(call);
+    const { planId } = (await call("plan_edits", lineEdit)).json();
+    reply = (request) => ({ action: "accept", content: Object.fromEntries(Object.keys(form(request).requestedSchema.properties).map((k) => [k, "finish"])) });
+    // The playlists' folder that cannot be flushed: written, but not surely on the disk, so the journal is not closed yet.
+    const open = fsp.open.bind(fsp);
+    vi.spyOn(fsp, "open").mockImplementation(async (file, ...rest) => {
+      if (String(file) === path.dirname(playlistsFile()) && rest[0] === "r") throw Object.assign(new Error("cannot flush"), { code: "EIO" });
+      return open(file, ...(rest as [never]));
+    });
+    const result = (await call("apply_edits", { planId })).json();
+    vi.restoreAllMocks();
+    expect(result.recovered.closed).toBeUndefined();
+    expect(result.next).toMatch(/recovered as the person chose/);
+    expect(entries()).toEqual({ old: false, renamed: true });
+  });
+
   it("puts the song back where the person chooses, the playlists left as they are", async () => {
     const call = await server();
     await stop(call);
