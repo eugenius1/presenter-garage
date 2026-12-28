@@ -16,7 +16,7 @@ import { pathAfter } from "./path-change";
 import { keptStill, playedNow, playlistLibraries, quoted, samePath } from "./renames";
 import { astrayAfter } from "./entry-rule";
 import { brokenEntries, followedBy, journalFor, notFollowed, playlistsAfter, withoutFollowed, type Followed, type PlaylistWrite } from "./playlist-follow";
-import { defaultJournalsDir, startJournal, type ClosedAs, type FoundJournal, type OpenJournal } from "./journal";
+import { defaultJournalsDir, startJournal, surelyWritten, type ClosedAs, type FoundJournal, type OpenJournal } from "./journal";
 import { recoverNow, type Recovered, type RecoveryChoice } from "./recovery";
 import { droppedDetail, playlistOutcome, playlistReplacement, songDocuments, tickedPlaylistChanges } from "./playlist-write";
 
@@ -509,7 +509,7 @@ async function applyPlanNow(
         if (astray.length > 0) Object.assign(playlistFile!, { reason: "followsAstray", detail: quoted(astray) });
         const written = astray.length > 0 ? undefined : playlistsAfter(playlistWrite, outcomes, pathChangeOf, playlists!, playlistFile!);
         if (written) record(onDiskWaiting, await replaceBackedUp(roots, [written], [backedUp.backups[last]]));
-        if (playlistFile!.written && (!playlistFile!.reason || playlistFile!.reason === "notFlushed")) closeAs = "written";
+        if (surelyWritten(playlistFile!)) closeAs = "written";
         brokenEntries(playlistWrite, outcomes, pathChangeOf, playlistFile!, onDiskFiles);
       }
     }

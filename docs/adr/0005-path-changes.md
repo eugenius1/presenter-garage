@@ -262,8 +262,10 @@ follow keeps a journal of it (`packages/node/src/journal.ts`):
   nothing is written. The run holds the journal's lock until it closes it;
   a journal whose lock is held is a run still under way, and left alone.
 - **Closed** (`journal.done.json` beside it, the record removed) once the
-  playlists are written, or once the run ends with no journalled song
-  moved.
+  playlists are written and flushed, or once the run ends with no
+  journalled song moved. Where they cannot be said flushed (`notFlushed`,
+  or on Windows), it is left for the next lookup, which closes it once it
+  finds them finished.
 - **Found at the next apply.** `apply_edits` on that workspace, before it
   takes its own plan, and the review page and `read_review`, find an open
   journal and check the disk against it (`journalState()`): each song at
@@ -321,13 +323,14 @@ Node cannot cheaply tell one from NTFS, so there that risk goes unreported.
 Nor are the playlists flushed on Windows once their entries follow a song
 renamed or moved: a power cut soon after can keep the song at its new path
 and lose the playlists replaced after it, their entries back on its old
-path, the run already reported as written. Where the backup folder is on
-the workspace's own volume, NTFS logs the playlists' rename before the run
-journal's done file is made (below), so a power cut that loses one loses
-the other, and the journal, still open, offers the recovery at the next
-apply. Where it is on another volume (`--backup-dir`), nothing orders the
-two: the done file can outlive the playlists' rename, the journal then
-reads as closed, and that loss goes unreported, the backup its recovery.
+path, the run already reported as written. So the run journal (below) is
+not closed there, nor anywhere the playlists come back `notFlushed`: a done
+file could outlive the playlists it vouches for, on any volume. It is left
+open, and the next lookup closes it once the playlists read as finished,
+or offers the recovery if they were lost. What remains on Windows is a
+power cut that loses the journal's own record or the backup folder, whose
+names are not flushed there either: then no recovery is offered, and the
+entries stay on the old path until put right by hand.
 On a disk with no hard links the new file is written in place, so a crash
 while it is written can leave an incomplete file under the new name beside
 the old one, which is untouched and is the copy to keep: anyone recovering

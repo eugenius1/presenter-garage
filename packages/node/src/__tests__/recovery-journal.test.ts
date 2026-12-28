@@ -106,6 +106,23 @@ describe("the journal of a rename whose entries follow it", () => {
     expect(await findJournal(journals, root)).toBeUndefined();
   });
 
+  it("is left open where the playlists could not be said flushed, and closed by the next look once they read as finished", async () => {
+    const { plan, ticked } = await renamePlan();
+    // The playlists' folder that cannot be flushed: the playlists come back written, but notFlushed.
+    const open = fsp.open.bind(fsp);
+    vi.spyOn(fsp, "open").mockImplementation(async (file, ...rest) => {
+      if (String(file) === path.dirname(playlistsFile()) && rest[0] === "r") throw Object.assign(new Error("cannot flush"), { code: "EIO" });
+      return open(file, ...(rest as [never]));
+    });
+    const run = await applyPlan([root], plan, ticked, backups, undefined, journals);
+    vi.restoreAllMocks();
+    expect(run.files.find((f) => f.path === playlistsFile())).toMatchObject({ written: true, reason: "notFlushed" });
+    expect(entryPath()).toEqual({ old: false, renamed: true });
+    expect(fs.existsSync(path.join(run.backupFolder!, JOURNAL_DONE))).toBe(false);
+    expect(await findJournal(journals, root)).toBeUndefined();
+    expect(fs.existsSync(path.join(run.backupFolder!, JOURNAL_DONE))).toBe(true);
+  });
+
   it("refuses the whole run, writing nothing, when the journal cannot be written", async () => {
     const { plan, ticked } = await renamePlan();
     fs.writeFileSync(journals, "not a folder");
@@ -229,6 +246,20 @@ describe("a run stopped between its songs and its playlists", () => {
     await expect(applyRecovery([root], found, new Map([[song(), "finish"]]), backups, journals, controller.signal)).rejects.toThrow(/cancelled/);
     expect(fs.readFileSync(playlistsFile())).toEqual(playlistsBefore);
     expect((await findJournal(journals, root))?.state.kind).toBe("open");
+  });
+
+  it("writes nothing for a call cancelled while it waited in the queue behind another", async () => {
+    await stoppedRun();
+    const found = (await findJournal(journals, root))!;
+    const controller = new AbortController();
+    const first = applyRecovery([root], found, new Map([[song(), "putBack"]]), backups, journals);
+    const second = applyRecovery([root], found, new Map([[song(), "finish"]]), backups, journals, controller.signal);
+    // Cancelled while the first still runs: the second never reaches the disk.
+    controller.abort();
+    expect(await first).toMatchObject({ closed: true });
+    await expect(second).rejects.toThrow(/cancelled/);
+    expect(fs.existsSync(song())).toBe(true);
+    expect(entryPath()).toEqual({ old: true, renamed: false });
   });
 
   it("offers neither once the playlists have changed since, naming the backup", async () => {

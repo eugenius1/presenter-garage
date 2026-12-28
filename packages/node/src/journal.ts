@@ -89,6 +89,16 @@ export interface FoundJournal {
   state: JournalState;
 }
 
+/**
+ * Whether a file written is surely on the disk before the journal's done
+ * file: written with nothing said against it, and its folder flushed, which
+ * `syncDir()` cannot do on Windows. Otherwise the journal is left open, and
+ * the next `findJournal()` closes it once the disk shows the run finished,
+ * at no cost: a done file outliving what it vouches for would hide a run
+ * half done.
+ */
+export const surelyWritten = (file: { written: boolean; reason?: string }) => file.written && !file.reason && process.platform !== "win32";
+
 /** How a journal was closed. */
 export type ClosedAs = "written" | "nothingHalfDone" | "recovered" | "mismatched";
 

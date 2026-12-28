@@ -6,7 +6,7 @@ import type { AppliedFile } from "./apply";
 import { astrayAfter } from "./entry-rule";
 import { lockFile } from "./file-lock";
 import { sha256 } from "./hash";
-import { closeJournal, followsOf, journalState, type FoundJournal, type JournalSong } from "./journal";
+import { closeJournal, followsOf, journalState, surelyWritten, type FoundJournal, type JournalSong } from "./journal";
 import { hashed } from "./playlist-write";
 import { propresenterRunning } from "./propresenter-running";
 import { quoted } from "./renames";
@@ -194,7 +194,7 @@ async function recoverHeld(
     if (notBack.length > 0) Object.assign(playlistsFile!, { reason: "stale", detail: `${quoted(notBack.map((s) => path.basename(s.to)))} was not put back` });
     else Object.assign(playlistsFile!, (await replaceBackedUp(roots, replacements.slice(songsWaiting), backedUp.backups.slice(songsWaiting)))[0]);
   }
-  const recovered = files.every((file) => file.written && (!file.reason || file.reason === "notFlushed"));
+  const recovered = files.every(surelyWritten);
   if (recovered) await closeJournal(found.file, found.hash, journalsDir, "recovered");
   return { backupFolder: backedUp.backupFolder, files, closed: recovered, unwritten };
 }

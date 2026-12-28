@@ -131,6 +131,36 @@ describe("a run stopped half done, at the next apply_edits", () => {
     expect(applied).toMatchObject({ answer: "accept", files: [{ path: "Libraries/Default/Song.pro", written: true }] });
   });
 
+  it("says each song's entries alone, never its playlist as the whole run leaves it, which a mixed choice would not", async () => {
+    writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Other.pro", recordedAt: show }, { path: "Libraries/Default/Song.pro", recordedAt: show }] });
+    const call = await server();
+    const { planId } = (
+      await call("plan_edits", {
+        files: [
+          { path: "Libraries/Default/Other.pro", renamePresentations: [{ name: "Grace" }] },
+          { path: "Libraries/Default/Song.pro", renamePresentations: [{ name: "Tune" }] },
+        ],
+      })
+    ).json();
+    const rename = fsp.rename.bind(fsp);
+    vi.spyOn(fsp, "rename").mockImplementation(async (from, to) => {
+      if (String(to) === playlistsFile()) throw Object.assign(new Error("killed"), { code: "EIO" });
+      return rename(from, to);
+    });
+    await call("apply_edits", { planId });
+    vi.restoreAllMocks();
+    asked = [];
+    reply = () => ({ action: "decline" });
+    const next = (await call("plan_edits", { files: [{ path: "Libraries/Default/Tune.pro", edits: [{ boxIndex: 0, lineIndex: 0, text: "A tidier line" }] }] })).json();
+    await call("apply_edits", { planId: next.planId });
+    const songs = Object.values(form(asked[0]).requestedSchema.properties);
+    const of = (name: string) => songs.find((p) => p.title.includes(`/${name}.pro →`))!.description;
+    expect(of("Other")).toContain("Grace");
+    expect(of("Other")).not.toContain("Tune");
+    expect(of("Song")).toContain("Tune");
+    expect(of("Song")).not.toContain("Grace");
+  });
+
   it("puts the song back where the person chooses, the playlists left as they are", async () => {
     const call = await server();
     await stop(call);
