@@ -209,13 +209,21 @@ launch. So a rename or move made from outside must change the row, the
 library item and every playlist entry together, and can leave the
 document, `imprint.cloud` and the search index to ProPresenter.
 
-Not yet seen: how another computer of a Cloud workspace learns of a rename,
-since `core_path` is a column and not part of any synced document, and a
-local (not Cloud) workspace's rename, which was not tried. Presenter Garage
-renames a presentation of a local workspace in these three places, and
-refuses a Cloud workspace's rename and any move
-([propresenter-22-writing.md](propresenter-22-writing.md), *A presentation
-renamed*).
+A local (not Cloud) workspace's move, seen on 22 December 2026 in 22.0.1 on
+a Mac ([#186](https://github.com/eugenius1/presenter-garage/issues/186)),
+is the same: the row's two path columns and `updated_at_ms`; in
+`LibraryData`, the item deleted at its place in the old library's `items`
+and a new map holding only `url`, its `local.path` the new one, inserted at
+the end of the other library's; one `document_path` set per playlist entry;
+and the two `patch` receipts. A library names itself in the list by its own
+`url`, `Libraries/<library>`, with no extension.
+
+Not yet seen: how another computer of a Cloud workspace learns of a rename
+or a move, since `core_path` is a column and not part of any synced
+document. Presenter Garage renames a presentation of a local workspace, or
+moves it to another library, in these three places, and refuses either in
+a Cloud workspace ([propresenter-22-writing.md](propresenter-22-writing.md),
+*A presentation renamed or moved*).
 
 ### The helpers
 

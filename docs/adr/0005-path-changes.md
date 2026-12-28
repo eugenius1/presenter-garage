@@ -123,9 +123,10 @@ is there, a song saved under it meanwhile included.
   name, checked when planned and again by the writer (`nameTakenBy()`); never
   a song a playlist plays whose entry cannot follow it, nor one whose
   playlists cannot be read, as for a rename, since a playlist finds it by
-  its path, the library included; and
-  never in a ProPresenter 22 workspace (`moveInDatabase`), whose library is a
-  column of its own that nothing writes yet. The team's rules' exceptions name
+  its path, the library included; and never in a ProPresenter 22 Cloud
+  workspace (`moveInCloud`). In a ProPresenter 22 workspace, whose libraries
+  are no folders, the libraries beside its own are those its library list
+  holds (`librariesForPlanning()`), one with nothing in it included. The team's rules' exceptions name
   a song by its name and, maybe, its library, so beside each move the person
   is told of those naming it in the library it leaves, which stop matching,
   and in the one it goes to, which start; one naming no library follows it.
@@ -181,25 +182,34 @@ is there, a song saved under it meanwhile included.
   and one whose path changed before the playlists then failed is said to
   leave its entries on the old path, with the playlists' backup
   (`brokenEntries()`).
-- **In a ProPresenter 22 workspace a rename is three writes in one
-  transaction**, the ones ProPresenter makes
+- **In a ProPresenter 22 workspace a rename or a move is three writes in
+  one transaction**, the ones ProPresenter makes
   ([propresenter-22-workspaces.md](../propresenter-22-workspaces.md), *A
   presentation's path*): the row's `core_path`, `core_path_key` (the path
   composed and in lower case, as every row of a real store holds it) and
   `updated_at_ms`, its snapshot untouched (`writePath()` in
-  `packages/node/src/database-path.ts`); the library list's item for it, its
-  `url` set whole with only its path changed (`libraryValues()`); and every
-  playlist entry following it. All three are `bound`: inside the store's
+  `packages/node/src/database-path.ts`); the library list's item for it
+  (`libraryEdit()`), for a rename its `url` set whole with only its path
+  changed, and for a move ([#186](https://github.com/eugenius1/presenter-garage/issues/186))
+  taken out of its library's `items` (`deleteHolding`, found by its path,
+  since an item has no uuid) and a new map holding only that `url` put at
+  the end of the other library's (`put`), as ProPresenter 22.0.1 moves one;
+  and every playlist entry following it. All three are `bound`: inside the store's
   exclusive lock each is checked as the store holds it (the row still at its
   old path, no other row holding the new one however cased or composed, no
   playlist entry but those following it playing it, `checkPathChange()`),
   backed up, and written, or none is. The document's own name is left as it
   is, as ProPresenter leaves it, though its editor's title and name tokens
   then keep the old name: decided, not a gap (2026-12-22). The new name keeps the Unicode form the
-  old one shows (`databaseName()`). A move (`moveInDatabase`) and a Cloud
-  workspace's rename stay refused until ProPresenter has been seen doing
-  them, and nothing writes the `workspace_operation_receipts` ProPresenter
-  adds, which no read of the store has been seen to need.
+  old one shows (`databaseName()`). The map a move puts in is the first
+  container a write makes in the library list: it goes through Loro's JSON
+  form, as a copy does, every number of the kind the old item held, and is
+  read back so (`checkLibrary()`, `checkCopies()`). A Cloud workspace's
+  rename or move stays refused until its other computers have been seen
+  learning of one (`renameInCloud`, `moveInCloud`), and nothing writes the
+  `workspace_operation_receipts` ProPresenter adds, which a local
+  workspace's ProPresenter was seen not to need after a rename (#184's
+  check D2; a move's is still to be seen).
 - **Duplicates are marked, not chosen.** `markDuplicates` takes the copy the
   person keeps of each song; the server finds the sets again as
   `find_duplicates` does and plans a rename, with the prefix or suffix

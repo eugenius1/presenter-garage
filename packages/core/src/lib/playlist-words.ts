@@ -2,6 +2,7 @@ import { createI18n, type Lang } from "../i18n/core";
 import type { ChangeSaid } from "./change-words";
 import type { PlaylistRefusal } from "./playlist-change";
 import type { PlaylistChangeView } from "./playlist-view";
+import { visibleWhitespace } from "./whitespace";
 
 /**
  * A playlist change in a person's language, from the facts its view holds:
@@ -12,18 +13,29 @@ export function playlistWords(lang: Lang) {
   const { t, f, list, plural } = createI18n(lang);
   const p = t.playlistChange;
   const q = (text: string) => `${t.change.quoteOpen}${text}${t.change.quoteClose}`;
-  const names = (items: readonly string[]) => (items.length === 0 ? p.empty : list(items.map((name) => q(name || p.unnamed))));
+  const same = (text: string) => text;
+  /**
+   * The names an entry following a renamed song is said with: their whitespace made visible, as the rename's own
+   * names are (`describeChange()`), so the entry's line shows the doubled space the rename puts in or takes out.
+   */
+  const shownFor = (view: PlaylistChangeView) => (view.kind === "followSong" ? visibleWhitespace : same);
+  const names = (items: readonly string[], shown = same) => (items.length === 0 ? p.empty : list(items.map((name) => q(shown(name) || p.unnamed))));
 
   /** Where a change is, for its tick box's title. */
   const where = (view: PlaylistChangeView) => (view.where === "" ? p.atTop : f(p.at, { where: q(view.where) }));
 
   function said(view: PlaylistChangeView): ChangeSaid {
     const w = q(view.where);
-    const entry = view.place === undefined ? q(view.entry || p.unnamed) : f(p.placed, { entry: q(view.entry || p.unnamed), place: String(view.place) });
+    const shown = shownFor(view);
+    const entryName = q(shown(view.entry ?? "") || p.unnamed);
+    const entry = view.place === undefined ? entryName : f(p.placed, { entry: entryName, place: String(view.place) });
     // An arrangement with no name is still one of the song's: only none at all is the song's own.
     const arrangement = (name?: string) => (name === undefined ? p.ownArrangement : q(name || p.unnamed));
     // A song by its library and name: two songs of one name in two libraries read apart.
-    const song = (s: NonNullable<PlaylistChangeView["song"]>) => (s.library ? f(p.songIn, { name: q(s.name || p.unnamed), library: q(s.library) }) : q(s.name || p.unnamed));
+    const song = (s: NonNullable<PlaylistChangeView["song"]>) => {
+      const name = q(shown(s.name) || p.unnamed);
+      return s.library ? f(p.songIn, { name, library: q(s.library) }) : name;
+    };
     // What a header copies or is made with: its colour, then its actions by kind.
     const look = (h: NonNullable<PlaylistChangeView["header"]>) => {
       const colour = h.opacity === undefined ? f(p.colour, { colour: h.colour }) : f(p.colourOpacity, { colour: h.colour, opacity: String(h.opacity) });
@@ -54,11 +66,11 @@ export function playlistWords(lang: Lang) {
             where: w,
             was: song(view.songWas ?? { name: "" }),
             song: song(view.song ?? { name: "" }),
-            named: q(view.named ?? ""),
+            named: q(shown(view.named ?? "")),
           });
       }
     })();
-    const details = [f(p.asIs, { list: names(view.before) }), f(p.wouldBe, { list: names(view.after) })];
+    const details = [f(p.asIs, { list: names(view.before, shown) }), f(p.wouldBe, { list: names(view.after, shown) })];
     if (view.to && view.toBefore && view.toAfter) {
       details.push(f(p.otherAsIs, { where: q(view.to), list: names(view.toBefore) }), f(p.otherWouldBe, { where: q(view.to), list: names(view.toAfter) }));
     }
@@ -73,8 +85,10 @@ export function playlistWords(lang: Lang) {
    * page's `FollowChange`): never said where it is not.
    */
   const followedShort = (view: PlaylistChangeView) => {
-    const entry = view.place === undefined ? q(view.entry || p.unnamed) : f(p.placed, { entry: q(view.entry || p.unnamed), place: String(view.place) });
-    return f(view.named === undefined ? p.followedShort : p.followedShortNamed, { entry, where: q(view.where), named: q(view.named ?? "") });
+    const shown = shownFor(view);
+    const entryName = q(shown(view.entry ?? "") || p.unnamed);
+    const entry = view.place === undefined ? entryName : f(p.placed, { entry: entryName, place: String(view.place) });
+    return f(view.named === undefined ? p.followedShort : p.followedShortNamed, { entry, where: q(view.where), named: q(shown(view.named ?? "")) });
   };
 
   return { said, where, refusal, followedShort, quitFirst: p.quitFirst, followsIt: p.followsIt };

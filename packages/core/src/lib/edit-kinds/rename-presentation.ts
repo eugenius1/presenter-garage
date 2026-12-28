@@ -119,6 +119,7 @@ export const renamePresentation: StructureKind<PresentationRename> = {
       ...(request.set !== undefined && { set: request.set }),
       ...(request.exceptions?.length && { exceptions: [...request.exceptions] }),
       ...(request.keep !== undefined && { keep: { ...request.keep } }),
+      ...(file.database && { database: true as const }),
     };
   },
 
@@ -133,13 +134,14 @@ export const renamePresentation: StructureKind<PresentationRename> = {
   // the writer sets itself, and only so (`pathChange` in `stageDatabaseEdits()`, which refuses a rename without one).
   toLoro: () => ({ values: [], ops: [] }),
 
-  view: (n, { before, after, set, exceptions }) => ({
+  view: (n, { before, after, set, exceptions, database }) => ({
     n,
     kind: "renamePresentation",
     before,
     after,
     ...(set !== undefined && { set }),
     ...(exceptions && { exceptions }),
+    ...(database && { database }),
   }),
 
   slides: () => [],

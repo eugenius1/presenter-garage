@@ -138,6 +138,8 @@ export type PlannedChange =
       set?: MarkedSet;
       /** The team's rules with an exception naming it by the name it has now. */
       exceptions?: string[];
+      /** In a ProPresenter 22 workspace, which keeps no file. */
+      database?: true;
     }
   | {
       n: number;

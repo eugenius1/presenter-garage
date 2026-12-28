@@ -4,6 +4,7 @@ import path from "node:path";
 import { LoroDoc, LoroMap } from "loro-crdt/base64";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { planLineEdits, type LineFix } from "@presenter-garage/core/lib/fixes";
+import type { Edit } from "@presenter-garage/core/lib/edit";
 import { encodePresentation, openPresentation } from "@presenter-garage/core/lib/presentation";
 import { presentationFromDatabase } from "@presenter-garage/core/lib/database";
 import { coversVersion, decodeVersionVector, encodeVersionVector } from "@presenter-garage/core/lib/database-edit";
@@ -149,6 +150,25 @@ suite("writing to a ProPresenter Cloud workspace", () => {
     // Planned, and the person shown the confirmation, as for a local workspace.
     const outcome = await write([{ ...edit, cloud: false }]);
     expect(outcome.outcomes.map((o) => [o.written, o.reason])).toEqual([[false, "stale"]]);
+    expect(rows()).toEqual(before);
+  });
+
+  it("refuses inside the lock a move planned as a local workspace's, the song and the library list alike, and one without its path change", async () => {
+    await cloudWorkspace({ lastShared: "synced" });
+    const document = await documentNamed();
+    const planned = await readForPlanning(ws, document);
+    const move = { kind: "movePresentation", name: "Song", before: "Default", after: "Chants" } as unknown as Edit;
+    const song = { path: document.path, documentId: document.id, sha256: planned.sha256, cloud: true, edits: [move] };
+    const before = rows();
+    const moved = await write([
+      { ...song, pathChange: { from: "Default/Song", to: "Chants/Song", follows: [] }, bound: true },
+      { path: path.join(root, "LibraryData"), documentId: new Uint8Array(0), sha256: "", cloud: true, edits: [], library: [{ from: "Default/Song", to: "Chants/Song" }], bound: true },
+    ]);
+    expect(moved.outcomes.map((o) => o.reason)).toContain("moveInCloud");
+    expect(moved.outcomes.every((o) => !o.written)).toBe(true);
+    // A move is its row's path and nothing else: never written without it.
+    const alone = await write([song]);
+    expect(alone.outcomes.map((o) => [o.written, o.reason])).toEqual([[false, "moveAlone"]]);
     expect(rows()).toEqual(before);
   });
 

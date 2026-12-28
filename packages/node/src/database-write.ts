@@ -2,9 +2,7 @@
 // same exclusive lock, in the order AGENTS.md's guards need; split, the
 // lock's start and its end would sit in different files.
 
-import { randomBytes } from "node:crypto";
 import { LoroDoc } from "loro-crdt/base64";
-import { createI18n } from "@presenter-garage/core/i18n/core";
 import { FixError, type FixRefusal } from "@presenter-garage/core/lib/fixes";
 import type { Edit } from "@presenter-garage/core/lib/edit";
 import { encodePresentation } from "@presenter-garage/core/lib/presentation";
@@ -16,15 +14,15 @@ import { stillSeen } from "@presenter-garage/core/lib/playlist-plan";
 import { AttributeRangeError } from "@presenter-garage/core/lib/ranges";
 import { encodeVersionVector, onlyPeerAdded, planDatabaseEdit, type DatabaseEdit } from "@presenter-garage/core/lib/database-edit";
 import { checkEdited, COMMIT, editDocument } from "./loro-edit";
-import { checkLibrary, checkPathChange, corePathOf, libraryValues, PathRefused, pathReadsBack, writePath, type LibraryItemChange, type PathChange } from "./database-path";
-import type { ValueEdit } from "@presenter-garage/core/lib/database-structure";
+import { checkLibrary, checkPathChange, corePathOf, isMove, PathRefused, pathReadsBack, writePath, type LibraryEdit, type LibraryItemChange, type PathChange } from "./database-path";
+import { LIBRARY_COMMIT, libraryRow, rehearseLibrary } from "./database-library";
 import { checkPlaylistWrite, editPlaylists, mediaBinEntries, mediaWanted, rehearsePlaylists, type MediaBin, type PlaylistEdited } from "./playlist-loro";
 import { hashed, restoredSince, showFolderOf, songChange, type SongDocument } from "./playlist-write";
 import { UserError, DatabaseRefused } from "./paths";
 import { backupPath, errorDetail, runFolder, same, sha256, writeBackups, type WriteOutcome } from "./write";
 import { documentIdAt, hex, isOwnPath, openDatabase, type Database } from "./database";
 import { checkWritableDatabase } from "./database-check";
-import { checkStoreVersion, gate, SELECT_ROW, syncedWithCloud, type Row } from "./database-row";
+import { checkStoreVersion, gate, newPeer, SELECT_ROW, syncedWithCloud, type Row } from "./database-row";
 
 type Sqlite = import("node:sqlite").DatabaseSync;
 
@@ -53,11 +51,8 @@ export { gate, readForPlanning, readRowForPlanning, syncedWithCloud, unsentChang
  * reopened read-only and every row checked once more.
  */
 
-const refusals = createI18n("en").t.tools.presentations.refusals;
-
 /** A playlist change's commit, as a slide edit's says whose it is. */
 const PLAYLIST_COMMIT = { ...COMMIT, message: "Presenter Garage: playlist edits" };
-const LIBRARY_COMMIT = { ...COMMIT, message: "Presenter Garage: presentations renamed" };
 
 export const PROPRESENTER_OPEN =
   "ProPresenter has this workspace open, so nothing in it was written: a change made under it is lost the next " +
@@ -209,8 +204,8 @@ interface Ready {
   made?: PlaylistEdited;
   /** The media bin entries its media entries are put in from, read inside the lock. */
   media?: MediaBin;
-  /** The library list's values, and its `root` as they leave it, for the read-back. */
-  library?: { values: ValueEdit[]; expected: unknown };
+  /** The library list's values and ops, and its `root` as they leave it, for the read-back. */
+  library?: LibraryEdit;
 }
 
 /** Why a presentation failed once the transaction had begun, which rolls back the run. */
@@ -452,12 +447,15 @@ function prepare(db: Sqlite, workspace: string, index: number, replacement: Data
   const { root, version } = gate(row);
   // Inside the lock, on the row about to be replaced: ProPresenter may have run since the plan.
   if (cloud) syncedWithCloud(row, version);
-  // A rename is its row's path and nothing else: never one without its path change, nor a path change with any other edit.
-  const renames = replacement.edits.filter((edit) => edit.kind === "renamePresentation").length;
-  if ((renames > 0) !== !!replacement.pathChange || (renames > 0 && renames !== replacement.edits.length)) throw new FixError("renameAlone");
+  // A rename or a move is its row's path and nothing else: never one without its path change, nor a path change with any other edit.
+  const paths = replacement.edits.filter((edit) => edit.kind === "renamePresentation" || edit.kind === "movePresentation");
+  const moved = paths.some((edit) => edit.kind === "movePresentation");
+  if ((paths.length > 0) !== !!replacement.pathChange || (paths.length > 0 && paths.length !== replacement.edits.length)) {
+    throw new FixError(moved ? "moveAlone" : "renameAlone");
+  }
   if (replacement.pathChange) {
     // Never in a Cloud workspace, whose other computers' way of learning a new path has not been seen (planned so, and still so).
-    if (cloud) throw new FixError("renameInCloud");
+    if (cloud) throw new FixError(moved ? "moveInCloud" : "renameInCloud");
     keptStillIn(db, workspace, replacement.edits);
     checkPathChange(db, documentId, row.core_path, replacement.pathChange, playlistsNow(db));
     return { index, replacement, documentId, row, root, version };
@@ -531,73 +529,9 @@ function playlistsNow(db: Sqlite) {
  * it will be made (`checkLibrary()`).
  */
 function prepareLibrary(db: Sqlite, index: number, replacement: DatabaseReplacement, cloud: boolean): Ready {
-  if (replacement.cloud !== cloud || cloud) throw new FixError(cloud ? "renameInCloud" : "stale");
+  if (replacement.cloud !== cloud || cloud) throw new FixError(!cloud ? "stale" : replacement.library!.some(isMove) ? "moveInCloud" : "renameInCloud");
   const row = libraryRow(db);
   return { index, replacement, documentId: row.document_id as Uint8Array, row, ...rehearseLibrary(row, replacement.library!) };
-}
-
-/** The workspace's one library list, on this computer; `stale` where there is not exactly one. */
-function libraryRow(db: Sqlite): Row {
-  const rows = db.prepare("SELECT * FROM workspace_streams WHERE kind = 'LibraryData' AND scope = 0").all() as Row[];
-  if (rows.length !== 1 || !rows[0].snapshot || Number(rows[0].availability) !== 0) throw new FixError("stale");
-  return rows[0];
-}
-
-/**
- * The library list's change made on a copy in memory, as `commit()` will
- * make it, and checked as it will be: the list passing the gate, holding
- * each item once, and reading back as planned. Throws `FixError`.
- */
-function rehearseLibrary(row: Row, items: readonly LibraryItemChange[]): Pick<Ready, "root" | "version" | "library"> {
-  const { root, version } = gate(row);
-  const library = libraryValues(root, items);
-  const doc = new LoroDoc();
-  const after = new LoroDoc();
-  try {
-    doc.import(row.snapshot);
-    doc.setPeerId(newPeer(version));
-    editDocument(doc, { boxes: [], values: library.values, ops: [] }, LIBRARY_COMMIT);
-    after.import(doc.export({ mode: "snapshot" }));
-    if (!onlyPeerAdded(version, after.version().toJSON(), String(doc.peerId))) throw new FixError("verifyFailed");
-    checkLibrary(after, library.values, library.expected);
-  } finally {
-    doc.free();
-    after.free();
-  }
-  return { root, version, library };
-}
-
-/**
- * For a plan renaming presentations of a workspace: its library list, as
- * stored now, takes each item's new path (`rehearseLibrary()`), so a rename
- * it would refuse is refused before anybody is asked. Throws `UserError`.
- */
-export async function checkLibraryForPlanning(database: Database, items: readonly LibraryItemChange[]): Promise<void> {
-  const symlinked = () => new UserError(`Could not read ${database.store}: it is reached through a symlink`);
-  if (!(await isOwnPath(database.store))) throw symlinked();
-  const db = await openDatabase(database.store);
-  let row: Row;
-  try {
-    checkStoreVersion(db);
-    row = libraryRow(db);
-  } catch (e) {
-    throw e instanceof FixError ? libraryRefused(items, e) : e;
-  } finally {
-    db.close();
-  }
-  // And again once read, as `readRowForPlanning()` does: SQLite opens by path, so a store swapped for a link in between is caught here.
-  if (!(await isOwnPath(database.store))) throw symlinked();
-  try {
-    rehearseLibrary(row, items);
-  } catch (e) {
-    throw e instanceof FixError ? libraryRefused(items, e) : e;
-  }
-}
-
-/** Why the library list refuses a plan's renames, in its words. */
-function libraryRefused(items: readonly LibraryItemChange[], e: FixError): UserError {
-  const why = e.reason === "stale" ? "does not hold it exactly once, as ProPresenter keeps it" : refusals[e.reason];
-  return new UserError(`${items.map(({ from }) => from).join(", ")}: the workspace's library list ${why}, so its name cannot be changed there. Nothing was planned.`);
 }
 
 /**
@@ -640,14 +574,6 @@ function backupOf(copy: string, row: Row, root: unknown): { path: string; bytes:
   return [{ path: `${copy}.loro`, bytes: row.snapshot }, rowJson, { path: copy, bytes: converted }];
 }
 
-/** A peer id nobody has used in this document: random, and never one already in its version vector. */
-function newPeer(version: Map<string, number>): bigint {
-  for (;;) {
-    // 63 bits: Loro reserves the top of the range.
-    const peer = randomBytes(8).readBigUInt64LE() >> 1n;
-    if (peer > 0n && !version.has(String(peer))) return peer;
-  }
-}
 
 /** The new snapshot, decoded afresh, is exactly the plan; throws `WriteFailed` if not. */
 function checkSnapshot(item: Ready, snapshot: Uint8Array, peer: bigint): Uint8Array {
@@ -657,7 +583,7 @@ function checkSnapshot(item: Ready, snapshot: Uint8Array, peer: bigint): Uint8Ar
     const version = doc.version().toJSON();
     if (!onlyPeerAdded(item.version, version, String(peer))) throw new WriteFailed("verifyFailed", "version vector");
     if (item.edit) checkEdited(doc, item.root, item.edit, item.replacement.edits);
-    else if (item.library) checkLibrary(doc, item.library.values, item.library.expected);
+    else if (item.library) checkLibrary(doc, item.library);
     else checkPlaylistWrite(doc, item.root, item.replacement.playlists!.changes, item.made!);
     return encodeVersionVector(version);
   } catch (e) {
@@ -719,7 +645,7 @@ function writeOne(db: Sqlite, item: Ready, hooks: WriteHooks | undefined): Uint8
     doc.setPeerId(peer);
     // With a time and a message, as ProPresenter's own changes carry them.
     if (item.edit) editDocument(doc, item.edit, COMMIT);
-    else if (item.library) editDocument(doc, { boxes: [], values: item.library.values, ops: [] }, LIBRARY_COMMIT);
+    else if (item.library) editDocument(doc, { boxes: [], values: item.library.values, ops: item.library.ops }, LIBRARY_COMMIT);
     else item.made = editPlaylists(doc, item.replacement.playlists!.changes, PLAYLIST_COMMIT, item.media);
     snapshot = doc.export({ mode: "snapshot" });
   } catch (e) {

@@ -507,8 +507,8 @@ export const fr: Dictionary = {
         renameInCloud:
           "une présentation d’un espace de travail ProPresenter 22 Cloud ne peut pas encore être renommée ici, car on n’a pas encore vu comment ses autres ordinateurs apprennent un nouveau nom ; renommez-la dans ProPresenter",
         moveAlone: "une présentation est déplacée seule, sans autre modification, donc rien n’a été écrit",
-        moveInDatabase:
-          "une présentation d’un espace de travail ProPresenter 22 ne peut pas encore être déplacée dans une autre bibliothèque ici ; déplacez-la dans ProPresenter",
+        moveInCloud:
+          "une présentation d’un espace de travail ProPresenter 22 Cloud ne peut pas encore être déplacée dans une autre bibliothèque ici, car on n’a pas encore vu comment ses autres ordinateurs apprennent un nouveau chemin ; déplacez-la dans ProPresenter",
         nameTaken: "une présentation de ce nom se trouve déjà dans la bibliothèque où elle irait, donc elle a été laissée telle quelle",
         notRemoved:
           "la présentation a été écrite à son nouveau chemin, mais l’ancien fichier n’a pas pu être retiré : le nouveau a donc été retiré à sa place et rien n’a changé",
@@ -518,7 +518,7 @@ export const fr: Dictionary = {
         playlistsUnwritten: "les entrées des listes qui la jouent n’ont pas pu la suivre, donc son chemin n’a pas changé non plus",
         noneFollowed: "aucun des chants que ses entrées devaient suivre n’a été renommé ni déplacé, donc elles sont restées telles quelles",
         followsAstray: "une entrée, une fois suivie, n’aurait pas ouvert son chant à son nouveau chemin, donc les listes de lecture sont restées telles quelles",
-        libraryUnwritten: "la liste des bibliothèques de l’espace de travail n’a pas pu prendre son nouveau nom avec elle, donc elle est restée telle quelle",
+        libraryUnwritten: "la liste des bibliothèques de l’espace de travail n’a pas pu la suivre vers son nouveau nom ou sa nouvelle bibliothèque, donc elle est restée telle quelle",
         playlistsAway: "une bibliothèque de listes de l’espace de travail n’est pas sur cet ordinateur, donc on ne peut pas savoir si une liste la joue, et elle est restée telle quelle",
         keptChanged: "la copie du même chant gardée telle quelle n’est plus comme son ensemble l’a montrée, donc celle-ci n’a pas été marquée ; marquez-les à nouveau",
         propresenterRunning: "ProPresenter est ouvert, et enregistre ses listes de lecture par-dessus ces modifications en quittant ; quittez-le et appliquez de nouveau",
@@ -841,6 +841,8 @@ export const fr: Dictionary = {
     arrangementsKeep: "Les arrangements désignent les groupes par leur uuid, qui ne change pas : chacun garde donc le groupe où il était.",
     presentationRenamed: "Présentation renommée : {before} → {after}, son fichier dans la même bibliothèque.",
     innerNameKept: "Seul son fichier est renommé : le nom qu’elle porte peut-être à l’intérieur reste tel quel, comme ProPresenter le laisse.",
+    presentationRenamedInWorkspace: "Présentation renommée : {before} → {after}, dans la même bibliothèque.",
+    nothingInsideChanges: "Seul son nom dans l’espace de travail change : rien de ce qu’elle contient ne change, comme ProPresenter le laisse.",
     presentationMoved: "Présentation déplacée : de la bibliothèque {before} vers la bibliothèque {after}.",
     movedAsItIs: "Seul son fichier change de place, sous le même nom ; rien de ce qu’elle contient ne change.",
     exceptionsLeft:

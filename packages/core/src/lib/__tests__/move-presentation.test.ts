@@ -105,9 +105,9 @@ describe("moving a presentation to another library", () => {
     expect(refusal(() => applyFixes(song, [...line, ...move("Archive")]))).toBe("moveAlone");
   });
 
-  it("is never written into a ProPresenter 22 document, and is on no slide", () => {
+  it("changes nothing in a ProPresenter 22 document, and is on no slide", () => {
     const [change] = move("Archive");
     expect(kindOf(change).slides(change)).toEqual([]);
-    expect(refusal(() => kindOf(change).toLoro(change, {} as never))).toBe("moveInDatabase");
+    expect(kindOf(change).toLoro(change, {} as never)).toEqual({ values: [], ops: [] });
   });
 });

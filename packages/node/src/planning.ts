@@ -215,7 +215,7 @@ export async function planFiles(
     const { doc, raw } = open(real, read.bytes);
     // Refused before anything is planned in it: written in no database, and with nothing else; a move, only into a library there.
     const renamed = renaming(real, wanted, read.database && { cloud: read.database.cloud === true, pathForm: await pathFormOf(real) });
-    const moved = await moving(roots, real, wanted, read.database !== undefined);
+    const moved = await moving(roots, real, wanted, read.database && { cloud: read.database.cloud === true });
     // A copy marked as its set was compared: changed since, the comparison shown would describe another song.
     if (wanted.structure.some((request) => request.kind === "renamePresentation" && request.seen !== undefined && request.seen !== read.sha256)) {
       throw new UserError(`${real}, its name: it changed while its duplicates were compared, so what they would show is not what it holds. Mark them again. Nothing was planned.`);
@@ -254,8 +254,8 @@ export async function planFiles(
         // All of them, and each on its own as the person may leave it: any change a group dropped does not wait on.
         const rehearse = (some: readonly StructureChange[]) =>
           read.snapshot ? rehearseDatabaseEdit(read.snapshot, [...fixes, ...some]) : applyFixes(read.bytes, [...fixes, ...some]);
-        // A workspace's rename changes nothing in its document, only its row's path, which the writer checks inside its lock.
-        if (!(read.snapshot && changes.every((change) => change.kind === "renamePresentation"))) {
+        // A workspace's rename or move changes nothing in its document, only its row's path, which the writer checks inside its lock.
+        if (!(read.snapshot && changes.every((change) => change.kind === "renamePresentation" || change.kind === "movePresentation"))) {
           rehearse(changes);
           if (changes.length > 1) for (const change of changes) if (!(change.kind === "dropGroup" && change.leftBy.length > 0)) rehearse([change]);
         }
