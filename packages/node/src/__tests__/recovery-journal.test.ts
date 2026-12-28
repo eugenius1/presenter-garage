@@ -22,6 +22,9 @@ import { writeLibrary, writePlaylists } from "./songs";
  * matches it.
  */
 
+/** Whether a journal closes as soon as its run is written: never on Windows, where `syncDir()` cannot flush, so the next look closes it. */
+const closesAtOnce = process.platform !== "win32";
+
 let dir: string;
 let show: string;
 let backups: string;
@@ -101,12 +104,14 @@ describe("the journal of a rename whose entries follow it", () => {
     const { plan, ticked } = await renamePlan();
     const run = await applyPlan([root], plan, ticked, backups, undefined, journals);
     expect(run.files.find((f) => f.path === playlistsFile())).toMatchObject({ written: true });
+    expect(fs.existsSync(path.join(run.backupFolder!, JOURNAL_DONE))).toBe(closesAtOnce);
+    expect(await findJournal(journals, root)).toBeUndefined();
     expect(fs.existsSync(path.join(run.backupFolder!, JOURNAL_DONE))).toBe(true);
     expect(fs.readdirSync(journals)).toEqual([]);
-    expect(await findJournal(journals, root)).toBeUndefined();
   });
 
-  it("is left open where the playlists could not be said flushed, and closed by the next look once they read as finished", async () => {
+  // POSIX only: on Windows `syncDir()` opens nothing, so there is no flush to fail, and the journal is left open anyway.
+  it.skipIf(process.platform === "win32")("is left open where the playlists could not be said flushed, and closed by the next look once they read as finished", async () => {
     const { plan, ticked } = await renamePlan();
     // The playlists' folder that cannot be flushed: the playlists come back written, but notFlushed.
     const open = fsp.open.bind(fsp);
@@ -118,6 +123,24 @@ describe("the journal of a rename whose entries follow it", () => {
     vi.restoreAllMocks();
     expect(run.files.find((f) => f.path === playlistsFile())).toMatchObject({ written: true, reason: "notFlushed" });
     expect(entryPath()).toEqual({ old: false, renamed: true });
+    expect(fs.existsSync(path.join(run.backupFolder!, JOURNAL_DONE))).toBe(false);
+    expect(await findJournal(journals, root)).toBeUndefined();
+    expect(fs.existsSync(path.join(run.backupFolder!, JOURNAL_DONE))).toBe(true);
+  });
+
+  it.skipIf(process.platform === "win32")("is left open where a song's old name may outlast a power cut, and closed by the next look", async () => {
+    const { plan, ticked } = await renamePlan();
+    // The song's folder flushed after its new name is linked, but not after its old one is taken away: renamed, notFlushed.
+    const open = fsp.open.bind(fsp);
+    let flushes = 0;
+    vi.spyOn(fsp, "open").mockImplementation(async (file, ...rest) => {
+      if (String(file) === path.dirname(song()) && rest[0] === "r" && ++flushes === 2) throw Object.assign(new Error("cannot flush"), { code: "EIO" });
+      return open(file, ...(rest as [never]));
+    });
+    const run = await applyPlan([root], plan, ticked, backups, undefined, journals);
+    vi.restoreAllMocks();
+    expect(run.files.find((f) => f.path === song())).toMatchObject({ written: true, renamedTo: renamed(), reason: "notFlushed" });
+    expect(run.files.find((f) => f.path === playlistsFile())).toMatchObject({ written: true });
     expect(fs.existsSync(path.join(run.backupFolder!, JOURNAL_DONE))).toBe(false);
     expect(await findJournal(journals, root)).toBeUndefined();
     expect(fs.existsSync(path.join(run.backupFolder!, JOURNAL_DONE))).toBe(true);
@@ -172,7 +195,7 @@ describe("a run stopped between its songs and its playlists", () => {
     expect(playlists).toMatchObject({ written: true });
     expect(fs.existsSync(playlists.backup!)).toBe(true);
     expect(entryPath()).toEqual({ old: false, renamed: true });
-    expect(recovered.closed).toBe(true);
+    expect(recovered.closed).toBe(closesAtOnce);
     expect(await findJournal(journals, root)).toBeUndefined();
   });
 
@@ -186,7 +209,7 @@ describe("a run stopped between its songs and its playlists", () => {
     expect(fs.readFileSync(song())).toEqual(now);
     expect(fs.existsSync(renamed())).toBe(false);
     expect(fs.readFileSync(playlistsFile())).toEqual(playlistsBefore);
-    expect(recovered.closed).toBe(true);
+    expect(recovered.closed).toBe(closesAtOnce);
     expect(await findJournal(journals, root)).toBeUndefined();
   });
 
@@ -256,7 +279,7 @@ describe("a run stopped between its songs and its playlists", () => {
     const second = applyRecovery([root], found, new Map([[song(), "finish"]]), backups, journals, controller.signal);
     // Cancelled while the first still runs: the second never reaches the disk.
     controller.abort();
-    expect(await first).toMatchObject({ closed: true });
+    expect(await first).toMatchObject({ closed: closesAtOnce });
     await expect(second).rejects.toThrow(/cancelled/);
     expect(fs.existsSync(song())).toBe(true);
     expect(entryPath()).toEqual({ old: true, renamed: false });

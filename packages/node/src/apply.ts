@@ -509,7 +509,9 @@ async function applyPlanNow(
         if (astray.length > 0) Object.assign(playlistFile!, { reason: "followsAstray", detail: quoted(astray) });
         const written = astray.length > 0 ? undefined : playlistsAfter(playlistWrite, outcomes, pathChangeOf, playlists!, playlistFile!);
         if (written) record(onDiskWaiting, await replaceBackedUp(roots, [written], [backedUp.backups[last]]));
-        if (surelyWritten(playlistFile!)) closeAs = "written";
+        // Each journalled song moved surely too: an old name whose removal was not flushed could come back beside the new.
+        const songsMoved = outcomes.filter((o) => o.written && o.renamedTo !== undefined && journalled?.songs.some((s) => s.from === o.path));
+        if (surelyWritten(playlistFile!) && songsMoved.every(surelyWritten)) closeAs = "written";
         brokenEntries(playlistWrite, outcomes, pathChangeOf, playlistFile!, onDiskFiles);
       }
     }

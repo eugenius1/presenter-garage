@@ -19,6 +19,9 @@ import { connect } from "./connect";
 const OTHER = { name: "Other", groups: [{ name: "Verse", slides: [["Nothing like the others at all here"]] }] };
 const SONG = { name: "Song", groups: [{ name: "Verse", slides: [["A line to tidy up"]] }] };
 
+/** A recovery's journal closes at once but on Windows, where `syncDir()` cannot flush: there the next look closes it. */
+const closed = process.platform === "win32" ? {} : { closed: true as const };
+
 let dir: string;
 let show: string;
 let backups: string;
@@ -122,7 +125,7 @@ describe("a run stopped half done, at the next apply_edits", () => {
     expect(requestedSchema.properties[key].default).toBeUndefined();
     expect(requestedSchema.properties[key].description).toContain("Sunday");
     expect(requestedSchema.required).toEqual([key]);
-    expect(result).toMatchObject({ answer: "accept", recovered: { closed: true, files: [{ path: "Playlists/Library", written: true }] } });
+    expect(result).toMatchObject({ answer: "accept", recovered: { ...closed, files: [{ path: "Playlists/Library", written: true }] } });
     expect(entries()).toEqual({ old: false, renamed: true });
     // The plan was not taken: nothing else written, and it applies now.
     expect(fs.readFileSync(songAt("Song"))).toEqual(song);
@@ -161,6 +164,7 @@ describe("a run stopped half done, at the next apply_edits", () => {
     expect(of("Song")).not.toContain("Grace");
   });
 
+  // On Windows the flush cannot fail, but the journal waits all the same: the sentence holds there too.
   it("says a run recovered once every file is written, though its journal waits for the next look to close", async () => {
     const call = await server();
     await stop(call);
@@ -185,7 +189,7 @@ describe("a run stopped half done, at the next apply_edits", () => {
     const { planId } = (await call("plan_edits", lineEdit)).json();
     reply = (request) => ({ action: "accept", content: Object.fromEntries(Object.keys(form(request).requestedSchema.properties).map((k) => [k, "putBack"])) });
     const result = (await call("apply_edits", { planId })).json();
-    expect(result).toMatchObject({ answer: "accept", recovered: { closed: true, files: [{ path: "Libraries/Default/Grace.pro", written: true, renamedTo: "Libraries/Default/Other.pro" }] } });
+    expect(result).toMatchObject({ answer: "accept", recovered: { ...closed, files: [{ path: "Libraries/Default/Grace.pro", written: true, renamedTo: "Libraries/Default/Other.pro" }] } });
     expect(fs.existsSync(songAt("Other"))).toBe(true);
     expect(fs.existsSync(songAt("Grace"))).toBe(false);
     expect(entries()).toEqual({ old: true, renamed: false });
@@ -234,7 +238,7 @@ describe("a run stopped half done, at the next apply_edits", () => {
     const applied = await quiet("apply_edits", { review: planned.review });
     expect(applied.isError, applied.text).toBe(false);
     const result = applied.json();
-    expect(result).toMatchObject({ answer: "notAsked", recovered: { closed: true } });
+    expect(result).toMatchObject({ answer: "notAsked", recovered: closed });
     expect(entries()).toEqual({ old: false, renamed: true });
     // The review's own changes were not written in that call.
     expect(fs.readFileSync(songAt("Song")).toString("latin1")).not.toContain("tidier");
@@ -249,7 +253,7 @@ describe("a run stopped half done, at the next apply_edits", () => {
     reply = (r) => ({ action: "accept", content: Object.fromEntries(Object.entries(form(r).requestedSchema.properties).map(([k, p]) => [k, p.default ?? ""])) });
     const result = (await call("apply_edits", { review: planned.review })).json();
     expect(Object.values(form(asked[0]).requestedSchema.properties)[0].default).toBe("putBack");
-    expect(result).toMatchObject({ answer: "accept", recovered: { closed: true } });
+    expect(result).toMatchObject({ answer: "accept", recovered: closed });
     expect(fs.existsSync(songAt("Other"))).toBe(true);
   });
 
@@ -312,7 +316,7 @@ describe("a run stopped half done, at the next apply_edits", () => {
     // A change's choice is still refused; the stopped run's is not.
     expect((await put({ changes: { 1: { ticked: false } }, recovery: { journal: data.recovery.journal, songs: { [n]: "finish" } } })).status).not.toBe(200);
     expect((await put({ changes: {}, recovery: { journal: data.recovery.journal, songs: { [n]: "finish" } } })).status).toBe(200);
-    expect((await quiet("apply_edits", { review: planned.review })).json()).toMatchObject({ answer: "notAsked", recovered: { closed: true } });
+    expect((await quiet("apply_edits", { review: planned.review })).json()).toMatchObject({ answer: "notAsked", recovered: closed });
     expect(entries()).toEqual({ old: false, renamed: true });
   });
 
