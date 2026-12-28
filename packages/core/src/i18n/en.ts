@@ -792,8 +792,9 @@ export const en = {
     atEnd: "group {group}, at its end, after any slide an earlier change here puts there",
     atEndEmpty: "group {group}, at its end; it holds no slides now",
     // Each structural change as it is and as it would be.
-    macroAdded: "Macro added: {name}, last on the slide and switched on, with any delay or label it has on slide {n}.",
+    macroAdded: "Macro added: {name}, after the slide's other actions, switched on.",
     macroCollection: "The slide records it in collection {name}.",
+    macroStored: "Stored as the macro on slide {n} is, any delay or label it has included, with its own uuid.",
     macroRemoved: "Macro taken off: {name}, its action removed from the slide; the slide's other actions stay as they are.",
     slideMoved: "Slide moved: {from} → {to}. Its text, macros and everything else on it go with it.",
     slideCopied:
@@ -827,14 +828,16 @@ export const en = {
     untied: "No longer tied to configured group {was}, which it would no longer be.",
     retied: "Tied to configured group {will} instead of {was}.",
     retiedRestored: "Tied to configured group {will} instead of {was}, as the revision has it.",
-    arrangementsKeep: "Every arrangement keeps it where it was.",
+    arrangementsKeep: "Arrangements name groups by uuid, which does not change, so each keeps the group where it was.",
     // A presentation renamed.
-    presentationRenamed: "Renamed: {before} → {after}, in the same library.",
-    innerNameKept: "Nothing inside it changes, not even a name it holds there.",
-    nothingInsideChanges: "Nothing inside it changes.",
+    presentationRenamed: "Presentation renamed: {before} → {after}, its file in the same library.",
+    innerNameKept: "Only its file is renamed: any name it holds inside stays as it is, as ProPresenter leaves it.",
+    presentationRenamedInWorkspace: "Presentation renamed: {before} → {after}, in the same library.",
+    nothingInsideChanges: "Only its name in the workspace changes: nothing it holds does, as ProPresenter leaves it.",
     // A presentation moved into another library.
     // Under the presentation's own name, which says which: never said again here.
-    presentationMoved: "Moved: library {before} → {after}.",
+    presentationMoved: "Presentation moved: from library {before} to library {after}.",
+    movedAsItIs: "Only its file moves, under the same name; nothing it holds changes.",
     exceptionsLeft:
       "The team's rules have an exception naming it in {library} ({rules}), which will no longer match it.",
     exceptionsThere: "The team's rules have an exception naming it in {library} ({rules}), which will match it there.",
@@ -929,12 +932,12 @@ export const en = {
     textBox: "(text box {n})",
     otherElement: "(other element {n})",
     // Said before anything is written.
-    quitFirst: "Quit ProPresenter first, otherwise nothing will be updated.",
-    closeFirst: "If one of these is open in ProPresenter, close it first, otherwise its copy may be saved over these changes.",
+    quitFirst: "Quit ProPresenter first: while it has the workspace open, nothing is written.",
+    closeFirst: "If ProPresenter has one of these open, close it first: ProPresenter may save its own copy over the change.",
     quitBeforePathChange:
-      "Quit ProPresenter first, otherwise it may save a renamed or moved presentation again as a new one, or leave it open where it can't be edited.",
+      "Quit ProPresenter first: if it is running when a presentation is renamed or moved, it may save the presentation again as a new one, or leave it open where it can't be edited.",
     // What a write goes into, said before it: a ProPresenter 22 workspace by its name, a folder of .pro files by its folder.
-    writingTo: "Updating {name} ({kind})",
+    writingTo: "Writing to {name} ({kind})",
     cloudWorkspace: "Cloud workspace",
     localWorkspace: "local workspace",
     proFolder: "folder of .pro files",
@@ -945,11 +948,12 @@ export const en = {
     chosenChanges: ["{chosen} of {n} change", "{chosen} of {n} changes"],
     chosenPresentations: ["{chosen} of {n} presentation", "{chosen} of {n} presentations"],
     // The confirmation form.
-    untick: "Untick anything you don't want changed.",
-    backedUp: "A backup is made before anything changes.",
+    ask: "Make {what}?",
+    untick: "Untick any change to leave that as it is.",
+    backedUp: "Each presentation is backed up to {dir} before it is changed.",
     // Asked once more before a review is applied, where the client can ask.
-    writeChosen: "{what}{libraries}: {names}",
-    writeChosenSome: "{what}{libraries}, including {first} and {last}",
+    writeChosen: "Write {what}{libraries} ({names})?",
+    writeChosenSome: "Write {what}{libraries}, including {first} and {last}?",
     inLibraries: " in {libraries}",
     writtenBefore: [
       "{n} change of this review was written by an earlier run, and is not written again.",
@@ -970,8 +974,7 @@ export const en = {
     markMacroAdded: "⟦n: + …⟧ a macro change n adds",
     markNote: "⟦n: …⟧ after a slide's heading, what change n does to that slide or puts beside it",
     markHolds: "> a slide holding a change",
-    markDiff: "[-…-] what a change takes out of a line, {+…+} what it puts in",
-    markSpace: "· a space that matters",
+    markDiff: "[-…-] what a change takes out of a line, {+…+} what it puts in, · a space that matters",
     span: "Slide {n}",
     spans: "Slides {from}–{to}",
     shownUnder: "{span}: shown under change {n}.",
@@ -999,16 +1002,17 @@ export const en = {
     deselectAll: "Deselect every change to the playlists",
     withPlaylists: "{changes}, and {playlists}",
     // The review's confirmation when only the playlists are written: no presentation to name.
-    created: "new playlist {name}",
-    createdTop: "new playlist {name} at the top level",
-    renamed: "renamed {name}",
-    added: "{entry} added",
+    write: "Write {what}?",
+    created: "New playlist {name} in {where}",
+    createdTop: "New playlist {name} at the top level",
+    renamed: "Rename playlist {where} to {name}",
+    added: "Add {entry} to {where}",
     // A song's entry: the song by its library and name, and the arrangement it plays.
-    addedSong: "{entry} added: the song {song}, playing {arrangement}",
+    addedSong: "Add {entry} to {where}: the song {song}, playing {arrangement}",
     songIn: "{name} from library {library}",
     // A header copied from one the playlists hold, with what it takes from it; {look} is said by `look`.
-    addedHeader: "header {entry} added, a copy of the header {template}: {look}",
-    addedHeaderNew: "header {entry} added: {look}",
+    addedHeader: "Add the header {entry} to {where}, a copy of the header {template}: {look}",
+    addedHeaderNew: "Add the header {entry} to {where}: {look}",
     look: "{colour}, {actions}",
     colour: "colour {colour}",
     colourOpacity: "colour {colour} at {opacity}% opacity",
@@ -1045,46 +1049,36 @@ export const en = {
       transport_control: "a transport control",
       capture: "a capture",
     },
-    removed: "{entry} removed",
-    movedWithin: "{entry} moved",
-    movedTo: "{entry} moved to playlist {to}",
-    arrangement: "{entry}, arrangement {was} → {becomes}",
+    removed: "Remove {entry} from {where}",
+    movedWithin: "Move {entry} within {where}",
+    movedTo: "Move {entry} from {where} to {to}",
+    arrangement: "{entry} in {where} plays {becomes} instead of {was}",
     ownArrangement: "the song's own arrangement",
-    // The same, where "arrangement" is said before it.
-    own: "the song's own",
     // An entry's arrangement whose uuid names none of the song's: ProPresenter 22 keeps only the uuid, and the song has none of it now.
-    unknownArrangement: "{uuid} (which the song no longer has)",
+    unknownArrangement: "the arrangement {uuid}, which the song no longer has",
     // An entry already in a playlist, with its place there, from 1: two entries can have one name.
     placed: "{entry} (entry {place})",
-    pointed: "missing entry {entry} pointed at the song {song}, playing {arrangement}",
+    pointed: "Point the missing entry {entry} in {where} at the song {song}, playing {arrangement}",
     // An entry following its song to the path a rename or move of the same plan gives it.
-    followed: "{entry} now plays {song} instead of {was}",
-    followedNamed: "{entry} now plays {song} instead of {was}, and is renamed {named}",
+    followed: "{entry} in {where} follows its song: {was} becomes {song}",
+    followedNamed: "{entry} in {where} follows its song: {was} becomes {song}, and the entry is renamed {named}",
     // Under a rename or move of a song, before the playlist entries that follow it, which are written with it.
+    followsIt: "Its playlist entries follow it, written with it:",
     // On the review page, above the entry as it is and as it would be, side by side: the song's library and name, and the entry's own name where it changes.
-    followedShort: "{entry} follows its song",
-    followedShortNamed: "{entry} follows its song, and is renamed {named}",
+    followedShort: "{entry} in {where} follows its song",
+    followedShortNamed: "{entry} in {where} follows its song, and is renamed {named}",
     followColumns: { library: "Library", name: "Song", entry: "Entry" },
-    asIs: "Before: {list}.",
-    wouldBe: "After: {list}.",
-    otherAsIs: "{where} before: {list}.",
-    otherWouldBe: "{where} after: {list}.",
+    asIs: "As it is: {list}",
+    wouldBe: "As it would be: {list}",
+    otherAsIs: "{where} as it is: {list}",
+    otherWouldBe: "{where} as it would be: {list}",
     empty: "empty",
-    // In those lists, what the entry changed plays, beside its name, and the entries left out of a long one.
-    noted: "{entry} ({note})",
-    placedNote: "entry {place}",
-    missing: "missing",
-    leftOut: "…",
     unnamed: "(no name)",
     // Where a change is, for its tick box's title.
     at: "Playlist {where}",
-    atFolder: "Folder {where}",
     atTop: "Playlists",
     quitFirst:
-      "Quit ProPresenter first, otherwise nothing will be updated. Keep it closed until this is done: it saves its own playlists over these changes when it quits.",
-    // Where presentations change too: they are written though ProPresenter runs, and only the playlists refused.
-    quitFirstBoth:
-      "Quit ProPresenter first, otherwise the playlists won't be updated. Keep it closed until this is done: it saves its own playlists over these changes when it quits.",
+      "Quit ProPresenter first, and keep it closed until the changes are written: it keeps its playlists open and saves them when it quits, over these changes. The run is refused if ProPresenter is running when it starts, but nothing stops it being opened during the run.",
     // A ProPresenter Cloud workspace's warning, after `cloudIntro`, for a plan that changes its playlists, alone or with its songs (`cloudWriteBoth`, said once for both).
     cloudWrite:
       "Before writing, Presenter Garage checks that ProPresenter has sent this workspace's playlists to Cloud, but it cannot see playlist changes made on another computer that have not reached this one. If anyone may be changing these playlists elsewhere, open ProPresenter here and let it sync this workspace first.",

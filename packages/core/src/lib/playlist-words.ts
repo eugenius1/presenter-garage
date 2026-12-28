@@ -4,35 +4,10 @@ import type { PlaylistRefusal } from "./playlist-change";
 import type { PlaylistChangeView } from "./playlist-view";
 import { visibleWhitespace } from "./whitespace";
 
-/** A list of this many entries or fewer is said whole. */
-const WHOLE = 8;
-/** In a longer one, how many entries are said either side of what changes. */
-const AROUND = 2;
-
-/**
- * Which of a list's places are said, with the list beside it: every one of a
- * short pair, and of a longer one those by where the two differ, at both ends
- * of what differs. A client can cut a long text short, which would leave out
- * the end of the list as it would be.
- */
-function placesSaid(list: readonly string[], other: readonly string[]): boolean[] {
-  if (Math.max(list.length, other.length) <= WHOLE) return list.map(() => true);
-  const shorter = Math.min(list.length, other.length);
-  let start = 0;
-  while (start < shorter && list[start] === other[start]) start++;
-  let same = 0;
-  while (same < shorter - start && list[list.length - 1 - same] === other[other.length - 1 - same]) same++;
-  const end = list.length - same;
-  // The first and the last entry that differ, with those either side; or where this list only lacks what the other holds, the gap it leaves.
-  const spans = end > start ? [[start, start + 1], [end - 1, end]] : [[start, start]];
-  return list.map((_, i) => spans.some(([from, to]) => i >= from - AROUND && i < to + AROUND));
-}
-
 /**
  * A playlist change in a person's language, from the facts its view holds:
- * what it does, in a line that never says again which playlist it is in,
- * since `where()` is always said before it, then the playlist before and
- * after it. Every surface that asks a person to tick one says it so.
+ * what it does, in a line, then the playlist it changes as it is and as it
+ * would be. Every surface that asks a person to tick one says it so.
  */
 export function playlistWords(lang: Lang) {
   const { t, f, list, plural } = createI18n(lang);
@@ -44,131 +19,63 @@ export function playlistWords(lang: Lang) {
    * names are (`describeChange()`), so the entry's line shows the doubled space the rename puts in or takes out.
    */
   const shownFor = (view: PlaylistChangeView) => (view.kind === "followSong" ? visibleWhitespace : same);
+  const names = (items: readonly string[], shown = same) => (items.length === 0 ? p.empty : list(items.map((name) => q(shown(name) || p.unnamed))));
 
   /** Where a change is, for its tick box's title. */
-  const where = (view: PlaylistChangeView) => {
-    if (view.where === "") return p.atTop;
-    // A playlist is made in a folder; a rename is said against this name, so its whitespace shows as the new one's does.
-    const name = view.kind === "renamePlaylist" ? visibleWhitespace(view.where) : view.where;
-    return f(view.kind === "createPlaylist" ? p.atFolder : p.at, { where: q(name) });
-  };
+  const where = (view: PlaylistChangeView) => (view.where === "" ? p.atTop : f(p.at, { where: q(view.where) }));
 
-  /** The entry a change is about, with its place where it has one. */
-  const entrySaid = (view: PlaylistChangeView) => {
-    const name = q(shownFor(view)(view.entry ?? "") || p.unnamed);
-    return view.place === undefined ? name : f(p.placed, { entry: name, place: String(view.place) });
-  };
-
-  // An arrangement with no name is still one of the song's: only none at all is the song's own.
-  const arrangement = (name?: string) => (name === undefined ? p.ownArrangement : q(name || p.unnamed));
-
-  /** A song by its library and name: two songs of one name in two libraries read apart. */
-  const songSaid = (s: NonNullable<PlaylistChangeView["song"]>, shown = same) => {
-    const name = q(shown(s.name) || p.unnamed);
-    return s.library ? f(p.songIn, { name, library: q(s.library) }) : name;
-  };
-
-  /**
-   * What the entry changed is said with in the lists before and after, where
-   * its name alone would read the same in both: the arrangement or the song
-   * it plays, or for one moved among entries of its own name, its place as read.
-   */
-  const notes = (view: PlaylistChangeView): { before?: string; after?: string } => {
-    switch (view.kind) {
-      case "setArrangement": {
-        const short = (name?: string) => (name === undefined ? p.ownArrangement : visibleWhitespace(name) || p.unnamed);
-        return { before: short(view.was), after: short(view.becomes) };
-      }
-      case "pointEntry":
-        return { before: p.missing, after: songSaid(view.song ?? { name: "" }) };
-      case "moveEntry": {
-        const name = view.before[view.at?.before ?? -1];
-        const twins = [...view.before, ...(view.toBefore ?? [])].filter((other) => other === name).length > 1;
-        const place = twins && view.place !== undefined ? f(p.placedNote, { place: String(view.place) }) : undefined;
-        return { before: place, after: place };
-      }
-      default:
-        return {};
-    }
-  };
-
-  /** A playlist's entries before and after, each said by its name, the one at `at` with its note, those far from the change left out. */
-  function listsSaid(before: readonly string[], after: readonly string[], at: PlaylistChangeView["at"] = {}, note: { before?: string; after?: string } = {}) {
-    const named = (names: readonly string[], place?: number, said?: string) =>
-      names.map((name, i) => (said !== undefined && i === place ? f(p.noted, { entry: q(name || p.unnamed), note: said }) : q(name || p.unnamed)));
-    const sides = [named(before, at.before, note.before), named(after, at.after, note.after)];
-    const said = sides.map((items, side) => {
-      if (items.length === 0) return p.empty;
-      const kept = placesSaid(items, sides[1 - side]);
-      return items.flatMap((item, i) => (kept[i] ? [item] : i === 0 || kept[i - 1] ? [p.leftOut] : [])).join(", ");
-    });
-    return { before: said[0], after: said[1], alike: sides[0].join("\n") === sides[1].join("\n") };
-  }
-
-  /** A list ending in "…" ends its sentence too. */
-  const sentence = (text: string) => text.replace(/…\.$/, "…");
-
-  function details(view: PlaylistChangeView): string[] | undefined {
-    // A playlist renamed holds what it held, and an entry following its song is said whole in its line.
-    if (view.kind === "renamePlaylist" || view.kind === "followSong") return undefined;
-    const note = notes(view);
-    if (view.to && view.toBefore && view.toAfter) {
-      const from = listsSaid(view.before, view.after, { before: view.at?.before }, { before: note.before });
-      const to = listsSaid(view.toBefore, view.toAfter, { after: view.at?.after }, { after: note.after });
-      return [
-        sentence(f(p.asIs, { list: from.before })),
-        sentence(f(p.wouldBe, { list: from.after })),
-        sentence(f(p.otherAsIs, { where: q(view.to), list: to.before })),
-        sentence(f(p.otherWouldBe, { where: q(view.to), list: to.after })),
-      ];
-    }
-    const said = listsSaid(view.before, view.after, view.at, note);
-    // Two lists that read the same would say that nothing changes: the line above says what does.
-    return said.alike ? undefined : [sentence(f(p.asIs, { list: said.before })), sentence(f(p.wouldBe, { list: said.after }))];
-  }
-
-  function summary(view: PlaylistChangeView): string {
-    const entry = entrySaid(view);
+  function said(view: PlaylistChangeView): ChangeSaid {
+    const w = q(view.where);
+    const shown = shownFor(view);
+    const entryName = q(shown(view.entry ?? "") || p.unnamed);
+    const entry = view.place === undefined ? entryName : f(p.placed, { entry: entryName, place: String(view.place) });
+    // An arrangement with no name is still one of the song's: only none at all is the song's own.
+    const arrangement = (name?: string) => (name === undefined ? p.ownArrangement : q(name || p.unnamed));
+    // A song by its library and name: two songs of one name in two libraries read apart.
+    const song = (s: NonNullable<PlaylistChangeView["song"]>) => {
+      const name = q(shown(s.name) || p.unnamed);
+      return s.library ? f(p.songIn, { name, library: q(s.library) }) : name;
+    };
     // What a header copies or is made with: its colour, then its actions by kind.
     const look = (h: NonNullable<PlaylistChangeView["header"]>) => {
       const colour = h.opacity === undefined ? f(p.colour, { colour: h.colour }) : f(p.colourOpacity, { colour: h.colour, opacity: String(h.opacity) });
       const actions = h.actions.length === 0 ? p.noActions : plural(p.actions, h.actions.length, { kinds: list(h.actions.map((k) => (p.actionKinds as Record<string, string>)[k] ?? p.unknownAction)) });
       return f(p.look, { colour, actions });
     };
-    switch (view.kind) {
-      case "createPlaylist":
-        return f(view.where === "" ? p.createdTop : p.created, { name: q(view.name!) });
-      case "renamePlaylist":
-        return f(p.renamed, { name: q(visibleWhitespace(view.name!)) });
-      case "addEntry":
-        if (view.song) return f(p.addedSong, { entry, song: songSaid(view.song), arrangement: arrangement(view.song.arrangement) });
-        if (view.header) return f(view.header.template === undefined ? p.addedHeaderNew : p.addedHeader, { entry, template: q(view.header.template ?? ""), look: look(view.header) });
-        return f(p.added, { entry });
-      case "removeEntry":
-        return f(p.removed, { entry });
-      case "moveEntry":
-        return view.to ? f(p.movedTo, { entry, to: q(view.to) }) : f(p.movedWithin, { entry });
-      case "setArrangement": {
-        // Each name's whitespace made visible, so two that differ in it alone never read the same.
-        const short = (name?: string) => (name === undefined ? p.own : q(visibleWhitespace(name) || p.unnamed));
-        return f(p.arrangement, { entry, was: view.wasUnknown ? f(p.unknownArrangement, { uuid: view.was ?? "" }) : short(view.was), becomes: short(view.becomes) });
+    const summary = (() => {
+      switch (view.kind) {
+        case "createPlaylist":
+          return view.where === "" ? f(p.createdTop, { name: q(view.name!) }) : f(p.created, { name: q(view.name!), where: w });
+        case "renamePlaylist":
+          return f(p.renamed, { where: w, name: q(view.name!) });
+        case "addEntry":
+          if (view.song) return f(p.addedSong, { entry, where: w, song: song(view.song), arrangement: arrangement(view.song.arrangement) });
+          if (view.header) return f(view.header.template === undefined ? p.addedHeaderNew : p.addedHeader, { entry, where: w, template: q(view.header.template ?? ""), look: look(view.header) });
+          return f(p.added, { entry, where: w });
+        case "removeEntry":
+          return f(p.removed, { entry, where: w });
+        case "moveEntry":
+          return view.to ? f(p.movedTo, { entry, where: w, to: q(view.to) }) : f(p.movedWithin, { entry, where: w });
+        case "setArrangement":
+          return f(p.arrangement, { entry, where: w, was: view.wasUnknown ? f(p.unknownArrangement, { uuid: view.was ?? "" }) : arrangement(view.was), becomes: arrangement(view.becomes) });
+        case "pointEntry":
+          return f(p.pointed, { entry, where: w, song: song(view.song ?? { name: "" }), arrangement: arrangement(view.song?.arrangement) });
+        case "followSong":
+          return f(view.named === undefined ? p.followed : p.followedNamed, {
+            entry,
+            where: w,
+            was: song(view.songWas ?? { name: "" }),
+            song: song(view.song ?? { name: "" }),
+            named: q(shown(view.named ?? "")),
+          });
       }
-      case "pointEntry":
-        return f(p.pointed, { entry, song: songSaid(view.song ?? { name: "" }), arrangement: arrangement(view.song?.arrangement) });
-      case "followSong": {
-        const was = view.songWas ?? { name: "" };
-        const now = view.song ?? { name: "" };
-        // The library only where it changes: a song renamed stays in its own, and the entry's playlist is said already.
-        const said = (song: typeof now) => songSaid(was.library === now.library ? { name: song.name } : song, visibleWhitespace);
-        return f(view.named === undefined ? p.followed : p.followedNamed, { entry, was: said(was), song: said(now), named: q(visibleWhitespace(view.named ?? "")) });
-      }
+    })();
+    const details = [f(p.asIs, { list: names(view.before, shown) }), f(p.wouldBe, { list: names(view.after, shown) })];
+    if (view.to && view.toBefore && view.toAfter) {
+      details.push(f(p.otherAsIs, { where: q(view.to), list: names(view.toBefore) }), f(p.otherWouldBe, { where: q(view.to), list: names(view.toAfter) }));
     }
+    return { summary, details };
   }
-
-  const said = (view: PlaylistChangeView): ChangeSaid => {
-    const more = details(view);
-    return { summary: summary(view), ...(more && { details: more }) };
-  };
 
   const refusal = (reason: PlaylistRefusal) => p.refusals[reason];
 
@@ -177,8 +84,12 @@ export function playlistWords(lang: Lang) {
    * and as it would be to be shown beside it, side by side (the review
    * page's `FollowChange`): never said where it is not.
    */
-  const followedShort = (view: PlaylistChangeView) =>
-    f(view.named === undefined ? p.followedShort : p.followedShortNamed, { entry: entrySaid(view), named: q(visibleWhitespace(view.named ?? "")) });
+  const followedShort = (view: PlaylistChangeView) => {
+    const shown = shownFor(view);
+    const entryName = q(shown(view.entry ?? "") || p.unnamed);
+    const entry = view.place === undefined ? entryName : f(p.placed, { entry: entryName, place: String(view.place) });
+    return f(view.named === undefined ? p.followedShort : p.followedShortNamed, { entry, where: q(view.where), named: q(shown(view.named ?? "")) });
+  };
 
-  return { said, where, refusal, followedShort };
+  return { said, where, refusal, followedShort, quitFirst: p.quitFirst, followsIt: p.followsIt };
 }

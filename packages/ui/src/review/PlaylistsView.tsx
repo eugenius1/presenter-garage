@@ -13,7 +13,7 @@ import { Row } from "./row";
  * A plan's changes to ProPresenter's playlists on the review page: each
  * with its tick box and note, but an entry following a song renamed or
  * moved, whose box shows that change's choice, locked, with no note, said in the page's language as the
- * confirmation form says it, its playlist before and after the change
+ * confirmation form says it, its playlist as it is and as it would be
  * behind the "?" beside it, under a heading that folds them away and still
  * says how many there are and how many are chosen. An entry following its
  * song is shown as it is over as it would be, side by side by the song's
@@ -83,11 +83,11 @@ export function PlaylistsView({
               onNote={onNote}
             >
               {view.kind === "followSong" ? (
-                <ChangeText said={{ summary: words.followedShort(view) }}>
+                <ChangeText said={{ ...words.said(view), summary: words.followedShort(view) }}>
                   <FollowChange view={view} />
                 </ChangeText>
               ) : (
-                <ChangeText said={{ ...words.said(view), summary: capital(words.said(view).summary) }} />
+                <ChangeText said={words.said(view)} />
               )}
             </Row>
           ))}
@@ -96,9 +96,6 @@ export function PlaylistsView({
     </section>
   );
 }
-
-/** A change's line on a line of its own, below where it is: the form runs it on from there, after a colon. */
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /**
  * An entry following its song, as it is over as it would be: the song by

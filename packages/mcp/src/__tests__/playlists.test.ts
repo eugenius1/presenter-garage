@@ -88,11 +88,7 @@ describe("changing playlists through the MCP server", () => {
     const applied = (await call("apply_edits", { planId })).json();
     const [request] = asked;
     expect(Object.keys(form(request).requestedSchema.properties)).toEqual(["playlist1", "playlist2"]);
-    expect(form(request).message).toMatch(/Quit ProPresenter first, otherwise nothing will be updated\./);
-    // Its playlist named once, in the title, and what it held and would hold under it.
-    const { playlist2 } = form(request).requestedSchema.properties;
-    expect(playlist2.title!.match(/Services/g)).toHaveLength(1);
-    expect(playlist2.description).toMatch(/^Before: .*\.\nAfter: .*\./);
+    expect(form(request).message).toMatch(/Quit ProPresenter first/);
     expect(applied.files).toEqual([expect.objectContaining({ name: "Playlists", written: true })]);
     expect(entries("Later")).toEqual(["Welcome"]);
   });

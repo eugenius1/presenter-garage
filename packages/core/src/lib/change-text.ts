@@ -8,23 +8,17 @@ import { shownGroupName } from "./slide-context";
  * Each change gets a title for its tick box and a description, its
  * summary then its details, and under
  * the first change of each run of slides, the slides around it, one slide
- * to a line, each change marked where it falls. A client can show those
- * lines as one, as the Claude desktop app does under a tick box, so each
- * starts with a bullet and nothing is told by a line break alone. The marks are ones lyrics
+ * to a line, each change marked where it falls. The marks are ones lyrics
  * do not use: French sets its quotes in « », and a line can hold a slash,
  * or read "(blank)". Only the marks a request uses are explained, so a
  * plan that changes a line or two is not read a legend for everything.
  */
 
 /** A mark plain text can use, each explained only where it is used. */
-export type Mark = "line" | "box" | "blank" | "changed" | "added" | "head" | "macroAdded" | "note" | "holds" | "diff" | "space";
+export type Mark = "line" | "box" | "blank" | "changed" | "added" | "head" | "macroAdded" | "note" | "holds" | "diff";
 
 const BOX_MARK = "‖";
 const BLANK_MARK = "∅";
-const SPACE_MARK = "·";
-
-/** Whether a change's words mark a space (`visibleWhitespace()`), for `marksExplained()`. */
-export const marksSpace = (text: string): boolean => text.includes(SPACE_MARK);
 
 /** One file of a plan, as the text is drawn from it. */
 export interface TextFile {
@@ -52,7 +46,7 @@ export function changesAsText(words: ChangeWords, file: TextFile, used: Set<Mark
     if (ns.length === 0) continue;
     const [from, to] = [run[0].slideIndex + 1, run.at(-1)!.slideIndex + 1];
     const span = from === to ? f(c.span, { n: from }) : f(c.spans, { from, to });
-    add(ns[0], `${span}:\n${run.map((slide) => `• ${slideText(words, slide, byN, marked, used)}`).join("\n")}`);
+    add(ns[0], `${span}:\n${run.map((slide) => slideText(words, slide, byN, marked, used)).join("\n")}`);
     for (const n of ns.slice(1)) add(n, f(c.shownUnder, { span, n: ns[0] }));
   }
 
@@ -60,15 +54,12 @@ export function changesAsText(words: ChangeWords, file: TextFile, used: Set<Mark
   for (const change of file.changes) {
     const where = change.kind === "line" ? words.lineWhere(change) : words.changeWhere(change);
     // Summary first, then any details, each on a line: nothing here can be opened, so nothing is folded away.
+    const said = change.kind === "line" ? words.lineSaid(change) : saidAsText(words.describeChange(change));
+    // A changed line's word diff under its whole two readings, never in place of them.
     const diff = change.kind === "line" ? words.lineDiffSaid(change) : undefined;
     if (diff !== undefined) used.add("diff");
-    const said = change.kind === "line" ? words.lineSaid(change, diff) : saidAsText(words.describeChange(change));
-    const slides = under.get(change.n) ?? [];
-    // Ended as a sentence before the slides, which a client can run on from it; not a list of details, whose items end in none.
-    const first = slides.length > 0 && !said.includes("\n") && !/[.!?…]$/.test(said) ? `${said}.` : said;
-    out.set(change.n, { title: `${change.n}. ${file.name} (${where})`, description: [first, ...slides].join("\n\n") });
-    // A space marked in a change's own words, not in the slides under it, which are shown as they read.
-    if (marksSpace(said)) used.add("space");
+    const first = diff === undefined ? said : `${said}\n${diff}`;
+    out.set(change.n, { title: `${change.n}. ${file.name} (${where})`, description: [first, ...(under.get(change.n) ?? [])].join("\n\n") });
   }
   // The marks that carry no number, found where they were drawn: in a slide's lines and in the change's own words.
   const all = [...out.values()].map((each) => each.description).join("\n");
@@ -92,7 +83,6 @@ export function marksExplained(words: ChangeWords, used: ReadonlySet<Mark>): str
     ["note", c.markNote],
     ["holds", c.markHolds],
     ["diff", c.markDiff],
-    ["space", c.markSpace],
   ];
   const said = order.filter(([mark]) => used.has(mark)).map(([, text]) => text);
   return said.length ? words.f(c.marks, { list: said.join("; ") }) : "";
@@ -171,7 +161,7 @@ function slideText(words: ChangeWords, slide: ShownSlide, byN: ReadonlyMap<numbe
       }
     }
   }
-  const head = `${marked && slide.holds ? "> " : ""}${slide.slideIndex + 1} [${group}]${macros.length ? ` (${macros.join(", ")})` : ""}`;
+  const head = `${marked ? (slide.holds ? "> " : "  ") : ""}${slide.slideIndex + 1} [${group}]${macros.length ? ` (${macros.join(", ")})` : ""}`;
   const body = boxes.length ? boxes.map((lines) => lines.join(` ${LINE_MARK} `)).join(` ${BOX_MARK} `) : BLANK_MARK;
   return `${head}${notes.length ? ` ${notes.join(" ")}` : ""}: ${body}`;
 }

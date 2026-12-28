@@ -6,7 +6,8 @@ import { pathOf } from "./playlist-plan";
 
 /**
  * A planned playlist change as a person is shown it: what it does, in
- * facts a surface says in the reader's language (`playlistWords()`), and the playlist it changes as it is and as it would
+ * facts a surface says in the reader's language (`playlistSaid()` in
+ * `change-words.ts`), and the playlist it changes as it is and as it would
  * be, worked out at plan time from the document as read, each change after
  * the ones planned before it. Display only, never written.
  */
@@ -52,11 +53,6 @@ export interface PlaylistChangeView {
   /** The playlist's entries, or a folder's playlists, by name: as they are, and as they would be. */
   before: string[];
   after: string[];
-  /**
-   * Where the entry changed is in `before`, and in `after` (or `toAfter`), from 0: by its uuid, since two entries can
-   * share a name, so that the lists can say what of it changes where its name does not.
-   */
-  at?: { before?: number; after?: number };
   /** For a move into another playlist, that one's, as are and would be. */
   toBefore?: string[];
   toAfter?: string[];
@@ -152,22 +148,12 @@ export function viewPlaylistChanges(read: PlaylistModel, changes: readonly Playl
         });
         break;
     }
-    const placeIn = (playlist: string): number | undefined => {
-      if (!("entry" in change) || typeof change.entry !== "string") return undefined;
-      const uuid = change.entry.toUpperCase();
-      const i = (at(model, playlist)?.items ?? []).findIndex((item) => item.uuid === uuid);
-      return i < 0 ? undefined : i;
-    };
-    const placeBefore = placeIn(where);
     playlistKind(change).expect(model, change, { own: new Map() });
-    const placeAfter = placeIn(change.kind === "moveEntry" ? change.to : where);
-    const places = { ...(placeBefore !== undefined && { before: placeBefore }), ...(placeAfter !== undefined && { after: placeAfter }) };
     return {
       n: first + i,
       kind: change.kind,
       where: path,
       ...facts,
-      ...(Object.keys(places).length > 0 && { at: places }),
       before,
       after: listed(model, at(model, where)),
       ...(into && { toBefore, toAfter: listed(model, at(model, change.kind === "moveEntry" ? change.to : where)) }),

@@ -121,7 +121,7 @@ describe("where the page draws each change", () => {
     expect(where(change)).toBe("its library");
     expect(change.kind === "line" ? undefined : en.describeChange(change)).toEqual({
       summary:
-        "Moved: library “Default” → “Archive”. Nothing inside it changes. " +
+        "Presentation moved: from library “Default” to library “Archive”. Only its file moves, under the same name; nothing it holds changes. " +
         "The team's rules have an exception naming it in “Default” (“groupes”), which will no longer match it.",
     });
   });
@@ -143,7 +143,7 @@ describe("where the page draws each change", () => {
     // The summary in its line, the whole set behind the "?".
     expect(change.kind === "line" ? undefined : en.describeChange(change)).toEqual({
       summary:
-        "Renamed: “Song” → “zz Song”, in the same library. Nothing inside it changes, not even a name it holds there. " +
+        "Presentation renamed: “Song” → “zz Song”, its file in the same library. Only its file is renamed: any name it holds inside stays as it is, as ProPresenter leaves it. " +
         "The copy kept is “Song 2” in Default; against it, this one is the same in text, groups and macros (fonts and backgrounds not compared).",
       details: [
         "“Song 2” in Default: kept, not renamed.",
@@ -237,8 +237,8 @@ describe("what a write goes into", () => {
         { name: "Sunday Services", database: true, cloud: true },
       ]);
     }
-    expect(en.writingTo({ name: "Sunday Services", database: true, cloud: true })).toBe("Updating Sunday Services (Cloud workspace)");
-    expect(en.writingTo({ name: "Sunday Services", database: true, cloud: false })).toBe("Updating Sunday Services (local workspace)");
+    expect(en.writingTo({ name: "Sunday Services", database: true, cloud: true })).toBe("Writing to Sunday Services (Cloud workspace)");
+    expect(en.writingTo({ name: "Sunday Services", database: true, cloud: false })).toBe("Writing to Sunday Services (local workspace)");
   });
 
   it("names a folder of .pro files by its path, or its last segment alone where the page is sent to someone", () => {
@@ -246,7 +246,7 @@ describe("what a write goes into", () => {
     const made = { root: "/Users/someone/ProPresenter", name: "ProPresenter" };
     expect(destinations([file], made)).toEqual([{ name: "/Users/someone/ProPresenter", database: false, cloud: false }]);
     expect(destinations([file], made, { portable: true })).toEqual([{ name: "ProPresenter", database: false, cloud: false }]);
-    expect(en.writingTo({ name: "ProPresenter", database: false, cloud: false })).toBe("Updating ProPresenter (folder of .pro files)");
+    expect(en.writingTo({ name: "ProPresenter", database: false, cloud: false })).toBe("Writing to ProPresenter (folder of .pro files)");
   });
 
   it("gives one line to each root a plan writes in, in the order the plan first names it", () => {
@@ -273,7 +273,7 @@ describe("what a write goes into", () => {
     expect(fr.chosenIn({ chosen: 1000, changes: 2000, chosenPresentations: 1, presentations: 1 })).toBe(
       `${new Intl.NumberFormat("fr").format(1000)} sur ${new Intl.NumberFormat("fr").format(2000)} modifications dans 1 sur 1 présentation`
     );
-    expect(fr.writingTo({ name: "Culte", database: true, cloud: true })).toBe("Mise à jour de Culte (espace de travail Cloud)");
+    expect(fr.writingTo({ name: "Culte", database: true, cloud: true })).toBe("Écriture dans Culte (espace de travail Cloud)");
   });
 });
 
@@ -287,9 +287,8 @@ describe("the confirmation form", () => {
     expect(requestedSchema.properties.line1.description).toBe("“a” → “b”");
     expect(message).not.toMatch(/Under each change/);
     expect(message).toBe(
-      "Updating /w (folder of .pro files)\n1 change in 1 presentation\n\n" +
-        // One tick box: nothing is said of leaving some out.
-        "If one of these is open in ProPresenter, close it first, otherwise its copy may be saved over these changes.\nA backup is made before anything changes."
+      "Writing to /w (folder of .pro files). Make 1 change in 1 presentation? Untick any change to leave that as it is. Each presentation is backed up to /backups before it is changed. " +
+        "If ProPresenter has one of these open, close it first: ProPresenter may save its own copy over the change."
     );
   });
 
@@ -302,7 +301,7 @@ describe("the confirmation form", () => {
       { root, name: "Sunday Services", backupDir: "/backups" }
     );
     // Cloud said once, in the heading, then what a change made elsewhere costs; every tick box as it was.
-    expect(message).toMatch(/^Updating Sunday Services \(Cloud workspace\)\n2 changes in 2 presentations\n\n[^]*Untick anything you don't want changed\.\n\nIf the same text box was changed on another computer/);
+    expect(message).toMatch(/^Writing to Sunday Services \(Cloud workspace\)\. If the same text box was changed on another computer.* Make 2 changes in 2 presentations\? /);
     expect(message.match(/Cloud/g)).toHaveLength(1);
     expect(message).not.toContain(root);
   });

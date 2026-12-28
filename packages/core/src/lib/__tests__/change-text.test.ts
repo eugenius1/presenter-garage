@@ -30,10 +30,10 @@ describe("a structural change among the slides, as plain text", () => {
     expect(out.get(1)!.description.split("\n\n").slice(1)).toEqual([
       [
         "Slides 1–4:",
-        "• > 1 [Verse] ⟦1: moves to “Chorus”⟧: a",
-        "• > 2 [Verse] (⟦2: Louange⟧, ⟦3: + Lumières⟧): b",
-        "• 3 [Chorus]: c",
-        "• > 4 [Chorus] ⟦1: slide 1 goes before this⟧: d",
+        "> 1 [Verse] ⟦1: moves to “Chorus”⟧: a",
+        "> 2 [Verse] (⟦2: Louange⟧, ⟦3: + Lumières⟧): b",
+        "  3 [Chorus]: c",
+        "> 4 [Chorus] ⟦1: slide 1 goes before this⟧: d",
       ].join("\n"),
     ]);
     expect(out.get(2)!.description.endsWith("Slides 1–4: shown under change 1.")).toBe(true);
@@ -51,22 +51,6 @@ describe("a structural change among the slides, as plain text", () => {
       { change: { n: 1, kind: "line", slideIndex: 2, group: "Chorus", boxIndex: 0, lineIndex: 0, before: "c", after: "C" }, slides: [2] },
     ], 0);
     expect([...used]).toEqual(["changed"]);
-  });
-
-  it("puts a line's word diff after its two readings, ended before the slides, and explains a marked space only where one is drawn", () => {
-    const line = (before: string, after: string) => text([{ change: { n: 1, kind: "line", slideIndex: 2, group: "Chorus", boxIndex: 0, lineIndex: 0, before, after }, slides: [2] }], 0);
-    const word = line("Above", "Above it");
-    expect(word.out.get(1)!.description.split("\n\n")[0]).toBe("“Above” → “Above it” (Above{+ it+}).");
-    expect(word.used.has("diff") && !word.used.has("space")).toBe(true);
-    const space = line("a  b", "a b");
-    expect(space.out.get(1)!.description.split("\n\n")[0]).toContain("·");
-    expect(marksExplained(wordsFor("en"), space.used)).toContain("· a space that matters");
-  });
-
-  it("shows the whitespace a group's rename changes, as a presentation's does", () => {
-    const { out, used } = text([{ change: { n: 1, kind: "renameGroup", groupIndex: 0, slides: [0], before: { name: "Verse 1", color: "none" }, after: { name: "Verse  1", color: "none" } }, slides: [0] }], 0);
-    expect(out.get(1)!.description).toContain("Group renamed: “Verse 1” → “Verse··1”.");
-    expect(used.has("space")).toBe(true);
   });
 });
 

@@ -167,9 +167,9 @@ is there, a song saved under it meanwhile included.
   other is left alone. So nothing follows that is not checked on disk. Each refused entry is named, and nothing is
   written. A song no entry plays plans nothing in the playlists,
   so they never hold its rename back (`followsPlayed()`). A follow has no
-  tick box: it is said
-  under its rename's or move's, by its playlist, its name and place, and the
-  song it plays as it is and as it would be, and it is written only with it (`follows`). Entries of any other playlist
+  tick box: its lines are shown
+  under its rename's or move's, its playlist as it is and as it would be,
+  and it is written only with it (`follows`). Entries of any other playlist
   document still refuse the rename, and so do playlist changes asked for in
   the same plan. In a folder of `.pro` files the presentations are written
   first, under the `Playlists/Library` lock taken for their check, then the

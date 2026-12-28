@@ -145,7 +145,7 @@ describe("the review page", () => {
     expect(container.querySelector("img, b")).toBeNull();
     expect([1, 2, 3].map((n) => box(n).checked)).toEqual([true, true, true]);
     // What it writes into, and how much, at the top; what is chosen counted the same way.
-    expect(screen.getByText("Updating Library (folder of .pro files)")).toBeInTheDocument();
+    expect(screen.getByText("Writing to Library (folder of .pro files)")).toBeInTheDocument();
     expect(screen.getByText("3 changes in 2 presentations")).toBeInTheDocument();
     expect(screen.getByText("Chosen: 3 of 3 changes in 2 of 2 presentations")).toBeInTheDocument();
     expect(document.title).toBe("Review: 2 presentations");
@@ -351,7 +351,7 @@ describe("the read-only snapshot", () => {
       </I18nProvider>
     );
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Slide edits reviewed");
-    expect(screen.getByText("Updating Library (folder of .pro files)")).toBeInTheDocument();
+    expect(screen.getByText("Writing to Library (folder of .pro files)")).toBeInTheDocument();
     expect(screen.getByText("Chosen: 2 of 3 changes in 2 of 2 presentations")).toBeInTheDocument();
     // Only folding, which chooses nothing.
     expect(screen.queryAllByRole("button").filter((b) => !isFold(b))).toEqual([]);
@@ -511,7 +511,7 @@ describe("what is said before a write", () => {
           <ReviewView data={pathChanged(change)} connection={connection} />
         </I18nProvider>
       );
-      expect(screen.getByText(/^Quit ProPresenter first, otherwise it may save a renamed or moved presentation again/)).toBeInTheDocument();
+      expect(screen.getByText(/^Quit ProPresenter first: if it is running when a presentation is renamed or moved/)).toBeInTheDocument();
       expect(screen.queryByText(/close it first/)).not.toBeInTheDocument();
       unmount();
     }
@@ -520,7 +520,7 @@ describe("what is said before a write", () => {
         <ReviewView data={pathChanged({ n: 1, kind: "movePresentation", name: "Song", before: "Default", after: "Archive" })} connection={connection} />
       </I18nProvider>
     );
-    expect(screen.getByText(/^Quittez d'abord ProPresenter, sinon il pourrait enregistrer de nouveau une présentation renommée ou déplacée/)).toBeInTheDocument();
+    expect(screen.getByText(/^Quittez d'abord ProPresenter : s'il tourne quand une présentation est renommée ou déplacée/)).toBeInTheDocument();
   });
 
   it("is to close the song where only its words and groups change", () => {
@@ -529,7 +529,7 @@ describe("what is said before a write", () => {
         <ReviewView data={data()} connection={connection} />
       </I18nProvider>
     );
-    expect(screen.getByText(/^If one of these is open in ProPresenter, close it first/)).toBeInTheDocument();
+    expect(screen.getByText(/^If ProPresenter has one of these open, close it first/)).toBeInTheDocument();
   });
 });
 
@@ -545,7 +545,7 @@ describe("in French", () => {
     expect(screen.getByText("1. diapositive 1, Verse, zone de texte 1, ligne 1")).toBeInTheDocument();
     expect(screen.getByText("diapositive 1 · Verse · Lights (désactivée)")).toBeInTheDocument();
     expect(screen.getByText(/^Quittez d'abord ProPresenter/)).toBeInTheDocument();
-    expect(screen.getByText("Mise à jour de Culte du dimanche (espace de travail local)")).toBeInTheDocument();
+    expect(screen.getByText("Écriture dans Culte du dimanche (espace de travail local)")).toBeInTheDocument();
     expect(screen.getByText("3 modifications dans 2 présentations")).toBeInTheDocument();
     expect(document.title).toBe("Revue\u202f: 2 présentations");
   });

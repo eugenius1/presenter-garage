@@ -177,7 +177,7 @@ export function destinations(files: readonly PlannedFile[], made: PlannedIn, { p
  * `lang`: what it goes into, a Cloud workspace's warning, and to close
  * ProPresenter, or to quit it where a presentation is renamed or moved, or the
  * playlists changed (`playlists`). The warning without its opening sentence, which says only
- * that the workspace is a Cloud one: the heading before it, "Updating …
+ * that the workspace is a Cloud one: the heading before it, "Writing to …
  * (Cloud workspace)", already has.
  */
 export function beforeWriting(
@@ -185,27 +185,17 @@ export function beforeWriting(
   made: PlannedIn,
   lang: Lang = "en",
   playlists = false
-): { to: string[]; cloud: string; closed: string } {
+): { to: string; cloud: string; closed: string } {
   const words = wordsFor(lang);
   const { cloud, database } = writingTo(files);
   const paths = files.some((file) => file.edits.some(({ edit }) => changesPath(edit.kind)));
+  const { closed } = words.beforeWriting({ cloud, database, paths, playlists });
+  // A sentence each, in a message of sentences.
+  const to = destinations(files, made).map((d) => `${words.writingTo(d)}. `).join("");
   // The playlist document is one more file, with no edits of its own (`writtenFiles()`): every presentation has some.
   const presentations = files.some((file) => file.edits.length > 0);
-  const { closed } = words.beforeWriting({ cloud, database, paths, playlists, presentations });
-  const to = destinations(files, made).map(words.writingTo);
-  return { to, cloud: cloud ? words.cloudWarning(presentations, playlists) : "", closed };
+  return { to, cloud: cloud ? `${words.cloudWarning(presentations, playlists)} ` : "", closed };
 }
-
-/**
- * A confirmation's message: paragraphs with an empty line between them, each
- * of lines, those with nothing to say left out. A client shows the message
- * with its lines as they are, or as one text, so each line reads alone.
- */
-export const paragraphs = (...parts: readonly (readonly (string | false)[])[]): string =>
-  parts
-    .map((lines) => lines.filter(Boolean).join("\n"))
-    .filter(Boolean)
-    .join("\n\n");
 
 /**
  * The language of the person at this computer, for a form whose plan names
