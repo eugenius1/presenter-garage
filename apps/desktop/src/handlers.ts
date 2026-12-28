@@ -13,7 +13,8 @@ import { folderReads, NOTHING_OPEN } from "@presenter-garage/node/folder-reads";
 import { UserError } from "@presenter-garage/node/workspace";
 import { Overtaken, WorkspaceSession } from "@presenter-garage/node/session";
 import { DatabaseRefused } from "@presenter-garage/node/paths";
-import { registeredWorkspaces, workspacesDir } from "@presenter-garage/node/database";
+import { workspacesDir } from "@presenter-garage/node/database";
+import { readRegistry } from "@presenter-garage/node/registry";
 
 /**
  * What the main process does for each call the page makes, apart from
@@ -56,7 +57,7 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
    */
   const session = new WorkspaceSession({
     backupDir: deps.backupDir,
-    registered: () => registeredWorkspaces(registryDir),
+    registered: () => readRegistry(registryDir),
     // The page lists the presentations as soon as a folder opens.
     listOnOpen: true,
   });
@@ -137,8 +138,7 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
     },
 
     async workspaces(): Promise<NativeWorkspace[]> {
-      const listed = await registeredWorkspaces(registryDir);
-      return listed
+      return (await readRegistry(registryDir)).workspaces
         .map(({ root, name, active, cloud }) => ({ root, name, active, cloud }))
         .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
     },
@@ -148,7 +148,8 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
       // naming it, only through the dialog a person answers.
       asked++;
       const mine = session.begin();
-      const listed = await registeredWorkspaces(registryDir);
+      const { workspaces: listed, problem } = await readRegistry(registryDir);
+      if (problem !== undefined) throw new UserError(problem);
       if (typeof root !== "string" || !listed.some((w) => w.root === root)) {
         throw new UserError(`ProPresenter does not list a workspace at ${String(root)}.`);
       }

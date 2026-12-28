@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { defaultWorkspace, type RegisteredWorkspace } from "../database";
+import { defaultWorkspace, type RegisteredWorkspace } from "../registry";
 import { discover } from "../commands/discover";
 import { activeWorkspace } from "../commands/source";
 import { defaultWorkspaceDir } from "../session";
@@ -140,7 +140,7 @@ describe("ProPresenter 20 and 21's record of its workspaces", () => {
   it("reads this system's own record when none is given, and never fails for it", async () => {
     // Whatever this computer holds: on one without ProPresenter, nothing.
     for (const platform of ["win32", "darwin"] as const) expect(Array.isArray(await recordedWorkspaces(platform))).toBe(true);
-    const found = await olderActive([]);
+    const found = await olderActive({ workspaces: [] });
     expect(found === undefined || typeof found === "string").toBe(true);
   });
 
@@ -166,9 +166,11 @@ describe("ProPresenter 20 and 21's record of its workspaces", () => {
     const youth = path.join(tmp, "Youth");
     fs.mkdirSync(youth);
     const record: RecordedWorkspace[] = [{ name: "Youth", path: youth, active: true }];
-    expect(await olderActive([], record)).toBe(youth);
+    expect(await olderActive({ workspaces: [] }, record)).toBe(youth);
     // Any registered workspace, open or not, its folder there or not, makes the record stale.
-    expect(await olderActive([{ root: path.join(tmp, "gone"), active: false }], record)).toBeUndefined();
+    expect(await olderActive({ workspaces: [{ root: path.join(tmp, "gone"), active: false }] }, record)).toBeUndefined();
+    // Nor where the registry could not be read, and may list one.
+    expect(await olderActive({ workspaces: [], problem: "It could not be read." }, record)).toBeUndefined();
   });
 });
 

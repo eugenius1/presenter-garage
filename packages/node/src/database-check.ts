@@ -1,7 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { UserError, DatabaseRefused } from "./paths";
-import { hasCloudImprint, openDatabase, REGISTRY, registryRoot, type Database } from "./database";
+import { hasCloudImprint, openDatabase, type Database } from "./database";
+import { REGISTRY, REGISTRY_WAIT, registryRoot } from "./registry";
 
 /**
  * Which ProPresenter 22 workspaces may be written to at all: the half of
@@ -26,7 +27,7 @@ interface RegistryRow {
 }
 
 async function registryRows(registry: string): Promise<RegistryRow[]> {
-  const db = await openDatabase(registry);
+  const db = await openDatabase(registry, { wait: REGISTRY_WAIT });
   try {
     return db.prepare("SELECT local_uuid, root_path, cloud_uuid, schema_version FROM workspaces").all() as unknown as RegistryRow[];
   } catch (e) {

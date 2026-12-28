@@ -90,7 +90,7 @@ export async function connect(
   setUp?: (client: Client) => void
 ) {
   const session = new WorkspaceSession({
-    registered: async () => [],
+    registered: async () => ({ workspaces: [] }),
     findDefault: async () => {
       if (typeof folder === "string") return folder;
       throw new UserError(folder.problem);

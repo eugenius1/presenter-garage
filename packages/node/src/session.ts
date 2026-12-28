@@ -3,7 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import type { ChosenFile, NativeFolder } from "@presenter-garage/core/lib/desktop";
 import { UserError, openRoots } from "./workspace";
-import { databaseAt, defaultWorkspace, folderWorkspaces, realRoots, registeredAt, registeredWorkspaces, staleNotes, workspaceLabel, type RegisteredWorkspace } from "./database";
+import { databaseAt, folderWorkspaces } from "./database";
+import { defaultWorkspace, realRoots, readRegistry, registeredAt, registryNote, staleNotes, workspaceLabel, type RegisteredWorkspace, type Registry } from "./registry";
 import { defaultBackupDir, openBackupDir } from "./write";
 import { olderActive, type RecordedWorkspace } from "./recorded-workspaces";
 import { describeFolder, type OpenFolder } from "./folder-reads";
@@ -86,7 +87,7 @@ export interface SessionOptions {
    * approval prompts. Defaults to this computer's, keeping only the
    * workspaces still there.
    */
-  registered?: () => Promise<RegisteredWorkspace[]>;
+  registered?: () => Promise<Registry>;
   /** The workspace opened when none is named. Defaults to `defaultWorkspaceDir()`; a test names its own. */
   findDefault?: () => Promise<string>;
   /**
@@ -108,9 +109,10 @@ const present = async (registered: RegisteredWorkspace[]) => {
   return registered.filter((_, i) => here[i]);
 };
 
-/** The workspaces ProPresenter 22 knows of whose folders are still there: the registry also keeps one whose folder has gone. */
-export async function presentWorkspaces(): Promise<RegisteredWorkspace[]> {
-  return present(await registeredWorkspaces());
+/** ProPresenter 22's registry with only the workspaces whose folders are still there: it also keeps one whose folder has gone. */
+export async function presentWorkspaces(): Promise<Registry> {
+  const registry = await readRegistry();
+  return { ...registry, workspaces: await present(registry.workspaces) };
 }
 
 /**
@@ -121,17 +123,19 @@ export async function presentWorkspaces(): Promise<RegisteredWorkspace[]> {
  *
  * The older record is not even read once ProPresenter 22 has registered a
  * workspace, one whose folder has gone included: the upgrade leaves it naming
- * the folder it upgraded from. Each is looked for where this computer keeps
+ * the folder it upgraded from. Nothing is opened when that registry is there
+ * and cannot be read, for the same reason. Each is looked for where this computer keeps
  * it, unless `dirs` names another place, as a test does.
  */
 export async function defaultWorkspaceDir(
   dirs: { workspaces?: string; folders?: string; documents?: string; recorded?: readonly RecordedWorkspace[] } = {}
 ): Promise<string> {
   const documents = dirs.documents ?? path.join(os.homedir(), "Documents", "ProPresenter");
-  const registered = await registeredWorkspaces(dirs.workspaces);
+  const registry = await readRegistry(dirs.workspaces);
   return defaultWorkspace({
-    registered: await present(registered),
-    recorded: await olderActive(registered, dirs.recorded),
+    registered: await present(registry.workspaces),
+    problem: registry.problem,
+    recorded: await olderActive(registry, dirs.recorded),
     documents,
     documentsExists: await isFolder(documents),
     folders: await folderWorkspaces(dirs.folders),
@@ -302,9 +306,10 @@ export class WorkspaceSession {
    */
   async prepare(dir: string, source: WorkspaceSource, ticket = this.begin()): Promise<PendingOpen> {
     const [root] = await openRoots([dir]);
-    const registered = await (this.options.registered ?? presentWorkspaces)();
+    const { workspaces: registered, problem } = await (this.options.registered ?? presentWorkspaces)();
     const notes = staleNotes(root, registered);
-    const { folder, open: listing } = await (this.options.describe ?? describeFolder)(root, this.options.listOnOpen === true);
+    const { folder, open: listing, registryProblem = problem } = await (this.options.describe ?? describeFolder)(root, this.options.listOnOpen === true);
+    if (registryProblem !== undefined) notes.push(registryNote(registryProblem, folder.database !== undefined));
     // Named as the approval prompts name it (`label()`), which the review page and the confirmations say a write goes into.
     const named = folder.database ? registeredAt(root, await realRoots(registered)) : undefined;
     let backupDir: string | undefined;
@@ -470,7 +475,7 @@ export class WorkspaceSession {
    * by its name as well as its path, which ends in a UUID. See `workspaceLabel`.
    */
   async label(root: string): Promise<string> {
-    return workspaceLabel(root, await realRoots(await (this.options.registered ?? presentWorkspaces)()));
+    return workspaceLabel(root, await realRoots((await (this.options.registered ?? presentWorkspaces)()).workspaces));
   }
 
   /** Run `work` once every write and commit before it is done. A run that fails leaves the next to go on. */

@@ -307,7 +307,7 @@ describe("the calls", () => {
 
   it("refuse a workspace the server stopped having open while the page opened it", async () => {
     // The server's workspace is the first at the open, the second by the time its walk is done.
-    const session = new WorkspaceSession({ workspaceReadOnly: true, registered: async () => [] });
+    const session = new WorkspaceSession({ workspaceReadOnly: true, registered: async () => ({ workspaces: [] }) });
     await session.open(library, "default");
     // The first walk is overtaken: the workspace is closed while it runs, and the second opened.
     const relist = session.relist.bind(session);

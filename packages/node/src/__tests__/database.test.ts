@@ -46,18 +46,20 @@ import {
   statFoundFile,
 } from "../workspace";
 import {
-  defaultWorkspace,
-  workspaceLabel,
   folderWorkspaces,
   folderWorkspacesDir,
   openDatabase,
-  staleNotes,
   workspacesDir,
   isInDatabase,
-  registeredWorkspaces,
   DATABASE_READ_ONLY,
-  type RegisteredWorkspace,
 } from "../database";
+import {
+  defaultWorkspace,
+  workspaceLabel,
+  staleNotes,
+  readRegistry,
+  type RegisteredWorkspace,
+} from "../registry";
 import { openBackupDir, replaceWithBackup } from "../write";
 import { describeFolder } from "../folder-reads";
 import { createWorkspace, MODIFIED, putDocument, sqlite, storeOf } from "./database-db";
@@ -378,7 +380,7 @@ describe("the registry of workspaces", () => {
     meta.run("copied_from:aaa", "/Users/someone/Documents/ProPresenter");
     db.close();
 
-    expect(await registeredWorkspaces(dir)).toEqual([
+    expect((await readRegistry(dir)).workspaces).toEqual([
       { root: "/ws/bbb", name: "Church", active: true, cloud: true, schemaVersion: "22.9.0", copiedFrom: undefined },
       {
         root: "/ws/aaa",
@@ -403,12 +405,14 @@ describe("the registry of workspaces", () => {
     expect(open.cloud).toBe(true);
   });
 
-  it("is empty where ProPresenter 22 has never run, or its registry cannot be read", async () => {
-    expect(await registeredWorkspaces(path.join(tmp, "nowhere"))).toEqual([]);
+  it("is empty where ProPresenter 22 has never run, and says why where its registry cannot be read", async () => {
+    expect(await readRegistry(path.join(tmp, "nowhere"))).toEqual({ workspaces: [] });
     const dir = path.join(tmp, "broken");
     fs.mkdirSync(dir);
     fs.writeFileSync(path.join(dir, "registry-v1.sqlite3"), "not a database");
-    expect(await registeredWorkspaces(dir)).toEqual([]);
+    const { workspaces, problem } = await readRegistry(dir);
+    expect(workspaces).toEqual([]);
+    expect(problem).toMatch(/^ProPresenter 22's list of workspaces could not be read: Could not read .*registry-v1\.sqlite3: file is not a database\.$/);
   });
 });
 

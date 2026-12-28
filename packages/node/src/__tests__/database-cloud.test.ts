@@ -9,7 +9,8 @@ import { encodePresentation, openPresentation } from "@presenter-garage/core/lib
 import { presentationFromDatabase } from "@presenter-garage/core/lib/database";
 import { coversVersion, decodeVersionVector, encodeVersionVector } from "@presenter-garage/core/lib/database-edit";
 import { openRoots } from "../workspace";
-import { REGISTRY, databaseAt, type Database } from "../database";
+import { databaseAt, type Database } from "../database";
+import { REGISTRY } from "../registry";
 import { readForPlanning, unsentChanges, writeDatabaseEdits, type DatabaseReplacement } from "../database-write";
 import { openBackupDir } from "../write";
 import { sqlite, storeOf } from "./database-db";

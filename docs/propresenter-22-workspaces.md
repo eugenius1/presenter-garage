@@ -112,6 +112,14 @@ of copying the database elsewhere first: the `-shm` is only an index into the
 `-wal`, rebuilt by whichever program opens the database next, and the
 database and `-wal` themselves come through byte for byte.
 
+**The rebuild locks every other reader out**, for some milliseconds:
+`SQLITE_BUSY_RECOVERY`, "database is locked". Several MCP servers starting at
+once with ProPresenter closed hit it on the registry, most of them failing, and
+`node:sqlite` does not wait unless told to. So the registry is read with a
+busy timeout (`REGISTRY_WAIT` in `packages/node/src/registry.ts`), and one that
+still cannot be read is said to be unreadable, never taken for one with no
+workspaces.
+
 ### The document store
 
 `workspace_streams` has one row per document:

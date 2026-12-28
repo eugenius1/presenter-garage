@@ -67,10 +67,12 @@ beforeAll(async () => {
       rulesDirs: [team],
       sources: { workspaces: path.join(tmp, "no-registry"), folders: path.join(tmp, "no-folders"), documents: church, recorded: [] },
       // Both named alike, as a Cloud workspace downloaded again is; the other as ProPresenter wrote it, through a link.
-      registered: async () => [
-        { root: church, name: "Church", active: true, cloud: false, schemaVersion: "22.9.0" },
-        { root: path.join(tmp, "linked"), name: "Church", active: false, cloud: true, schemaVersion: "22.9.0" },
-      ],
+      registered: async () => ({
+        workspaces: [
+          { root: church, name: "Church", active: true, cloud: false, schemaVersion: "22.9.0" },
+          { root: path.join(tmp, "linked"), name: "Church", active: false, cloud: true, schemaVersion: "22.9.0" },
+        ],
+      }),
     },
     { elicitation: { form: {} } }
   );

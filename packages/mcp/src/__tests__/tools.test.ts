@@ -43,7 +43,7 @@ afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
  * while `switching`.
  */
 async function serve(answer: { folders?: unknown[] } = { folders: [{ folder: "Libraries/Default", presentations: ["A.pro", "B.pro", "C.pro"] }] }) {
-  const session = new WorkspaceSession({ registered: async () => [], workspaceReadOnly: true });
+  const session = new WorkspaceSession({ registered: async () => ({ workspaces: [] }), workspaceReadOnly: true });
   await session.open(first, "default");
   const state = { switching: false, reads: 0 };
   const own: Record<string, OwnRun> = Object.fromEntries(CATALOGUE.filter((o) => !o.run).map((o) => [o.name, async () => ({})]));
@@ -111,7 +111,7 @@ describe("an answer written whole to `out`", () => {
   const whole = { notes: [1, 2], said: "yes" };
   /** A session with `first` open. */
   async function opened() {
-    const session = new WorkspaceSession({ registered: async () => [], workspaceReadOnly: true });
+    const session = new WorkspaceSession({ registered: async () => ({ workspaces: [] }), workspaceReadOnly: true });
     await session.open(first, "default");
     return session;
   }

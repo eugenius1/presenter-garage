@@ -206,12 +206,14 @@ describe("switch_workspace", () => {
   });
 
   it("names a ProPresenter 22 workspace the registry knows, beside its path", async () => {
-    const registered = async () => [
-      // A row whose folder has gone, as the registry keeps: matched by nothing, and no reason to fail.
-      { root: path.join(tmp, "Gone"), name: "Gone", active: false, cloud: false, schemaVersion: "22.9.0" },
-      { root: first, name: "ProPresenter", active: true, cloud: false, schemaVersion: "22.9.0" },
-      { root: second, name: "ProPresenter", active: false, cloud: true, schemaVersion: "22.9.0" },
-    ];
+    const registered = async () => ({
+      workspaces: [
+        // A row whose folder has gone, as the registry keeps: matched by nothing, and no reason to fail.
+        { root: path.join(tmp, "Gone"), name: "Gone", active: false, cloud: false, schemaVersion: "22.9.0" },
+        { root: first, name: "ProPresenter", active: true, cloud: false, schemaVersion: "22.9.0" },
+        { root: second, name: "ProPresenter", active: false, cloud: true, schemaVersion: "22.9.0" },
+      ],
+    });
     const { client, call } = await connect(first, { backupDir: backups, registered }, { elicitation: { form: {} } });
     client.setRequestHandler(ElicitRequestSchema, (request) => (asked.push(request), { action: "decline" }));
     await call("switch_workspace", { path: second });
@@ -372,7 +374,7 @@ describe("the session", () => {
     let open!: () => void;
     return { wait: new Promise<void>((resolve) => (open = resolve)), open: () => open() };
   };
-  const session = (options: SessionOptions = {}) => new WorkspaceSession({ backupDir: backups, registered: async () => [], findDefault: async () => first, ...options });
+  const session = (options: SessionOptions = {}) => new WorkspaceSession({ backupDir: backups, registered: async () => ({ workspaces: [] }), findDefault: async () => first, ...options });
   /** The client's roots, as `ClientRoots` asks for them. */
   const offered = (...dirs: string[]) => async () => dirs.map((dir) => ({ uri: uri(dir) }));
 
@@ -515,7 +517,7 @@ describe("the session", () => {
     fs.symlinkSync(first, linked, "junction");
     try {
       const workspace = session({
-        registered: async () => [{ root: linked, name: "Sunday Services", active: true, cloud: false, schemaVersion: "22.9.0" }],
+        registered: async () => ({ workspaces: [{ root: linked, name: "Sunday Services", active: true, cloud: false, schemaVersion: "22.9.0" }] }),
         // Read as a ProPresenter 22 workspace, whose registry this test gives.
         describe: async (root, list) => {
           const found = await describeFolder(root, list);

@@ -8,7 +8,8 @@ import { openPresentation, readPresentation } from "@presenter-garage/core/lib/p
 import { presentationFromDatabase } from "@presenter-garage/core/lib/database";
 import { encodeVersionVector, planDatabaseEdit, valueAt } from "@presenter-garage/core/lib/database-edit";
 import { openRoots } from "../workspace";
-import { REGISTRY, databaseAt, type StoredDocument, type Database } from "../database";
+import { databaseAt, type StoredDocument, type Database } from "../database";
+import { REGISTRY } from "../registry";
 import {
   PROPRESENTER_OPEN,
   readForPlanning,

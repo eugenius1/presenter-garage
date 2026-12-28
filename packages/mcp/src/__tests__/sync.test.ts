@@ -63,7 +63,7 @@ async function server() {
       backupDir: path.join(dir, "Backups"),
       reviewsDir: path.join(dir, "Reviews"),
       openUrl: async (url) => (opened.push(url), true),
-      registered: async () => [{ root: main, name: "Main", active: true, cloud: false, schemaVersion: "22.9.0" }],
+      registered: async () => ({ workspaces: [{ root: main, name: "Main", active: true, cloud: false, schemaVersion: "22.9.0" }] }),
     },
     { elicitation: { form: {} } },
     (c) =>

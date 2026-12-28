@@ -3,7 +3,8 @@ import type { DesktopBridge, NativeFolder } from "@presenter-garage/core/lib/des
 import { readWithHash } from "./planning";
 import { findPresentations, UserError, openRoots, resolveInRoots } from "./workspace";
 import { findRules, loadRules, rulesConfiguration, rulesSearchDirs } from "./rules";
-import { hasCloudImprint, realRoots, registeredAt, registeredWorkspaces, databaseAt } from "./database";
+import { hasCloudImprint, databaseAt } from "./database";
+import { realRoots, registeredAt, readRegistry } from "./registry";
 import { thisComputerPeer } from "./database-peer";
 import { compareRevisions, revisionHistory, revisionSlides } from "./database-revisions";
 
@@ -39,18 +40,21 @@ export const NOTHING_OPEN: OpenFolder = { roots: [], listed: new Set(), cloud: f
 /**
  * Open `dir` and walk it: what the page is told of it, and what the read
  * calls check against. Not walked, with `walk` false: what it is, with no
- * presentations listed.
+ * presentations listed. `registryProblem` says why the registry beside a
+ * database could not be read for its name and whether it is a Cloud one.
  */
-export async function describeFolder(dir: string, walk = true): Promise<{ folder: NativeFolder; open: OpenFolder }> {
+export async function describeFolder(dir: string, walk = true): Promise<{ folder: NativeFolder; open: OpenFolder; registryProblem?: string }> {
   const opened = await openRoots([dir]);
   const root = opened[0];
   const database = await databaseAt(root);
   // The registry is the one ProPresenter keeps in the folder above a database, its paths matched as real ones, as the session's are.
-  const registered = database ? registeredAt(root, await realRoots(await registeredWorkspaces(path.dirname(root)))) : undefined;
+  const registry = database ? await readRegistry(path.dirname(root)) : { workspaces: [] };
+  const registered = registeredAt(root, await realRoots(registry.workspaces));
   // Either says Cloud, as the write path's own check (`checkWritableDatabase`) takes either.
   const cloud = registered?.cloud === true || (await hasCloudImprint(root));
   const { files, truncated } = walk ? await findPresentations(opened) : { files: [], truncated: false };
   return {
+    ...(registry.problem !== undefined && { registryProblem: registry.problem }),
     open: { roots: opened, listed: new Set(files), cloud: Boolean(database) && cloud },
     folder: {
       root,

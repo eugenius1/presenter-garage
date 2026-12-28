@@ -88,7 +88,9 @@ folder that is a ProPresenter workspace; with none, the workspace
 ProPresenter 22 has open; where there is none, `~/Documents/ProPresenter`, or,
 where that is missing, the one workspace ProPresenter 20 or 21 made
 elsewhere. Any other is opened with `switch_workspace`, once you approve. Needs Node 20 or later, and
-Node 22.13 or later to read a ProPresenter 22 workspace. Slide text in a
+Node 22.13 or later to read a ProPresenter 22 workspace. When ProPresenter 22's
+list of workspaces is there but cannot be read, as on an older Node, none is
+opened until one is named, and the server says why. Slide text in a
 ProPresenter 22 workspace is edited only while ProPresenter is closed, and in
 a Cloud workspace only a presentation whose changes Cloud has all confirmed. The package is one file with no
 dependencies.
