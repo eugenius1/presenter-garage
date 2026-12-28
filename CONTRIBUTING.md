@@ -44,6 +44,20 @@ it on launch, so set `PRESENTER_GARAGE_PROFILE` to an empty scratch folder
 too: otherwise a run against the copy can open the real workspace a real run
 left behind.
 
+The repository's `.mcp.json` gives Claude Code the MCP server as
+`presenter-garage-dev`, run from `packages/mcp/dist/` by a path relative to
+the session's folder, which is where Claude Code starts it. A session
+started in a worktree therefore runs that worktree's build. That is how a
+branch is tried out, or checked in ProPresenter, without adding a server
+for it. Build it first with `npm run mcp:build`: the server starts with the
+session, and a session left without a build has no server. Claude Code
+holds a server from a repository's `.mcp.json` until it is approved, and
+each new worktree asks again. To approve it once for every worktree, put
+`"enabledMcpjsonServers": ["presenter-garage-dev"]` in your own
+`~/.claude/settings.json`. A server you added yourself under the same name
+(`claude mcp add --scope local`) takes its place in that folder, so remove
+it.
+
 `npm run check` is the gate, and it is the one CI runs. Run it before every
 commit — it includes the codegen step, so it also catches the case where a
 clean checkout would not build.
