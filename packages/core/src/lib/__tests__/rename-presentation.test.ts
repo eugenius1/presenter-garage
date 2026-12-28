@@ -115,7 +115,7 @@ describe("renaming a presentation", () => {
     expect(change).toMatchObject({ set, exceptions: ["group-order"] });
     const said = describeChange("en", kindOf(change).view(1, change as never));
     expect(said.summary).toBe(
-      "Presentation renamed: “Bridge Song” → “x Bridge Song”, its file in the same library. Only its file is renamed: any name it holds inside stays as it is, as ProPresenter leaves it. " +
+      "Renamed: “Bridge Song” → “x Bridge Song”, in the same library. Nothing inside it changes, not even a name it holds there. " +
         "The copy kept is “Bridge Song” in Chants; against it, this one is 82% alike; only here: “Verse 3”; reworded: “Chorus”; groups in another order. " +
         "The team's rules have an exception naming it by the name it has now (“group-order”), which will no longer match it."
     );
@@ -128,7 +128,7 @@ describe("renaming a presentation", () => {
       "Lines only in this copy: “A line only here”.",
     ]);
     const fr = describeChange("fr", kindOf(change).view(1, change as never));
-    expect(fr.summary).toMatch(/^Présentation renommée : «.Bridge Song.» → «.x Bridge Song.»/);
+    expect(fr.summary).toMatch(/^Renommée.: «.Bridge Song.» → «.x Bridge Song.»/);
     expect(fr.summary).toContain("La copie gardée est «\u202fBridge Song\u202f» dans Chants\u202f; par rapport à elle, celle-ci est semblable à 82\u202f%");
     expect(fr.details![3]).toBe("«\u202fBridge Song old\u202f»\u202f: identique en texte, groupes et macros (polices et arrière-plans non comparés)\u202f; ne sera pas renommée\u202f: utilisée dans la liste «\u202fSunday\u202f».");
   });
@@ -136,7 +136,7 @@ describe("renaming a presentation", () => {
   it("says a change of whitespace alone as a change, its spaces made visible as a line's are", () => {
     const [change] = planStructure(decodePresentation(named), [{ kind: "renamePresentation", name: "Bridge  Song" }], {}, FILE);
     const said = describeChange("en", kindOf(change).view(1, change as never)).summary;
-    expect(said).toMatch(/^Presentation renamed: “Bridge Song” → “Bridge··Song”/);
+    expect(said).toMatch(/^Renamed: “Bridge Song” → “Bridge··Song”/);
     expect(describeChange("fr", kindOf(change).view(1, change as never)).summary).toContain("Bridge··Song");
   });
 
@@ -145,15 +145,15 @@ describe("renaming a presentation", () => {
     expect(change).toMatchObject({ database: true });
     const view = kindOf(change).view(1, change as never);
     expect(describeChange("en", view).summary).toBe(
-      "Presentation renamed: “Bridge Song” → “Grace”, in the same library. Only its name in the workspace changes: nothing it holds does, as ProPresenter leaves it."
+      "Renamed: “Bridge Song” → “Grace”, in the same library. Nothing inside it changes."
     );
     expect(describeChange("fr", view).summary).toMatch(
-      /^Présentation renommée : «.Bridge Song.» → «.Grace.», dans la même bibliothèque\. Seul son nom dans l’espace de travail change : rien de ce qu’elle contient ne change, comme ProPresenter le laisse\.$/
+      /^Renommée.: «.Bridge Song.» → «.Grace.», dans la même bibliothèque\. Rien de ce qu’elle contient ne change\.$/
     );
-    // A folder's says its file, as before.
+    // A `.pro` file can hold a name of its own, said to stay.
     const [inAFolder] = rename("Grace");
     expect(inAFolder.database).toBeUndefined();
-    expect(describeChange("en", kindOf(inAFolder).view(1, inAFolder as never)).summary).toContain("its file in the same library");
+    expect(describeChange("en", kindOf(inAFolder).view(1, inAFolder as never)).summary).toContain("not even a name it holds there");
   });
 
   it("is refused for a bad name, the same name, a change of case, no file, or beside another change", () => {

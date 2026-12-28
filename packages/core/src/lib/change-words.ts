@@ -194,8 +194,8 @@ export function changeWords(i18n: I18n) {
       case "renamePresentation":
         return [
           // Its whitespace made visible, as a line's is: a doubled space taken out or put in is never said as no change.
-          // A ProPresenter 22 workspace keeps no file: there, its name is its path in the workspace.
-          f(change.database ? c.presentationRenamedInWorkspace : c.presentationRenamed, { before: q(visibleWhitespace(change.before)), after: q(visibleWhitespace(change.after)) }),
+          f(c.presentationRenamed, { before: q(visibleWhitespace(change.before)), after: q(visibleWhitespace(change.after)) }),
+          // A `.pro` file can hold a name of its own, which a rename leaves as it is; in a ProPresenter 22 workspace its name is its path.
           change.database ? c.nothingInsideChanges : c.innerNameKept,
           ...(change.set ? [marked.summary(change.set)].filter((said) => said !== undefined) : []),
           ...(change.exceptions?.length ? [f(c.exceptionsName, { rules: list(change.exceptions.map(q)) })] : []),
@@ -203,15 +203,14 @@ export function changeWords(i18n: I18n) {
       case "movePresentation":
         return [
           f(c.presentationMoved, { before: q(change.before), after: q(change.after) }),
-          c.movedAsItIs,
+          c.nothingInsideChanges,
           ...(change.exceptions?.length ? [f(c.exceptionsLeft, { library: q(change.before), rules: list(change.exceptions.map(q)) })] : []),
           ...(change.exceptionsThere?.length ? [f(c.exceptionsThere, { library: q(change.after), rules: list(change.exceptionsThere.map(q)) })] : []),
         ].join(" ");
       case "addMacro":
         return [
-          f(c.macroAdded, { name: q(change.macro) }),
+          f(c.macroAdded, { name: q(change.macro), n: change.like + 1 }),
           ...(change.collection ? [f(c.macroCollection, { name: q(change.collection) })] : []),
-          f(c.macroStored, { n: change.like + 1 }),
         ].join(" ");
       case "removeMacro":
         return f(c.macroRemoved, { name: q(change.macro) });
@@ -250,7 +249,8 @@ export function changeWords(i18n: I18n) {
       }
       case "renameGroup": {
         const { before, after } = change;
-        const said = [before.name === after.name ? f(c.groupKept, { name: q(after.name) }) : f(c.groupRenamed, { before: q(before.name), after: q(after.name) })];
+        // Its whitespace made visible, as a presentation's is: a rename that only puts a no-break space right is never said as no change.
+        const said = [before.name === after.name ? f(c.groupKept, { name: q(after.name) }) : f(c.groupRenamed, { before: q(visibleWhitespace(before.name)), after: q(visibleWhitespace(after.name)) })];
         if (change.recolored) {
           const source = change.restored ? c.asRevision : c.asConfigured;
           said.push(f(change.recolored.sameToEye ? c.colourSameToEye : c.colour, { before: colour(before.color), after: colour(after.color), source }));
@@ -281,12 +281,15 @@ export function changeWords(i18n: I18n) {
    * A line as it is and as it would read, and what it does to the styling on
    * it. An added line as it would read, and the line it goes beside as it
    * reads now, so it can be placed without the slide in front of them.
+   * `diff`, where given, is its word diff (`lineDiffSaid()`), in parentheses
+   * after its two readings, never in place of them.
    */
-  const lineSaid = (line: Pick<LineChange, "insert" | "before" | "after" | "styling">) => {
+  const lineSaid = (line: Pick<LineChange, "insert" | "before" | "after" | "styling">, diff?: string) => {
     const after = line.after === null ? c.lineRemoved : q(line.after);
-    const said = line.insert
+    const read = line.insert
       ? f(line.insert === "before" ? c.addedBefore : c.addedAfter, { beside: line.before ? q(line.before) : c.emptyLine, after })
       : f(c.lineChanged, { before: q(line.before), after });
+    const said = diff === undefined ? read : `${read} (${diff})`;
     return line.styling?.length ? `${said}. ${f(c.styling, { list: stylingList(line.styling) })}` : said;
   };
 
@@ -309,7 +312,7 @@ export function changeWords(i18n: I18n) {
   /** A slide's macros by name, one switched off said so. */
   const macroNames = (macros: readonly SlideMacro[]) => macros.map((m) => (m.enabled ? m.name : f(c.macroOff, { name: m.name })));
 
-  /** What a write goes into: "Writing to Sunday Services (Cloud workspace)". */
+  /** What a write goes into: "Updating Sunday Services (Cloud workspace)". */
   const writingTo = ({ name, database, cloud }: Destination) =>
     f(c.writingTo, { name, kind: database ? (cloud ? c.cloudWorkspace : c.localWorkspace) : c.proFolder });
 
@@ -351,7 +354,7 @@ export function changeWords(i18n: I18n) {
   }) => ({
     cloud: cloud ? `${t.tools.presentations.cloudIntro} ${cloudWarning(presentations, playlists)}` : "",
     // ProPresenter's playlists, in a folder of `.pro` files, are refused if it runs as the run starts, and it must stay closed until the run ends: it saves them over the change when it quits.
-    closed: database ? c.quitFirst : playlists ? t.playlistChange.quitFirst : paths ? c.quitBeforePathChange : c.closeFirst,
+    closed: database ? c.quitFirst : playlists ? (presentations ? t.playlistChange.quitFirstBoth : t.playlistChange.quitFirst) : paths ? c.quitBeforePathChange : c.closeFirst,
   });
 
   return {
