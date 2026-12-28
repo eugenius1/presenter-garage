@@ -69,7 +69,8 @@ export type RecoveryView =
       others?: number;
       chosen: Record<string, "finish" | "putBack">;
     }
-  | { kind: "mismatch"; journal: string; why: { path: string; how: "changed" | "gone" | "both" }[] };
+  /** `backup`: the stopped run's backup folder, outside the workspace, where its files can be recovered by hand. */
+  | { kind: "mismatch"; journal: string; backup: string; why: { path: string; how: "changed" | "gone" | "both" }[] };
 
 export interface ReviewData {
   files: ViewFile[];

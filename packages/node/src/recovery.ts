@@ -42,6 +42,11 @@ import { backUpReplacements, backupFailed, errorDetail, openBackupDir, replaceBa
 
 export type RecoveryChoice = "finish" | "putBack";
 
+/** The client gave up on the call, waiting in a queue perhaps: nothing may be written behind its back. */
+function stopIfCancelled(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new UserError("The call was cancelled before anything was written, so nothing was.");
+}
+
 export interface Recovered {
   backupFolder?: string;
   files: AppliedFile[];
@@ -66,16 +71,18 @@ export async function recoverNow(
   found: FoundJournal,
   choices: ReadonlyMap<string, RecoveryChoice>,
   backupDir: string,
-  journalsDir: string
+  journalsDir: string,
+  signal?: AbortSignal
 ): Promise<Recovered> {
   const { journal } = found;
+  stopIfCancelled(signal);
   const playlistsLock = await lockFile(journal.playlists.path);
   if (!("release" in playlistsLock)) throw new UserError(`ProPresenter's playlists are being written by another Presenter Garage (${playlistsLock.detail}), so nothing was. Try again in a moment.`);
   try {
     const journalLock = await lockFile(found.file);
     if (!("release" in journalLock)) throw new UserError(`Another Presenter Garage is recovering this run (${journalLock.detail}), so nothing was written.`);
     try {
-      return await recoverHeld(roots, found, choices, backupDir, journalsDir);
+      return await recoverHeld(roots, found, choices, backupDir, journalsDir, signal);
     } finally {
       await journalLock.release().catch(() => undefined);
     }
@@ -89,7 +96,8 @@ async function recoverHeld(
   found: FoundJournal,
   choices: ReadonlyMap<string, RecoveryChoice>,
   backupDir: string,
-  journalsDir: string
+  journalsDir: string,
+  signal?: AbortSignal
 ): Promise<Recovered> {
   const { journal } = found;
   // Again under both locks: what the person was asked about must still be what is on disk.
@@ -167,6 +175,8 @@ async function recoverHeld(
     }
   }
   if (replacements.length === 0) return { files, closed: false, unwritten };
+  // The last moment before anything in the workspace is backed up or written: a client that gave up is not written behind.
+  stopIfCancelled(signal);
 
   const backedUp = await backUpReplacements(roots, await openBackupDir(backupDir, roots), replacements);
   if (!backedUp.backups) {

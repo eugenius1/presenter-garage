@@ -29,6 +29,8 @@ type Mismatch = FoundJournal & { state: Extract<JournalState, { kind: "mismatch"
 /** What the review's page recorded of a stopped run: which it showed, and what the person chose there, song by song. */
 export interface PageRecovery {
   journal: string;
+  /** What the page last showed of it: only a run shown as no longer recoverable is closed as seen. */
+  state?: "open" | "mismatch";
   songs?: Record<string, RecoveryChoice>;
 }
 
@@ -53,7 +55,9 @@ function mismatchSaid(found: Mismatch, root: string, lang: Lang): string {
 
 /** A stopped run as a review's page offers it, with what the person chose there for it, if they did. */
 export function recoveryView(found: FoundJournal, root: string, page: PageRecovery | undefined): RecoveryView | undefined {
-  if (found.state.kind === "mismatch") return { kind: "mismatch", journal: found.hash, why: found.state.why.map(({ path: p, how }) => ({ path: shown(root, p), how })) };
+  if (found.state.kind === "mismatch") {
+    return { kind: "mismatch", journal: found.hash, backup: found.backupFolder, why: found.state.why.map(({ path: p, how }) => ({ path: shown(root, p), how })) };
+  }
   if (found.state.kind !== "open") return undefined;
   const others = found.journal.playlists.others;
   return {
@@ -63,6 +67,7 @@ export function recoveryView(found: FoundJournal, root: string, page: PageRecove
       n: song.n,
       from: shown(root, song.from),
       to: shown(root, song.to),
+      // Each said by itself: a view holds its playlist as the whole run leaves it, which a recovery choosing song by song may not.
       entries: found.journal.playlists.changes.filter((c) => c.follows === song.n).map(({ view }) => view),
     })),
     ...(others > 0 && { others }),
@@ -80,10 +85,8 @@ export function recoveryRequest(found: Open, root: string, backupDir: string, la
   for (const song of moved) {
     const entries = found.journal.playlists.changes
       .filter((c) => c.follows === song.n)
-      .flatMap(({ view }) => {
-        const { summary, details } = said.said(view);
-        return [`${said.where(view)}: ${summary}`, ...(details ?? [])];
-      });
+      // The entry alone, never its playlist as it is and as it would be: that is the whole run's, songs put back included.
+      .map(({ view }) => `${said.where(view)}: ${said.said(view).summary}`);
     const own = saved?.[String(song.n)];
     properties[`song${song.n}`] = {
       type: "string",
@@ -171,7 +174,7 @@ export async function recoverFirst(
     if (canAsk) {
       const reply = await ask(mismatchRequest(mismatch, made.root, lang));
       if (reply.action !== "accept") return { answer: reply.action, next: "Nothing was written. The person was told that a run stopped half done in this workspace can no longer be recovered here; apply again once they have seen it." };
-    } else if (page?.recovery?.journal !== found.hash) {
+    } else if (page?.recovery?.journal !== found.hash || page.recovery.state !== "mismatch") {
       throw new UserError(
         `A run stopped half done in this workspace can no longer be recovered, and the person has not been told, so nothing was written. ${onPage} what was found, and where its backups are.`
       );
@@ -201,7 +204,8 @@ export async function recoverFirst(
     choices = chosenIn(open.state.moved, (song) => saved[String(song.n)]);
     answer = "notAsked";
   }
-  const run = await session.recover(made, found, choices);
+  if (signal.aborted) throw new UserError("The call was cancelled before anything was written, so nothing was.");
+  const run = await session.recover(made, found, choices, signal);
   const said = sayRefusals(run, made.root);
   return lean({
     answer,

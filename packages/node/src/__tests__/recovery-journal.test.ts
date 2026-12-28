@@ -11,7 +11,7 @@ import { readPresentationPlaylists } from "../playlists";
 import { openRoots } from "../workspace";
 import { sha256 } from "../hash";
 import { lockFile } from "../file-lock";
-import { findJournal, JOURNAL, JOURNAL_DONE } from "../journal";
+import { findJournal, journalState, JOURNAL, JOURNAL_DONE } from "../journal";
 import { writeLibrary, writePlaylists } from "./songs";
 
 /**
@@ -194,6 +194,41 @@ describe("a run stopped between its songs and its playlists", () => {
     expect(recovered.closed).toBe(false);
     expect(fs.readFileSync(playlistsFile())).toEqual(playlistsBefore);
     expect((await findJournal(journals, root))?.state).toMatchObject({ kind: "open", moved: [{ from: song() }, { from: alone }] });
+  });
+
+  it("takes a song put back with the bytes written, which a rename can re-encode, as back where it was", async () => {
+    const alone = path.join(show, "Libraries", "Default", "Alone.pro");
+    const lonely = path.join(show, "Libraries", "Default", "Lonely.pro");
+    writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Other.pro", recordedAt: show }, { path: "Libraries/Default/Alone.pro", recordedAt: show }] });
+    await stoppedRun();
+    const found = (await findJournal(journals, root))!;
+    // Alone put back as recovery puts it: the bytes now at its new path, at its old one; recorded as differing from the original.
+    fs.renameSync(lonely, alone);
+    const journal = { ...found.journal, songs: found.journal.songs.map((s) => (s.from === alone ? { ...s, original: "0".repeat(64) } : s)) };
+    expect(await journalState(journal, found.backupFolder)).toMatchObject({ kind: "open", moved: [{ from: song() }] });
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("says a song's folder that cannot be read changed, never that the song is gone or back", async () => {
+    await stoppedRun();
+    const found = (await findJournal(journals, root))!;
+    const library = path.dirname(song());
+    fs.chmodSync(library, 0o000);
+    try {
+      expect(await journalState(found.journal, found.backupFolder)).toMatchObject({ kind: "mismatch", why: [{ how: "changed" }] });
+    } finally {
+      fs.chmodSync(library, 0o755);
+    }
+  });
+
+  it("writes nothing for a call cancelled while it waited", async () => {
+    await stoppedRun();
+    const playlistsBefore = fs.readFileSync(playlistsFile());
+    const found = (await findJournal(journals, root))!;
+    const controller = new AbortController();
+    controller.abort();
+    await expect(applyRecovery([root], found, new Map([[song(), "finish"]]), backups, journals, controller.signal)).rejects.toThrow(/cancelled/);
+    expect(fs.readFileSync(playlistsFile())).toEqual(playlistsBefore);
+    expect((await findJournal(journals, root))?.state.kind).toBe("open");
   });
 
   it("offers neither once the playlists have changed since, naming the backup", async () => {

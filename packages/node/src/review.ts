@@ -81,7 +81,8 @@ export interface Choices {
    * shown, and what the person chose for each song there, by its change's
    * number. Taken by an apply only for that very journal.
    */
-  recovery?: { journal: string; shown: string; songs?: Record<string, RecoveryChoice> };
+  /** `state`: what the page last showed of it, choices or that it can no longer be recovered; only the latter closes it. */
+  recovery?: { journal: string; shown: string; state: "open" | "mismatch"; songs?: Record<string, RecoveryChoice> };
 }
 
 /** One apply of the review, as `runs.json` keeps it. */
@@ -505,6 +506,10 @@ async function update(
 export const saveChoices = (given: string, reviewsDir: string, sent: unknown) =>
   update(given, reviewsDir, (review) => {
     if (unsettled(review)) {
+      // What the person chooses for a run stopped half done is still taken: recovering it is what lets the workspace be written again.
+      const { changes, recovery } = (sent ?? {}) as { changes?: unknown; recovery?: unknown };
+      const none = changes === undefined || (typeof changes === "object" && changes !== null && Object.keys(changes).length === 0);
+      if (recovery !== undefined && none) return { choices: { ...review.choices, ...mergeRecovery(review, recovery) } };
       throw new UserError("An apply of this review is under way, or one stopped before saving its outcome, so this choice was not saved.");
     }
     return { choices: mergeChoices(review, sent) };
@@ -516,12 +521,18 @@ export const markShown = (given: string, reviewsDir: string) =>
 
 /**
  * Record that the page has shown the person the run stopped half done whose
- * journal hashes to `journal`: what they choose there for it is taken by an
- * apply, and nothing chosen for another run. A run shown before keeps its
- * choices.
+ * journal hashes to `journal`, and as what (`state`): what they choose there
+ * for it is taken by an apply, and nothing chosen for another run; and only
+ * a run the page showed as no longer recoverable is closed as seen. A run
+ * shown before keeps its choices.
  */
-export const markRecoveryShown = (given: string, reviewsDir: string, journal: string) =>
-  update(given, reviewsDir, (review) => (review.choices.recovery?.journal === journal ? {} : { choices: { ...review.choices, recovery: { journal, shown: new Date().toISOString() } } }));
+export const markRecoveryShown = (given: string, reviewsDir: string, journal: string, state: "open" | "mismatch") =>
+  update(given, reviewsDir, (review) => {
+    const before = review.choices.recovery;
+    if (before?.journal === journal && before.state === state) return {};
+    const recovery = before?.journal === journal ? { ...before, state, shown: new Date().toISOString() } : { journal, state, shown: new Date().toISOString() };
+    return { choices: { ...review.choices, recovery } };
+  });
 
 /** Whether an apply of this review started and its outcome was never saved: nothing more is applied from it. */
 export const unsettled = (review: Pick<Review, "runs">) => review.runs.some((run) => run.pending);

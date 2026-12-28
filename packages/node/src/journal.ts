@@ -104,6 +104,8 @@ async function openJournalsDir(dir: string, roots: readonly string[]): Promise<s
   await fs.mkdir(dir, { recursive: true, mode: PRIVATE_DIR });
   const real = await fs.realpath(dir);
   if (roots.some((root) => root === real || isInside(root, real))) throw new Error(`the folder journals are recorded in, ${real}, is inside a workspace`);
+  // Made just now, perhaps: its own name flushed too, or a power cut could take the folder and every record in it.
+  await syncDir(path.dirname(real));
   return real;
 }
 
@@ -124,7 +126,8 @@ export async function startJournal(backupFolder: string, journal: Journal, journ
     await syncDir(backupFolder);
     const recorded = await openJournalsDir(journalsDir, roots);
     const hash = sha256(bytes);
-    await fs.writeFile(path.join(recorded, hash), JSON.stringify({ file }), { flag: "wx", mode: 0o600 });
+    // Its bytes flushed as well as its name: a record lost to a power cut leaves the run with nothing to find it by.
+    await writeNew(path.join(recorded, hash), new TextEncoder().encode(JSON.stringify({ file })), 0o600);
     await syncDir(recorded);
     return { file, close: (how) => closeJournal(file, hash, recorded, how), release: lock.release };
   } catch (e) {
@@ -239,14 +242,15 @@ export async function findJournal(journalsDir: string, root: string): Promise<Fo
   return held;
 }
 
-/** A file's SHA-256, `absent` where its folder holds nothing of its name however cased or composed, `other` where it holds another spelling or cannot be read. */
+/** A file's SHA-256, `absent` where its folder holds nothing of its name however cased or composed, or is gone, `other` where it holds another spelling, or it or its folder cannot be read. */
 async function hashAt(file: string): Promise<string> {
   let taken: string | undefined;
   try {
     taken = await nameTakenBy(file);
-  } catch {
-    // Its folder gone (a move's library taken away, say): nothing is there.
-    return "absent";
+  } catch (e) {
+    // Its folder gone (a move's library taken away, say): nothing is there. A folder that cannot be read says nothing.
+    const code = (e as NodeJS.ErrnoException).code;
+    return code === "ENOENT" || code === "ENOTDIR" ? "absent" : "other";
   }
   if (taken === undefined) return "absent";
   if (taken !== file) return "other";
@@ -273,10 +277,12 @@ export async function journalState(journal: Journal, backupFolder: string): Prom
   const moved: JournalSong[] = [];
   for (const s of journal.songs) {
     const [at, was] = [await hashAt(s.to), await hashAt(s.from)];
+    // Back at its old path as it was, or as a put back leaves it: with the bytes written, which a rename can re-encode.
+    const back = was === s.original || was === s.written;
     if (at === s.written && was === "absent") moved.push(s);
-    else if (was === s.original && at === "absent") continue;
+    else if (back && at === "absent") continue;
     // A crash between the new file's link and the old one's unlink (`relocateOne()`) leaves both.
-    else if (at === s.written && was === s.original) why.push({ path: s.from, how: "both" });
+    else if (at === s.written && back) why.push({ path: s.from, how: "both" });
     else if (at === "absent" && was === "absent") why.push({ path: s.from, how: "gone" });
     else why.push({ path: at === "absent" ? s.from : s.to, how: "changed" });
   }

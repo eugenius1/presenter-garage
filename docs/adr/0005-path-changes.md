@@ -321,10 +321,13 @@ Node cannot cheaply tell one from NTFS, so there that risk goes unreported.
 Nor are the playlists flushed on Windows once their entries follow a song
 renamed or moved: a power cut soon after can keep the song at its new path
 and lose the playlists replaced after it, their entries back on its old
-path, the run already reported as written. NTFS logs the playlists'
-rename before the run journal's done file is made (below), so a power
-cut that loses one loses the other, and the journal, still open, offers
-the recovery at the next apply.
+path, the run already reported as written. Where the backup folder is on
+the workspace's own volume, NTFS logs the playlists' rename before the run
+journal's done file is made (below), so a power cut that loses one loses
+the other, and the journal, still open, offers the recovery at the next
+apply. Where it is on another volume (`--backup-dir`), nothing orders the
+two: the done file can outlive the playlists' rename, the journal then
+reads as closed, and that loss goes unreported, the backup its recovery.
 On a disk with no hard links the new file is written in place, so a crash
 while it is written can leave an incomplete file under the new name beside
 the old one, which is untouched and is the copy to keep: anyone recovering

@@ -439,9 +439,9 @@ export class WorkspaceSession {
    * Recover a run stopped half done, as the person chose song by song,
    * held to the workspace it was found in, as `apply()` is.
    */
-  async recover(made: MadeIn & { backupDir: string }, found: FoundJournal, choices: ReadonlyMap<string, RecoveryChoice>): Promise<Recovered> {
+  async recover(made: MadeIn & { backupDir: string }, found: FoundJournal, choices: ReadonlyMap<string, RecoveryChoice>, signal?: AbortSignal): Promise<Recovered> {
     await this.settled();
-    return this.whileOpen(made, () => applyRecovery([made.root], found, choices, made.backupDir, this.journalsDir));
+    return this.whileOpen(made, () => applyRecovery([made.root], found, choices, made.backupDir, this.journalsDir, signal));
   }
 
   /**

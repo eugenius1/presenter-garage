@@ -1218,7 +1218,6 @@ export const fr: Dictionary = {
       "{n} autres modifications des playlists de cette exécution n'ont jamais été écrites : planifiez-les de nouveau.",
     ],
     mismatch: "Une exécution interrompue à mi-chemin ne peut plus être terminée ni annulée ici, car ses fichiers ont changé depuis : {files}. Ses sauvegardes sont dans {dir}.",
-    mismatchPage: "Une exécution interrompue à mi-chemin ne peut plus être terminée ni annulée ici, car ses fichiers ont changé depuis : {files}. Demandez à Claude où sont ses sauvegardes.",
     seen: "Acceptez pour ne plus en être averti ; rien n'est écrit.",
     both: "{path}, à son ancien et à son nouvel emplacement",
     changed: "{path}, modifié",

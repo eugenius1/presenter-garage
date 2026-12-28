@@ -1238,7 +1238,6 @@ export const en = {
     ],
     // The disk no longer matching the run's record: neither choice is offered.
     mismatch: "A run that stopped half done can no longer be finished or put back here, because its files have changed since: {files}. Its backups are in {dir}.",
-    mismatchPage: "A run that stopped half done can no longer be finished or put back here, because its files have changed since: {files}. Ask Claude where its backups are.",
     seen: "Accept to stop being told of it; nothing is written.",
     both: "{path}, at its old path and at its new one",
     changed: "{path}, changed",

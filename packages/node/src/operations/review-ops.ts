@@ -186,6 +186,7 @@ export const readReviewOp = defineOperation({
         run.pending ? { at: run.at, ...pendingOutcome(review.folder, review.plan) } : { ...run, files: sayRefusals(run, review.root).files }
       ),
       notes: reviewNotes(review),
+      ...(await unfinishedRun(ctx.session, review.root)),
     });
     // Kept out of the workspace open as well as the review's own, which can be another.
     return writeWhole("read_review", ["needNewPlan", "runs", "notes"], whole, out, read, [review.root]);

@@ -85,9 +85,9 @@ describe("a run stopped half done on the review page", () => {
   });
 
   it("offers nothing once its files have changed, saying which", () => {
-    const mismatch: RecoveryView = { kind: "mismatch", journal: "b".repeat(64), why: [{ path: "Playlists/Library", how: "changed" }] };
+    const mismatch: RecoveryView = { kind: "mismatch", journal: "b".repeat(64), backup: "/Backups/2026-12-28", why: [{ path: "Playlists/Library", how: "changed" }] };
     served(mismatch);
-    expect(screen.getByRole("alert")).toHaveTextContent(/can no longer be finished or put back here, because its files have changed since: Playlists\/Library, changed/);
+    expect(screen.getByRole("alert")).toHaveTextContent(/can no longer be finished or put back here, because its files have changed since: Playlists\/Library, changed\. Its backups are in \/Backups\/2026-12-28\./);
     expect(screen.queryAllByRole("radio")).toEqual([]);
   });
 });

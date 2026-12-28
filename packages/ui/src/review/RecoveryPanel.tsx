@@ -31,7 +31,7 @@ export function RecoveryPanel({
     return (
       <section className="card finding review-recovery" role="alert">
         <h2>{r.title}</h2>
-        <p>{f(r.mismatchPage, { files: list(recovery.why.map(({ path, how }) => f(r[how], { path }))) })}</p>
+        <p>{f(r.mismatch, { files: list(recovery.why.map(({ path, how }) => f(r[how], { path }))), dir: recovery.backup })}</p>
       </section>
     );
   }
@@ -66,7 +66,8 @@ export function RecoveryPanel({
                 {song.entries.map((view) => (
                   <li key={view.n}>
                     <span className="where">{words.where(view)}</span>
-                    <ChangeText said={words.said(view)} />
+                    {/* The entry alone: its playlist as it is and as it would be is the whole run's, songs put back included. */}
+                    <ChangeText said={{ summary: words.said(view).summary }} />
                   </li>
                 ))}
               </ul>

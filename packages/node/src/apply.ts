@@ -105,9 +105,10 @@ export function applyRecovery(
   found: FoundJournal,
   choices: ReadonlyMap<string, RecoveryChoice>,
   backupDir: string,
-  journalsDir: string = defaultJournalsDir()
+  journalsDir: string = defaultJournalsDir(),
+  signal?: AbortSignal
 ): Promise<Recovered> {
-  const run = applying.then(() => recoverNow(roots, found, choices, backupDir, journalsDir));
+  const run = applying.then(() => recoverNow(roots, found, choices, backupDir, journalsDir, signal));
   applying = run.catch(() => undefined);
   return run;
 }

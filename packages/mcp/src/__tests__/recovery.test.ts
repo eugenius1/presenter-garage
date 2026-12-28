@@ -233,11 +233,39 @@ describe("a run stopped half done, at the next apply_edits", () => {
     const unseen = await quiet("apply_edits", { review: planned.review });
     expect(unseen.text).toMatch(/can no longer be recovered, and the person has not been told, so nothing was written/);
     const data = JSON.parse((await request(`${planned.url}review.json`)).body);
-    expect(data.recovery).toEqual({ kind: "mismatch", journal: expect.any(String), why: [{ path: "Playlists/Library", how: "changed" }] });
+    expect(data.recovery).toEqual({ kind: "mismatch", journal: expect.any(String), backup: expect.stringContaining(backups), why: [{ path: "Playlists/Library", how: "changed" }] });
     const applied = await quiet("apply_edits", { review: planned.review });
     expect(applied.isError, applied.text).toBe(false);
     expect(applied.json()).toMatchObject({ answer: "notAsked", files: [{ path: "Libraries/Default/Song.pro", written: true }] });
     expect((await quiet("read_review", { folder: planned.review })).json().unfinishedRun).toBeUndefined();
+  });
+
+  it("is not closed as seen by a page that showed it only while it could still be recovered", async () => {
+    const call = await server();
+    await stop(call);
+    const quiet = await server({ ask: false });
+    const planned = (await quiet("plan_edits", { ...lineEdit, review: out })).json();
+    expect(JSON.parse((await request(`${planned.url}review.json`)).body).recovery.kind).toBe("open");
+    fs.appendFileSync(playlistsFile(), Buffer.from([0]));
+    expect((await quiet("apply_edits", { review: planned.review })).text).toMatch(/the person has not been told, so nothing was written/);
+    expect(JSON.parse((await request(`${planned.url}review.json`)).body).recovery.kind).toBe("mismatch");
+    expect((await quiet("apply_edits", { review: planned.review })).isError).toBe(false);
+  });
+
+  it("takes the page's choice for a stopped run from a review whose own apply stopped before saving its outcome", async () => {
+    const call = await server();
+    await stop(call);
+    const quiet = await server({ ask: false });
+    const planned = (await quiet("plan_edits", { ...lineEdit, review: out })).json();
+    fs.writeFileSync(path.join(planned.review, "runs.json"), JSON.stringify([{ at: "2026-12-21T09:00:01.000Z", pending: true, written: [], files: [] }]));
+    const data = JSON.parse((await request(`${planned.url}review.json`)).body);
+    const n = data.recovery.songs[0].n;
+    const put = (body: unknown) => request(`${planned.url}choices`, { method: "PUT", body: JSON.stringify(body) });
+    // A change's choice is still refused; the stopped run's is not.
+    expect((await put({ changes: { 1: { ticked: false } }, recovery: { journal: data.recovery.journal, songs: { [n]: "finish" } } })).status).not.toBe(200);
+    expect((await put({ changes: {}, recovery: { journal: data.recovery.journal, songs: { [n]: "finish" } } })).status).toBe(200);
+    expect((await quiet("apply_edits", { review: planned.review })).json()).toMatchObject({ answer: "notAsked", recovered: { closed: true } });
+    expect(entries()).toEqual({ old: false, renamed: true });
   });
 
   it("says where it stands in read_review, writing nothing", async () => {
@@ -246,6 +274,9 @@ describe("a run stopped half done, at the next apply_edits", () => {
     const planned = (await call("plan_edits", { ...lineEdit, review: out })).json();
     const read = (await call("read_review", { folder: planned.review })).json();
     expect(read.unfinishedRun).toMatchObject({ state: "open", songs: 1, next: expect.stringMatching(/apply_edits/) });
+    // And in the whole report written out.
+    const whole = (await call("read_review", { folder: planned.review, out })).json();
+    expect(JSON.parse(fs.readFileSync(whole.file, "utf8")).unfinishedRun).toMatchObject({ state: "open", songs: 1 });
     expect(fs.existsSync(songAt("Grace"))).toBe(true);
   });
 });
