@@ -23,6 +23,7 @@ import { open, presentationName } from "../presentations";
 import { isInDatabase } from "../database";
 import { fidelityOf } from "./fidelity";
 import { inRoot, lean } from "./lean";
+import { mapLimit } from "../map-limit";
 
 /**
  * Listing, searching and reading presentations: `list_presentations`, by
@@ -91,20 +92,6 @@ function parseDate(value: string | undefined, name: string): number | undefined 
 
 /** How many files the date filters read at once: overlaps the wait on a slow folder. */
 const READ_CONCURRENCY = 8;
-
-/** `fn` over `items`, at most `limit` at a time, results in the order of `items`. */
-async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const results = new Array<R>(items.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < items.length) {
-      const i = next++;
-      results[i] = await fn(items[i]);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return results;
-}
 
 interface Listed extends ListedDetails {
   /** The file's absolute path, for its folder. */

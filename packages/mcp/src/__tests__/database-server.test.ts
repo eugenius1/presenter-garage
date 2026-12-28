@@ -6,6 +6,7 @@ import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { ElicitRequestSchema, type ElicitRequest } from "@modelcontextprotocol/sdk/types.js";
 import {
   SYNTHETIC,
+  syntheticBridgeSong,
   syntheticGroupsFile,
   syntheticMacroSong,
   syntheticMacrosFile,
@@ -13,6 +14,7 @@ import {
   syntheticTextPresentation,
 } from "@presenter-garage/core/lib/__tests__/synthetic";
 import { decodeGroupsDocument, decodeMacrosDocument } from "@presenter-garage/core/lib/configuration";
+import { decodePresentation } from "@presenter-garage/core/lib/presentation";
 import {
   localUrl,
   treeNode,
@@ -228,6 +230,52 @@ suite("a ProPresenter 22 workspace through the server", () => {
     for (const given of ["Default/Amazing Grace.pro", "Amazing Grace.pro"]) {
       expect((await call("read_presentation", { path: given })).json().name, given).toBe("Amazing Grace");
     }
+  });
+
+  it("names an entry's arrangement, which ProPresenter 22 keeps by its uuid alone, from its song, and says one the song no longer has (#188)", async () => {
+    const [, short] = (decodePresentation(syntheticBridgeSong()) as any).arrangements;
+    const entry = (name: string, arrangement: string | null) =>
+      treeNode("item", name, {
+        is_hidden: false,
+        ItemType: {
+          __tag: "presentation",
+          // As ProPresenter 22 records an arrangement it gave: its uuid in upper case, its name left "".
+          presentation: { arrangement, arrangement_name: "", document_path: localUrl("Libraries/Chants/Bridge Song.pro", "file:///somewhere/else/Bridge%20Song.pro") },
+        },
+      });
+    const replacePlaylists = (root: Record<string, unknown>) => {
+      const db = new sqlite!.DatabaseSync(storeOf(workspace));
+      db.prepare("DELETE FROM workspace_streams WHERE kind = 'PlaylistLibrary'").run();
+      db.close();
+      putDocument(workspace, "PlaylistLibrary", null, root);
+    };
+    putDocument(workspace, "Presentation", "Chants/Bridge Song", workspacePresentation(syntheticBridgeSong()));
+    replacePlaylists({
+      ...PLAYLISTS,
+      playlists: [
+        treeNode("group", "PLAYLIST", {}, [
+          treeNode("playlist", "Sunday", { LinkData: { __tag: null } }, [
+            entry("Short one", String(short.uuid.string).toUpperCase()),
+            entry("Gone one", "DDDDDDDD-0000-4000-8000-000000000009"),
+            entry("Own one", null),
+          ]),
+        ]),
+      ],
+    });
+    let answer;
+    try {
+      answer = (await call("read_playlists")).json();
+    } finally {
+      replacePlaylists(PLAYLISTS);
+      const db = new sqlite!.DatabaseSync(storeOf(workspace));
+      db.prepare("DELETE FROM workspace_streams WHERE core_path = ?").run("Chants/Bridge Song");
+      db.close();
+    }
+    expect(answer.playlists[0].items.map(({ name, arrangement, unknownArrangement }: any) => ({ name, arrangement, unknownArrangement }))).toEqual([
+      { name: "Short one", arrangement: "Short", unknownArrangement: undefined },
+      { name: "Gone one", arrangement: "DDDDDDDD-0000-4000-8000-000000000009", unknownArrangement: true },
+      { name: "Own one", arrangement: undefined, unknownArrangement: undefined },
+    ]);
   });
 
   it("reads a Cloud workspace's media cue, a gone presentation and two playlists of one name", async () => {

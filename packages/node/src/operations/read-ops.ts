@@ -155,7 +155,8 @@ export const readPlaylistsOp = defineOperation({
     "Read ProPresenter's playlists. By default (`kind: \"services\"`) the presentation playlists, the services built " +
     "from songs, headers and media: each with its `uuid` (two can share a name) and its entries in order. An entry's " +
     "`file` is a path where one can be worked out, relative to `root` inside the workspace; a presentation's goes to " +
-    "read_presentation, and `arrangement` is the one it plays. An entry marked `missing` plays nothing: its " +
+    "read_presentation, and `arrangement` is the one it plays (with `unknownArrangement`, a uuid its song lacks or a song not read). " +
+    "An entry marked `missing` plays nothing: its " +
     "presentation is gone, and `lastKnownName` is only the name it still carries. With `kind: \"media\"`, the media " +
     "bin instead: each playlist's media items, with any mirroring, rotation, crop or effects.",
   input: {

@@ -37,6 +37,8 @@ export interface PlaylistResolveContext {
   location?: ShowLocation;
   /** The entries, by uuid, whose song is gone. */
   missing: ReadonlySet<string>;
+  /** The playlists are a ProPresenter 22 workspace's (`PlaylistPlanInput.workspace`). */
+  workspace?: true;
   /** The entries, by uuid upper-cased, an earlier request changes, moves or takes out. */
   changed: ReadonlySet<string>;
 }

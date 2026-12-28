@@ -27,6 +27,8 @@ export interface PlaylistChangeView {
   /** What the entry plays, as is and as it would be: an arrangement's name. */
   was?: string;
   becomes?: string;
+  /** `was` is the uuid the entry holds, which names none of the song's arrangements (`arrangementUnknown()`). */
+  wasUnknown?: true;
   /**
    * For a song added or an entry pointed at one: the song by its library and
    * name, which tells two songs of one name apart, and the arrangement it
@@ -130,7 +132,8 @@ export function viewPlaylistChanges(read: PlaylistModel, changes: readonly Playl
         if (into) facts.to = pathOf(model, into);
         break;
       case "setArrangement":
-        Object.assign(facts, { entry: change.before.name, was: change.before.arrangement, becomes: change.after.arrangement });
+        // Said as the uuid it holds only where the song has no arrangement of that uuid: an entry that plays one is never said as one that plays none.
+        Object.assign(facts, { entry: change.before.name, was: change.before.arrangement, becomes: change.after.arrangement, ...(change.before.arrangementUnknown && { wasUnknown: true }) });
         break;
       case "pointEntry":
         facts.entry = change.before.name || String(decodeEntry(change.before).name ?? "");
