@@ -497,7 +497,8 @@ export const en = {
         renameInCloud:
           "a presentation of a ProPresenter 22 Cloud workspace cannot be renamed here yet, since how its other computers learn of a new name has not been seen; rename it in ProPresenter",
         moveAlone: "a presentation is moved on its own, with no other change to it, so nothing was written",
-        moveInDatabase: "a presentation of a ProPresenter 22 workspace cannot be moved to another library here yet; move it in ProPresenter",
+        moveInCloud:
+          "a presentation of a ProPresenter 22 Cloud workspace cannot be moved to another library here yet, since how its other computers learn of a new path has not been seen; move it in ProPresenter",
         nameTaken: "a presentation of that name is already in the library it would be in, so it was left as it was",
         notRemoved:
           "the presentation was written at its new path, but the old file could not be taken away, so the new one was taken away instead and nothing changed",
@@ -507,7 +508,7 @@ export const en = {
         playlistsUnwritten: "the playlist entries that play it could not be made to follow it, so its path was not changed either",
         noneFollowed: "no song its entries were to follow was renamed or moved, so they were left as they were",
         followsAstray: "an entry once followed would not have opened its song at its new path, so the playlists were left as they were",
-        libraryUnwritten: "the workspace's library list could not take its new name with it, so it was left as it was",
+        libraryUnwritten: "the workspace's library list could not follow it to its new name or its new library, so it was left as it was",
         playlistsAway: "a playlist library of the workspace is not on this computer, so whether one plays it cannot be told, and it was left as it was",
         keptChanged: "the copy of the same song kept as it is is no longer as its set was shown, so this one was not marked; mark them again",
         propresenterRunning: "ProPresenter is running, and saves its playlists over these changes when it quits; quit it and apply again",
