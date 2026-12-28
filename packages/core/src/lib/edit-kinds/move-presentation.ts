@@ -13,6 +13,13 @@ import { fileNameKey } from "./rename-presentation";
  * reads it back and only then takes the old one away. That the library is
  * there, beside the one it is in, is the planner's to find
  * (`moving()` in `packages/node/src/renames.ts`).
+ *
+ * In a ProPresenter 22 workspace there is no file: the library is the first
+ * segment of its row's path (`core_path`), which the writer sets with the
+ * library list's item, taken out of the old library and put at the end of
+ * the new one, and every playlist entry playing it (`stageDatabaseEdits()`
+ * in `packages/node`), as ProPresenter 22 does when it moves a presentation
+ * itself. The document is left as it is.
  * docs/adr/0005-path-changes.md says why.
  */
 
@@ -51,10 +58,9 @@ export const movePresentation: StructureKind<PresentationMove> = {
   // Nothing of the message changes either: only the file's path does.
   toMessage: () => undefined,
 
-  // A ProPresenter 22 workspace keeps a presentation's library in its own columns, which nothing writes yet.
-  toLoro() {
-    throw new FixError("moveInDatabase");
-  },
+  // Nothing in a ProPresenter 22 workspace's document, which ProPresenter leaves as it is: its library is its row's path, which
+  // the writer sets itself, and only so (`pathChange` in `stageDatabaseEdits()`, which refuses a move without one).
+  toLoro: () => ({ values: [], ops: [] }),
 
   view: (n, { name, before, after, exceptions, exceptionsThere }) => ({
     n,

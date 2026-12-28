@@ -44,6 +44,20 @@ it on launch, so set `PRESENTER_GARAGE_PROFILE` to an empty scratch folder
 too: otherwise a run against the copy can open the real workspace a real run
 left behind.
 
+The repository's `.mcp.json` gives Claude Code the MCP server as
+`presenter-garage-dev`, run from `packages/mcp/dist/` by a path relative to
+the session's folder, which is where Claude Code starts it. A session
+started in a worktree therefore runs that worktree's build. That is how a
+branch is tried out, or checked in ProPresenter, without adding a server
+for it. Build it first with `npm run mcp:build`: the server starts with the
+session, and a session left without a build has no server. Claude Code
+holds a server from a repository's `.mcp.json` until it is approved, and
+each new worktree asks again. To approve it once for every worktree, put
+`"enabledMcpjsonServers": ["presenter-garage-dev"]` in your own
+`~/.claude/settings.json`. A server you added yourself under the same name
+(`claude mcp add --scope local`) takes its place in that folder, so remove
+it.
+
 `npm run check` is the gate, and it is the one CI runs. Run it before every
 commit — it includes the codegen step, so it also catches the case where a
 clean checkout would not build.
@@ -369,6 +383,27 @@ comparison leaves it out of a workspace lacking the style, and says so
 (`unusableStyles: "note"` in `readSource()`). The
 browser and the desktop app read no themes, and say which rules that leaves
 out.
+
+A rule or an exception kept to a library covers the songs `libraryOf()`
+in `packages/node/src/rules.ts` places in it, and a move says the library
+it leaves by the same answer (`moving()` in `renames.ts`): both ask
+`libraryPlace()` in `library-place.ts`, which finds the song's ProPresenter
+folder (a ProPresenter 22 workspace's root, or the outermost folder holding
+the `Libraries` it is under beside `Playlists`, `Configuration` or
+`Themes`, since ProPresenter never keeps a workspace inside a library) and takes the folder directly under that `Libraries`. Never tell
+it from folder names: a library can be named Libraries, a library can hold
+a folder named Libraries, and so can the folders above a workspace, and no
+rule on names alone tells those apart (#178). A real ProPresenter folder
+kept inside another's library, under a folder holding one of those, gets
+the outer folder's library: a known limit, which only scopes a rule. The
+playlists a rename or a move is checked against do not ask which folder is
+ProPresenter's at all: every `Playlists/Library` from the song's folder up
+to the folder given, and in that folder's `ProPresenter`, is read, each
+looking the song up by its path from its own folder, every song matched on
+its own so an entry that could name two counts for both, and any above the
+folder given, or any ProPresenter folder above it, refuses the rename
+(`showsToRead()` in `renames.ts`), since a playlist matches an entry by any
+tail of its path, so reading more folders only ever reads more.
 
 The sample in [`docs/rules/`](docs/rules/) is in English and uses no team's
 names; a test holds its `rules.json` compiled from its `RULES.md`, so change

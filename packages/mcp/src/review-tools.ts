@@ -12,7 +12,7 @@ import { reviewHost } from "./review-server";
 import { nextAfter, showPage } from "./show-page";
 import { wordsFor } from "@presenter-garage/core/lib/change-words";
 import { beforeWriting, osLanguage, presentationsNamed, writtenFiles } from "./wording";
-import { everyChange } from "@presenter-garage/node/edits";
+import { everyChange, ownPlaylistChanges, playlistChangesChosen } from "@presenter-garage/node/edits";
 import { tickedPlaylistChanges } from "@presenter-garage/node/playlist-write";
 
 /**
@@ -65,10 +65,13 @@ export function summaryRequest(review: Review, chosen: ReadonlySet<number>) {
   const { libraries, names: named } = presentationsNamed(review.root, touched);
   // The playlists' changes chosen, said after the presentations': the playlist document is no presentation to name.
   const playlists = review.plan.playlists;
-  const playlistsChosen = playlists?.changes.filter(({ n }) => chosen.has(n)).length ?? 0;
-  const writtenTo = writtenFiles({ files: touched, playlists: playlistsChosen > 0 ? playlists : undefined });
-  const { to, cloud, closed } = beforeWriting(writtenTo, review, lang, playlistsChosen > 0);
-  const counted = words.chosenIn({ chosen: chosen.size - playlistsChosen, changes: open - (playlists?.changes.filter(({ n }) => !shut.has(n)).length ?? 0), chosenPresentations: touched.length, presentations: openFiles.length });
+  // Counted by their own tick boxes; written, as well, where only entries following a song renamed or moved are chosen with it.
+  const own = ownPlaylistChanges(playlists);
+  const playlistsChosen = own.filter(({ n }) => chosen.has(n)).length;
+  const playlistsWritten = playlistChangesChosen(playlists, chosen).length > 0;
+  const writtenTo = writtenFiles({ files: touched, playlists: playlistsWritten ? playlists : undefined });
+  const { to, cloud, closed } = beforeWriting(writtenTo, review, lang, playlistsWritten);
+  const counted = words.chosenIn({ chosen: chosen.size - playlistsChosen, changes: open - own.filter(({ n }) => !shut.has(n)).length, chosenPresentations: touched.length, presentations: openFiles.length });
   const toPlaylists = plural(t.playlistChange.playlistChanges, playlistsChosen);
   const what = playlistsChosen === 0 ? counted : touched.length === 0 ? toPlaylists : f(t.playlistChange.withPlaylists, { changes: counted, playlists: toPlaylists });
   const where = libraries.length > 0 ? f(c.inLibraries, { libraries: words.list(libraries) }) : "";

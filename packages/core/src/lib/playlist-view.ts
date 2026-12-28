@@ -27,12 +27,18 @@ export interface PlaylistChangeView {
   /** What the entry plays, as is and as it would be: an arrangement's name. */
   was?: string;
   becomes?: string;
+  /** `was` is the uuid the entry holds, which names none of the song's arrangements (`arrangementUnknown()`). */
+  wasUnknown?: true;
   /**
    * For a song added or an entry pointed at one: the song by its library and
    * name, which tells two songs of one name apart, and the arrangement it
    * plays, none for the song's own.
    */
   song?: { library?: string; name: string; arrangement?: string };
+  /** For an entry following its song to a new path: the song as it is, by its library and name; `song` is as it would be. */
+  songWas?: { library?: string; name: string };
+  /** For an entry following its song renamed, where the entry is renamed with it: its name as it would be; `entry` is as it is. */
+  named?: string;
   /**
    * For a header added: the header it is a copy of, by name, where the
    * document holds one, and what the copy takes from it, as written: its
@@ -40,6 +46,8 @@ export interface PlaylistChangeView {
    * actions' kinds.
    */
   header?: { template?: string; colour: string; opacity?: number; actions: string[] };
+  /** For an entry following a song renamed or moved: the number of that change, with which it is chosen, having no tick box of its own. */
+  follows?: number;
   /** For a move into another playlist, its path. */
   to?: string;
   /** The playlist's entries, or a folder's playlists, by name: as they are, and as they would be. */
@@ -100,7 +108,7 @@ export function viewPlaylistChanges(read: PlaylistModel, changes: readonly Playl
     const toBefore = into ? listed(model, into) : undefined;
     const facts: Partial<PlaylistChangeView> = {};
     // An entry already there, by its place as read, as the request named it: an earlier change left unticked must not renumber it.
-    if (change.kind === "removeEntry" || change.kind === "moveEntry" || change.kind === "setArrangement" || change.kind === "pointEntry") {
+    if (change.kind === "removeEntry" || change.kind === "moveEntry" || change.kind === "setArrangement" || change.kind === "pointEntry" || change.kind === "followSong") {
       const i = (at(read, change.playlist)?.items ?? []).findIndex((item) => item.uuid === change.entry.toUpperCase());
       if (i >= 0) facts.place = i + 1;
     }
@@ -124,11 +132,20 @@ export function viewPlaylistChanges(read: PlaylistModel, changes: readonly Playl
         if (into) facts.to = pathOf(model, into);
         break;
       case "setArrangement":
-        Object.assign(facts, { entry: change.before.name, was: change.before.arrangement, becomes: change.after.arrangement });
+        // Said as the uuid it holds only where the song has no arrangement of that uuid: an entry that plays one is never said as one that plays none.
+        Object.assign(facts, { entry: change.before.name, was: change.before.arrangement, becomes: change.after.arrangement, ...(change.before.arrangementUnknown && { wasUnknown: true }) });
         break;
       case "pointEntry":
         facts.entry = change.before.name || String(decodeEntry(change.before).name ?? "");
         facts.song = songOf(change.after.song ?? "", change.after.arrangement);
+        break;
+      case "followSong":
+        Object.assign(facts, {
+          entry: change.before.name,
+          songWas: songOf(change.before.song ?? ""),
+          song: songOf(change.after.song ?? ""),
+          ...(change.after.name !== change.before.name && { named: change.after.name }),
+        });
         break;
     }
     playlistKind(change).expect(model, change, { own: new Map() });

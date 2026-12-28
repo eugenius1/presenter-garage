@@ -16,6 +16,7 @@ import {
 import type { SlideStyle } from "@presenter-garage/core/lib/style";
 import { themeStyle } from "./themes";
 import { findGroups, findMacros, UserError, readWorkspaceFile } from "./workspace";
+import { libraryPlace } from "./library-place";
 import { databaseAt, isInDatabase } from "./database";
 import { sha256 } from "./write";
 
@@ -300,15 +301,16 @@ export function runnableRules(set: RuleSet, styleProblems: ReadonlyMap<string, s
 }
 
 /**
- * The library a song is in. Where a `Libraries` folder holds it, whichever
- * folder was read, the one directly under `Libraries`: a song in
- * `Libraries/Songs/Advent` is in Songs read from the ProPresenter folder or
- * from `Songs` itself, so rules and exceptions kept to Songs cover the same
- * songs either way. Elsewhere, as `libraryOfSong` has it.
+ * The library a song is in: where it is in a workspace, the folder directly
+ * under that workspace's `Libraries` holding it, as `libraryPlace()` tells
+ * it from the workspace, so a song in `Libraries/Songs/Advent` is in Songs
+ * whichever folder was read, and rules and exceptions kept to Songs cover the
+ * same songs from every one; none for a song straight inside `Libraries`.
+ * Under no `Libraries` at all, as `libraryOfSong` has it from the folder
+ * read. `seen` is `libraryPlace()`'s, kept across the songs of one read.
  */
-export function libraryOf(root: string, file: string): string | undefined {
-  const parts = path.resolve(file).split(path.sep);
-  const at = parts.lastIndexOf("Libraries");
-  if (at >= 0 && at < parts.length - 2) return parts[at + 1];
+export async function libraryOf(root: string, file: string, seen?: Map<string, Promise<boolean>>): Promise<string | undefined> {
+  const place = await libraryPlace(file, seen);
+  if (place) return place.library === undefined ? undefined : path.basename(place.library);
   return libraryOfSong(path.basename(root), path.relative(root, file).split(path.sep));
 }

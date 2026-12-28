@@ -4,11 +4,13 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nameTakenBy, pathAfter } from "../path-change";
-import { showReadable } from "../renames";
+import { playedNow, playlistLibraries, showsToRead } from "../renames";
 import { openRoots, showFileIn } from "../workspace";
 import { openBackupDir, replaceWithBackup, type Replacement } from "../write";
 import { sha256 } from "../hash";
 import { lockFolder } from "../file-lock";
+import { planFiles, type RequestedChange } from "../planning";
+import { writeLibrary, writePlaylists } from "./songs";
 
 /** Whether `to` is a file lock's: those are in the app's own folder, never the workspace's disk, and keep their hard links. */
 const inLocks = (to: unknown) => String(to).startsWith(lockFolder());
@@ -507,19 +509,298 @@ describe("a path after a rename", () => {
 describe("whether a song's playlists can be read from a root", () => {
   const show = path.join(path.sep, "show", "ProPresenter");
   const song = path.join(show, "Libraries", "Default", "Song.pro");
+  const folders = async (root: string, file: string, seen?: Map<string, Promise<boolean>>) => (await showsToRead(root, file, seen)).map(({ folder }) => folder);
 
-  it("reads them from its ProPresenter folder or the folder above, and needs none for a song in no library", () => {
-    expect(showReadable(show, song)).toBe(show);
-    expect(showReadable(path.dirname(show), song)).toBe(show);
-    expect(showReadable(path.join(path.sep, "loose"), path.join(path.sep, "loose", "Songs", "Song.pro"))).toBeUndefined();
+  it("reads them from every folder from the song up to the root, each by the song's path from it, and from the root's ProPresenter folder", async () => {
+    const libraries = path.join(show, "Libraries");
+    expect(await showsToRead(show, song)).toEqual([
+      { folder: path.join(libraries, "Default"), relative: "Song.pro" },
+      { folder: libraries, relative: path.join("Default", "Song.pro") },
+      { folder: show, relative: path.join("Libraries", "Default", "Song.pro") },
+      // Not holding the song, so looked up by its path from the root.
+      { folder: path.join(show, "ProPresenter"), relative: path.join("Libraries", "Default", "Song.pro") },
+    ]);
+    // The root's ProPresenter folder is the song's own here, read once.
+    expect(await folders(path.dirname(show), song)).toEqual([path.join(libraries, "Default"), libraries, show, path.dirname(show)]);
+    const loose = path.join(path.sep, "loose");
+    expect(await folders(loose, path.join(loose, "Songs", "Song.pro"))).toEqual([path.join(loose, "Songs"), loose, path.join(loose, "ProPresenter")]);
   });
 
-  it("refuses a root inside the show, whose playlists it never reads", () => {
-    expect(() => showReadable(path.join(show, "Libraries", "Default"), song)).toThrow(/Song\.pro is in a library whose ProPresenter folder/);
-    expect(() => showReadable(path.join(show, "LIBRARIES"), path.join(show, "LIBRARIES", "Default", "Song.pro"))).toThrow(/give the ProPresenter folder itself/);
-    const deeper = path.join(show, "Libraries", "Default", "Old", "Song.pro");
-    expect(() => showReadable(path.join(show, "Libraries", "Default"), deeper)).toThrow(/Old[\\/]Song\.pro is in a library/);
-    expect(showReadable(show, deeper)).toBe(show);
+  it("reads only the folders inside a root inside a Libraries folder no folder above marks as ProPresenter's, since none above holds playlists", async () => {
+    const root = path.join(show, "Libraries", "Default");
+    expect(await folders(root, song)).toEqual([root, path.join(root, "ProPresenter")]);
+  });
+
+  it("finds the show from the workspace, not from a folder named Libraries inside a library", async () => {
+    const real = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-show-"))), "ProPresenter");
+    try {
+      fs.mkdirSync(path.join(real, "Playlists"), { recursive: true });
+      const nested = path.join(real, "Libraries", "Default", "Libraries", "Advent", "Song.pro");
+      fs.mkdirSync(path.dirname(nested), { recursive: true });
+      fs.writeFileSync(nested, "");
+      const libraries = path.join(real, "Libraries");
+      expect(await folders(real, nested)).toEqual([
+        path.dirname(nested),
+        path.join(libraries, "Default", "Libraries"),
+        path.join(libraries, "Default"),
+        libraries,
+        real,
+        path.join(real, "ProPresenter"),
+      ]);
+      // Read from the library, whose own playlists there are none of: never taken as unplayed.
+      await expect(showsToRead(path.join(real, "Libraries", "Default"), nested)).rejects.toThrow(/give the ProPresenter folder itself/);
+    } finally {
+      fs.rmSync(path.dirname(real), { recursive: true, force: true });
+    }
+  });
+  it("refuses a song whose library holds a folder that looks like a ProPresenter folder, hiding the real one above the root", async () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-hidden-")));
+    try {
+      const show = path.join(dir, "S");
+      const library = path.join(show, "Libraries", "L");
+      writeLibrary(library, { "Libraries/Song.pro": { name: "Song", groups: [{ name: "Verse 1", slides: [["Amazing grace"]] }] } });
+      // An ordinary folder a person made in the library, named as ProPresenter names one of its own.
+      fs.mkdirSync(path.join(library, "Themes"));
+      writePlaylists(show, { Sunday: [{ path: "Libraries/L/Libraries/Song.pro", recordedAt: show, absoluteOnly: true }] });
+      const [root] = await openRoots([library]);
+      // Placed in library L of the outermost ProPresenter folder, S, which is not the root.
+      await expect(showsToRead(root, path.join(root, "Libraries", "Song.pro"))).rejects.toThrow(
+        "Libraries/Song.pro is in a ProPresenter folder, holding its playlists, that is not the folder given (or a folder inside it), so its playlists cannot be read; give the ProPresenter folder itself".replace("/", path.sep)
+      );
+      await expect(planFiles([root], [], [{ path: "Libraries/Song.pro", kind: "renamePresentation", name: "Grace" } as RequestedChange])).rejects.toThrow(/the playlists could not be read/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("reads the outermost ProPresenter folder's playlists, and those of a folder its library holds named as one of its own", async () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-outer-")));
+    try {
+      const show = path.join(dir, "S");
+      const library = path.join(show, "Libraries", "L");
+      writeLibrary(library, { "Libraries/Song.pro": { name: "Song", groups: [{ name: "Verse 1", slides: [["Amazing grace"]] }] } });
+      fs.mkdirSync(path.join(library, "Themes"));
+      writePlaylists(show, { Sunday: [] });
+      const [root] = await openRoots([show]);
+      const song = path.join(root, "Libraries", "L", "Libraries", "Song.pro");
+      const inner = path.join(root, "Libraries", "L");
+      const read = [path.join(inner, "Libraries"), inner, path.join(root, "Libraries"), root, path.join(root, "ProPresenter")];
+      expect(await folders(root, song)).toEqual(read);
+      // Only S holds playlists, so only S's are read; every one is locked.
+      expect(await playlistLibraries([root], [song])).toEqual(new Map([[song, read.map((folder) => path.join(folder, "Playlists", "Library"))]]));
+      await expect(planFiles([root], [], [{ path: "Libraries/L/Libraries/Song.pro", kind: "renamePresentation", name: "Grace" } as RequestedChange])).resolves.toBeDefined();
+      writePlaylists(show, { Sunday: [{ path: "Libraries/L/Libraries/Song.pro", recordedAt: show, absoluteOnly: true }] });
+      expect(await playedNow([root], [song])).toEqual(new Map([[song, ["Sunday"]]]));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("reads a show's playlists though it sits inside a folder named Libraries that is no ProPresenter folder", async () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-inside-")));
+    try {
+      const show = path.join(dir, "Libraries", "R");
+      fs.mkdirSync(path.join(show, "Playlists"), { recursive: true });
+      const song = path.join(show, "Libraries", "L", "Song.pro");
+      fs.mkdirSync(path.dirname(song), { recursive: true });
+      fs.writeFileSync(song, "");
+      const read = [path.dirname(song), path.join(show, "Libraries"), show, path.join(show, "ProPresenter")];
+      expect(await folders(show, song)).toEqual(read);
+      expect(await playlistLibraries([show], [song])).toEqual(new Map([[song, read.map((folder) => path.join(folder, "Playlists", "Library"))]]));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("reads a ProPresenter folder kept inside the outermost one's Libraries folder too, so its playlists are never missed", async () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-both-")));
+    try {
+      // P is taken for the song's show, its library R; but R is a ProPresenter folder of its own, whose playlists play it.
+      const outer = path.join(dir, "P");
+      const inner = path.join(outer, "Libraries", "R");
+      fs.mkdirSync(path.join(outer, "Themes"), { recursive: true });
+      writeLibrary(inner, { "Libraries/L/Song.pro": { name: "Song", groups: [{ name: "Verse 1", slides: [["Amazing grace"]] }] } });
+      writePlaylists(inner, { Sunday: [{ path: "Libraries/L/Song.pro", recordedAt: inner, absoluteOnly: true }] });
+      const [root] = await openRoots([outer]);
+      const song = path.join(root, "Libraries", "R", "Libraries", "L", "Song.pro");
+      const r = path.join(root, "Libraries", "R");
+      const read = [path.dirname(song), path.join(r, "Libraries"), r, path.join(root, "Libraries"), root, path.join(root, "ProPresenter")];
+      expect(await playlistLibraries([root], [song])).toEqual(new Map([[song, read.map((folder) => path.join(folder, "Playlists", "Library"))]]));
+      expect(await playedNow([root], [song])).toEqual(new Map([[song, ["Sunday"]]]));
+      await expect(planFiles([root], [], [{ path: "Libraries/R/Libraries/L/Song.pro", kind: "renamePresentation", name: "Grace" } as RequestedChange])).rejects.toThrow(
+        /a playlist plays it \(“Sunday”\)/
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("playlists above the folder given", () => {
+  it("refuse a rename though no Libraries folder leads from theirs to the song, since they are never read", async () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-above-")));
+    try {
+      writeLibrary(dir, { "X/Song.pro": { name: "Song", groups: [{ name: "Verse 1", slides: [["Amazing grace"]] }] } });
+      writePlaylists(dir, { Sunday: [{ path: "X/Song.pro", recordedAt: dir, absoluteOnly: true }] });
+      const [root] = await openRoots([path.join(dir, "X")]);
+      const file = path.join(root, "Song.pro");
+      await expect(showsToRead(root, file)).rejects.toThrow(/Song\.pro is in a ProPresenter folder, holding its playlists, that is not the folder given/);
+      expect(await playlistLibraries([root], [file])).toEqual(new Map([[file, []]]));
+      await expect(planFiles([root], [], [{ path: "Song.pro", kind: "renamePresentation", name: "Grace" } as RequestedChange])).rejects.toThrow(/the playlists could not be read/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // No permission is refused to root, and Windows has no mode to take looking in away.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("refuse a rename where a folder above cannot be looked into for them, rather than taking it as holding none", async () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-above-")));
+    const playlists = path.join(dir, "Playlists");
+    try {
+      writeLibrary(dir, { "X/Song.pro": { name: "Song", groups: [{ name: "Verse 1", slides: [["Amazing grace"]] }] } });
+      fs.mkdirSync(playlists);
+      fs.chmodSync(playlists, 0o000);
+      const [root] = await openRoots([path.join(dir, "X")]);
+      await expect(showsToRead(root, path.join(root, "Song.pro"))).rejects.toThrow(/holds playlists that play it could not be looked at \(EACCES\)/);
+    } finally {
+      fs.chmodSync(playlists, 0o755);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("songs checked together", () => {
+  const SONG = { name: "Song", groups: [{ name: "Verse 1", slides: [["Amazing grace"]] }] };
+  const elsewhere = (relative: string) => ({ path: relative, recordedAt: path.join(path.sep, "elsewhere", "Renamed"), absoluteOnly: true });
+
+  it("count an entry for each song it could name, not only the one whose path it ends with the longest", async () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-batch-")));
+    try {
+      writeLibrary(dir, { "Show/Libraries/L/Song.pro": SONG, "ProPresenter/Libraries/L/Song.pro": SONG });
+      // Recorded where the ProPresenter folder was named Show: it may be this one's own song as well.
+      writePlaylists(path.join(dir, "ProPresenter"), { Sunday: [elsewhere("Show/Libraries/L/Song.pro")] });
+      const [root] = await openRoots([dir]);
+      const [show, own] = ["Show", "ProPresenter"].map((folder) => path.join(root, folder, "Libraries", "L", "Song.pro"));
+      expect(await playedNow([root], [show, own])).toEqual(new Map([[show, ["Sunday"]], [own, ["Sunday"]]]));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("count an entry naming two songs however cased for both, not for neither", async () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-batch-")));
+    try {
+      writeLibrary(dir, { "Libraries/L/Song.pro": SONG, "ProPresenter/Libraries/L/Song.pro": SONG });
+      writePlaylists(path.join(dir, "ProPresenter"), { Sunday: [elsewhere("libraries/l/song.pro")] });
+      const [root] = await openRoots([dir]);
+      const [loose, own] = [root, path.join(root, "ProPresenter")].map((folder) => path.join(folder, "Libraries", "L", "Song.pro"));
+      expect(await playedNow([root], [loose, own])).toEqual(new Map([[loose, ["Sunday"]], [own, ["Sunday"]]]));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the ProPresenter folders a rename's playlists are locked and checked in", () => {
+  it("stay the ones locked, though a ProPresenter folder above the root goes in between", async () => {
+    const real = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-show-lock-"))), "ProPresenter");
+    try {
+      const root = path.join(real, "Libraries", "Songs");
+      const nested = path.join(root, "Libraries", "Advent", "Song.pro");
+      fs.mkdirSync(path.dirname(nested), { recursive: true });
+      fs.writeFileSync(nested, "");
+      fs.mkdirSync(path.join(root, "Playlists"));
+      // At lock time the folder above the root holds Playlists too: its playlists are never read, so nothing is locked.
+      fs.mkdirSync(path.join(real, "Playlists"));
+      const seen = new Map<string, Promise<boolean>>();
+      expect(await playlistLibraries([root], [nested], seen)).toEqual(new Map([[nested, []]]));
+      fs.rmdirSync(path.join(real, "Playlists"));
+      // Read afresh, only the root's playlists would be read, unlocked; with the lock's answer it is still refused.
+      expect(await playedNow([root], [nested])).toEqual(new Map());
+      await expect(playedNow([root], [nested], seen)).rejects.toThrow(/give the ProPresenter folder itself/);
+    } finally {
+      fs.rmSync(path.dirname(real), { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a song straight inside a Libraries folder, in no library of its own", () => {
+  // Read as any song is: from every folder up to its root, and from its root's ProPresenter folder.
+  it.each([
+    { song: "Libraries/Song.pro", recordedIn: "", playlistsIn: "ProPresenter", other: "ProPresenter folder", read: ["Libraries", "", "ProPresenter"] },
+    { song: "ProPresenter/Libraries/Song.pro", recordedIn: "ProPresenter", playlistsIn: "", other: "own folder", read: ["ProPresenter/Libraries", "ProPresenter", ""] },
+  ])("$song is played by a playlist in its root's $other too, and never renamed", async ({ song, recordedIn, playlistsIn, read }) => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-loose-")));
+    try {
+      writeLibrary(dir, { [song]: { name: "Song", groups: [{ name: "Verse 1", slides: [["Amazing grace"]] }] } });
+      // Named by its absolute path alone, as an entry for a song outside its own show keeps it.
+      writePlaylists(path.join(dir, playlistsIn), { Sunday: [{ path: path.relative(recordedIn, song), recordedAt: path.join(dir, recordedIn), absoluteOnly: true }] });
+      const [root] = await openRoots([dir]);
+      const file = path.join(root, song);
+      const folders = read.map((folder) => path.join(root, folder));
+      expect((await showsToRead(root, file)).map(({ folder }) => folder)).toEqual(folders);
+      expect(await playlistLibraries([root], [file])).toEqual(new Map([[file, folders.map((folder) => path.join(folder, "Playlists", "Library"))]]));
+      expect(await playedNow([root], [file])).toEqual(new Map([[file, ["Sunday"]]]));
+      await expect(planFiles([root], [], [{ path: song, kind: "renamePresentation", name: "Grace" } as RequestedChange])).rejects.toThrow(/a playlist plays it \(“Sunday”\)/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  it("is read from the folder holding its Libraries as well as from the root's, where that folder is no ProPresenter folder", async () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-loose-")));
+    try {
+      writeLibrary(dir, { "sub/Libraries/Song.pro": { name: "Song", groups: [{ name: "Verse 1", slides: [["Amazing grace"]] }] } });
+      writePlaylists(dir, { Sunday: [{ path: "sub/Libraries/Song.pro", recordedAt: dir, absoluteOnly: true }] });
+      const [root] = await openRoots([dir]);
+      const file = path.join(root, "sub", "Libraries", "Song.pro");
+      expect((await showsToRead(root, file)).map(({ folder }) => folder)).toEqual([path.dirname(file), path.join(root, "sub"), root, path.join(root, "ProPresenter")]);
+      expect(await playedNow([root], [file])).toEqual(new Map([[file, ["Sunday"]]]));
+      await expect(planFiles([root], [], [{ path: "sub/Libraries/Song.pro", kind: "renamePresentation", name: "Grace" } as RequestedChange])).rejects.toThrow(/a playlist plays it \(“Sunday”\)/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  it("is looked up in its root's ProPresenter folder by its path from that folder too, where that folder is its own", async () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-loose-")));
+    try {
+      // The root, a folder named Libraries that is no ProPresenter folder, holds the real one, ProPresenter.
+      const top = path.join(dir, "Libraries");
+      const show = path.join(top, "ProPresenter");
+      writeLibrary(show, { "Libraries/Song.pro": { name: "Song", groups: [{ name: "Verse 1", slides: [["Amazing grace"]] }] } });
+      // Recorded on another computer, so only its path from its own ProPresenter folder names it.
+      writePlaylists(show, { Sunday: [{ path: "Libraries/Song.pro", recordedAt: path.join(path.sep, "Volumes", "Show"), absoluteOnly: true }] });
+      const [root] = await openRoots([top]);
+      const file = path.join(root, "ProPresenter", "Libraries", "Song.pro");
+      const own = path.join(root, "ProPresenter");
+      expect(await showsToRead(root, file)).toEqual([
+        { folder: path.join(own, "Libraries"), relative: "Song.pro" },
+        { folder: own, relative: path.join("Libraries", "Song.pro") },
+        { folder: root, relative: path.join("ProPresenter", "Libraries", "Song.pro") },
+      ]);
+      expect(await playlistLibraries([root], [file])).toEqual(
+        new Map([[file, [path.join(own, "Libraries"), own, root].map((folder) => path.join(folder, "Playlists", "Library"))]])
+      );
+      expect(await playedNow([root], [file])).toEqual(new Map([[file, ["Sunday"]]]));
+      await expect(planFiles([root], [], [{ path: "ProPresenter/Libraries/Song.pro", kind: "renamePresentation", name: "Grace" } as RequestedChange])).rejects.toThrow(
+        /a playlist plays it \(“Sunday”\)/
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  it("is refused where the folder holding its Libraries is a ProPresenter folder above the root, whose playlists are never read", async () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-loose-")));
+    try {
+      // A workspace named Libraries, given by its own Libraries folder: the playlists beside that are the song's.
+      const show = path.join(dir, "Libraries");
+      writeLibrary(show, { "Libraries/Song.pro": { name: "Song", groups: [{ name: "Verse 1", slides: [["Amazing grace"]] }] } });
+      writePlaylists(show, { Sunday: [{ path: "Libraries/Song.pro", recordedAt: show, absoluteOnly: true }] });
+      const [root] = await openRoots([path.join(show, "Libraries")]);
+      await expect(showsToRead(root, path.join(root, "Song.pro"))).rejects.toThrow(/Song\.pro is in a ProPresenter folder, holding its playlists, that is not the folder given.*give the ProPresenter folder itself/);
+      await expect(planFiles([root], [], [{ path: "Song.pro", kind: "renamePresentation", name: "Grace" } as RequestedChange])).rejects.toThrow(/the playlists could not be read/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

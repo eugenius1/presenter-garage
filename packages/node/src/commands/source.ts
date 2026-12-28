@@ -183,6 +183,8 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
   const failures: SongFailure[] = [];
   let upgradedAt: string | undefined;
   const undated: Song[] = [];
+  // Whether each folder above the songs is a ProPresenter folder, asked once for them all (`libraryPlace()`).
+  const shows = new Map<string, Promise<boolean>>();
   const paths = files.map((file) => path.relative(root, file).split(path.sep).join("/"));
   // `Libraries/` is left out only where every song is under it, as in a
   // ProPresenter 7 folder or a database, so no two songs can end up one path.
@@ -216,7 +218,7 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
       } else {
         edited = fileEdited(opened.raw, found.modified);
       }
-      const library = libraryOf(root, file);
+      const library = await libraryOf(root, file, shows);
       askRules(library);
       const rules: SongRules | undefined = options.rules && { set: options.rules, config, library };
       const song = songOf(relative, opened.raw, opened.doc, edited, rules);

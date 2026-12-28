@@ -3,7 +3,7 @@ import { detectLanguage, type Lang } from "@presenter-garage/core/i18n/core";
 import { editSlides, isLine } from "@presenter-garage/core/lib/edit";
 import { changesPath, wordsFor, type Destination } from "@presenter-garage/core/lib/change-words";
 import type { ChangeOnSlides, LineChange } from "@presenter-garage/core/lib/change-view";
-import { plannedChange, type Plan, type PlannedFile } from "@presenter-garage/node/edits";
+import { ownPlaylistChanges, plannedChange, type Plan, type PlannedFile } from "@presenter-garage/node/edits";
 import { inRoot } from "@presenter-garage/node/operations/lean";
 
 /**
@@ -51,7 +51,8 @@ export function changesAsked(plan: Pick<Plan, "files" | "playlists">, lang: Lang
   const words = wordsFor(lang);
   const p = words.t.playlistChange;
   const fileChanges = plan.files.reduce((sum, f) => sum + f.edits.length, 0);
-  const playlistChanges = plan.playlists?.changes.length ?? 0;
+  // An entry following a song renamed or moved is said with that change, never counted apart.
+  const playlistChanges = ownPlaylistChanges(plan.playlists).length;
   const inFiles = words.changesIn(fileChanges, plan.files.length);
   const toPlaylists = words.plural(p.playlistChanges, playlistChanges);
   if (playlistChanges === 0) return inFiles;

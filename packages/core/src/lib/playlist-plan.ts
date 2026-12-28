@@ -22,6 +22,12 @@ export interface PlaylistPlanInput {
   location?: ShowLocation;
   /** The entries, by uuid upper-cased, whose song is gone. */
   missing: ReadonlySet<string>;
+  /**
+   * The playlists are a ProPresenter 22 workspace's, which keeps an entry's
+   * arrangement by its uuid alone, its name "", as ProPresenter 22.0.1 writes
+   * it: an entry is planned so (`arrangedAs()`).
+   */
+  workspace?: true;
 }
 
 /** What an entry may be named by, as `read_playlists` names it. */
@@ -90,6 +96,7 @@ export function planPlaylistChanges(doc: RawDoc, requests: readonly PlaylistRequ
     now,
     location: input.location,
     missing: input.missing,
+    ...(input.workspace && { workspace: true as const }),
     changed,
     playlist: (ref, request) => findPlaylist(read, now, ref, request),
     entry(playlist, at, name, request) {

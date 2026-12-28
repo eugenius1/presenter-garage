@@ -2,7 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import type { Choice, ReviewData, ViewChange, ViewFile } from "@presenter-garage/core/lib/review-data";
 import { changesPath, wordsFor, type ChangeWords } from "@presenter-garage/core/lib/change-words";
 import { shownGroupName } from "@presenter-garage/core/lib/slide-context";
+import { outcomeWhy } from "@presenter-garage/core/lib/outcomes";
 import { useI18n } from "../i18n";
+import { lineMarks } from "@presenter-garage/core/lib/word-diff";
+import { visibleWhitespace } from "@presenter-garage/core/lib/whitespace";
 import { ContextLine, LineChange, SlideBlock } from "../slides";
 import { ChangeText, FoldableSong, FoldAllButtons } from "../collapse";
 import { useFolded } from "../folded";
@@ -53,7 +56,8 @@ export function ReviewView(props: ReviewViewProps) {
   const r = t.review;
   const words = useChangeWords();
   const p = t.playlistChange;
-  const playlistNs = data.playlists?.changes.map(({ n }) => n) ?? [];
+  // Counted by their own tick boxes: an entry following a song renamed or moved is chosen with that change.
+  const playlistNs = data.playlists?.changes.filter(({ follows }) => follows === undefined).map(({ n }) => n) ?? [];
   const title =
     data.files.length === 1
       ? f(r.pageTitle, { name: data.files[0].name })
@@ -70,7 +74,6 @@ export function ReviewView(props: ReviewViewProps) {
   const withPlaylists = (inFiles: string, playlists: number) =>
     playlists === 0 ? inFiles : data.files.length === 0 ? plural(p.playlistChanges, playlists) : f(p.withPlaylists, { changes: inFiles, playlists: plural(p.playlistChanges, playlists) });
   const warning = [before.cloud, before.closed].filter(Boolean).join(" ");
-  const refusals = t.tools.presentations.refusals;
 
   const [choices, setChoices] = useState<Record<string, Choice>>(data.choices);
   const [status, setStatus] = useState<Status | undefined>(connection ? { kind: "saved" } : undefined);
@@ -220,10 +223,10 @@ export function ReviewView(props: ReviewViewProps) {
           )}
           {/* A file can be written and still not read back as promised: that is said too, not hidden behind the count. */}
           {run.files
-            .filter((file) => !file.written || file.reason)
+            .filter((file) => !file.written || file.reason || file.entriesBroken)
             .map((file, j) => (
               <p key={j}>
-                {f(file.written ? r.writtenBut : r.notWritten, { name: file.name, why: [file.reason && refusals[file.reason], file.detail].filter(Boolean).join(": ") })}
+                {f(file.written ? r.writtenBut : r.notWritten, { name: file.name, why: outcomeWhy(t.tools.presentations, file) })}
               </p>
             ))}
         </div>
@@ -299,6 +302,7 @@ function FileView({
       change={byN.get(n)!}
       choice={choices[n] ?? { ticked: false }}
       written={data.written.includes(n)}
+      unread={data.unread?.includes(n)}
       needNewPlan={data.needNewPlan.includes(n)}
       readOnly={readOnly}
       disabled={disabled}
@@ -358,7 +362,13 @@ function ChangeRow({ change, ...row }: { change: ViewChange } & Omit<RowProps, "
   return (
     <Row n={change.n} where={where} {...row}>
       {change.kind !== "line" ? (
-        <ChangeText said={words.describeChange(change)} />
+        <ChangeText said={words.describeChange(change)}>
+          {/* A name, or a library, as it is over what it would be, the part that changes marked, as a line's words are. */}
+          {(change.kind === "renamePresentation" || change.kind === "movePresentation") && (
+            // Given as a line is, its whitespace made visible as the marks show it: a doubled space taken out is never no change.
+            <LineChange before={visibleWhitespace(change.before)} after={visibleWhitespace(change.after)} marks={lineMarks(change.before, change.after)} />
+          )}
+        </ChangeText>
       ) : (
         <>
           <LineChange

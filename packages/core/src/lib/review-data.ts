@@ -47,6 +47,8 @@ export interface ViewRunFile {
   reason?: FileRefusal;
   /** The system's own words on why, after the app's sentence for `reason`; never in the snapshot, where they could name a backup's path. */
   detail?: string;
+  /** Written, and its playlist entries could not follow it: said beside `reason`. */
+  entriesBroken?: true;
 }
 
 export interface ReviewData {
@@ -64,6 +66,8 @@ export interface ReviewData {
   written: number[];
   /** Changes in a presentation an apply wrote, which only a new plan can make. */
   needNewPlan: number[];
+  /** Changes written, among `written`, whose presentation or playlists did not read back as written: said so beside each, never as plainly written. */
+  unread?: number[];
   /**
    * Every apply, `pending` for one whose outcome is not saved: `running`
    * while it is under way, `unsaved` once it is not, when nothing more can

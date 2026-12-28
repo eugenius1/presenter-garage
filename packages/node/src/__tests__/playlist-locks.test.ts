@@ -98,6 +98,9 @@ const planEntry = async () => newPlan([], undefined, Date.now(), await planPlayl
 const planPlaylistAdd = async () => newPlan([], undefined, Date.now(), await planPlaylists([root], root, { add: [{ playlist: "Sunday", song: AT }] }, 1));
 const planRename = async () => newPlan(await planFiles([root], [], [{ path: AT, kind: "renamePresentation", name: "Grace" } as RequestedChange]));
 const apply = (plan: Plan) => applyPlan([root], plan, new Set(everyChange(plan).map(({ n }) => n)), backups);
+/** The playlists a rename of the song locks, in the order taken: those of every folder from it up to the root, and of the root's ProPresenter folder. */
+const lockedForRename = () =>
+  [path.join(root, "Libraries", "Default"), path.join(root, "Libraries"), root, path.join(root, "ProPresenter")].map((folder) => path.join(folder, "Playlists", "Library")).sort();
 const later = () => rawItems(decodePlaylistsDocument(fs.readFileSync(library)).root_node.playlists.playlists[1]).map((item: any) => item.name);
 
 describe("a rename and a playlist entry for its song, applied at once", () => {
@@ -174,12 +177,13 @@ describe("a rename and a playlist entry for its song, applied at once", () => {
     } finally {
       await writing.release();
     }
+    // Every folder from the song up to the root is read, so locked; the root's by the name the rename knows it by, the link.
     const renaming = named.splice(0);
-    expect(renaming).toHaveLength(1);
-    expect(renaming[0]).not.toBe(written[0]);
+    expect(renaming).toEqual(lockedForRename());
+    expect(renaming).not.toContain(written[0]);
 
     // And the playlists as the rename locks them refuse the playlist write.
-    const renameHolds = await lockFile(renaming[0]!);
+    const renameHolds = await lockFile(library);
     if (!("release" in renameHolds)) throw new Error(renameHolds.detail);
     try {
       expect((await apply(await planPlaylistAdd())).files).toEqual([expect.objectContaining({ name: "Playlists", written: false, reason: "locked" })]);
@@ -201,7 +205,7 @@ describe("a rename and a playlist entry for its song, applied at once", () => {
     };
     const run = await apply(rename);
     expect(run.files).toEqual([expect.objectContaining({ written: true, renamedTo: path.join(root, "Libraries", "Default", "Grace.pro") })]);
-    expect(order).toEqual([library, song]);
+    expect(order).toEqual([...lockedForRename(), song]);
     expect(duringSong).toMatchObject({ heldBy: { pid: process.pid } });
     // Released once the run is done.
     const after = await lockFile(library);

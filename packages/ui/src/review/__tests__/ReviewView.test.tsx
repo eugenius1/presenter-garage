@@ -286,12 +286,17 @@ describe("the review page", () => {
               { name: "Song", written: true },
               { name: "Other", written: true, reason: "readBackFailed" },
               { name: "Third", written: false, reason: "stale", detail: "It changed since." },
+              { name: "Fourth", written: true, reason: "notFlushed", entriesBroken: true },
+              { name: "Fifth", written: true, entriesBroken: true },
             ],
           },
         ],
       })
     );
-    expect(screen.getByText(/2 of 3 presentations written/)).toBeInTheDocument();
+    expect(screen.getByText(/4 of 5 presentations written/)).toBeInTheDocument();
+    // A rename not flushed whose playlist entries could not follow it: both said, neither over the other.
+    expect(screen.getByText(/^Fourth: written, but .*; its playlist entries could not be made to follow it, so they still name its old path/)).toBeInTheDocument();
+    expect(screen.getByText(/^Fifth: written, but its playlist entries could not be made to follow it/)).toBeInTheDocument();
     expect(screen.getByText("Other: written, but the file on disk does not hold what was written; restore it from the backup")).toBeInTheDocument();
     expect(screen.getByText("Third: not written (this file changed since it was scanned, so the fix no longer fits it: It changed since.)")).toBeInTheDocument();
     // Written as promised: counted, not listed.

@@ -85,6 +85,22 @@ describe.skipIf(!sqlite)("structural changes in a database", () => {
 
   afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
+  it("writes a rename only as its row's path: never one without its path change, nor a path change beside another edit", async () => {
+    const song = await plan("Song", [{ kind: "renameGroup", groupIndex: 1, name: "Refrain" }]);
+    const rename: StructureChange = { kind: "renamePresentation", before: "Song", after: "Grace" };
+    const pathChange = { from: "Default/Song", to: "Default/Grace", follows: [] };
+    const before = snapshotOf("Song");
+    for (const edit of [
+      { ...song, edits: [rename], changes: [rename] },
+      { ...song, pathChange },
+      { ...song, edits: [...song.edits, rename], changes: [...song.changes, rename], pathChange },
+    ]) {
+      const run = await writeDatabaseEdits(ws, [root], await openBackupDir(path.join(tmp, "Backups"), [root]), [edit]);
+      expect(run.outcomes.map((o) => [o.written, o.reason])).toEqual([[false, "renameAlone"]]);
+    }
+    expect(snapshotOf("Song")).toEqual(before);
+  });
+
   it("renames a group and swaps a macro, leaving every line, slide and the other song as they were", async () => {
     const before = await read("Song");
     const other = snapshotOf("Other");

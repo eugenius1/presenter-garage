@@ -556,14 +556,21 @@ select.mini { max-width: 9em; }
 }
 /* A long unbroken word wraps rather than push the page sideways on a phone. */
 .line-change .path { min-width: 0; overflow-wrap: anywhere; }
+/* An entry following its song: as it is over as it would be, by column. */
+.follow-change { border-collapse: collapse; margin: 4px 0; }
+.follow-change th, .follow-change td { text-align: left; padding: 0 12px 0 0; vertical-align: baseline; }
+.follow-change thead th { font-weight: 600; font-size: 0.85em; color: var(--text-dim); }
+.follow-change .path { overflow-wrap: anywhere; }
 /* What a change takes out and puts in, marked by line and colour both, so
    neither colour nor its absence is needed to tell them apart. */
+.follow-change del,
 .line-change del {
   background: var(--removed-soft);
   color: var(--removed-strong);
   text-decoration: line-through;
   text-decoration-thickness: 2px;
 }
+.follow-change ins,
 .line-change ins {
   background: var(--added-soft);
   color: var(--added-strong);

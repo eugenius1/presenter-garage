@@ -9,6 +9,7 @@ import { addEntry } from "./playlist-kinds/add-entry";
 import { removeEntry } from "./playlist-kinds/remove-entry";
 import { moveEntry } from "./playlist-kinds/move-entry";
 import { setArrangement, pointEntry } from "./playlist-kinds/replace-entry";
+import { followSong } from "./playlist-kinds/follow-song";
 
 /**
  * The seam every kind of playlist change sits behind, as the presentation's
@@ -36,6 +37,8 @@ export interface PlaylistResolveContext {
   location?: ShowLocation;
   /** The entries, by uuid, whose song is gone. */
   missing: ReadonlySet<string>;
+  /** The playlists are a ProPresenter 22 workspace's (`PlaylistPlanInput.workspace`). */
+  workspace?: true;
   /** The entries, by uuid upper-cased, an earlier request changes, moves or takes out. */
   changed: ReadonlySet<string>;
 }
@@ -87,6 +90,7 @@ const KINDS: { [K in PlaylistChangeKind]: KindOf<K> } = {
   moveEntry,
   setArrangement,
   pointEntry,
+  followSong,
 };
 
 /** A change's kind. */

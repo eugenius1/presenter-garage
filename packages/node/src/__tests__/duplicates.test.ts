@@ -192,6 +192,8 @@ describe("which playlists play a song", () => {
         { kind: "header", name: "Songs" },
         { kind: "presentation", name: "A", file: "/Users/me/Documents/ProPresenter/Libraries/Default/A.pro", arrangement: "Short" },
         { kind: "presentation", name: "A", file: "/Users/me/Documents/ProPresenter/Libraries/Default/A.pro" },
+        // Held by a uuid the song does not name: counted, its arrangement not listed.
+        { kind: "presentation", name: "A", file: "/Users/me/Documents/ProPresenter/Libraries/Default/A.pro", arrangement: "CCCCCCCC-0000-4000-8000-000000000003", unknownArrangement: true },
         // Recorded on Windows, on another computer.
         { kind: "presentation", name: "B", file: "C:\\Users\\Pat\\Documents\\ProPresenter\\Libraries\\Default\\B.pro" },
         { kind: "presentation", name: "Gone", file: "/Volumes/Old/Gone.pro" },
@@ -202,7 +204,7 @@ describe("which playlists play a song", () => {
 
   it("matches an entry by the longest tail of its path a song has, wherever it was recorded", () => {
     const uses = playlistUses(playlists, ["Default/A.pro", "Default/B.pro", "Other/B.pro"]);
-    expect(uses.get("Default/A.pro")).toEqual([{ playlist: "Sunday", entries: 2, arrangements: ["Short"] }]);
+    expect(uses.get("Default/A.pro")).toEqual([{ playlist: "Sunday", entries: 3, arrangements: ["Short"] }]);
     expect(uses.get("Default/B.pro")).toEqual([
       { playlist: "Sunday", entries: 1 },
       { playlist: "Archive / 2025", entries: 1 },

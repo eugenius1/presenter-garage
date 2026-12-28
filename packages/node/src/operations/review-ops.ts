@@ -1,8 +1,9 @@
 import { createI18n } from "@presenter-garage/core/i18n/core";
 import { isLine } from "@presenter-garage/core/lib/edit";
+import { outcomeWhy } from "@presenter-garage/core/lib/outcomes";
 import { z } from "zod";
 import { playlistsView } from "../playlist-planning";
-import { planView, type AppliedFile } from "../edits";
+import { ownPlaylistChanges, planView, type AppliedFile } from "../edits";
 import { changeNumbers, chosenNow, needNewPlan, pendingOutcome, readReview, writtenIn, type Review } from "../review";
 import { UserError } from "../workspace";
 import { defineOperation, readIn, writeWhole } from "./operation";
@@ -19,11 +20,11 @@ import { inRoot, lean } from "./lean";
  * sentence, the system's words after it, and with `root`, each file's path
  * relative to the workspace written, which is said once beside them.
  */
-export function sayRefusals<R extends { files: (Pick<AppliedFile, "reason" | "detail" | "renamedTo"> & { path?: string })[] }>(
+export function sayRefusals<R extends { files: (Pick<AppliedFile, "reason" | "detail" | "renamedTo" | "entriesBroken"> & { path?: string })[] }>(
   run: R,
   root?: string
 ): R & { root?: string } {
-  const refusals = createI18n("en").t.tools.presentations.refusals;
+  const words = createI18n("en").t.tools.presentations;
   return {
     ...run,
     ...(root !== undefined && { root }),
@@ -31,7 +32,7 @@ export function sayRefusals<R extends { files: (Pick<AppliedFile, "reason" | "de
       ...file,
       ...(root !== undefined && file.path !== undefined && { path: inRoot(root, file.path) }),
       ...(root !== undefined && file.renamedTo !== undefined && { renamedTo: inRoot(root, file.renamedTo) }),
-      ...(file.reason && { detail: [refusals[file.reason], file.detail].filter(Boolean).join(": ") }),
+      ...((file.reason || file.entriesBroken) && { detail: outcomeWhy(words, file) }),
     })),
   };
 }
@@ -43,7 +44,7 @@ export function reviewSummary(review: Review) {
   return {
     review: review.folder,
     presentations: review.plan.files.length,
-    changes: { lines, structural, ...(review.plan.playlists && { playlists: review.plan.playlists.changes.length }) },
+    changes: { lines, structural, ...(review.plan.playlists && { playlists: ownPlaylistChanges(review.plan.playlists).length }) },
     chosen: chosenNow(review).size,
     written: writtenIn(review).size,
     /** Whether the page has ever shown it to the person; nothing is applied until it has. */
@@ -135,7 +136,7 @@ export const readReviewOp = defineOperation({
               at: last.at,
               written: last.written.length,
               // Each refusal said as apply_edits says it: the page says its own in the person's language.
-              files: sayRefusals({ files: last.files.map(({ name, written, reason, detail }) => ({ name, written, reason, detail })) }).files,
+              files: sayRefusals({ files: last.files.map(({ name, written, reason, detail, entriesBroken }) => ({ name, written, reason, detail, entriesBroken })) }).files,
             },
       }),
       notes: reviewNotes(review),
