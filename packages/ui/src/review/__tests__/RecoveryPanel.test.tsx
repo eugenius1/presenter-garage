@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RecoveryView, ReviewData } from "@presenter-garage/core/lib/review-data";
 import { I18nProvider } from "../../i18n";
@@ -60,7 +60,9 @@ const served = (recovery: RecoveryView, lang: "en" | "fr" = "en") =>
       <ReviewView data={data(recovery)} connection={connection} />
     </I18nProvider>
   );
-const radio = (n: number, name: string) => screen.getByRole("group", { name: n === 1 ? "Libraries/Default/Other.pro" : "Libraries/Default/Song.pro" }).querySelector(`input[value="${name}"]`) as HTMLInputElement;
+/** A song's choice found by what it shows, so a label swapped with the other choice fails. */
+const radio = (n: number, name: "finish" | "putBack") =>
+  within(screen.getByRole("group", { name: n === 1 ? "Libraries/Default/Other.pro" : "Libraries/Default/Song.pro" })).getByRole("radio", { name: name === "finish" ? "Finish" : "Put back" }) as HTMLInputElement;
 
 describe("a run stopped half done on the review page", () => {
   it("offers each song both choices, neither chosen, and says what finishing writes, in the form's short lines", () => {

@@ -92,6 +92,14 @@ describe("a recovery refused before anything is written", () => {
     expect(fs.existsSync(playlistsFile())).toBe(false);
   });
 
+  it("says the playlists gone, with the run's backups, where they were deleted after the run stopped", async () => {
+    const run = await stoppedRun();
+    fs.rmSync(playlistsFile());
+    const found = await findJournal(journals, root);
+    expect(found?.state).toEqual({ kind: "mismatch", backup: run.backupFolder, why: [{ path: playlistsFile(), how: "gone" }] });
+    expect(found?.backupFolder).toBe(run.backupFolder);
+  });
+
   it("when its backups cannot be made", async () => {
     const found = await stoppedAndFound();
     const before = disk();

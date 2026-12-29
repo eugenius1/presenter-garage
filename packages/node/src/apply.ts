@@ -16,7 +16,7 @@ import { pathAfter } from "./path-change";
 import { keptStill, playedNow, playlistLibraries, quoted, samePath } from "./renames";
 import { astrayAfter } from "./entry-rule";
 import { brokenEntries, followedBy, journalFor, notFollowed, playlistsAfter, withoutFollowed, type Followed, type PlaylistWrite } from "./playlist-follow";
-import { defaultJournalsDir, startJournal, surelyWritten, type ClosedAs, type FoundJournal, type OpenJournal } from "./journal";
+import { defaultJournalsDir, openRunWritten, startJournal, surelyWritten, type ClosedAs, type FoundJournal, type OpenJournal } from "./journal";
 import { recoverNow, type Recovered, type RecoveryChoice } from "./recovery";
 import { droppedDetail, playlistOutcome, playlistReplacement, songDocuments, tickedPlaylistChanges } from "./playlist-write";
 
@@ -248,6 +248,23 @@ async function applyPlanNow(
   // write nothing, so it is refused first, before any database is taken or backup made.
   const replacesFiles =
     plan.files.some((file) => !file.database && tickedEdits(file, ticked).length > 0) || (!!playlists && !playlists.database && !playlistFile!.reason);
+  // A run stopped half done (#189) is left as its journal records it until the person finishes or undoes it: a plan confirmed
+  // since, by another call or the desktop app, that would write its playlists or a song it moved is refused whole, here in the
+  // queue, before any lock or backup. Anything else in the workspace is still written.
+  const writes = [
+    ...plan.files
+      .filter((file) => !file.database && tickedEdits(file, ticked).length > 0)
+      .flatMap((file) => [file.path, pathAfter(file.path, tickedEdits(file, ticked))].filter((p): p is string => p !== undefined)),
+    ...(playlists && !playlists.database && !playlistFile!.reason ? [playlists.path] : []),
+  ];
+  const stopped = await openRunWritten(journalsDir, roots, writes);
+  if (stopped) {
+    const said = stopped.files.map((file) => path.relative(stopped.found.journal.root, file).split(path.sep).join("/")).join(", ");
+    throw new UserError(
+      `A run stopped half done in this workspace waits to be finished or put back, and this plan would write its files (${said}), so nothing was written. ` +
+        "Apply again: the person is asked to finish or put back that run first, then the plan can be made again."
+    );
+  }
   if (replacesFiles) await checkLockFolder();
   /** The playlist document's outcome, wherever it is: said last, after the presentations'. */
   const playlistFiles = playlistFile ? [playlistFile] : [];

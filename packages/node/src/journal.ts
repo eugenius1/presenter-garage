@@ -9,6 +9,7 @@ import { sha256 } from "./hash";
 import { bytesReplacer, bytesReviver } from "./json-bytes";
 import { writeNew } from "./new-file";
 import { nameTakenBy } from "./path-change";
+import { samePath } from "./renames";
 import { findPlaylists, isInside, readFoundFile } from "./workspace";
 
 /**
@@ -231,7 +232,14 @@ async function trusted(journal: Journal, file: string, root: string): Promise<bo
   const changes: unknown = journal.playlists.changes;
   if (!Array.isArray(changes) || !changes.every((c) => c?.change?.kind === "followSong" && typeof c.follows === "number" && songs.has(c.follows))) return false;
   const playlists = await findPlaylists([root]);
-  return playlists !== undefined && (await fs.realpath(playlists).catch(() => undefined)) === journal.playlists.path;
+  if (playlists !== undefined) return (await fs.realpath(playlists).catch(() => undefined)) === journal.playlists.path;
+  // Gone since: taken where they would be, in one of the root's ProPresenter folders as `findPlaylists()` looks, so the look
+  // says them gone, with the run's backups, rather than passing the run over.
+  for (const folder of [root, path.join(root, "ProPresenter")]) {
+    const real = await fs.realpath(folder).catch(() => undefined);
+    if (real !== undefined && path.join(real, "Playlists", "Library") === journal.playlists.path) return true;
+  }
+  return false;
 }
 
 /**
@@ -312,6 +320,38 @@ async function hashAt(file: string): Promise<string> {
   } catch {
     return "other";
   }
+}
+
+/** Whether two paths may name one file: the same file where both resolve, or alike however cased or composed, which a disk may read as one. */
+const mayBeSame = async (a: string, b: string) =>
+  (await samePath(a, b)) || path.resolve(a).normalize("NFC").toLowerCase() === path.resolve(b).normalize("NFC").toLowerCase();
+
+/**
+ * The run stopped half done in one of `roots` whose files `writes` would
+ * change -- its playlists, or a song it moved, at its old path or its new --
+ * and which of them: a plan writing any would leave it no longer
+ * recoverable, so `applyPlan()` refuses it until the person has finished or
+ * undone the run. Only an `open` run: one that no longer matches has
+ * nothing left to protect, and one under way holds the playlists' lock.
+ */
+export async function openRunWritten(journalsDir: string, roots: readonly string[], writes: readonly string[]): Promise<{ found: FoundJournal; files: string[] } | undefined> {
+  if (writes.length === 0) return undefined;
+  for (const root of roots) {
+    const found = await findJournal(journalsDir, root);
+    if (found?.state.kind !== "open") continue;
+    const recorded = [found.journal.playlists.path, ...found.journal.songs.flatMap((s) => [s.from, s.to])];
+    const files: string[] = [];
+    for (const file of recorded) {
+      for (const written of writes) {
+        if (await mayBeSame(file, written)) {
+          files.push(file);
+          break;
+        }
+      }
+    }
+    if (files.length > 0) return { found, files };
+  }
+  return undefined;
 }
 
 /** The changes following `songs`, in the order the run planned them. */

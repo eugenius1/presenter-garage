@@ -275,8 +275,16 @@ follow keeps a journal of it (`packages/node/src/journal.ts`):
   takes its own plan, and the review page and `read_review`, find an open
   journal and check the disk against it (`journalState()`): each song at
   its new path with the bytes written, nothing at its old, and the
-  playlists with the bytes as read. One that shows a song back at its old
-  path, or the playlists already as finishing writes them, closes itself.
+  playlists with the bytes as read. One that shows no song still moved,
+  every one back at its old path, or the playlists already as finishing
+  writes them, closes itself; a song back while another is still moved
+  leaves it open, offering the one still moved.
+- **Protected until then.** Every apply looks for an open journal in its
+  workspace inside the queue, before any lock or backup, and refuses a plan
+  that would write its playlists or a song it moved, at either path
+  (`openRunWritten()`): a plan confirmed after the run stopped, by another
+  call or the desktop app, would otherwise leave it no longer recoverable.
+  A plan touching none of its files is still written.
 - **Finish or put back, song by song.** Where every file matches, the
   person chooses for each song: finish, which writes the entries following
   it through `applyPlaylistChanges()`, or put back, which moves it back
