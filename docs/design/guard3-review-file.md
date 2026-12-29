@@ -292,6 +292,16 @@ very run (`markRecoveryShown()`) is taken as theirs, and so is a model
 posting it there. Where the client can ask, the server asks them itself,
 the page's choices only filled in.
 
+A forged journal is the other risk recovery adds. A journal is read only
+when the server recorded its SHA-256 in the app's own `Journals` folder as
+it wrote it (`trusted()`), so neither a review folder nor anything in the
+workspace can plant one, and its paths must stay inside its root. Whatever
+can write that folder and a backup folder could still plant one, a model
+with a shell among them. That is accepted: a planted journal writes nothing
+the person did not choose song by song, only while each song and the
+playlists read on disk as it says (`journalState()`), and only through the
+same backups and read-back as any rename.
+
 **Unchanged:** the per-change form without `review` keeps today's strength. The
 person's answer comes from the client, and a client that cannot ask gets
 nothing written.
