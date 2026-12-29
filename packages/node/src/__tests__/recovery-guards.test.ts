@@ -29,8 +29,9 @@ afterEach(() => {
   running.now = undefined;
 });
 
-/** The stopped run's disk, to check nothing of it changed. */
-const disk = () => ({ song: fs.existsSync(song()), renamed: fs.existsSync(renamed()), playlists: sha256(fs.readFileSync(playlistsFile())) });
+/** The stopped run's disk, to check nothing of it changed: each song's bytes at both its paths, and the playlists'. */
+const bytesAt = (file: string) => (fs.existsSync(file) ? sha256(fs.readFileSync(file)) : undefined);
+const disk = () => ({ song: bytesAt(song()), renamed: bytesAt(renamed()), playlists: bytesAt(playlistsFile()) });
 
 async function stoppedAndFound(): Promise<FoundJournal> {
   await stoppedRun();
@@ -165,13 +166,27 @@ describe("a journal a look offers nothing of", () => {
     expect(await findJournal(journals, root)).toMatchObject({ state: { kind: "mismatch", why: [{ how: "changed" }] } });
   });
 
-  it("cannot say the playlists finished once the run's backup of them is changed or gone", async () => {
-    const run = await stoppedRun();
-    fs.appendFileSync(playlistsFile(), Buffer.from([0]));
+  it.skipIf(process.platform === "win32")("cannot say the playlists finished once the run's backup of them is changed or gone", async () => {
+    // A run written whole, its journal left open for want of a flush: the playlists read as finished, from that backup alone.
+    const { plan, ticked } = await renamePlan();
+    const open = fsp.open.bind(fsp);
+    const unflushable = vi.spyOn(fsp, "open").mockImplementation(async (file, ...rest) => {
+      if (String(file) === path.dirname(playlistsFile()) && rest[0] === "r") throw Object.assign(new Error("cannot flush"), { code: "EIO" });
+      return open(file, ...(rest as [never]));
+    });
+    const run = await applyPlan([root], plan, ticked, backups, undefined, journals);
     const backup = JSON.parse(fs.readFileSync(path.join(run.backupFolder!, JOURNAL), "utf8")).playlists.backup as string;
+    const kept = fs.readFileSync(backup);
+    const changed = { state: { kind: "mismatch", why: [{ path: playlistsFile(), how: "changed" }] } };
     fs.appendFileSync(backup, Buffer.from([0]));
-    expect(await findJournal(journals, root)).toMatchObject({ state: { kind: "mismatch", why: [{ path: playlistsFile(), how: "changed" }] } });
+    expect(await findJournal(journals, root)).toMatchObject(changed);
     fs.rmSync(backup);
-    expect(await findJournal(journals, root)).toMatchObject({ state: { kind: "mismatch", why: [{ path: playlistsFile(), how: "changed" }] } });
+    expect(await findJournal(journals, root)).toMatchObject(changed);
+    // The same playlists, the backup as it was: finished, so nothing is offered.
+    fs.writeFileSync(backup, kept);
+    unflushable.mockRestore();
+    expect(await findJournal(journals, root)).toBeUndefined();
+    expect(fs.existsSync(path.join(run.backupFolder!, JOURNAL_DONE))).toBe(true);
   });
+
 });
