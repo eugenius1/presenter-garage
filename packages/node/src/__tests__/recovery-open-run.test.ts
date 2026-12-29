@@ -5,13 +5,14 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { applyPlan, everyChange, newPlan, type Plan } from "../edits";
 import { sha256 } from "../hash";
-import { findJournal } from "../journal";
+import { findJournal, JOURNAL, JOURNAL_DONE } from "../journal";
+import { lockFile } from "../file-lock";
 import { planFiles, type RequestedChange } from "../planning";
 import { followsPlayed, pathsChanged, planPlaylists } from "../playlist-planning";
 import { nextNumber } from "../plans";
 import { readPresentationPlaylists } from "../playlists";
 import { backups, dir, journals, playlistsFile, renamed, root, show, stoppedRun } from "./journal-fixture";
-import { writePlaylists } from "./songs";
+import { writeLibrary, writePlaylists } from "./songs";
 
 /**
  * A run stopped between its songs and its playlists (#189) protected from
@@ -101,6 +102,61 @@ describe("a run stopped half done, while another plan is applied", () => {
     const before = sha256(fs.readFileSync(mercy));
     await expect(apply(await lineEdit(mercy))).rejects.toThrow(/A run stopped half done in this workspace.*Libraries\/Default\/Mercy\.pro/s);
     expect(sha256(fs.readFileSync(mercy))).toBe(before);
+  });
+
+  it("refuses a plan writing its song though the workspace is opened through only the song's library", async () => {
+    await stoppedRun();
+    const library = path.dirname(renamed());
+    const plan = newPlan(await planFiles([library], [{ path: "Grace.pro", boxIndex: 0, lineIndex: 0, text: "A tidier line" }], []));
+    const before = bytes();
+    await expect(apply(plan, [library])).rejects.toThrow(/A run stopped half done in this workspace.*\(Grace\.pro\)/s);
+    expect(bytes()).toEqual(before);
+    expect((await findJournal(journals, root))?.state.kind).toBe("open");
+  });
+
+  it("refuses a plan writing the files of a run another process has under way", async () => {
+    const run = await stoppedRun();
+    const lock = await lockFile(path.join(run.backupFolder!, JOURNAL));
+    try {
+      const before = bytes();
+      await expect(apply(await lineEdit(renamed()))).rejects.toThrow(/under way in another Presenter Garage.*Libraries\/Default\/Grace\.pro.*nothing was written/s);
+      expect(bytes()).toEqual(before);
+    } finally {
+      if ("release" in lock) await lock.release();
+    }
+  });
+
+  it("still protects a later run where an earlier, settled one cannot be closed", async () => {
+    await stoppedRun();
+    // The first run put back by hand: settled, to be closed at the next look, which cannot write its done file.
+    fs.renameSync(renamed(), path.join(show, "Libraries", "Default", "Other.pro"));
+    const open = fsp.open.bind(fsp);
+    const spy = vi.spyOn(fsp, "open").mockImplementation(async (file, ...rest) => {
+      if (String(file).endsWith(JOURNAL_DONE)) throw Object.assign(new Error("read-only"), { code: "EROFS" });
+      return open(file, ...(rest as [string]));
+    });
+    try {
+      await stopRename(root, path.join(show, "Libraries", "Default", "Other.pro"), "Grace");
+      expect((await findJournal(journals, root))?.state.kind).toBe("open");
+      await expect(apply(await lineEdit(renamed()))).rejects.toThrow(/A run stopped half done in this workspace.*Libraries\/Default\/Grace\.pro/s);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("still writes a plan in another workspace, which touches none of its files", async () => {
+    await stoppedRun();
+    const other = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-other-")));
+    try {
+      writeLibrary(other, { "Libraries/Default/Elsewhere.pro": { name: "Elsewhere", groups: [{ name: "Verse", slides: [["Sung somewhere else"]] }] } });
+      const song = path.join(other, "Libraries", "Default", "Elsewhere.pro");
+      const plan = newPlan(await planFiles([other], [{ path: "Libraries/Default/Elsewhere.pro", boxIndex: 0, lineIndex: 0, text: "A tidier line" }], []));
+      const run = await apply(plan, [other]);
+      expect(run.files).toMatchObject([{ path: song, written: true }]);
+      expect((await findJournal(journals, root))?.state.kind).toBe("open");
+    } finally {
+      fs.rmSync(other, { recursive: true, force: true });
+    }
   });
 
   it("still writes a plan that touches none of its files, the run still there to be recovered", async () => {

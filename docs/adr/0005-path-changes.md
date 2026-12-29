@@ -285,9 +285,15 @@ follow keeps a journal of it (`packages/node/src/journal.ts`):
   refuses a plan that would write one's playlists or a song it moved, at
   either path (`openRunWritten()`): a plan confirmed after the run stopped,
   by another call or the desktop app, would otherwise leave it no longer
-  recoverable. A plan touching none of their files is still written. A
-  journal is its workspace's whichever of the ProPresenter folder or the
-  folder above it either run was given as its root (`sameWorkspace()`).
+  recoverable. So it does for a run another process has under way, whose
+  playlist write may yet fail once its locks are let go. A plan touching
+  none of their files is still written. A journal is its workspace's
+  whichever of the ProPresenter folder or the folder above it either run
+  was given as its root (`sameWorkspace()`) to be offered; to refuse, every
+  journal recorded counts, whatever root is open, a single library of its
+  workspace included, each checked against the workspace it recorded, so a
+  forged one can only refuse more. A settled journal whose close fails is
+  left for a later look, never stopping it.
 - **Finish or put back, song by song.** Where every file matches, the
   person chooses for each song: finish, which writes the entries following
   it through `applyPlaylistChanges()`, or put back, which moves it back

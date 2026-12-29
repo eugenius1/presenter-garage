@@ -5,7 +5,7 @@ import { groupBy } from "@presenter-garage/core/lib/collections";
 import type { FileOutcome } from "@presenter-garage/core/lib/outcomes";
 import { countEdits, type Edit } from "@presenter-garage/core/lib/edit";
 import { FixError, fixFiles } from "@presenter-garage/core/lib/fixes";
-import { UserError, readFoundFile } from "./workspace";
+import { UserError, isInside, readFoundFile } from "./workspace";
 import { tickedEdits, type Plan } from "./plans";
 import { databaseAt } from "./database";
 import { stageDatabaseEdits, type DatabaseOutcome, type StagedDatabaseWrite } from "./database-write";
@@ -250,16 +250,27 @@ async function applyPlanNow(
     plan.files.some((file) => !file.database && tickedEdits(file, ticked).length > 0) || (!!playlists && !playlists.database && !playlistFile!.reason);
   // A run stopped half done (#189) is left as its journal records it until the person finishes or undoes it: a plan confirmed
   // since, by another call or the desktop app, that would write its playlists or a song it moved is refused whole, here in the
-  // queue, before any lock or backup. Anything else in the workspace is still written.
+  // queue, before any lock or backup, as is one that would write the files of a run another process has under way. Anything
+  // else in the workspace is still written. Its files are named from the root that holds them, or whole where none does.
   const writes = [
     ...plan.files
       .filter((file) => !file.database && tickedEdits(file, ticked).length > 0)
       .flatMap((file) => [file.path, pathAfter(file.path, tickedEdits(file, ticked))].filter((p): p is string => p !== undefined)),
     ...(playlists && !playlists.database && !playlistFile!.reason ? [playlists.path] : []),
   ];
-  const stopped = await openRunWritten(journalsDir, roots, writes);
+  const stopped = await openRunWritten(journalsDir, writes);
   if (stopped) {
-    const said = stopped.files.map((file) => path.relative(stopped.root, file).split(path.sep).join("/")).join(", ");
+    const said = stopped.files
+      .map((file) => {
+        const holding = roots.find((root) => isInside(root, file));
+        return holding === undefined ? file : path.relative(holding, file).split(path.sep).join("/");
+      })
+      .join(", ");
+    if (stopped.found.state.kind === "inProgress") {
+      throw new UserError(
+        `A rename or move under way in another Presenter Garage window or process is writing this workspace's files (${said}), and this plan would write them too, so nothing was written. Apply again once it has finished.`
+      );
+    }
     throw new UserError(
       `A run stopped half done in this workspace waits to be finished or put back, and this plan would write its files (${said}), so nothing was written. ` +
         "Apply again: the person is asked to finish or put back that run first, then the plan can be made again."
