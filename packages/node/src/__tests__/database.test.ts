@@ -451,15 +451,15 @@ describe("the workspace read when none is named", () => {
     expect(staleNotes(DOCUMENTS, [registered(true)])).toEqual([]);
   });
 
-  it("names a workspace the registry knows, and keeps its path beside the name", () => {
+  it("names a workspace the registry knows, and keeps its path under the name", () => {
     const local: RegisteredWorkspace = { ...registered(true), root: path.resolve("/ws/a"), name: "Church" };
-    expect(workspaceLabel(local.root, [local])).toBe(`the ProPresenter 22 workspace "Church" at ${local.root}`);
+    expect(workspaceLabel(local.root, [local])).toBe(`Church (local workspace)\n${local.root}`);
     const cloud: RegisteredWorkspace = { ...local, root: path.resolve("/ws/b"), cloud: true };
-    expect(workspaceLabel(cloud.root, [local, cloud])).toBe(`the ProPresenter 22 workspace "Church" (Cloud) at ${cloud.root}`);
+    expect(workspaceLabel(cloud.root, [local, cloud])).toBe(`Church (Cloud workspace)\n${cloud.root}`);
     // Two workspaces of one name are told apart by their paths.
     expect(workspaceLabel(local.root, [local, cloud])).not.toBe(workspaceLabel(cloud.root, [local, cloud]));
     // A trailing separator, as some registry rows have, matches too.
-    expect(workspaceLabel(`${local.root}${path.sep}`, [local])).toContain('"Church"');
+    expect(workspaceLabel(`${local.root}${path.sep}`, [local])).toContain("Church");
   });
 
   it("names a folder, or a workspace the registry does not know, by its path alone", () => {

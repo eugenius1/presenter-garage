@@ -458,7 +458,7 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
     const result = (await edit("apply_edits", { planId: planned.planId })).json();
     const { properties } = (asked.at(-1)!.params as { requestedSchema: { properties: Record<string, { description: string }> } })
       .requestedSchema;
-    expect(properties.line1.description.split("\n\n")[0]).toBe(`“Que ton nom,” → “Que ton nom”. Styling: ${styling.join("; ")}.\nQue ton nom[-,-]`);
+    expect(properties.line1.description.split("\n\n")[0]).toBe(`“Que ton nom,” → “Que ton nom” (Que ton nom[-,-]). Styling: ${styling.join("; ")}.`);
     // A database's song is shown among its slides like any other.
     expect(properties.line1.description).toMatch(/\n\nSlides \d+–\d+:\n/);
     expect(result.files).toEqual([expect.objectContaining({ written: true, lines: 1 })]);
@@ -490,9 +490,9 @@ suite("editing slide text in a ProPresenter 22 workspace through the server", ()
       const planned = (await cloudCall("plan_edits", byFile({ edits: [{ path: song, boxIndex: 6, lineIndex: 0, text: "Que ton nom" }] }))).json();
       const result = (await cloudCall("apply_edits", { planId: planned.planId })).json();
       const { message } = asks[0].params as { message: string };
-      // What it writes into, by name and as a Cloud workspace, then the Cloud warning before anything else, saying Cloud only once.
-      expect(message).toMatch(/^Writing to [^(/]+ \(Cloud workspace\)\. /);
-      expect(message).toContain(`(Cloud workspace). ${createI18n("en").t.tools.presentations.cloudWrite}`);
+      // What it writes into, by name and as a Cloud workspace, then the Cloud warning in a paragraph of its own, saying Cloud only once.
+      expect(message).toMatch(/^Updating [^(/]+ \(Cloud workspace\)\n/);
+      expect(message).toContain(`\n\n${createI18n("en").t.tools.presentations.cloudWrite}`);
       expect(message).not.toContain(createI18n("en").t.tools.presentations.cloudIntro);
       expect(message).toMatch(/only one of the two changes survives the next sync/);
       expect(result.files).toEqual([expect.objectContaining({ written: true, lines: 1 })]);

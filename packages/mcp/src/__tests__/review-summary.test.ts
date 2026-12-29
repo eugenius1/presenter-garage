@@ -51,44 +51,43 @@ describe("the confirmation before a review is written", () => {
       const c = createI18n(lang).t.change;
       for (const kind of ["renamePresentation", "movePresentation"]) {
         const message = ask([song("Chants", "44", 1), song("Chants", "Abba pere", 2, 1, false, kind)], lang);
-        expect(message.endsWith(` ${c.quitBeforePathChange}`), `${lang} ${kind}: ${message}`).toBe(true);
+        expect(message.endsWith(`\n\n${c.quitBeforePathChange}\n${c.backedUp}`), `${lang} ${kind}: ${message}`).toBe(true);
         expect(message).not.toContain(c.closeFirst);
       }
       // Text alone: closing the song is enough.
-      expect(ask([song("Chants", "44", 1, 2)], lang).endsWith(` ${c.closeFirst}`)).toBe(true);
+      expect(ask([song("Chants", "44", 1, 2)], lang).endsWith(`\n\n${c.closeFirst}\n${c.backedUp}`)).toBe(true);
     }
   });
 
   it("names one presentation, and its library", () => {
     const files = [song("Chants", "44", 1, 2)];
-    expect(ask(files)).toBe(
-      `Writing to ${root} (folder of .pro files). Write 2 of 2 changes in 1 of 1 presentation in Chants (44)? ` +
-        `${createI18n("en").f(createI18n("en").t.change.backedUp, { dir: backupDir })} ${createI18n("en").t.change.closeFirst}`,
-    );
+    const { closeFirst, backedUp } = createI18n("en").t.change;
+    expect(ask(files)).toBe(`Updating a folder of .pro files:\n${root}\n2 of 2 changes in 1 of 1 presentation in Chants: 44\n\n${closeFirst}\n${backedUp}`);
   });
 
   it("names two presentations, and the changes left unticked only by count", () => {
     const files = [song("Chants", "44", 1, 2), song("Chants", "Abba pere", 3)];
-    expect(ask(files, undefined, new Set([1, 3]))).toMatch(/Write 2 of 3 changes in 2 of 2 presentations in Chants \(44 and Abba pere\)\? /);
+    expect(ask(files, undefined, new Set([1, 3]))).toMatch(/\n2 of 3 changes in 2 of 2 presentations in Chants: 44 and Abba pere\n/);
   });
 
   it("names only the first and the last of more than two, in the page's order", () => {
     const files = [song("Chants", "44", 1), song("Chants", "Abba pere", 2), song("Chants", "Abondance", 3, 10), song("Chants", "Aux Quatres coins du Monde", 13, 2)];
     const message = ask(files);
-    expect(message).toMatch(/Write 14 of 14 changes in 4 of 4 presentations in Chants, including 44 and Aux Quatres coins du Monde\? /);
+    expect(message).toMatch(/\n14 of 14 changes in 4 of 4 presentations in Chants, including 44 and Aux Quatres coins du Monde\n/);
     expect(message).not.toMatch(/Abba pere|Abondance|of 1\b|; /);
   });
 
   it("names every library, and each presentation's own only where there are several", () => {
     const files = [song("Chants", "44", 1), song("Concert", "Abba pere", 2), song("Chants", "Abondance", 3), song("Concert", "Rien que toi", 4)];
-    expect(ask(files)).toMatch(/in 4 of 4 presentations in Chants and Concert, including Chants\/44 and Concert\/Rien que toi\? /);
-    expect(ask(files.slice(0, 2))).toMatch(/in 2 of 2 presentations in Chants and Concert \(Chants\/44 and Concert\/Abba pere\)\? /);
+    expect(ask(files)).toMatch(/in 4 of 4 presentations in Chants and Concert, including Chants\/44 and Concert\/Rien que toi\n/);
+    expect(ask(files.slice(0, 2))).toMatch(/in 2 of 2 presentations in Chants and Concert: Chants\/44 and Concert\/Abba pere\n/);
   });
 
   it("says a Cloud workspace once, in its heading, with the warning about changes made elsewhere", () => {
     const { t } = createI18n("en");
     const message = ask([song("Chants", "44", 1, 1, true)]);
-    expect(message.startsWith(`Writing to Sunday (Cloud workspace). ${t.tools.presentations.cloudWrite} Write 1 of 1 change in 1 of 1 presentation in Chants (44)? `)).toBe(true);
+    expect(message.startsWith("Updating Sunday (Cloud workspace)\n1 of 1 change in 1 of 1 presentation in Chants: 44\n\n")).toBe(true);
+    expect(message.endsWith(`\n\n${t.tools.presentations.cloudWrite}`)).toBe(true);
     expect(message).not.toContain(t.tools.presentations.cloudIntro);
     expect(message.match(/Cloud/g)).toHaveLength(1);
   });
@@ -97,17 +96,25 @@ describe("the confirmation before a review is written", () => {
     const { t } = createI18n("fr");
     const files = [song("Chants", "44", 1, 1, true), song("Concert", "Abba pere", 2, 1, true), song("Chants", "Abondance", 3, 1, true)];
     const message = ask(files, "fr");
-    expect(message).toContain(`(espace de travail Cloud). ${t.tools.presentations.cloudWrite} `);
+    expect(message).toMatch(/^Mise à jour de Sunday \(espace de travail Cloud\)\n/);
+    expect(message.endsWith(`\n\n${t.tools.presentations.cloudWrite}`)).toBe(true);
     expect(message).not.toContain(t.tools.presentations.cloudIntro);
-    expect(message).toMatch(/Écrire 3 sur 3 modifications dans 3 sur 3 présentations dans Chants et Concert, dont Chants\/44 et Chants\/Abondance \? /);
+    expect(message).toMatch(/\n3 sur 3 modifications dans 3 sur 3 présentations dans Chants et Concert, dont Chants\/44 et Chants\/Abondance\n/);
   });
 
   it("names no presentation where only the playlists are written", () => {
     const playlists = { path: path.join(root, "Playlists", "Library"), sha256: "", changes: [{ n: 1 }, { n: 2 }], seen: {} };
     const plan = review([]);
     const message = summaryRequest({ ...plan, plan: { ...plan.plan, playlists } as Review["plan"] }, new Set([1, 2])).message;
-    expect(message).toMatch(/Write 2 changes to the playlists\? /);
+    expect(message).toMatch(/\n2 changes to the playlists\n/);
     expect(message).not.toContain("()");
+    // With nothing else to write, a running ProPresenter keeps everything back; beside a song, only the playlists.
+    const c = createI18n("en").t.playlistChange;
+    expect(message).toContain(c.quitFirst);
+    const files = [song("Chants", "44", 3)];
+    const both = summaryRequest({ ...plan, plan: { files, playlists } as unknown as Review["plan"] }, new Set([1, 2, 3])).message;
+    expect(both).toContain(c.quitFirstBoth);
+    expect(both).not.toContain("nothing will be updated");
   });
 
   it("tells a Cloud workspace what the check before a write cannot see of its playlists, once for songs and playlists together", () => {
@@ -120,18 +127,18 @@ describe("the confirmation before a review is written", () => {
         return summaryRequest({ ...plan, plan: { ...plan.plan, playlists } as Review["plan"] }, new Set([...all(files), 9])).message;
       };
       const alone = withPlaylists([]);
-      expect(alone).toContain(` ${t.playlistChange.cloudWrite} `);
+      expect(alone).toContain(`\n\n${t.playlistChange.cloudWrite}`);
       expect(alone).not.toContain(t.tools.presentations.cloudWrite);
       const both = withPlaylists([song("Chants", "44", 1, 1, true)]);
-      expect(both).toContain(` ${t.playlistChange.cloudWriteBoth} `);
+      expect(both).toContain(`\n\n${t.playlistChange.cloudWriteBoth}`);
       expect(both).not.toContain(t.playlistChange.cloudWrite);
       expect(both).not.toContain(t.tools.presentations.cloudWrite);
       // Songs alone keep the warning about text boxes, though the plan has playlists none of which is chosen.
       const plan = review([song("Chants", "44", 1, 1, true)], lang);
-      expect(summaryRequest({ ...plan, plan: { ...plan.plan, playlists } as Review["plan"] }, new Set([1])).message).toContain(` ${t.tools.presentations.cloudWrite} `);
+      expect(summaryRequest({ ...plan, plan: { ...plan.plan, playlists } as Review["plan"] }, new Set([1])).message).toContain(`\n\n${t.tools.presentations.cloudWrite}`);
       // The form before a plan is applied says it as the confirmation does.
       const form = beforeWriting(writtenFiles({ files: [song("Chants", "44", 1, 1, true)], playlists } as Pick<Review["plan"], "files" | "playlists">), { root, name: "Sunday" }, lang, true);
-      expect(form.cloud).toBe(`${t.playlistChange.cloudWriteBoth} `);
+      expect(form.cloud).toBe(t.playlistChange.cloudWriteBoth);
     }
     expect(createI18n("en").t.playlistChange.cloudWriteBoth.match(/sync this workspace first/g)).toHaveLength(1);
   });
@@ -203,6 +210,6 @@ describe("the presentations a confirmation names", () => {
       { ...song("Chants", "Song", 1), path: path.join(root, "Libraries", "Chants", "Advent", "Song.pro") },
       { ...song("Chants", "Song", 2), path: path.join(root, "Libraries", "Chants", "Noël", "Song.pro") },
     ];
-    expect(ask(files)).toContain("in Chants (Libraries/Chants/Advent/Song and Libraries/Chants/Noël/Song)?");
+    expect(ask(files)).toContain("in Chants: Libraries/Chants/Advent/Song and Libraries/Chants/Noël/Song\n");
   });
 });

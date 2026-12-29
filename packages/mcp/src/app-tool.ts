@@ -27,7 +27,7 @@ export function openApp(
     // Refused before anything is served when there is no workspace to read.
     await workspace.get();
     const url = await host.serve();
-    const opened = await showPage(server, url, "Open Presenter Garage on your ProPresenter workspace. It only reads.", openUrl, signal);
+    const opened = await showPage(server, url, "Open Presenter Garage on your ProPresenter workspace.\nIt only reads.", openUrl, signal);
     // The page opens whichever workspace is open when it loads: one `switch_workspace` opened while the person was asked
     // included. Closed meanwhile, as when the client drops its roots, the page is shown all the same.
     const now = await workspace.get().catch((e: unknown) => {

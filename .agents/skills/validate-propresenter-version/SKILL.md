@@ -214,7 +214,9 @@ noise aside before calling anything a difference.
 There is no file to save under a new name: a document is a row of the
 database, and ProPresenter has no way to open a workspace somewhere else. So
 a write can only be checked in the workspace itself. Agree that with the user
-each time, back up as in step 3, and restore as in step 8.
+each time, back up as in step 3, and restore as in step 8. In a Cloud
+workspace, write only to a song or playlist made for the check: the backup may
+not undo the write (*Undoing a change in Cloud*, step 8).
 
 What 22.0.1 on macOS does, which decides the order of everything:
 
@@ -322,6 +324,9 @@ writes them when it quits. To replace them:
 
 ## 8. Restore and record
 
+**In a Cloud workspace, read *Undoing a change in Cloud* below first**:
+copying the files back may undo nothing.
+
 1. Quit ProPresenter.
 2. Restore everything that differs from the backup, including
    `Libraries/LibraryData`, ProPresenter's own index.
@@ -335,6 +340,29 @@ and check them against `SHA256SUMS` **before** relaunching. After a relaunch
 the store will not match the backup again, because ProPresenter writes to the
 presentation it reopens and to its own settings document. Say in the record
 what you restored and what ProPresenter then changed.
+
+### Undoing a change in Cloud
+
+Copying the files back undoes only changes that never reached Cloud.
+ProPresenter 22 syncs as it runs, so once it has opened the workspace after a
+write, the next sync brings every change back. Seen in 22.0.1: a write that
+ProPresenter never opened stayed undone (#179), while #181's checks, after two
+launches with Sync Status "Active", came back on the first launch after the
+restore.
+
+So **write only to a song or playlist made for the check**: duplicate one in
+ProPresenter, and delete the copy there afterwards instead of copying files
+back. Let ProPresenter sync and quit before each write, or it is refused as
+`UnsyncedDocument`.
+
+If something else was changed, copy no files back: a plan reads the store as
+it is, so one made after the copy undoes nothing in Cloud. Plan the opposite
+edits with `plan_edits`, or try `plan_revert`. Neither undoes everything:
+`plan_revert` refuses a deleted slide or group, among others, and does not see
+a changed look at all. So never delete from, or restyle, a song that must come
+back as it was.
+
+Say in the record what was left changed.
 
 Add an entry to
 [docs/propresenter-versions.md](../../../docs/propresenter-versions.md) under

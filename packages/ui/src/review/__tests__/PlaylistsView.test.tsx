@@ -56,7 +56,7 @@ describe("playlist changes on the review page", () => {
   it("shows each change with its tick box, counted beside the presentations', and to quit ProPresenter", () => {
     served();
     expect(screen.getByText("New playlist “Evening” at the top level")).toBeInTheDocument();
-    expect(screen.getByText("Move “Welcome” from “Services / Sunday” to “Later”")).toBeInTheDocument();
+    expect(screen.getByText("“Welcome” moved to playlist “Later”")).toBeInTheDocument();
     expect(screen.getByText("2 changes to the playlists")).toBeInTheDocument();
     expect(screen.getByText(/Quit ProPresenter first/)).toBeInTheDocument();
     expect([1, 2].map((n) => box(n).checked)).toEqual([true, true]);
@@ -129,7 +129,7 @@ describe("playlist changes on the review page", () => {
     const followed = (ticked: boolean) =>
       data({ files: [{ name: "Other", changes: [rename], runs: [], stray: [1] }], playlists: { changes: [follow] }, choices: { 1: { ticked } } });
     const page = served(followed(true));
-    expect(screen.getByText("“Other” (entry 1) in “Sunday” follows its song")).toBeInTheDocument();
+    expect(screen.getByText("“Other” (entry 1) follows its song")).toBeInTheDocument();
     expect(screen.getByText(/written with change 1/)).toBeInTheDocument();
     expect([box(2).checked, box(2).disabled]).toEqual([true, true]);
     // Nothing to select apart from the rename, nor a note to leave on it; counted as the rename is chosen.
@@ -187,11 +187,13 @@ describe("playlist changes on the review page", () => {
         [becomes, `${said.added} Default`, "Majésté Élan"],
       ]);
       expect(table().marked).toEqual([`del:${said.removed} Chants`, `ins:${said.added} Default`]);
-      // Still in words, with the tick box it goes with: the entry, its playlist, and the playlist as it is and as it would be behind the "?".
+      // Still in words, with the tick box it goes with: the entry and its playlist.
       const follows = [...document.querySelectorAll<HTMLInputElement>("li.finding-row input[type=checkbox]")].at(-1)!;
       expect([follows.checked, follows.disabled]).toEqual([true, true]);
-      expect(document.body.textContent).toMatch(lang === "en" ? /“Majésté Élan” \(entry 2\) in “Mariage” follows its song/ : /«.Majésté Élan.» \(entrée 2\) dans «.Mariage.» suit son chant/);
-      expect(document.body.textContent).toContain(lang === "en" ? "As it is: “Entrée”, “Majésté Élan”, and “Sortie”" : "Telle qu'elle est");
+      expect(document.body.textContent).toMatch(lang === "en" ? /“Majésté Élan” \(entry 2\) follows its song/ : /«.Majésté Élan.» \(entrée 2\) suit son chant/);
+      // Said under its playlist's name, whose other entries stay as they are and are not listed.
+      expect(document.body.textContent).toContain("Mariage");
+      expect(document.body.textContent).not.toContain("Sortie");
       page.unmount();
     }
   });
@@ -207,7 +209,7 @@ describe("playlist changes on the review page", () => {
       after: ["Entrée", "Majésté Élan", "Sortie"],
     });
     served(withFollow(rename, follow));
-    expect(screen.getByText("“Majeste” (entry 2) in “Mariage” follows its song, and is renamed “Majésté Élan”")).toBeInTheDocument();
+    expect(screen.getByText("“Majeste” (entry 2) follows its song, and is renamed “Majésté Élan”")).toBeInTheDocument();
     const { rows, marked } = table();
     expect(rows[0]).toEqual(["", "Entry", "Library", "Song"]);
     // Every cell whole, the library unchanged and unmarked.
@@ -221,7 +223,7 @@ describe("playlist changes on the review page", () => {
     const renamed = [...document.querySelectorAll(".line-change")].map((line) => line.textContent);
     expect(renamed).toHaveLength(1);
     expect(renamed[0]).toMatch(/^now.*Majeste.*becomes.*Majésté.*Élan/);
-    // "Entrée" and "Sortie" are left alone: no row of their own, read only in the playlist as it is and as it would be.
+    // "Entrée" and "Sortie" are left alone: no row of their own.
     expect(document.querySelectorAll("table.follow-change")).toHaveLength(1);
     expect(screen.queryByText(/“Entrée”.*follows its song/)).not.toBeInTheDocument();
   });
@@ -235,7 +237,7 @@ describe("playlist changes on the review page", () => {
       const line = document.querySelector(".line-change")!;
       expect([...line.querySelectorAll("del, ins")].map((m) => m.textContent)).toEqual([`${said.removed} Chants`, `${said.added} Default`]);
       const summary = document.querySelector(".change-said")!.firstChild!.textContent!;
-      expect(summary).toMatch(lang === "en" ? /^Presentation moved: from library “Chants” to library “Default”\./ : /^Présentation déplacée : de la bibliothèque «.Chants.» vers la bibliothèque «.Default.»\./);
+      expect(summary).toMatch(lang === "en" ? /^Moved: library “Chants” → “Default”\./ : /^Déplacée.: bibliothèque «.Chants.» → «.Default.»\./);
       expect(summary).not.toContain("Majésté");
       page.unmount();
     }

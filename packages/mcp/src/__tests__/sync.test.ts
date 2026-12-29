@@ -111,7 +111,7 @@ describe("plan_sync", () => {
     expect(result.isError, result.text).toBe(false);
     expect(result.text).not.toMatch(/jamais|toujours/);
     const planned = result.json();
-    expect(asked.map((a) => (a.params as { message: string }).message)).toEqual([expect.stringContaining(`Read ${annex} again, to plan the changes your decisions take from it into the ProPresenter 22 workspace "Main" at ${main}?`)]);
+    expect(asked.map((a) => (a.params as { message: string }).message)).toEqual([expect.stringContaining(`Read this workspace again, to plan the changes your decisions take from it?\n\n${annex}\n\nThey would go into:\nMain (local workspace)\n${main}\n\n`)]);
     expect(planned).toMatchObject({ answer: "accept", presentations: 1, opened: "browser", sync: { planned: 4, notPlanned: 0 } });
     expect(fs.readdirSync(planned.review).sort()).toEqual(["choices.json", "plan.json", "review.html", "runs.json", "sync.json", "sync.txt"]);
     expect(fs.readFileSync(path.join(main, "Libraries", "Chants", "Gloire.pro"))).toEqual(before);
