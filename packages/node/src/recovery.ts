@@ -104,6 +104,9 @@ async function recoverHeld(
   const { journal } = found;
   // Again under both locks: what the person was asked about must still be what is on disk.
   const state = await journalState(journal, found.backupFolder);
+  if (typeof state !== "string" && state.kind === "unreadable") {
+    throw new UserError(`A file of the run stopped in ${found.backupFolder} cannot be read right now, so nothing was written. Try again once it can be.`);
+  }
   if (typeof state === "string" || state.kind !== "open") {
     throw new UserError(`The files of the run stopped in ${found.backupFolder} no longer match its record, so nothing was written. Its backups are there.`);
   }

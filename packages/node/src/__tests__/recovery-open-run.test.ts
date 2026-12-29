@@ -169,6 +169,7 @@ describe("a run stopped half done, while another plan is applied", () => {
   });
 
   it("refuses every plan while the journals cannot be read, though none is there", async () => {
+    fs.mkdirSync(journals, { recursive: true });
     const alone = path.join(show, "Libraries", "Default", "Alone.pro");
     const plan = await lineEdit(alone);
     const before = sha256(fs.readFileSync(alone));

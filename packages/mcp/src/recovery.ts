@@ -175,7 +175,10 @@ export async function recoverFirst(
         `A run stopped half done in this workspace can no longer be recovered, and the person has not been told, so nothing was written. ${onPage} what was found, and where its backups are.`
       );
     }
-    await closeSeen(session.journalsDir, mismatch);
+    // Closed only while it still reads as the person was told: one that reads otherwise now is left, and nothing written.
+    if (!(await closeSeen(session.journalsDir, mismatch))) {
+      throw new UserError("The run stopped half done in this workspace reads differently now than when the person was told, so it was left as it is and nothing was written. Apply again.");
+    }
     return undefined;
   }
 

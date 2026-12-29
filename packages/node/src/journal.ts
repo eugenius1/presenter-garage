@@ -1,15 +1,15 @@
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { applyPlaylistChanges } from "@presenter-garage/core/lib/playlist-plan";
 import type { PlaylistChange } from "@presenter-garage/core/lib/playlist-change";
 import type { PlaylistChangeView } from "@presenter-garage/core/lib/playlist-view";
-import { appDataDir, PRIVATE_DIR, syncDir } from "./backup-dir";
-import { lockFile } from "./file-lock";
+import { appDataUnder, syncDir } from "./backup-dir";
+import { lockFile, ownedFolder } from "./file-lock";
 import { sha256 } from "./hash";
 import { bytesReplacer, bytesReviver } from "./json-bytes";
 import { writeNew } from "./new-file";
 import { nameTakenBy } from "./path-change";
-import { samePath } from "./renames";
 import { UserError, findPlaylists, isInside, readFoundFile } from "./workspace";
 
 /**
@@ -37,8 +37,14 @@ import { UserError, findPlaylists, isInside, readFoundFile } from "./workspace";
 export const JOURNAL = "journal.json";
 export const JOURNAL_DONE = "journal.done.json";
 
-/** Where journals are recorded when nobody says: the app's own data folder, beside its backups and reviews. */
-export const defaultJournalsDir = () => appDataDir("Journals");
+/**
+ * Where journals are recorded when nobody says: the app's own data folder,
+ * found, as the `Locks` folder is (file-lock.ts), from the user's home as
+ * the system's user database records it, never from `HOME`, `APPDATA` or
+ * `XDG_DATA_HOME`: a process that looked in another folder would never see
+ * another's stopped run, and would write over it.
+ */
+export const defaultJournalsDir = () => appDataUnder(os.userInfo().homedir, "Journals");
 
 /** A song whose path the run changes, and whose playlist entries follow it. */
 export interface JournalSong {
@@ -80,7 +86,9 @@ export type JournalState =
   /** The disk no longer matches it: neither is offered, and its backup folder is named. */
   | { kind: "mismatch"; backup: string; why: { path: string; how: "changed" | "gone" | "both" }[] }
   /** Another process holds it: a run still under way, or one recovering it. */
-  | { kind: "inProgress" };
+  | { kind: "inProgress" }
+  /** A file it recorded cannot be read now (taken offline by a sync tool, say): nothing is offered, nothing closes it, and its files stay protected. */
+  | { kind: "unreadable"; paths: string[] };
 
 export interface FoundJournal {
   file: string;
@@ -89,6 +97,9 @@ export interface FoundJournal {
   journal: Journal;
   state: JournalState;
 }
+
+/** A journal as `findJournal()` offers it: never one whose files cannot be read now. */
+export type OfferedJournal = FoundJournal & { state: Exclude<JournalState, { kind: "unreadable" }> };
 
 /**
  * Whether a file written is surely on the disk before the journal's done
@@ -146,7 +157,9 @@ export interface OpenJournal {
 
 /** The folder journals are recorded in, made if need be, refused inside a workspace: there it would be a write to it. */
 async function openJournalsDir(dir: string, roots: readonly string[]): Promise<string> {
-  await fs.mkdir(dir, { recursive: true, mode: PRIVATE_DIR });
+  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+  // Another user's folder, or a link, could hold records planted, or hide this user's: refused, as `Locks` is.
+  await ownedFolder(dir);
   const real = await fs.realpath(dir);
   if (roots.some((root) => root === real || isInside(root, real))) throw new Error(`the folder journals are recorded in, ${real}, is inside a workspace`);
   // Made just now, perhaps: its own name flushed too, or a power cut could take the folder and every record in it.
@@ -173,7 +186,7 @@ export async function startJournal(backupFolder: string, journal: Journal, journ
     const hash = sha256(bytes);
     // Its bytes flushed as well as its name: a record lost to a power cut leaves the run with nothing to find it by.
     // With the paths it protects, so a plan is still refused over them while the journal cannot be read (`openRunWritten()`).
-    const paths = [journal.playlists.path, ...journal.songs.flatMap((s) => [s.from, s.to])];
+    const paths = recordedPaths(journal);
     await writeNew(path.join(recorded, hash), new TextEncoder().encode(JSON.stringify({ file, paths })), 0o600);
     await syncDir(recorded);
     return { file, close: (how) => closeJournal(file, hash, recorded, how), release: lock.release };
@@ -204,35 +217,47 @@ export async function closeJournal(file: string, hash: string, journalsDir: stri
 /**
  * Close a journal whose files no longer match it once a person has been
  * told so (on a review's page, or in a question put to them): never on an
- * answer only the model reads. Left as it is while another process holds it.
+ * answer only the model reads. Only while it still reads as they were told,
+ * read again under its lock, since they were told: false, and left as it
+ * is, where it reads otherwise now (open again, a file put back, say) or
+ * another process holds it.
  */
-export async function closeSeen(journalsDir: string, found: Pick<FoundJournal, "file" | "hash">): Promise<void> {
+export async function closeSeen(journalsDir: string, found: FoundJournal): Promise<boolean> {
+  if (found.state.kind !== "mismatch") return false;
+  const told = JSON.stringify(found.state.why);
   const lock = await lockFile(found.file);
-  if (!("release" in lock)) return;
+  if (!("release" in lock)) return false;
   try {
+    const now = await journalState(found.journal, found.backupFolder);
+    if (typeof now === "string" || now.kind !== "mismatch" || JSON.stringify(now.why) !== told) return false;
     await closeJournal(found.file, found.hash, journalsDir, "mismatched");
+    return true;
   } finally {
     await lock.release();
   }
 }
 
-const exists = (file: string) => fs.stat(file).then(() => true, () => false);
-
 /**
  * Whether a journal names only what a run in `root` could have written:
- * songs inside it, its own playlists, its backups beside it, and as its
- * playlist changes only entries following one of its own songs -- all that
- * finishing writes (`followsOf()`) and all the person is shown of it.
+ * songs inside it, playlists, its backups beside it, and as its playlist
+ * changes only entries following one of its own songs -- all that finishing
+ * writes (`followsOf()`) and all the person is shown of it. Whether its
+ * playlists are that root's own now is `placed()`'s.
  */
-async function trusted(journal: Journal, file: string, root: string): Promise<boolean> {
+function trusted(journal: Journal, file: string, root: string): boolean {
   const own = (p: unknown, extension?: string) =>
     typeof p === "string" && path.isAbsolute(p) && isInside(root, p) && (extension === undefined || path.extname(p).toLowerCase() === extension);
+  if (typeof journal.at !== "string" || typeof journal.playlists?.path !== "string" || typeof journal.playlists.sha256 !== "string") return false;
   if (!Array.isArray(journal.songs) || journal.songs.length === 0 || !journal.playlists) return false;
   if (!journal.songs.every((s) => own(s.from, ".pro") && own(s.to, ".pro") && (s.edit?.kind === "renamePresentation" || s.edit?.kind === "movePresentation"))) return false;
   if (typeof journal.playlists.backup !== "string" || !isInside(path.dirname(file), journal.playlists.backup)) return false;
   const songs = new Set(journal.songs.map((s) => s.n));
   const changes: unknown = journal.playlists.changes;
-  if (!Array.isArray(changes) || !changes.every((c) => c?.change?.kind === "followSong" && typeof c.follows === "number" && songs.has(c.follows))) return false;
+  return Array.isArray(changes) && changes.every((c) => c?.change?.kind === "followSong" && typeof c.follows === "number" && songs.has(c.follows));
+}
+
+/** Whether a journal's playlists are `root`'s, where `findPlaylists()` finds them or, gone since, where it would. */
+async function placed(journal: Journal, root: string): Promise<boolean> {
   const playlists = await findPlaylists([root]);
   if (playlists !== undefined) return (await fs.realpath(playlists).catch(() => undefined)) === journal.playlists.path;
   // Gone since: taken where they would be, in one of the root's ProPresenter folders as `findPlaylists()` looks, so the look
@@ -256,9 +281,11 @@ const sameWorkspace = (recorded: unknown, root: string) =>
  * workspace. A journal another process holds is said to be in progress,
  * after any it does not hold.
  */
-export async function findJournal(journalsDir: string, root: string): Promise<FoundJournal | undefined> {
+export async function findJournal(journalsDir: string, root: string): Promise<OfferedJournal | undefined> {
   const { unsettled } = await unsettledJournals(journalsDir, (recorded) => (sameWorkspace(recorded, root) ? root : undefined));
-  return unsettled.find((one) => one.state.kind !== "inProgress") ?? unsettled[0];
+  // One that cannot be read now is never offered, as a mismatch least of all: it may be open, and is protected meanwhile.
+  const offered = unsettled.find((one) => one.state.kind === "open" || one.state.kind === "mismatch") ?? unsettled.find((one) => one.state.kind === "inProgress");
+  return offered as OfferedJournal | undefined;
 }
 
 /**
@@ -269,16 +296,22 @@ export async function findJournal(journalsDir: string, root: string): Promise<Fo
  * against (`trusted()`: its playlists that root's, its songs inside it), or
  * that it is not one of these.
  */
-async function unsettledJournals(journalsDir: string, rootOf: (recorded: unknown) => string | undefined): Promise<{ unsettled: FoundJournal[]; unreachable: Unreachable[] }> {
-  // None made yet is none to find; a folder that cannot be read may hold one, so nothing that relies on this look goes on.
-  const names = await fs.readdir(journalsDir).catch((e: NodeJS.ErrnoException) => {
-    if (e.code === "ENOENT") return [] as string[];
-    throw new UserError(
-      `The records of runs that may have stopped half done, in ${journalsDir}, cannot be read (${e.message}), so nothing is written until they can be.`
-    );
-  });
+export async function unsettledJournals(
+  journalsDir: string,
+  rootOf: (recorded: unknown) => string | undefined
+): Promise<{ unsettled: FoundJournal[]; unreachable: Unreachable[]; displaced: Displaced[] }> {
+  // None made yet is none to find; a folder that cannot be read, or is not this user's own, may hold one, or hide one, so
+  // nothing that relies on this look goes on.
+  const cannot = (e: unknown) =>
+    new UserError(`The records of runs that may have stopped half done, in ${journalsDir}, cannot be read (${(e as Error).message}), so nothing is written until they can be.`);
+  const names = await ownedFolder(journalsDir)
+    .then((there) => (there ? fs.readdir(journalsDir) : []))
+    .catch((e: unknown) => {
+      throw cannot(e);
+    });
   const found: Omit<FoundJournal, "state">[] = [];
   const unreachable: Unreachable[] = [];
+  const displaced: Displaced[] = [];
   for (const hash of names.filter((n) => /^[0-9a-f]{64}$/.test(n))) {
     const record = path.join(journalsDir, hash);
     // A record there that cannot be read may name a run: nothing that relies on this look goes on. One gone since is none.
@@ -307,18 +340,34 @@ async function unsettledJournals(journalsDir: string, rootOf: (recorded: unknown
         else unreachable.push({ backupFolder: path.dirname(file), paths: Array.isArray(said.paths) ? said.paths.filter((p): p is string => typeof p === "string" && path.isAbsolute(p)) : [] });
         continue;
       }
+      // Only what is not one of ours is passed over: a journal not as recorded, not JSON, not of these roots or not shaped as
+      // a run writes one. Any failure to read the disk below leaves it protected by the paths it names, as one out of reach.
       if (sha256(bytes) !== hash) continue;
-      const journal = JSON.parse(bytes.toString("utf8"), bytesReviver) as Journal;
-      const root = journal?.version === 1 ? rootOf(journal.root) : undefined;
-      if (root === undefined) continue;
-      if (await exists(path.join(path.dirname(file), JOURNAL_DONE))) {
-        await fs.rm(record, { force: true }).catch(() => undefined);
+      let journal: Journal;
+      try {
+        journal = JSON.parse(bytes.toString("utf8"), bytesReviver) as Journal;
+      } catch {
         continue;
       }
-      if (!(await trusted(journal, file, root))) continue;
-      found.push({ file, hash, backupFolder: path.dirname(file), journal });
-    } catch {
-      // A record or journal that cannot be read names nothing a person could be offered.
+      const root = journal?.version === 1 ? rootOf(journal.root) : undefined;
+      if (root === undefined || !trusted(journal, file, root)) continue;
+      const backupFolder = path.dirname(file);
+      try {
+        const done = await fs.stat(path.join(backupFolder, JOURNAL_DONE)).then(() => true, (e: NodeJS.ErrnoException) => (e.code === "ENOENT" ? false : Promise.reject(e)));
+        if (done) {
+          await fs.rm(record, { force: true }).catch(() => undefined);
+          continue;
+        }
+        if (await placed(journal, root)) found.push({ file, hash, backupFolder, journal });
+        // Its workspace's folder no longer where it was (a disk mounted under another name, or the folder renamed): known
+        // only by what its files hold now, wherever they are.
+        else if (root === journal.root) displaced.push({ backupFolder, journal });
+      } catch {
+        unreachable.push({ backupFolder, paths: recordedPaths(journal) });
+      }
+    } catch (e) {
+      if (e instanceof UserError) throw e;
+      unreachable.push({ backupFolder: path.dirname(file), paths: Array.isArray(said.paths) ? said.paths.filter((p): p is string => typeof p === "string" && path.isAbsolute(p)) : [] });
     }
   }
   found.sort((a, b) => a.journal.at.localeCompare(b.journal.at));
@@ -343,14 +392,17 @@ async function unsettledJournals(journalsDir: string, rootOf: (recorded: unknown
       await lock.release();
     }
   }
-  return { unsettled, unreachable };
+  return { unsettled, unreachable, displaced };
 }
 
-/** A recorded run whose journal cannot be read now, and the paths its record names. */
-interface Unreachable {
-  backupFolder: string;
-  paths: string[];
-}
+/** A recorded run whose journal, or its workspace, cannot be read now, and the paths it names. */
+export type Unreachable = { backupFolder: string; paths: string[] };
+
+/** A recorded run whose workspace is no longer at the root it recorded. */
+export type Displaced = { backupFolder: string; journal: Journal };
+
+/** The paths a run protects: its playlists, and each song it moved at its old path and its new. */
+export const recordedPaths = (journal: Journal) => [journal.playlists.path, ...journal.songs.flatMap((s) => [s.from, s.to])];
 
 /** Whether a journal is surely gone: its backup folder's parent read and the folder not in it, or the folder read and the journal not in it. */
 async function surelyGone(file: string): Promise<boolean> {
@@ -362,73 +414,32 @@ async function surelyGone(file: string): Promise<boolean> {
   return inside !== undefined && !inside.includes(path.basename(file));
 }
 
-/** A file's SHA-256, `absent` where its folder holds nothing of its name however cased or composed, or is gone, `other` where it holds another spelling, or it or its folder cannot be read. */
-async function hashAt(file: string): Promise<string> {
+/**
+ * A file's SHA-256, `absent` where its folder holds nothing of its name
+ * however cased or composed, or is gone, `other` where it holds another
+ * spelling, and `unreadable` where it or its folder cannot be read now: a
+ * file a sync tool has taken offline, or one held open, is not a file
+ * changed, and a run is never closed for it.
+ */
+export async function hashAt(file: string): Promise<string> {
   let taken: string | undefined;
   try {
     taken = await nameTakenBy(file);
   } catch (e) {
-    // Its folder gone (a move's library taken away, say): nothing is there. A folder that cannot be read says nothing.
+    // Its folder gone (a move's library taken away, say): nothing is there.
     const code = (e as NodeJS.ErrnoException).code;
-    return code === "ENOENT" || code === "ENOTDIR" ? "absent" : "other";
+    return code === "ENOENT" || code === "ENOTDIR" ? "absent" : "unreadable";
   }
   if (taken === undefined) return "absent";
   if (taken !== file) return "other";
   try {
     return sha256((await readFoundFile(file)).bytes);
-  } catch {
-    return "other";
+  } catch (e) {
+    // Gone between the look and the read: nothing is there.
+    return (e as NodeJS.ErrnoException).code === "ENOENT" ? "absent" : "unreadable";
   }
 }
 
-/** Whether two paths may name one file: the same file where both resolve, or alike however cased or composed, which a disk may read as one. */
-const mayBeSame = async (a: string, b: string) =>
-  (await samePath(a, b)) || path.resolve(a).normalize("NFC").toLowerCase() === path.resolve(b).normalize("NFC").toLowerCase();
-
-/**
- * A run, stopped half done or under way in another process, whose files
- * `writes` would change -- its playlists, or a song it moved, at its old
- * path or its new -- and which of them: a plan writing any would leave it no
- * longer recoverable, so `applyPlan()` refuses it until the person has
- * finished or undone the run. Every journal recorded is looked at, whatever
- * root is open (a single library of its workspace, say), each checked
- * against the workspace it recorded, and not only the one offered first,
- * which may be an older one that no longer matches and has nothing left to
- * protect, and one whose journal cannot be read now by the paths its record
- * names. A forged one can only refuse more. What is offered for recovery
- * is still only a run of the open root's own workspace (`findJournal()`).
- */
-export async function openRunWritten(
-  journalsDir: string,
-  writes: readonly string[]
-): Promise<{ kind: "open" | "inProgress" | "unreachable"; backupFolder: string; files: string[] } | undefined> {
-  if (writes.length === 0) return undefined;
-  const recordedRoot = (recorded: unknown) => (typeof recorded === "string" && path.isAbsolute(recorded) ? recorded : undefined);
-  const overlap = async (recorded: readonly string[]) => {
-    const files: string[] = [];
-    for (const file of recorded) {
-      for (const written of writes) {
-        if (await mayBeSame(file, written)) {
-          files.push(file);
-          break;
-        }
-      }
-    }
-    return files;
-  };
-  const { unsettled, unreachable } = await unsettledJournals(journalsDir, recordedRoot);
-  for (const found of unsettled) {
-    if (found.state.kind !== "open" && found.state.kind !== "inProgress") continue;
-    const files = await overlap([found.journal.playlists.path, ...found.journal.songs.flatMap((s) => [s.from, s.to])]);
-    if (files.length > 0) return { kind: found.state.kind, backupFolder: found.backupFolder, files };
-  }
-  // A journal out of reach is protected by the paths its record names: a forged record can only refuse more.
-  for (const run of unreachable) {
-    const files = await overlap(run.paths);
-    if (files.length > 0) return { kind: "unreachable", backupFolder: run.backupFolder, files };
-  }
-  return undefined;
-}
 
 /** The changes following `songs`, in the order the run planned them. */
 export const followsOf = (journal: Journal, songs: readonly JournalSong[]): PlaylistChange[] =>
@@ -444,8 +455,13 @@ export const followsOf = (journal: Journal, songs: readonly JournalSong[]): Play
 export async function journalState(journal: Journal, backupFolder: string): Promise<Exclude<JournalState, { kind: "inProgress" }> | "nothingHalfDone" | "written"> {
   const why: Extract<JournalState, { kind: "mismatch" }>["why"] = [];
   const moved: JournalSong[] = [];
+  const unreadable: string[] = [];
   for (const s of journal.songs) {
     const [at, was] = [await hashAt(s.to), await hashAt(s.from)];
+    if (at === "unreadable" || was === "unreadable") {
+      unreadable.push(...(at === "unreadable" ? [s.to] : []), ...(was === "unreadable" ? [s.from] : []));
+      continue;
+    }
     // Back at its old path as it was, or as a put back leaves it: with the bytes written, which a rename can re-encode.
     const back = was === s.original || was === s.written;
     if (at === s.written && was === "absent") moved.push(s);
@@ -455,8 +471,10 @@ export async function journalState(journal: Journal, backupFolder: string): Prom
     else if (at === "absent" && was === "absent") why.push({ path: s.from, how: "gone" });
     else why.push({ path: at === "absent" ? s.from : s.to, how: "changed" });
   }
-  if (why.length === 0 && moved.length === 0) return "nothingHalfDone";
+  if (why.length === 0 && moved.length === 0 && unreadable.length === 0) return "nothingHalfDone";
   const now = await hashAt(journal.playlists.path);
+  if (now === "unreadable") unreadable.push(journal.playlists.path);
+  if (unreadable.length > 0) return { kind: "unreadable", paths: unreadable };
   if (now !== journal.playlists.sha256) {
     if (why.length === 0 && now === (await finished(journal, moved))) return "written";
     why.push({ path: journal.playlists.path, how: now === "absent" ? "gone" : "changed" });

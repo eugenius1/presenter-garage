@@ -12,7 +12,7 @@ import { describeFolder, type OpenFolder } from "./folder-reads";
 import { PlanStore, type Plan, type PlannedFile, type PlannedPlaylists, type PlanShown } from "./plans";
 import { planChosenFixes } from "./planning";
 import { applyPlan, applyRecovery, counted, type AppliedFile } from "./apply";
-import { defaultJournalsDir, findJournal, type FoundJournal } from "./journal";
+import { defaultJournalsDir, findJournal, type FoundJournal, type OfferedJournal } from "./journal";
 import type { Recovered, RecoveryChoice } from "./recovery";
 
 /**
@@ -431,7 +431,7 @@ export class WorkspaceSession {
   }
 
   /** The first run stopped half done in the workspace `made` names, if any (`findJournal()`). */
-  unfinished(made: Pick<MadeIn, "root">): Promise<FoundJournal | undefined> {
+  unfinished(made: Pick<MadeIn, "root">): Promise<OfferedJournal | undefined> {
     return findJournal(this.journalsDir, made.root);
   }
 
@@ -468,7 +468,10 @@ export class WorkspaceSession {
         ...planned.refused,
         ...changed.map((file) => ({ path: file.path, ...counted(file.edits.map(({ edit }) => edit)), written: false, reason: "stale" as const })),
       ];
-      const run = plan.files.length > 0 ? await applyPlan([shown.root], plan, new Set(plan.files.flatMap((f) => f.edits.map(({ n }) => n))), backupDir) : { files: [] };
+      const run =
+        plan.files.length > 0
+          ? await applyPlan([shown.root], plan, new Set(plan.files.flatMap((f) => f.edits.map(({ n }) => n))), backupDir, undefined, this.journalsDir)
+          : { files: [] };
       return { backupFolder: run.backupFolder, files: [...refused, ...run.files] };
     });
   }

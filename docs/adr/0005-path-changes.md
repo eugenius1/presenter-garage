@@ -304,7 +304,21 @@ follow keeps a journal of it (`packages/node/src/journal.ts`):
   it is back, and meanwhile a plan writing a path the record names is
   refused, saying the backups cannot be reached; it goes only once its
   backup folder is surely gone, read without it, or read holding no
-  journal.
+  journal. A file a journal recorded that cannot be read now, taken offline
+  by a sync tool or held open, is not a file changed: the run is neither
+  offered nor closed meanwhile, and its files stay protected. A run whose
+  workspace's folder has moved since, a disk mounted under another name or
+  the folder renamed, is known by what a file about to be written holds,
+  the playlists as it read them or a song as it wrote it, and refuses that
+  write (`openRunWritten()` in `open-run.ts`). Journals are recorded in one
+  folder for every process of the user, found as the `Locks` folder is from
+  the system's user database, never from `HOME`, `APPDATA` or
+  `XDG_DATA_HOME`, and only in a folder of the user's own: two processes
+  that looked in two folders would never see each other's stopped runs.
+- **Closed once seen, only as seen.** A run that no longer matches is
+  closed once the person has been told, and only while it still reads as
+  they were told, read again under its lock (`closeSeen()`): one that reads
+  otherwise by then is left, and nothing is written.
 - **Finish or put back, song by song.** Where every file matches, the
   person chooses for each song: finish, which writes the entries following
   it through `applyPlaylistChanges()`, or put back, which moves it back

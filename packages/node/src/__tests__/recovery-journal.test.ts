@@ -220,13 +220,13 @@ describe("a run stopped between its songs and its playlists", () => {
     expect(await journalState(journal, found.backupFolder)).toMatchObject({ kind: "open", moved: [{ from: song() }] });
   });
 
-  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("says a song's folder that cannot be read changed, never that the song is gone or back", async () => {
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("says a song's folder that cannot be read unreadable for now, never changed, gone or back", async () => {
     await stoppedRun();
     const found = (await findJournal(journals, root))!;
     const library = path.dirname(song());
     fs.chmodSync(library, 0o000);
     try {
-      expect(await journalState(found.journal, found.backupFolder)).toMatchObject({ kind: "mismatch", why: [{ how: "changed" }] });
+      expect(await journalState(found.journal, found.backupFolder)).toEqual({ kind: "unreadable", paths: [renamed(), song()] });
     } finally {
       fs.chmodSync(library, 0o755);
     }

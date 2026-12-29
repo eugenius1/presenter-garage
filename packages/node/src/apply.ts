@@ -16,7 +16,8 @@ import { pathAfter } from "./path-change";
 import { keptStill, playedNow, playlistLibraries, quoted, samePath } from "./renames";
 import { astrayAfter } from "./entry-rule";
 import { brokenEntries, followedBy, journalFor, notFollowed, playlistsAfter, withoutFollowed, type Followed, type PlaylistWrite } from "./playlist-follow";
-import { defaultJournalsDir, openRunWritten, startJournal, surelyWritten, type ClosedAs, type FoundJournal, type OpenJournal } from "./journal";
+import { defaultJournalsDir, startJournal, surelyWritten, type ClosedAs, type FoundJournal, type OpenJournal } from "./journal";
+import { openRunWritten } from "./open-run";
 import { recoverNow, type Recovered, type RecoveryChoice } from "./recovery";
 import { droppedDetail, playlistOutcome, playlistReplacement, songDocuments, tickedPlaylistChanges } from "./playlist-write";
 
@@ -219,6 +220,18 @@ async function refuseOpenRun(journalsDir: string, roots: readonly string[], writ
       return holding === undefined ? file : path.relative(holding, file).split(path.sep).join("/");
     })
     .join(", ");
+  if (stopped.kind === "unreadable") {
+    throw new UserError(
+      `A run stopped half done in this workspace recorded these files (${said}), but one of its files cannot be read right now, and this plan would write them, so nothing was written. ` +
+        "Apply again once it can be read (a file a sync tool keeps online only, say, downloaded again): the person is then asked to finish or put back that run."
+    );
+  }
+  if (stopped.kind === "displaced") {
+    throw new UserError(
+      `A run stopped half done in a workspace whose folder is no longer there, recorded in ${stopped.backupFolder}, holds these files as they are now (${said}), and this plan would write them, so nothing was written. ` +
+        "Put the workspace's folder back where it was, under its old name, and apply again: the person is then asked to finish or put back that run."
+    );
+  }
   if (stopped.kind === "unreachable") {
     throw new UserError(
       `A run stopped half done in this workspace recorded these files (${said}), but its backup folder, ${stopped.backupFolder}, cannot be reached right now, and this plan would write them, so nothing was written. ` +

@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import fsp from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { appDataUnder } from "../backup-dir";
 import { applyPlan, applyRecovery } from "../edits";
 import { lockFile } from "../file-lock";
 import { sha256 } from "../hash";
@@ -155,6 +157,8 @@ describe("a journal a look offers nothing of", () => {
       { ...real, songs: [] },
       { ...real, version: 2 },
       { ...real, root: path.join(dir, "elsewhere") },
+      // A time that is not a string, which would stop every look at the journals.
+      { ...real, at: 5 },
       // Another workspace inside this one's folder is not this workspace.
       { ...real, root: path.join(show, "Nested") },
       { ...real, songs: [{ ...real.songs[0], edit: { ...real.songs[0].edit, kind: "renameGroup" } }] },
@@ -179,6 +183,19 @@ describe("a journal a look offers nothing of", () => {
     fs.writeFileSync(file, bytes);
     fs.writeFileSync(path.join(journals, sha256(bytes)), JSON.stringify({ file }));
     expect((await findJournal(journals, root))?.state.kind).toBe("open");
+  });
+
+  it("is recorded in one folder for every process of this user, whatever its environment says home is", async () => {
+    const real = await vi.importActual<typeof import("../journal")>("../journal");
+    const expected = appDataUnder(os.userInfo().homedir, "Journals");
+    vi.stubEnv("HOME", path.join(dir, "elsewhere"));
+    vi.stubEnv("XDG_DATA_HOME", path.join(dir, "elsewhere-data"));
+    vi.stubEnv("APPDATA", path.join(dir, "elsewhere-appdata"));
+    try {
+      expect(real.defaultJournalsDir()).toBe(expected);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("is never started inside the workspace it journals, so the run writes nothing", async () => {
