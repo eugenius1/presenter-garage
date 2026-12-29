@@ -108,6 +108,31 @@ export const surelyWritten = (file: { written: boolean; reason?: string }) => fi
  */
 export const writtenAsPlanned = (file: { written: boolean; reason?: string }) => file.written && (!file.reason || file.reason === "notFlushed");
 
+/**
+ * Whether every folder a journal's run wrote into -- each song's, at its old
+ * path and its new, and the playlists' -- could be flushed. A run that could
+ * not say so leaves its journal open, and a later look that finds the disk
+ * settled closes it only through this: a done file kept over a rename a power
+ * cut then lost would hide the run half done for good. On a disk that cannot
+ * flush a folder the journal stays open, offering nothing while the disk
+ * reads as settled. A folder no longer there counts as flushed. On Windows
+ * `syncDir()` does nothing (ADR 0005).
+ */
+async function flushedAll(journal: Journal): Promise<boolean> {
+  const dirs = new Set([...journal.songs.flatMap((s) => [path.dirname(s.from), path.dirname(s.to)]), path.dirname(journal.playlists.path)]);
+  for (const dir of dirs) {
+    try {
+      await syncDir(dir);
+    } catch (e) {
+      // A folder gone since (a move's old library deleted, say) holds nothing to lose.
+      if (!GONE.has((e as NodeJS.ErrnoException).code ?? "")) return false;
+    }
+  }
+  return true;
+}
+
+const GONE = new Set(["ENOENT", "ENOTDIR"]);
+
 /** How a journal was closed. */
 export type ClosedAs = "written" | "nothingHalfDone" | "recovered" | "mismatched";
 
@@ -250,7 +275,8 @@ export async function findJournal(journalsDir: string, root: string): Promise<Fo
     try {
       const state = await journalState(one.journal, one.backupFolder);
       if (state === "nothingHalfDone" || state === "written") {
-        await closeJournal(one.file, one.hash, journalsDir, state);
+        // Read as settled, nothing to offer; closed only once what it reads is surely on the disk, else kept for a later look.
+        if (await flushedAll(one.journal)) await closeJournal(one.file, one.hash, journalsDir, state);
         continue;
       }
       return { ...one, state };

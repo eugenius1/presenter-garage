@@ -262,10 +262,13 @@ follow keeps a journal of it (`packages/node/src/journal.ts`):
   nothing is written. The run holds the journal's lock until it closes it;
   a journal whose lock is held is a run still under way, and left alone.
 - **Closed** (`journal.done.json` beside it, the record removed) once the
-  playlists are written and flushed, or once the run ends with no
-  journalled song moved. Where they cannot be said flushed (`notFlushed`,
-  or on Windows), it is left for the next lookup, which closes it once it
-  finds them finished.
+  playlists, and every journalled song moved, are written and flushed, or
+  once the run ends with no journalled song moved. Where they cannot be said
+  flushed (`notFlushed`, or on Windows), it is left for a later lookup,
+  which closes it once it finds them finished and can flush the folders of
+  the songs, at both paths, and of the playlists (`flushedAll()`); on a disk
+  that cannot flush a folder it stays open, offering nothing while the disk
+  reads as settled.
 - **Found at the next apply.** `apply_edits` on that workspace, before it
   takes its own plan, and the review page and `read_review`, find an open
   journal and check the disk against it (`journalState()`): each song at
@@ -326,8 +329,8 @@ and lose the playlists replaced after it, their entries back on its old
 path, the run already reported as written. So the run journal (below) is
 not closed there, nor anywhere the playlists come back `notFlushed`: a done
 file could outlive the playlists it vouches for, on any volume. It is left
-open, and the next lookup closes it once the playlists read as finished,
-or offers the recovery if they were lost. What remains on Windows is a
+open, and a later lookup closes it once the playlists read as finished and
+their folders flush, or offers the recovery if they were lost. What remains on Windows is a
 power cut that loses the journal's own record or the backup folder, whose
 names are not flushed there either: then no recovery is offered, and the
 entries stay on the old path until put right by hand.

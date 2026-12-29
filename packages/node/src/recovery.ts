@@ -186,6 +186,8 @@ async function recoverHeld(
     waiting.forEach((file, i) => Object.assign(file, refused[i]));
     return { backupFolder: backedUp.backupFolder, files, recovered: false, closed: false, unwritten };
   }
+  // Cancelled while the backups were made: still nothing written, the journal left open for the next look to offer again.
+  if (signal?.aborted) throw new UserError(`The call was cancelled before anything was written, so nothing was; the files were backed up in ${backedUp.backupFolder}.`);
   // The songs put back first, and the playlists only once every one is: written beside a song left moved, they would
   // hold neither what the run read nor what finishing all of it makes, and that song could never be recovered again.
   const songsWaiting = waiting.length - (waiting.at(-1) === playlistsFile ? 1 : 0);

@@ -128,6 +128,40 @@ describe("the journal of a rename whose entries follow it", () => {
     expect(fs.existsSync(path.join(run.backupFolder!, JOURNAL_DONE))).toBe(true);
   });
 
+  it.skipIf(process.platform === "win32")("is closed by a later look only once the folders of its songs and playlists can be flushed", async () => {
+    const { plan, ticked } = await renamePlan();
+    // The playlists' folder that cannot be flushed, through the run and its next look.
+    const open = fsp.open.bind(fsp);
+    const unflushable = vi.spyOn(fsp, "open").mockImplementation(async (file, ...rest) => {
+      if (String(file) === path.dirname(playlistsFile()) && rest[0] === "r") throw Object.assign(new Error("cannot flush"), { code: "EIO" });
+      return open(file, ...(rest as [never]));
+    });
+    const run = await applyPlan([root], plan, ticked, backups, undefined, journals);
+    expect(run.files.find((f) => f.path === playlistsFile())).toMatchObject({ written: true, reason: "notFlushed" });
+    // Read as finished, but not yet surely on the disk: nothing offered, and the journal kept for a later look.
+    expect(await findJournal(journals, root)).toBeUndefined();
+    expect(fs.existsSync(path.join(run.backupFolder!, JOURNAL_DONE))).toBe(false);
+    unflushable.mockRestore();
+    expect(await findJournal(journals, root)).toBeUndefined();
+    expect(fs.existsSync(path.join(run.backupFolder!, JOURNAL_DONE))).toBe(true);
+  });
+
+  it.skipIf(process.platform === "win32")("is closed by a later look though a folder it wrote into is gone since, which holds nothing to lose", async () => {
+    const { plan, ticked } = await renamePlan();
+    const open = fsp.open.bind(fsp);
+    let gone = false;
+    vi.spyOn(fsp, "open").mockImplementation(async (file, ...rest) => {
+      if (String(file) === path.dirname(playlistsFile()) && rest[0] === "r") throw Object.assign(new Error(gone ? "gone" : "cannot flush"), { code: gone ? "ENOENT" : "EIO" });
+      return open(file, ...(rest as [never]));
+    });
+    const run = await applyPlan([root], plan, ticked, backups, undefined, journals);
+    expect(fs.existsSync(path.join(run.backupFolder!, JOURNAL_DONE))).toBe(false);
+    gone = true;
+    expect(await findJournal(journals, root)).toBeUndefined();
+    vi.restoreAllMocks();
+    expect(fs.existsSync(path.join(run.backupFolder!, JOURNAL_DONE))).toBe(true);
+  });
+
   it.skipIf(process.platform === "win32")("is left open where a song's old name may outlast a power cut, and closed by the next look", async () => {
     const { plan, ticked } = await renamePlan();
     // The song's folder flushed after its new name is linked, but not after its old one is taken away: renamed, notFlushed.
@@ -286,6 +320,26 @@ describe("a run stopped between its songs and its playlists", () => {
     expect(run).toMatchObject({ recovered: false, closed: false });
     expect(fs.existsSync(path.join(found.backupFolder, JOURNAL_DONE))).toBe(false);
     expect(await findJournal(journals, root)).toBeDefined();
+  });
+
+  it("writes nothing for a call cancelled while its backups were made, and says where they are", async () => {
+    await stoppedRun();
+    const found = (await findJournal(journals, root))!;
+    const controller = new AbortController();
+    // Cancelled once its backup folder is made: the backups go on, the writes must not.
+    const mkdir = fsp.mkdir.bind(fsp);
+    vi.spyOn(fsp, "mkdir").mockImplementation(async (dir, ...rest) => {
+      const made = await mkdir(dir, ...(rest as [never]));
+      if (String(dir).startsWith(backups) && String(dir) !== backups) controller.abort();
+      return made;
+    });
+    const run = applyRecovery([root], found, new Map([[song(), "putBack"]]), backups, journals, controller.signal);
+    await expect(run).rejects.toThrow(/cancelled.*backed up in/);
+    vi.restoreAllMocks();
+    expect(fs.existsSync(song())).toBe(false);
+    expect(fs.existsSync(renamed())).toBe(true);
+    expect(entryPath()).toEqual({ old: true, renamed: false });
+    expect(await findJournal(journals, root)).toMatchObject({ state: { kind: "open" } });
   });
 
   it("writes nothing for a call cancelled while it waited in the queue behind another", async () => {
