@@ -99,6 +99,15 @@ export interface FoundJournal {
  */
 export const surelyWritten = (file: { written: boolean; reason?: string }) => file.written && !file.reason && process.platform !== "win32";
 
+/**
+ * Whether a file came back written as planned, read back included: with
+ * nothing said against it, or only that its folder's flush could not be said
+ * (`notFlushed`), which leaves the journal for the next look to close but is
+ * no failure. A file that did not read back as written (`readBackFailed`) is
+ * guard 4 failing, never recovered.
+ */
+export const writtenAsPlanned = (file: { written: boolean; reason?: string }) => file.written && (!file.reason || file.reason === "notFlushed");
+
 /** How a journal was closed. */
 export type ClosedAs = "written" | "nothingHalfDone" | "recovered" | "mismatched";
 

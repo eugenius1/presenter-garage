@@ -6,7 +6,7 @@ import type { AppliedFile } from "./apply";
 import { astrayAfter } from "./entry-rule";
 import { lockFile } from "./file-lock";
 import { sha256 } from "./hash";
-import { closeJournal, followsOf, journalState, surelyWritten, type FoundJournal, type JournalSong } from "./journal";
+import { closeJournal, followsOf, journalState, surelyWritten, writtenAsPlanned, type FoundJournal, type JournalSong } from "./journal";
 import { hashed } from "./playlist-write";
 import { propresenterRunning } from "./propresenter-running";
 import { quoted } from "./renames";
@@ -50,7 +50,9 @@ function stopIfCancelled(signal?: AbortSignal): void {
 export interface Recovered {
   backupFolder?: string;
   files: AppliedFile[];
-  /** Whether the journal was closed: every song chosen recovered as chosen. */
+  /** Whether every file was written as planned and read back so (`writtenAsPlanned()`): the run recovered as chosen. */
+  recovered: boolean;
+  /** Whether the journal was closed too: every file also surely on the disk (`surelyWritten()`). Otherwise the next look closes it. */
   closed: boolean;
   /** How many of the run's playlist changes follow none of its songs, never written: to be planned again. */
   unwritten: number;
@@ -123,7 +125,7 @@ async function recoverHeld(
   const files = [...songFiles, ...(playlistsFile ? [playlistsFile] : [])];
   const refuseAll = (reason: AppliedFile["reason"], detail?: string): Recovered => {
     for (const file of files) Object.assign(file, { reason, ...(detail && { detail }) });
-    return { files, closed: false, unwritten };
+    return { files, recovered: false, closed: false, unwritten };
   };
   // ProPresenter keeps its playlists open and saves them when it quits, and could save a renamed song again under its old name.
   try {
@@ -174,7 +176,7 @@ async function recoverHeld(
       }
     }
   }
-  if (replacements.length === 0) return { files, closed: false, unwritten };
+  if (replacements.length === 0) return { files, recovered: false, closed: false, unwritten };
   // The last moment before anything in the workspace is backed up or written: a client that gave up is not written behind.
   stopIfCancelled(signal);
 
@@ -182,7 +184,7 @@ async function recoverHeld(
   if (!backedUp.backups) {
     const refused = backupFailed(replacements, backedUp.detail);
     waiting.forEach((file, i) => Object.assign(file, refused[i]));
-    return { backupFolder: backedUp.backupFolder, files, closed: false, unwritten };
+    return { backupFolder: backedUp.backupFolder, files, recovered: false, closed: false, unwritten };
   }
   // The songs put back first, and the playlists only once every one is: written beside a song left moved, they would
   // hold neither what the run read nor what finishing all of it makes, and that song could never be recovered again.
@@ -194,7 +196,7 @@ async function recoverHeld(
     if (notBack.length > 0) Object.assign(playlistsFile!, { reason: "stale", detail: `${quoted(notBack.map((s) => path.basename(s.to)))} was not put back` });
     else Object.assign(playlistsFile!, (await replaceBackedUp(roots, replacements.slice(songsWaiting), backedUp.backups.slice(songsWaiting)))[0]);
   }
-  const recovered = files.every(surelyWritten);
-  if (recovered) await closeJournal(found.file, found.hash, journalsDir, "recovered");
-  return { backupFolder: backedUp.backupFolder, files, closed: recovered, unwritten };
+  const closed = files.every(surelyWritten);
+  if (closed) await closeJournal(found.file, found.hash, journalsDir, "recovered");
+  return { backupFolder: backedUp.backupFolder, files, recovered: files.every(writtenAsPlanned), closed, unwritten };
 }

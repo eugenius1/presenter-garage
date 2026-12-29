@@ -211,8 +211,8 @@ export async function recoverFirst(
     answer,
     root: made.root,
     recovered: { backupFolder: run.backupFolder, files: said.files, ...(run.closed && { closed: true as const }), ...(run.unwritten > 0 && { unwritten: run.unwritten }) },
-    // Every file written is recovered, whether or not its journal could close yet: one left open is closed by the next look.
-    next: run.files.every((file) => file.written)
+    // Recovered whether or not its journal could close yet: one left open is closed by the next look.
+    next: run.recovered
       ? "The run stopped half done is recovered as the person chose. Nothing else was written: apply the plan again to write it."
       : "Not all of the run stopped half done could be recovered; each file's outcome says why. Nothing else was written; the next apply asks the person again.",
   }) as RecoveryResult;

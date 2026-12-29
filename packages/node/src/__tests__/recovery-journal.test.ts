@@ -271,6 +271,23 @@ describe("a run stopped between its songs and its playlists", () => {
     expect((await findJournal(journals, root))?.state.kind).toBe("open");
   });
 
+  it("is neither recovered nor closed when a file it writes does not read back as written", async () => {
+    await stoppedRun();
+    const found = (await findJournal(journals, root))!;
+    // The playlists put in place, then changed under the writer before it reads them back.
+    const rename = fsp.rename.bind(fsp);
+    vi.spyOn(fsp, "rename").mockImplementation(async (from, to) => {
+      await rename(from, to);
+      if (String(to) === playlistsFile()) fs.appendFileSync(playlistsFile(), "x");
+    });
+    const run = await applyRecovery([root], found, new Map([[song(), "finish"]]), backups, journals);
+    vi.restoreAllMocks();
+    expect(run.files.find((f) => f.path === playlistsFile())).toMatchObject({ written: true, reason: "readBackFailed" });
+    expect(run).toMatchObject({ recovered: false, closed: false });
+    expect(fs.existsSync(path.join(found.backupFolder, JOURNAL_DONE))).toBe(false);
+    expect(await findJournal(journals, root)).toBeDefined();
+  });
+
   it("writes nothing for a call cancelled while it waited in the queue behind another", async () => {
     await stoppedRun();
     const found = (await findJournal(journals, root))!;

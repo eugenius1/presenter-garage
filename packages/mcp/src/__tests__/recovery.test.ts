@@ -183,6 +183,24 @@ describe("a run stopped half done, at the next apply_edits", () => {
     expect(entries()).toEqual({ old: false, renamed: true });
   });
 
+  it("never says a run recovered when a file it wrote did not read back as written", async () => {
+    const call = await server();
+    await stop(call);
+    const { planId } = (await call("plan_edits", lineEdit)).json();
+    reply = (request) => ({ action: "accept", content: Object.fromEntries(Object.keys(form(request).requestedSchema.properties).map((k) => [k, "finish"])) });
+    // The playlists put in place, then changed under the writer before it reads them back.
+    const rename = fsp.rename.bind(fsp);
+    vi.spyOn(fsp, "rename").mockImplementation(async (from, to) => {
+      await rename(from, to);
+      if (String(to) === playlistsFile()) fs.appendFileSync(playlistsFile(), "x");
+    });
+    const result = (await call("apply_edits", { planId })).json();
+    vi.restoreAllMocks();
+    expect(result.recovered.files).toEqual(expect.arrayContaining([expect.objectContaining({ path: "Playlists/Library", written: true, reason: "readBackFailed" })]));
+    expect(result.recovered.closed).toBeUndefined();
+    expect(result.next).toMatch(/Not all of the run stopped half done could be recovered/);
+  });
+
   it("puts the song back where the person chooses, the playlists left as they are", async () => {
     const call = await server();
     await stop(call);
