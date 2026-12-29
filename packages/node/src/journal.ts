@@ -242,6 +242,10 @@ async function trusted(journal: Journal, file: string, root: string): Promise<bo
   return false;
 }
 
+/** Whether a run given `recorded` as its root ran in `root`'s workspace: the same folder, or its ProPresenter folder and the folder above it, which open as the same workspace (`findPlaylists()` looks in both). */
+const sameWorkspace = (recorded: unknown, root: string) =>
+  typeof recorded === "string" && (recorded === root || recorded === path.join(root, "ProPresenter") || path.join(recorded, "ProPresenter") === root);
+
 /**
  * The first journal recorded in `journalsDir` for `root` that is not
  * closed, with what the disk says of it now; undefined where there is none.
@@ -251,6 +255,19 @@ async function trusted(journal: Journal, file: string, root: string): Promise<bo
  * after any it does not hold.
  */
 export async function findJournal(journalsDir: string, root: string): Promise<FoundJournal | undefined> {
+  const unsettled = await unsettledJournals(journalsDir, root);
+  return unsettled.find((one) => one.state.kind !== "inProgress") ?? unsettled[0];
+}
+
+/**
+ * Every journal recorded in `journalsDir` for `root` that is not closed,
+ * oldest first, with what the disk says of each now; settled ones closed as
+ * `findJournal()` closes them. A journal is `root`'s whichever of the
+ * ProPresenter folder or the folder above it the run was given as its root
+ * (`sameWorkspace()`), so long as the playlists it names are this root's and
+ * its songs inside it (`trusted()`).
+ */
+async function unsettledJournals(journalsDir: string, root: string): Promise<FoundJournal[]> {
   const names = await fs.readdir(journalsDir).catch(() => [] as string[]);
   const found: Omit<FoundJournal, "state">[] = [];
   for (const hash of names.filter((n) => /^[0-9a-f]{64}$/.test(n))) {
@@ -269,7 +286,7 @@ export async function findJournal(journalsDir: string, root: string): Promise<Fo
       }
       if (sha256(bytes) !== hash) continue;
       const journal = JSON.parse(bytes.toString("utf8"), bytesReviver) as Journal;
-      if (journal?.version !== 1 || journal.root !== root) continue;
+      if (journal?.version !== 1 || !sameWorkspace(journal.root, root)) continue;
       if (await exists(path.join(path.dirname(file), JOURNAL_DONE))) {
         await fs.rm(record, { force: true }).catch(() => undefined);
         continue;
@@ -281,11 +298,11 @@ export async function findJournal(journalsDir: string, root: string): Promise<Fo
     }
   }
   found.sort((a, b) => a.journal.at.localeCompare(b.journal.at));
-  let held: FoundJournal | undefined;
+  const unsettled: FoundJournal[] = [];
   for (const one of found) {
     const lock = await lockFile(one.file);
     if (!("release" in lock)) {
-      held ??= { ...one, state: { kind: "inProgress" } };
+      unsettled.push({ ...one, state: { kind: "inProgress" } });
       continue;
     }
     try {
@@ -295,12 +312,12 @@ export async function findJournal(journalsDir: string, root: string): Promise<Fo
         if (await flushedAll(one.journal)) await closeJournal(one.file, one.hash, journalsDir, state);
         continue;
       }
-      return { ...one, state };
+      unsettled.push({ ...one, state });
     } finally {
       await lock.release();
     }
   }
-  return held;
+  return unsettled;
 }
 
 /** A file's SHA-256, `absent` where its folder holds nothing of its name however cased or composed, or is gone, `other` where it holds another spelling, or it or its folder cannot be read. */
@@ -327,29 +344,35 @@ const mayBeSame = async (a: string, b: string) =>
   (await samePath(a, b)) || path.resolve(a).normalize("NFC").toLowerCase() === path.resolve(b).normalize("NFC").toLowerCase();
 
 /**
- * The run stopped half done in one of `roots` whose files `writes` would
+ * A run stopped half done in one of `roots` whose files `writes` would
  * change -- its playlists, or a song it moved, at its old path or its new --
- * and which of them: a plan writing any would leave it no longer
+ * its root, and which of them: a plan writing any would leave it no longer
  * recoverable, so `applyPlan()` refuses it until the person has finished or
- * undone the run. Only an `open` run: one that no longer matches has
- * nothing left to protect, and one under way holds the playlists' lock.
+ * undone the run. Every `open` run is looked at, not only the one offered
+ * first, which may be an older one that no longer matches: that has nothing
+ * left to protect, and one under way holds the playlists' lock.
  */
-export async function openRunWritten(journalsDir: string, roots: readonly string[], writes: readonly string[]): Promise<{ found: FoundJournal; files: string[] } | undefined> {
+export async function openRunWritten(
+  journalsDir: string,
+  roots: readonly string[],
+  writes: readonly string[]
+): Promise<{ root: string; found: FoundJournal; files: string[] } | undefined> {
   if (writes.length === 0) return undefined;
   for (const root of roots) {
-    const found = await findJournal(journalsDir, root);
-    if (found?.state.kind !== "open") continue;
-    const recorded = [found.journal.playlists.path, ...found.journal.songs.flatMap((s) => [s.from, s.to])];
-    const files: string[] = [];
-    for (const file of recorded) {
-      for (const written of writes) {
-        if (await mayBeSame(file, written)) {
-          files.push(file);
-          break;
+    for (const found of await unsettledJournals(journalsDir, root)) {
+      if (found.state.kind !== "open") continue;
+      const recorded = [found.journal.playlists.path, ...found.journal.songs.flatMap((s) => [s.from, s.to])];
+      const files: string[] = [];
+      for (const file of recorded) {
+        for (const written of writes) {
+          if (await mayBeSame(file, written)) {
+            files.push(file);
+            break;
+          }
         }
       }
+      if (files.length > 0) return { root, found, files };
     }
-    if (files.length > 0) return { found, files };
   }
   return undefined;
 }

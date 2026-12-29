@@ -259,7 +259,7 @@ async function applyPlanNow(
   ];
   const stopped = await openRunWritten(journalsDir, roots, writes);
   if (stopped) {
-    const said = stopped.files.map((file) => path.relative(stopped.found.journal.root, file).split(path.sep).join("/")).join(", ");
+    const said = stopped.files.map((file) => path.relative(stopped.root, file).split(path.sep).join("/")).join(", ");
     throw new UserError(
       `A run stopped half done in this workspace waits to be finished or put back, and this plan would write its files (${said}), so nothing was written. ` +
         "Apply again: the person is asked to finish or put back that run first, then the plan can be made again."

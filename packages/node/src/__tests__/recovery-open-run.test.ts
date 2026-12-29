@@ -1,12 +1,17 @@
 import fs from "node:fs";
+import fsp from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { applyPlan, everyChange, newPlan, type Plan } from "../edits";
 import { sha256 } from "../hash";
 import { findJournal } from "../journal";
-import { planFiles } from "../planning";
-import { planPlaylists } from "../playlist-planning";
-import { backups, journals, playlistsFile, renamed, root, show, stoppedRun } from "./journal-fixture";
+import { planFiles, type RequestedChange } from "../planning";
+import { followsPlayed, pathsChanged, planPlaylists } from "../playlist-planning";
+import { nextNumber } from "../plans";
+import { readPresentationPlaylists } from "../playlists";
+import { backups, dir, journals, playlistsFile, renamed, root, show, stoppedRun } from "./journal-fixture";
+import { writePlaylists } from "./songs";
 
 /**
  * A run stopped between its songs and its playlists (#189) protected from
@@ -18,8 +23,26 @@ import { backups, journals, playlistsFile, renamed, root, show, stoppedRun } fro
  */
 
 const lonely = () => path.join(show, "Libraries", "Default", "Lonely.pro");
-const apply = (plan: Plan) => applyPlan([root], plan, new Set(everyChange(plan).map(({ n }) => n)), backups, undefined, journals);
+const apply = (plan: Plan, roots = [root], kept = { backups, journals }) =>
+  applyPlan(roots, plan, new Set(everyChange(plan).map(({ n }) => n)), kept.backups, undefined, kept.journals);
 const lineEdit = async (file: string) => newPlan(await planFiles([root], [{ path: path.relative(root, file), boxIndex: 0, lineIndex: 0, text: "A tidier line" }], []));
+/** Rename `from` to `name` through the root `at`, the run stopped between its songs and its playlists, as `stoppedRun()` stops one. */
+async function stopRename(at: string, from: string, name: string, kept = { backups, journals }) {
+  const read = (await readPresentationPlaylists(at))!;
+  const files = await planFiles([at], [], [{ path: path.relative(at, from), kind: "renamePresentation", name }] as RequestedChange[], undefined, undefined, read.path);
+  const plan = newPlan(files, undefined, Date.now(), await planPlaylists([at], at, {}, nextNumber(files), await followsPlayed(at, read, pathsChanged(files))));
+  const rename = fsp.rename.bind(fsp);
+  const spy = vi.spyOn(fsp, "rename").mockImplementation(async (source, to) => {
+    if (String(to) === playlistsFile()) throw Object.assign(new Error("killed"), { code: "EIO" });
+    return rename(source, to);
+  });
+  try {
+    await apply(plan, [at], kept);
+  } finally {
+    spy.mockRestore();
+  }
+}
+
 const bytes = () => [playlistsFile(), renamed(), lonely()].map((file) => sha256(fs.readFileSync(file)));
 
 describe("a run stopped half done, while another plan is applied", () => {
@@ -39,6 +62,45 @@ describe("a run stopped half done, while another plan is applied", () => {
     await expect(apply(plan)).rejects.toThrow(/A run stopped half done in this workspace.*Libraries\/Default\/Grace\.pro/s);
     expect(bytes()).toEqual(before);
     expect((await findJournal(journals, root))?.state.kind).toBe("open");
+  });
+
+  it("refuses it though the workspace is opened through the folder above its ProPresenter folder", async () => {
+    await stoppedRun();
+    expect((await findJournal(journals, dir))?.state.kind).toBe("open");
+    const plan = newPlan([], undefined, Date.now(), await planPlaylists([dir], dir, { add: [{ playlist: "Sunday", song: "ProPresenter/Libraries/Default/Lonely.pro" }] }, 1));
+    const before = bytes();
+    await expect(apply(plan, [dir])).rejects.toThrow(/A run stopped half done in this workspace.*ProPresenter\/Playlists\/Library/s);
+    expect(bytes()).toEqual(before);
+  });
+
+  it("refuses it through the ProPresenter folder where the run was given the folder above it", async () => {
+    // Given the folder above, the run keeps its backups and journal outside it, as it must.
+    const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-outside-")));
+    const kept = { backups: path.join(outside, "Backups"), journals: path.join(outside, "Journals") };
+    try {
+      await stopRename(dir, path.join(show, "Libraries", "Default", "Other.pro"), "Grace", kept);
+      expect((await findJournal(kept.journals, root))?.state.kind).toBe("open");
+      const plan = newPlan([], undefined, Date.now(), await planPlaylists([root], root, { add: [{ playlist: "Sunday", song: "Libraries/Default/Alone.pro" }] }, 1));
+      const before = sha256(fs.readFileSync(playlistsFile()));
+      await expect(apply(plan, [root], kept)).rejects.toThrow(/A run stopped half done in this workspace.*Playlists\/Library/s);
+      expect(sha256(fs.readFileSync(playlistsFile()))).toBe(before);
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses a plan writing a later run's song though an earlier run no longer matches", async () => {
+    await stoppedRun();
+    // The first run no longer matches: its playlists changed since, Grace now also played in the evening.
+    writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Other.pro", recordedAt: show }], Evening: [{ path: "Libraries/Default/Grace.pro", recordedAt: show }] });
+    expect((await findJournal(journals, root))?.state.kind).toBe("mismatch");
+    // A second run, renaming Grace to Mercy, stops the same way.
+    await stopRename(root, renamed(), "Mercy");
+    const mercy = path.join(show, "Libraries", "Default", "Mercy.pro");
+    expect(fs.existsSync(mercy)).toBe(true);
+    const before = sha256(fs.readFileSync(mercy));
+    await expect(apply(await lineEdit(mercy))).rejects.toThrow(/A run stopped half done in this workspace.*Libraries\/Default\/Mercy\.pro/s);
+    expect(sha256(fs.readFileSync(mercy))).toBe(before);
   });
 
   it("still writes a plan that touches none of its files, the run still there to be recovered", async () => {

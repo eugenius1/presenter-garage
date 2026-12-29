@@ -147,7 +147,9 @@ describe("a journal a look offers nothing of", () => {
     for (const forged of [
       { ...real, songs: [] },
       { ...real, version: 2 },
-      { ...real, root: dir },
+      { ...real, root: path.join(dir, "elsewhere") },
+      // Another workspace inside this one's folder is not this workspace.
+      { ...real, root: path.join(show, "Nested") },
       { ...real, songs: [{ ...real.songs[0], edit: { ...real.songs[0].edit, kind: "renameGroup" } }] },
       { ...real, playlists: { ...real.playlists, backup: path.join(dir, "elsewhere") } },
       { ...real, playlists: { ...real.playlists, path: path.join(show, "Playlists", "Other") } },

@@ -279,12 +279,15 @@ follow keeps a journal of it (`packages/node/src/journal.ts`):
   every one back at its old path, or the playlists already as finishing
   writes them, closes itself; a song back while another is still moved
   leaves it open, offering the one still moved.
-- **Protected until then.** Every apply looks for an open journal in its
-  workspace inside the queue, before any lock or backup, and refuses a plan
-  that would write its playlists or a song it moved, at either path
-  (`openRunWritten()`): a plan confirmed after the run stopped, by another
-  call or the desktop app, would otherwise leave it no longer recoverable.
-  A plan touching none of its files is still written.
+- **Protected until then.** Every apply looks at every open journal in its
+  workspace inside the queue, before any lock or backup, not only the one
+  offered first, which may be an older one that no longer matches, and
+  refuses a plan that would write one's playlists or a song it moved, at
+  either path (`openRunWritten()`): a plan confirmed after the run stopped,
+  by another call or the desktop app, would otherwise leave it no longer
+  recoverable. A plan touching none of their files is still written. A
+  journal is its workspace's whichever of the ProPresenter folder or the
+  folder above it either run was given as its root (`sameWorkspace()`).
 - **Finish or put back, song by song.** Where every file matches, the
   person chooses for each song: finish, which writes the entries following
   it through `applyPlaylistChanges()`, or put back, which moves it back
