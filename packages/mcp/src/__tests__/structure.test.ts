@@ -108,13 +108,13 @@ describe("changing a song's structure through the MCP server", () => {
     const result = (await call("apply_edits", { planId })).json();
 
     const { message, requestedSchema } = form(asked[0]);
-    expect(message).toMatch(/^Writing to .* \(folder of \.pro files\)\. Make 4 changes in 1 presentation\?/);
+    expect(message).toMatch(/^Updating a folder of \.pro files:\n.+\n4 changes in 1 presentation\n\n/);
     expect(Object.keys(requestedSchema.properties)).toEqual(["line1", "change2", "change3", "change4"]);
     const { change2, change3 } = requestedSchema.properties;
     expect(change2.title).toBe("2. Macro Song (group 2 “Chorus”, slides 3, 4, 5, 6, 7, 8)");
     expect(change2.description.split("\n\n")[0]).toBe(
       "Group renamed: “Chorus” → “Refrain”. Colour: none → rgba(255,69,0,0.5), as the configured group has it. " +
-        "Arrangements name groups by uuid, which does not change, so each keeps the group where it was."
+        "Every arrangement keeps it where it was."
     );
     expect(change3.title).toBe("3. Macro Song (slide 3, Chorus)");
     expect(change3.description.split("\n\n")[0]).toBe(
@@ -124,7 +124,7 @@ describe("changing a song's structure through the MCP server", () => {
     const context = requestedSchema.properties.line1.description.split("\n\n").slice(1).join("\n\n");
     expect(context).toContain("> 3 [⟦2: Chorus⟧] (⟦3: Louange⟧)");
     expect(context).toContain("> 4 [⟦2: Chorus⟧] (⟦4: Louange⟧, Lumières (off))");
-    expect(context).toContain("  2 [Couplet⍽1] (Louange)");
+    expect(context).toContain("• 2 [Couplet⍽1] (Louange)");
     expect(change3.description).toMatch(/shown under change 1\.$/);
 
     expect(result).toMatchObject({ answer: "accept", files: [{ written: true, lines: 1, structural: 2 }] });

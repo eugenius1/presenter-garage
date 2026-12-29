@@ -672,14 +672,14 @@ export const registeredAt = (root: string, registered: readonly RegisteredWorksp
  * workspace by the name ProPresenter gives it, since its folder ends in a
  * UUID nobody can read, and anything else by its path alone.
  *
- * The path stays beside the name, because two workspaces can share one: a
+ * The path stays under the name, on a line of its own, because two workspaces can share one: a
  * Cloud workspace downloaded again is a second "ProPresenter" beside the
  * first.
  */
 export function workspaceLabel(root: string, registered: readonly RegisteredWorkspace[]): string {
   const workspace = registeredAt(root, registered);
   if (!workspace) return root;
-  return `the ProPresenter 22 workspace "${workspace.name}"${workspace.cloud ? " (Cloud)" : ""} at ${root}`;
+  return `${workspace.name} (${workspace.cloud ? "Cloud" : "local"} workspace)\n${root}`;
 }
 
 /**

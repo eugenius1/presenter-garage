@@ -10,6 +10,7 @@ import { snapshotHtml } from "./review-page";
 import { openInBrowser } from "./loopback";
 import { reviewHost } from "./review-server";
 import { nextAfter, showPage } from "./show-page";
+import { paragraphs } from "@presenter-garage/core/lib/paragraphs";
 import { wordsFor } from "@presenter-garage/core/lib/change-words";
 import { beforeWriting, osLanguage, presentationsNamed, writtenFiles } from "./wording";
 import { everyChange, ownPlaylistChanges, playlistChangesChosen } from "@presenter-garage/node/edits";
@@ -78,19 +79,16 @@ export function summaryRequest(review: Review, chosen: ReadonlySet<number>) {
   const where = libraries.length > 0 ? f(c.inLibraries, { libraries: words.list(libraries) }) : "";
   const write =
     named.length === 0
-      ? f(t.playlistChange.write, { what })
+      ? what
       : named.length > 2
       ? f(c.writeChosenSome, { what, libraries: where, first: named[0], last: named[named.length - 1] })
       : f(c.writeChosen, { what, libraries: where, names: words.list(named) });
   return {
-    message: [
-      to + cloud + write,
-      written.size > 0 ? plural(c.writtenBefore, written.size, { n: written.size }) : "",
-      f(c.backedUp, { dir: review.backupDir }),
-      closed,
-    ]
-      .filter(Boolean)
-      .join(" "),
+    message: paragraphs(
+      [...to, write, written.size > 0 && plural(c.writtenBefore, written.size, { n: written.size })],
+      [closed, c.backedUp],
+      [cloud]
+    ),
     requestedSchema: { type: "object" as const, properties: {} },
   };
 }
@@ -206,7 +204,7 @@ export function reviewSurface(server: McpServer, session: WorkspaceSession, opti
       const opened = await showPage(
         server,
         url,
-        "Open the page to choose which slide edits to make. Your choices are saved as you go.",
+        "Open the page to choose which slide edits to make.\nYour choices are saved as you go.",
         openUrl,
         signal
       );

@@ -48,6 +48,8 @@ describe("dictionaries", () => {
       "assistants.desktopHeading",
       // Format only: a header's colour, then its actions.
       "playlistChange.look",
+      // Format only: an entry with what is said of it, and "arrangement", which is French too, with an arrow.
+      "playlistChange.noted", "playlistChange.arrangement", "playlistChange.leftOut",
       "tools.presentations.history.by.propresenter", "tools.presentations.history.by.presenterGarage",
       // Format only: two dates and an arrow.
       "tools.presentations.history.comparing",

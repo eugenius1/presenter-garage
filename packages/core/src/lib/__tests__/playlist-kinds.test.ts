@@ -159,12 +159,13 @@ describe("a playlist change as a person reads it", () => {
       for (const view of views) {
         const { summary, details } = words.said(view);
         expect(summary, `${lang} ${view.kind}`).not.toMatch(/[{}]/);
-        expect(details!.join(" ")).not.toMatch(/[{}]/);
+        expect((details ?? []).join(" ")).not.toMatch(/[{}]/);
+        // Each change's line follows its playlist's name, so it never says it again.
+        if (view.kind !== "renamePlaylist") expect(summary, `${lang} ${view.kind}`).not.toContain(view.where || "\0");
         expect(words.where(view)).not.toMatch(/[{}]/);
       }
       expect(words.said(move).details).toHaveLength(4);
       expect(words.said(views[0]).summary).toContain("Evening");
-      expect(words.quitFirst).not.toBe("");
     }
   });
 
@@ -203,7 +204,8 @@ describe("a playlist change as a person reads it", () => {
     expect(arrange).toMatchObject({ was: "Short", becomes: undefined });
     expect(move.to).toBeUndefined();
     const en = playlistWords("en");
-    expect(en.said(arrange).summary).toContain(createI18n("en").t.playlistChange.ownArrangement);
+    expect(en.said(arrange).summary).toBe("“Amazing Grace” (entry 1), arrangement “Short” → the song's own");
+    expect(en.said(arrange).details).toEqual(["Before: “Amazing Grace” (Short), “Notes”.", "After: “Amazing Grace” (the song's own arrangement), “Notes”."]);
     expect(en.said({ ...move, entry: "", before: [], after: [""] }).details).toEqual([
       expect.stringContaining(createI18n("en").t.playlistChange.empty),
       expect.stringContaining(createI18n("en").t.playlistChange.unnamed),
@@ -455,15 +457,42 @@ describe("an entry said by its place", () => {
     const changes = planPlaylistChanges(doc, [{ kind: "removeEntry", playlist: "Services / Sunday", at: 2, name: "Welcome" }], input());
     const [removal] = viewPlaylistChanges(playlistModel(doc), changes, 1);
     expect(removal.place).toBe(3);
-    expect(playlistWords("en").said(removal).summary).toBe("Remove “Welcome” (entry 3) from “Services / Sunday”");
+    expect(playlistWords("en").said(removal).summary).toBe("“Welcome” (entry 3) removed");
     expect(playlistWords("fr").said(removal).summary).toContain("(entrée 3)");
 
     const song = { ...AMAZING, arrangements: [...AMAZING.arrangements, { uuid: "EEEEEEEE-0000-4000-8000-000000000009", name: "" }] };
     const arranged = planPlaylistChanges(doc, [{ kind: "addEntry", playlist: "Later", source: { song, arrangement: "" } }], input());
     const [added] = viewPlaylistChanges(playlistModel(doc), arranged, 1);
-    expect(playlistWords("en").said(added).summary).toBe("Add “Amazing Grace” to “Later”: the song “Amazing Grace” from library “Songs”, playing “(no name)”");
+    // Where it would be, which a long playlist's lists of names alone may not tell.
+    expect(added.at?.after).toBe(added.after.indexOf(added.entry!));
+    expect(playlistWords("en").said(added).summary).toBe("“Amazing Grace” added: the song “Amazing Grace” from library “Songs”, playing “(no name)”");
     const unnamed = { ...removal, kind: "setArrangement" as const, was: "", becomes: undefined };
-    expect(playlistWords("en").said(unnamed).summary).toBe("“Welcome” (entry 3) in “Services / Sunday” plays the song's own arrangement instead of “(no name)”");
+    expect(playlistWords("en").said(unnamed).summary).toBe("“Welcome” (entry 3), arrangement “(no name)” → the song's own");
+  });
+
+  it("says where an entry goes in a long playlist truly, whichever changes before it are left ticked", () => {
+    const header = (name: string, at?: number): PlaylistRequest => ({ kind: "addEntry", playlist: "Later", ...(at !== undefined && { at }), source: { header: name } });
+    const write = (bytes: Uint8Array, changes: ReturnType<typeof planPlaylistChanges>) => applyPlaylistChanges(bytes, changes, seenOf(playlistModel(decoded(bytes)), changes, hash), hash);
+    // "Song", "Prayer" five times over: only its place tells one "Prayer" from another.
+    const long = write(document(), planPlaylistChanges(decoded(), Array.from({ length: 10 }, (_, i) => header(i % 2 ? "Prayer" : "Song")), input()));
+    const items = (bytes: Uint8Array) => playlistModel(decoded(bytes)).nodes.get(LATER)!.items!.map(({ uuid }) => uuid);
+    const read = items(long);
+
+    const requests: PlaylistRequest[] = [header("Welcome", 0), { kind: "moveEntry", playlist: "Later", to: "Later", at: 9, name: "Prayer", toAt: 3 }, header("Offering", 6), header("Close")];
+    const changes = planPlaylistChanges(decoded(long), requests, input());
+    const said = viewPlaylistChanges(playlistModel(decoded(long)), changes, 1).map((view) => playlistWords("en").said(view).summary);
+    expect(said[1]).toBe("“Prayer” (entry 10) moved before “Prayer” (entry 4)");
+    expect(said[2]).toMatch(/^header “Offering” \(before “Song”, entry 7\) added/);
+    expect(said[3]).toMatch(/^header “Close” \(at the end\) added/);
+    // With the additions above it or without them, the entry lands just before the one said.
+    for (const ticked of [changes, [changes[1]], changes.slice(1)]) {
+      const after = items(write(long, ticked));
+      expect(after[after.indexOf(read[9]) + 1]).toBe(read[3]);
+    }
+    for (const ticked of [changes, [changes[2]]]) {
+      const after = items(write(long, ticked));
+      expect(read.includes(after[after.indexOf(read[6]) - 1])).toBe(false);
+    }
   });
 
   it("says a song added, or an entry pointed at one, by its library and name and the arrangement it plays: two of one name read apart", () => {
@@ -493,11 +522,11 @@ describe("an entry said by its place", () => {
     const template = (rawItems(rawNode(doc, SUNDAY))[0] as any).name;
     const [view] = viewPlaylistChanges(playlistModel(doc), planPlaylistChanges(doc, [{ kind: "addEntry", playlist: "Later", source: { header: "Notes" } }], input()), 1);
     expect(view.header).toEqual({ template, colour: "#FF4080", actions: ["timer"] });
-    expect(playlistWords("en").said(view).summary).toBe(`Add the header “Notes” to “Later”, a copy of the header “${template}”: colour #FF4080, its action: a timer`);
+    expect(playlistWords("en").said(view).summary).toBe(`header “Notes” added, a copy of the header “${template}”: colour #FF4080, its action: a timer`);
     expect(playlistWords("fr").said(view).summary).toContain("un minuteur");
     expect(playlistWords("fr").said(view).summary).toContain(template);
     const bare = { ...view, header: { colour: "#000000", opacity: 50, actions: [] } };
-    expect(playlistWords("en").said(bare).summary).toBe("Add the header “Notes” to “Later”: colour #000000 at 50% opacity, no action");
+    expect(playlistWords("en").said(bare).summary).toBe("header “Notes” added: colour #000000 at 50% opacity, no action");
 
     // A see-through template's opacity is said with its colour, as the copy will have it.
     const faint = decoded(document({ headerColor: { red: 0, green: 0, blue: 1, alpha: 0.4 } }));
@@ -575,13 +604,13 @@ describe("an entry's place and arrangement as said", () => {
     const cleared = said(long.uuid.toUpperCase(), null);
     expect(cleared.view).toMatchObject({ was: "Long", becomes: undefined });
     expect(cleared.view.wasUnknown).toBeUndefined();
-    expect(cleared.en).toBe("“Be Thou My Vision” (entry 2) in “Services / Sunday” plays the song's own arrangement instead of “Long”");
-    expect(said(long.uuid.toUpperCase(), "Short").en).toContain("plays “Short” instead of “Long”");
+    expect(cleared.en).toBe("“Be Thou My Vision” (entry 2), arrangement “Long” → the song's own");
+    expect(said(long.uuid.toUpperCase(), "Short").en).toContain("arrangement “Long” → “Short”");
 
     const gone = said("DDDDDDDD-0000-4000-8000-000000000009", null);
     expect(gone.view).toMatchObject({ was: "DDDDDDDD-0000-4000-8000-000000000009", wasUnknown: true });
-    expect(gone.en).toContain("instead of the arrangement DDDDDDDD-0000-4000-8000-000000000009, which the song no longer has");
-    expect(gone.fr).toContain("au lieu de l'arrangement DDDDDDDD-0000-4000-8000-000000000009, que le chant n'a plus");
+    expect(gone.en).toContain("arrangement DDDDDDDD-0000-4000-8000-000000000009 (which the song no longer has) → the song's own");
+    expect(gone.fr).toContain("arrangement DDDDDDDD-0000-4000-8000-000000000009 (que le chant n'a plus) → celui du chant");
 
     // An arrangement the song has, named by its own uuid, is one it has: said by that name, never as one it no longer has.
     const self = { ...long, name: long.uuid.toLowerCase() };
