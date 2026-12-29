@@ -3,7 +3,8 @@ import path from "node:path";
 import { openPresentation } from "@presenter-garage/core/lib/presentation";
 import { findPresentations, isFile, UserError, openRoots, readFoundFile } from "../workspace";
 import { explain } from "../presentations";
-import { documentAt, isEdit, registeredWorkspaces, databaseAt } from "../database";
+import { documentAt, isEdit, databaseAt } from "../database";
+import { readRegistry } from "../registry";
 import { olderActive, type RecordedWorkspace } from "../recorded-workspaces";
 import { unknownMacros, type RuleSet } from "@presenter-garage/core/lib/rules";
 import { libraryOf, rulesConfiguration, runnableRules, unusableStyles } from "../rules";
@@ -69,6 +70,8 @@ export interface Source {
   upgradedAt?: string;
   /** The folder of `.pro` files the workspace was made from, when edit dates before the upgrade came from it. */
   legacy?: string;
+  /** Why the registry could not be read to find that folder, so the songs nobody has edited since the upgrade are undated. */
+  registryProblem?: string;
   /** What kept the rules from being checked in full here: a configured list that could not be read. */
   ruleNotes: string[];
   /**
@@ -87,15 +90,19 @@ class RulesUnusable extends UserError {}
 /**
  * The workspace ProPresenter has open, or an error saying there is none:
  * ProPresenter 22's active one, or where it has registered none, the one
- * ProPresenter 20 or 21 records (`olderActive()`). A test gives its own
+ * ProPresenter 20 or 21 records (`olderActive()`); or an error saying why
+ * ProPresenter 22's registry could not be read to tell. A test gives its own
  * registry folder and record.
  */
 export async function activeWorkspace(registry?: string, recorded?: readonly RecordedWorkspace[]): Promise<string> {
-  const registered = await registeredWorkspaces(registry);
-  const active = registered.find((w) => w.active)?.root ?? (await olderActive(registered, recorded));
+  const read = await readRegistry(registry);
+  if (read.problem !== undefined) {
+    throw new UserError(`${read.problem} Which workspace ProPresenter has open is not known: name its folder instead of "active".`);
+  }
+  const active = read.workspaces.find((w) => w.active)?.root ?? (await olderActive(read, recorded));
   if (active) return active;
   throw new UserError(
-    registered.length > 0
+    read.workspaces.length > 0
       ? "ProPresenter 22 has no active workspace on this computer."
       : "ProPresenter has no active workspace on this computer: ProPresenter 22 has registered none, and " +
           "ProPresenter 20 or 21 records none whose folder is still there."
@@ -234,7 +241,7 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
   }
   options.progress?.(files.length, files.length);
 
-  const legacy = database ? (options.legacy ?? (await madeFrom(root))) : undefined;
+  const { legacy, registryProblem } = database ? (options.legacy ? { legacy: options.legacy } : await madeFrom(root)) : {};
   if (legacy && undated.length && !options.undated) await dateFromLegacy(undated, legacy, upgradedAt);
   // Dated from its old file or not, nobody has edited it since the upgrade: that is what ranks it.
   if (upgradedAt) for (const song of undated) song.edited.notAfter = upgradedAt;
@@ -249,6 +256,7 @@ export async function readSource(spec: SourceSpec, options: ReadOptions = {}): P
     truncated,
     upgradedAt,
     legacy,
+    ...(registryProblem !== undefined && undated.length > 0 && !options.undated && { registryProblem }),
     ruleNotes,
     ...(hashes && { hashes }),
     ...(options.rules && options.unusableStyles === "note" && { notRun: notRunHere(options.rules, styleProblems) }),
@@ -266,14 +274,16 @@ function notRunHere(set: RuleSet, styleProblems: ReadonlyMap<string, string>): s
  * so and the folder is still on this computer. The registry is the one
  * beside the database, so a copy of the `Workspaces` folder brings its own;
  * a database is told from the others by its folder's name, which is its
- * uuid, because a copy's recorded root is the computer it came from.
+ * uuid, because a copy's recorded root is the computer it came from. One
+ * that could not be read says why: no folder is then not the same as none.
  */
-async function madeFrom(root: string): Promise<string | undefined> {
+async function madeFrom(root: string): Promise<Pick<Source, "legacy" | "registryProblem">> {
   const name = path.basename(root);
-  const registered = await registeredWorkspaces(path.dirname(root));
-  const from = registered.find((w) => w.root.split(/[\\/]/).filter(Boolean).at(-1) === name)?.copiedFrom;
-  if (!from) return undefined;
-  return (await fs.stat(from).catch(() => undefined))?.isDirectory() ? from : undefined;
+  const { workspaces, problem } = await readRegistry(path.dirname(root));
+  if (problem !== undefined) return { registryProblem: problem };
+  const from = workspaces.find((w) => w.root.split(/[\\/]/).filter(Boolean).at(-1) === name)?.copiedFrom;
+  if (!from) return {};
+  return (await fs.stat(from).catch(() => undefined))?.isDirectory() ? { legacy: from } : {};
 }
 
 /**
@@ -338,6 +348,7 @@ export interface SourceCounts {
   truncated: boolean;
   upgradedAt?: string;
   legacy?: string;
+  registryProblem?: string;
 }
 
 export function sourceCounts(source: Source): SourceCounts {
@@ -350,6 +361,7 @@ export function sourceCounts(source: Source): SourceCounts {
     truncated: source.truncated,
     ...(source.upgradedAt ? { upgradedAt: source.upgradedAt } : {}),
     ...(source.legacy ? { legacy: source.legacy } : {}),
+    ...(source.registryProblem !== undefined ? { registryProblem: source.registryProblem } : {}),
   };
 }
 

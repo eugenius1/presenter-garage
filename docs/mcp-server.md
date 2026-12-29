@@ -181,7 +181,9 @@ you approve the switch. A registration that still passes a folder no longer
 starts: see [packages/mcp/README.md](../packages/mcp/README.md#registered-with-a-folder-before). Add
 `--workspace-read-only` to turn off everything that would write into the
 workspace. Reading a ProPresenter 22 workspace needs
-Node 22.13 or later.
+Node 22.13 or later. On an older Node, a computer with ProPresenter 22 on it
+has no workspace opened for it, since which one ProPresenter has open cannot be
+read: name a ProPresenter 7 folder to open it.
 
 Claude Code can also install it as a plugin from this repository's marketplace,
 which starts the same `npx` server and offers a **Never change my

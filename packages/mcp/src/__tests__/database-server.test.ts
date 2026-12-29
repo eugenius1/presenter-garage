@@ -326,9 +326,11 @@ suite("a ProPresenter 22 workspace through the server", () => {
 
   it("passes on what it was told about the folder it reads", async () => {
     // The registry says ProPresenter 22 made another workspace from this one.
-    const registered = async () => [
-      { root: "/elsewhere/v22", name: "Church", active: true, cloud: false, schemaVersion: "22.9.0", copiedFrom: workspace },
-    ];
+    const registered = async () => ({
+      workspaces: [
+        { root: "/elsewhere/v22", name: "Church", active: true, cloud: false, schemaVersion: "22.9.0", copiedFrom: workspace },
+      ],
+    });
     const { client: noted, call: ask } = await connect(workspace, { workspaceReadOnly: true, registered });
     expect(noted.getInstructions()).toMatch(/Important: .* no longer reads or updates it/);
     expect((await ask("read_workspace")).json().notes[0]).toContain("/elsewhere/v22");

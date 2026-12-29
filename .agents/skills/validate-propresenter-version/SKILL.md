@@ -352,8 +352,9 @@ restore.
 
 So **write only to a song or playlist made for the check**: duplicate one in
 ProPresenter, and delete the copy there afterwards instead of copying files
-back. Let ProPresenter sync and quit before each write, or it is refused as
-`UnsyncedDocument`.
+back. Opening a presentation is a save there too, so run the read checks on
+such a copy as well, never on an original song. Let ProPresenter sync and quit
+before each write, or it is refused as `UnsyncedDocument`.
 
 If something else was changed, copy no files back: a plan reads the store as
 it is, so one made after the copy undoes nothing in Cloud. Plan the opposite

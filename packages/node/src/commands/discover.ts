@@ -1,13 +1,8 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import {
-  folderWorkspaces,
-  folderWorkspacesDir,
-  registeredWorkspaces,
-  workspacesDir,
-  type RegisteredWorkspace,
-} from "../database";
+import { folderWorkspaces, folderWorkspacesDir, workspacesDir } from "../database";
+import { readRegistry, type RegisteredWorkspace } from "../registry";
 import { olderActive, recordedWorkspaces, type RecordedWorkspace } from "../recorded-workspaces";
 
 /**
@@ -20,6 +15,13 @@ import { olderActive, recordedWorkspaces, type RecordedWorkspace } from "../reco
 export interface Found {
   /** Where ProPresenter 22's registry is looked for. */
   registry: string;
+  /**
+   * Why a registry that is there could not be read: which workspaces
+   * ProPresenter 22 has, and which is open, is then not known, so there is
+   * no `workspaces` and no `active`, and any other listed may be one it has
+   * replaced.
+   */
+  registryProblem?: string;
   /** Each list below is left out where it holds none. */
   workspaces?: (RegisteredWorkspace & { present: boolean })[];
   /** ProPresenter 20 and 21's workspaces, each a folder of `.pro` files. */
@@ -35,7 +37,7 @@ export interface Found {
   /**
    * The workspace the source `active` opens, if there is one: ProPresenter
    * 22's, or where it has registered none, the one ProPresenter 20 or 21
-   * records (`olderActive()`).
+   * records (`olderActive()`). None when the registry could not be read.
    */
   active?: string;
 }
@@ -46,14 +48,15 @@ export async function discover(
   dirs: { workspaces?: string; folders?: string; documents?: string; recorded?: readonly RecordedWorkspace[] } = {}
 ): Promise<Found> {
   const registry = dirs.workspaces ?? workspacesDir();
-  const registered = await registeredWorkspaces(registry);
-  const workspaces = await Promise.all(registered.map(async (w) => ({ ...w, present: await isDir(w.root) })));
+  const read = await readRegistry(registry);
+  const workspaces = await Promise.all(read.workspaces.map(async (w) => ({ ...w, present: await isDir(w.root) })));
   const documents = dirs.documents ?? path.join(os.homedir(), "Documents", "ProPresenter");
   const recorded = dirs.recorded ?? (await recordedWorkspaces());
   const folders = await folderWorkspaces(dirs.folders ?? folderWorkspacesDir());
-  const active = registered.find((w) => w.active)?.root ?? (await olderActive(registered, recorded));
+  const active = read.workspaces.find((w) => w.active)?.root ?? (await olderActive(read, recorded));
   return {
     registry,
+    ...(read.problem !== undefined && { registryProblem: read.problem }),
     ...(workspaces.length > 0 && { workspaces }),
     ...(folders.length > 0 && { folders }),
     ...(recorded.length > 0 && { recorded: await Promise.all(recorded.map(async (w) => ({ ...w, present: await isDir(w.path) }))) }),
@@ -66,7 +69,7 @@ export function foundText(found: Found): string {
   const out: string[] = [];
   out.push(`ProPresenter 22 workspaces (${found.registry}):`);
   const { workspaces = [], folders = [], recorded = [] } = found;
-  if (workspaces.length === 0) out.push("  none");
+  if (workspaces.length === 0) out.push(`  ${found.registryProblem ?? "none"}`);
   for (const w of workspaces) {
     const notes = [w.cloud ? "Cloud" : "local", `schema ${w.schemaVersion}`, w.active ? "active" : "", w.present ? "" : "missing"];
     out.push(`  ${w.active ? "*" : " "} ${w.name}: ${w.root} (${notes.filter(Boolean).join(", ")})`);
@@ -75,11 +78,15 @@ export function foundText(found: Found): string {
   out.push("ProPresenter 20 and 21 workspaces:");
   out.push(...(folders.length ? folders.map((f) => `    ${f}`) : ["  none"]));
   if (recorded.length) {
-    const stale = workspaces.length ? ", from before the upgrade to 22 and no longer read" : "";
+    const stale = workspaces.length
+      ? ", from before the upgrade to 22 and no longer read"
+      : found.registryProblem !== undefined
+        ? ", perhaps from before an upgrade to 22"
+        : "";
     out.push(`Recorded by ProPresenter 20 or 21 (* open${stale}):`);
     for (const w of recorded) out.push(`  ${w.active ? "*" : " "} ${w.name}: ${w.path}${w.present ? "" : " (missing)"}`);
   }
   out.push(`Documents/ProPresenter: ${found.documents ?? "none"}`);
-  out.push(found.active ? `Active: ${found.active} (use it as the source "active")` : "Active: none");
+  out.push(found.active ? `Active: ${found.active} (use it as the source "active")` : `Active: ${found.registryProblem === undefined ? "none" : "not known"}`);
   return out.join("\n");
 }

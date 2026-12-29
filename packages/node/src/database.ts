@@ -44,7 +44,6 @@ import { historyOf, type DocumentChange } from "./database-history";
  */
 
 const STORE = path.join("DocumentStore", "workspace-v1.sqlite3");
-export const REGISTRY = "registry-v1.sqlite3";
 
 /** What the database holds for one document, without its snapshot. */
 export interface StoredDocument {
@@ -167,8 +166,19 @@ type Sqlite = import("node:sqlite").DatabaseSync;
  * ProPresenter starting between the check and the open could give
  * an immutable reader a page mid-change; that surfaces as an error or is put
  * right by the next read, since the list is refreshed when the log appears.
+ *
+ * `wait` is how many milliseconds a statement waits for a lock another
+ * connection holds, rather than fail at once: see `REGISTRY_WAIT` in
+ * `registry.ts`.
  */
-export async function openDatabase(file: string): Promise<Sqlite> {
+export async function openDatabase(file: string, { wait = 0 } = {}): Promise<Sqlite> {
+  const db = await connect(file);
+  // As a statement, since `DatabaseSync` takes a `timeout` only from 22.16. It reads nothing of the file.
+  if (wait > 0) db.exec(`PRAGMA busy_timeout = ${wait}`);
+  return db;
+}
+
+async function connect(file: string): Promise<Sqlite> {
   let sqlite: typeof import("node:sqlite");
   try {
     sqlite = await import("node:sqlite");
@@ -194,8 +204,8 @@ export async function openDatabase(file: string): Promise<Sqlite> {
   }
 }
 
-async function withDatabase<T>(file: string, fn: (db: Sqlite) => T): Promise<T> {
-  const db = await openDatabase(file);
+export async function withDatabase<T>(file: string, fn: (db: Sqlite) => T, options?: { wait?: number }): Promise<T> {
+  const db = await openDatabase(file, options);
   try {
     return fn(db);
   } catch (e) {
@@ -570,26 +580,6 @@ export async function isInDatabase(p: string): Promise<boolean> {
   return (await databaseOf(p)) !== undefined;
 }
 
-export interface RegisteredWorkspace {
-  root: string;
-  name: string;
-  /** The one ProPresenter opens. */
-  active: boolean;
-  /** Synced through ProPresenter Cloud, as opposed to kept on this computer alone. */
-  cloud: boolean;
-  /** The format's own version, e.g. `22.9.0`, not the application's. */
-  schemaVersion: string;
-  /** The folder of files this workspace was made from when ProPresenter 22 first ran, which it no longer reads. */
-  copiedFrom?: string;
-}
-
-/**
- * A registry `root_path` as a folder path compares: resolved, and without
- * the trailing separator ProPresenter writes in some rows (one downloaded
- * from Cloud ends in `/`, older ones do not).
- */
-export const registryRoot = (rootPath: string): string => path.resolve(rootPath);
-
 /**
  * Where ProPresenter 22 keeps its workspaces and the registry of them.
  *
@@ -636,118 +626,4 @@ export async function folderWorkspaces(dir: string = folderWorkspacesDir()): Pro
     if (holds.some(Boolean)) found.push(folder);
   }
   return found.sort((a, b) => a.localeCompare(b));
-}
-
-/**
- * What to say about a ProPresenter 7 folder that ProPresenter 22 made a
- * workspace from.
- *
- * The upgrade copies the folder and never touches it again, so it goes on
- * reading perfectly as the workspace of the day of the upgrade. Nothing in the
- * folder says so; only the registry does.
- */
-export function staleNotes(root: string, registered: readonly RegisteredWorkspace[]): string[] {
-  // A root is read as the ProPresenter folder and as the folder above it.
-  const read = new Set([root, path.join(root, "ProPresenter")]);
-  return registered
-    .filter((w) => w.copiedFrom && read.has(path.resolve(w.copiedFrom)))
-    .map(
-      (w) =>
-        `${w.copiedFrom} is the folder ProPresenter 22 made the workspace "${w.name}" from. ` +
-        `ProPresenter no longer reads or updates it, so it shows the workspace as it was before the upgrade. ` +
-        `The current one is ${w.root}.`
-    );
-}
-
-/** The registry's rows with each root as its real path, as `openRoots` gives every root: the registry keeps the path ProPresenter was given. */
-export const realRoots = (registered: readonly RegisteredWorkspace[]): Promise<RegisteredWorkspace[]> =>
-  Promise.all(registered.map(async (w) => ({ ...w, root: await fs.realpath(w.root).catch(() => w.root) })));
-
-/** The registry's row for the workspace at `root`, if it has one: compare real paths (`realRoots`) with a root `openRoots` gave. */
-export const registeredAt = (root: string, registered: readonly RegisteredWorkspace[]): RegisteredWorkspace | undefined =>
-  registered.find((w) => registryRoot(w.root) === registryRoot(root));
-
-/**
- * A workspace as a person asked about it is shown it: a ProPresenter 22
- * workspace by the name ProPresenter gives it, since its folder ends in a
- * UUID nobody can read, and anything else by its path alone.
- *
- * The path stays under the name, on a line of its own, because two workspaces can share one: a
- * Cloud workspace downloaded again is a second "ProPresenter" beside the
- * first.
- */
-export function workspaceLabel(root: string, registered: readonly RegisteredWorkspace[]): string {
-  const workspace = registeredAt(root, registered);
-  if (!workspace) return root;
-  return `${workspace.name} (${workspace.cloud ? "Cloud" : "local"} workspace)\n${root}`;
-}
-
-/**
- * The workspace to read when none was named, most certain first.
- *
- * The workspace ProPresenter 22 has open, since its registry says so. Then,
- * where ProPresenter 22 has registered none, the one ProPresenter 20 or 21
- * records as active (`recorded`): it names its own workspaces, wherever they
- * are, but goes on naming the old folder after the upgrade to 22, so it is
- * never weighed against the registry. Then `Documents/ProPresenter`, where
- * every version before 20 keeps its only workspace and later ones keep the
- * first. Then a workspace ProPresenter 20 or 21 made elsewhere, but only when
- * there is one: with several there is no telling which is in use, and reading
- * the wrong church's songs without a word is worse than asking, so that is an
- * error naming them.
- *
- * `documents` comes back even when it does not exist, so the caller's own
- * "folder not found" names the place a person would expect.
- */
-export function defaultWorkspace(found: {
-  registered: readonly RegisteredWorkspace[];
-  /** The folder ProPresenter 20 or 21 records as active, found still there (`recordedActive()`). */
-  recorded?: string;
-  documents: string;
-  documentsExists: boolean;
-  folders: readonly string[];
-}): string {
-  const active = found.registered.find((w) => w.active);
-  if (active) return active.root;
-  if (found.registered.length === 0 && found.recorded) return found.recorded;
-  if (found.documentsExists || found.folders.length === 0) return found.documents;
-  if (found.folders.length === 1) return found.folders[0];
-  throw new UserError(
-    `ProPresenter has ${found.folders.length} workspaces and no folder was named. Pass the one to read: ${found.folders.join(", ")}`
-  );
-}
-
-/**
- * The workspaces ProPresenter 22 knows of on this computer, the active one
- * first. Empty where there is no registry: before version 22, or on a
- * computer ProPresenter has never run on. Empty too when it cannot be read,
- * since this is only ever asked to choose a default or word a warning.
- */
-export async function registeredWorkspaces(dir: string = workspacesDir()): Promise<RegisteredWorkspace[]> {
-  const registry = path.join(dir, REGISTRY);
-  if (!(await fs.stat(registry).catch(() => undefined))?.isFile()) return [];
-  try {
-    return await withDatabase(registry, (db) => {
-      const meta = new Map(
-        db
-          .prepare("SELECT key, value FROM meta")
-          .all()
-          .map((row) => [String(row.key), String(row.value)])
-      );
-      return db
-        .prepare("SELECT local_uuid, root_path, display_name, cloud_uuid, schema_version FROM workspaces")
-        .all()
-        .map((row) => ({
-          root: registryRoot(String(row.root_path)),
-          name: String(row.display_name),
-          active: meta.get("active_local_uuid") === row.local_uuid,
-          cloud: row.cloud_uuid !== null,
-          schemaVersion: String(row.schema_version),
-          copiedFrom: meta.get(`copied_from:${String(row.local_uuid)}`),
-        }))
-        .sort((a, b) => Number(b.active) - Number(a.active));
-    });
-  } catch {
-    return [];
-  }
 }

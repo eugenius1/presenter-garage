@@ -7,7 +7,7 @@ import { syntheticTextPresentation } from "@presenter-garage/core/lib/__tests__/
 import { isDoubleField, workspacePresentation } from "@presenter-garage/core/lib/__tests__/database-fixtures";
 import { encodeVersionVector } from "@presenter-garage/core/lib/database-edit";
 import { DOUBLE, jsonText } from "../loro-kinds";
-import { REGISTRY } from "../database";
+import { REGISTRY } from "../registry";
 import { VERIFIED_SCHEMA_VERSION } from "../database-write";
 import { sqlite, storeOf } from "./database-db";
 

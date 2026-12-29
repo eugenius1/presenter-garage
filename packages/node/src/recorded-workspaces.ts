@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { supportDir } from "./database";
+import { type Registry } from "./registry";
 
 /**
  * Which workspace ProPresenter 20 or 21 has open, as it records it itself.
@@ -23,7 +24,7 @@ import { supportDir } from "./database";
  * Both go stale at the upgrade to 22, which reads the Windows file once as its
  * "legacy Windows preferences" and leaves both naming the old folder. So the
  * record is only asked when ProPresenter 22 has registered no workspace
- * (`defaultWorkspace`).
+ * (`defaultWorkspace`), and not when its registry cannot be read to say so.
  *
  * Read only. The preferences are read through `defaults export`, which asks
  * the preferences daemon rather than a property list on disk that may not have
@@ -170,14 +171,15 @@ export async function recordedActive(recorded: readonly RecordedWorkspace[]): Pr
  * The workspace ProPresenter 20 or 21 has open, asked only where
  * ProPresenter 22 has registered no workspace at all, one whose folder has
  * gone included: the upgrade leaves the older record naming the folder it
- * upgraded from. One rule for every place that asks which workspace is open
+ * upgraded from. A registry that could not be read may hold one, so the
+ * record is not asked then either. One rule for every place that asks which workspace is open
  * (the default, the command line's `active`, `find_workspaces`), so they
  * never disagree. `recorded` is this system's own record unless given.
  */
 export async function olderActive(
-  registered: readonly unknown[],
+  registry: { workspaces: readonly unknown[] } & Pick<Registry, "problem">,
   recorded?: readonly RecordedWorkspace[]
 ): Promise<string | undefined> {
-  if (registered.length > 0) return undefined;
+  if (registry.workspaces.length > 0 || registry.problem !== undefined) return undefined;
   return recordedActive(recorded ?? (await recordedWorkspaces()));
 }

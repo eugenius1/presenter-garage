@@ -9,7 +9,7 @@ import { workspacePlaylists } from "@presenter-garage/core/lib/__tests__/databas
 import { sqlite, storeOf } from "@presenter-garage/node/__tests__/database-db";
 import { createWritableWorkspace, libraryPaths, presentationRoot, putLibraryData, putPlaylistLibrary, putPresentation, replacePresentation } from "@presenter-garage/node/__tests__/database-writable";
 import { writePlaylists } from "@presenter-garage/node/__tests__/songs";
-import { REGISTRY } from "@presenter-garage/node/database";
+import { REGISTRY } from "@presenter-garage/node/registry";
 import { pathFormOf } from "@presenter-garage/node/renames";
 import { connect } from "./connect";
 
