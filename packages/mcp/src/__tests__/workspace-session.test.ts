@@ -217,9 +217,9 @@ describe("switch_workspace", () => {
     const { client, call } = await connect(first, { backupDir: backups, registered }, { elicitation: { form: {} } });
     client.setRequestHandler(ElicitRequestSchema, (request) => (asked.push(request), { action: "decline" }));
     await call("switch_workspace", { path: second });
-    expect((asked[0].params as { message: string }).message).toContain(
-      `Open the ProPresenter 22 workspace "ProPresenter" (Cloud) at ${second} in place of ` +
-        `the ProPresenter 22 workspace "ProPresenter" at ${first}?`
+    expect((asked[0].params as { message: string }).message).toBe(
+      `Open this workspace?\n\nProPresenter (Cloud workspace)\n${second}\n\nIn place of:\nProPresenter (local workspace)\n${first}\n\n` +
+        "Presenter Garage would then work in the new one alone."
     );
     await client.close();
   });
@@ -267,7 +267,7 @@ describe("switch_workspace", () => {
     const declined = await call("switch_workspace", { path: second });
     expect(declined.isError).toBe(false);
     expect(declined.json()).toEqual({ answer: "decline" });
-    expect((asked[0].params as { message: string }).message).toContain("in place of no workspace");
+    expect((asked[0].params as { message: string }).message).toContain("No workspace is open now.");
     expect((await call("read_workspace")).text).toContain("No ProPresenter folder here.");
     await client.close();
   });
@@ -525,7 +525,7 @@ describe("the session", () => {
         },
       });
       expect((await workspace.open(first, "chosen")).name).toBe("Sunday Services");
-      expect(await workspace.label(first)).toContain('"Sunday Services"');
+      expect(await workspace.label(first)).toBe(`Sunday Services (local workspace)\n${first}`);
     } finally {
       fs.rmSync(linked);
     }

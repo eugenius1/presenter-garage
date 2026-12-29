@@ -143,9 +143,9 @@ describe("compare_workspaces", () => {
     expect(result.isError).toBe(false);
     const out = made(path.join(tmp, "compare"), result.json(), "compare");
     expect(asked).toHaveLength(1);
-    expect(asked[0].message).toContain(
-      `Read the ProPresenter 22 workspace "Church" (Cloud) at ${other} to compare it with ` +
-        `the ProPresenter 22 workspace "Church" at ${church}?`
+    expect(asked[0].message).toBe(
+      `Read this workspace, to compare it with the one open now?\n\nChurch (Cloud workspace)\n${other}\n\nOpen now:\nChurch (local workspace)\n${church}\n\n` +
+        `Nothing in either is changed. The comparison, lyrics included, is written to:\n${path.join(tmp, "compare")}`
     );
     expect(result.text).not.toMatch(/Holy holy|Only there/);
     expect(result.json()).toMatchObject({

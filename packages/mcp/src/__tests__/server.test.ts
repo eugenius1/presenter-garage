@@ -1071,7 +1071,7 @@ describe("editing slide text", () => {
     reply = () => ({ action: "accept", content: { line1: true, line2: true, line3: false } });
     const result = (await edit("apply_edits", { planId: planned.planId })).json();
     const { properties } = form(asked[0]).requestedSchema;
-    expect(change(properties.line2)).toBe("Added after “Que ton nom,”: “Que ton nom,”");
+    expect(change(properties.line2)).toBe("Added after “Que ton nom,”: “Que ton nom,”.");
     expect((properties.line1 as { title?: string }).title).toMatch(/text box 7, new line before line 1\)/);
 
     expect(result).toMatchObject({ answer: "accept", files: [{ written: true, lines: 2 }] });
@@ -1097,7 +1097,7 @@ describe("editing slide text", () => {
     expect(change(properties.line1)).toBe(
       "Added after “A tidy line”: “new line”. Styling: All Caps on the whole line, taken from the line beside it."
     );
-    expect(change(properties.line2)).toBe("Added after “Fine here”: “not”");
+    expect(change(properties.line2)).toBe("Added after “Fine here”: “not”.");
     expect(result).toMatchObject({ answer: "accept", files: [{ written: true, lines: 2 }] });
     const ranges = textBoxRanges(decodePresentation(new Uint8Array(fs.readFileSync(file)))).get(0)!;
     // "A tidy line" and the new line under one range, "And another" moved past it.
@@ -1137,8 +1137,10 @@ describe("editing slide text", () => {
 
     expect(asked).toHaveLength(1);
     const { message, requestedSchema } = form(asked[0]);
-    expect(message).toContain(backups);
-    expect(change(requestedSchema.properties.line1)).toBe("“A tidy line” → “A tidier line”\nA tid[-y-]{+ier+} line");
+    // Where the backup goes is said by the result, not in the form.
+    expect(message).toContain("A backup is made before anything changes.");
+    expect(message).not.toContain(backups);
+    expect(change(requestedSchema.properties.line1)).toBe("“A tidy line” → “A tidier line” (A tid[-y-]{+ier+} line).");
     expect((requestedSchema.properties.line1 as { title?: string }).title).toMatch(/text box 1, line 1/);
 
     expect(result).toMatchObject({ answer: "accept", files: [{ written: true, lines: 2 }] });
@@ -1158,15 +1160,15 @@ describe("editing slide text", () => {
 
     it("two slides either side of a change in the middle, each with its group, the change marked", async () => {
       const { message, requestedSchema } = await formFor([{ boxIndex: 3, lineIndex: 0, text: "Above it" }]);
-      expect(change(requestedSchema.properties.line1)).toBe("“Above” → “Above it”\nAbove{+ it+}");
+      expect(change(requestedSchema.properties.line1)).toBe("“Above” → “Above it” (Above{+ it+}).");
       expect(around(requestedSchema.properties.line1)).toBe(
         [
           "Slides 2–6:",
-          "  2 [Verse]: Fine here ⏎  leading space",
-          "  3 [Chorus]: trailing space  ⏎ Fine",
-          "> 4 [Chorus]: ⟦1: Above⟧ ⏎ ∅ ⏎ Below",
-          "  5 [Chorus]: two  spaces here",
-          "  6 [Chorus]: ∅",
+          "• 2 [Verse]: Fine here ⏎  leading space",
+          "• 3 [Chorus]: trailing space  ⏎ Fine",
+          "• > 4 [Chorus]: ⟦1: Above⟧ ⏎ ∅ ⏎ Below",
+          "• 5 [Chorus]: two  spaces here",
+          "• 6 [Chorus]: ∅",
         ].join("\n")
       );
       expect(message).toMatch(/the slides around it as they read now, 2 either side/);
@@ -1176,21 +1178,21 @@ describe("editing slide text", () => {
       const { message, requestedSchema } = await formFor([{ boxIndex: 3, lineIndex: 0, text: "Above it" }], { lang: "en" });
       expect(around(requestedSchema.properties.line1).split("\n")).toEqual([
         "Slides 3–5:",
-        "  3 [Chorus]: trailing space  ⏎ Fine",
-        "> 4 [Chorus]: ⟦1: Above⟧ ⏎ ∅ ⏎ Below",
-        "  5 [Chorus]: two  spaces here",
+        "• 3 [Chorus]: trailing space  ⏎ Fine",
+        "• > 4 [Chorus]: ⟦1: Above⟧ ⏎ ∅ ⏎ Below",
+        "• 5 [Chorus]: two  spaces here",
       ]);
       expect(message).toContain("1 either side");
       expect(message).toContain(
-        "Marks: ⏎ between lines; ∅ a blank line or a slide with no text; ⟦n: …⟧ the line change n changes; > a slide holding a change; " +
-          "[-…-] what a change takes out of a line, {+…+} what it puts in, · a space that matters."
+        "\nMarks:\n• ⏎ between lines\n• ∅ a blank line or a slide with no text\n• ⟦n: …⟧ the line edited in change n\n• > a slide holding a change\n" +
+          "• [-…-] what a change takes out of a line, {+…+} what it puts in"
       );
-      for (const unused of ["‖", "⟦n: added⟧", "⟦n: + …⟧", "a slide's heading"]) expect(message).not.toContain(unused);
+      for (const unused of ["· a space", "‖", "⟦n: added⟧", "⟦n: + …⟧", "a slide's heading"]) expect(message).not.toContain(unused);
     });
 
     it("the change's own slide alone with none either side, and no mark for a slide holding a change, which every slide is", async () => {
       const { message, requestedSchema } = await formFor([{ boxIndex: 3, lineIndex: 0, text: "Above it" }], { contextSlides: 0, lang: "en" });
-      expect(around(requestedSchema.properties.line1)).toBe("Slide 4:\n4 [Chorus]: ⟦1: Above⟧ ⏎ ∅ ⏎ Below");
+      expect(around(requestedSchema.properties.line1)).toBe("Slide 4:\n• 4 [Chorus]: ⟦1: Above⟧ ⏎ ∅ ⏎ Below");
       expect(message).toContain("Under each change is its slide as it reads now");
       expect(message).not.toContain("> a slide");
     });
@@ -1201,9 +1203,9 @@ describe("editing slide text", () => {
       reply = () => ({ action: "decline" });
       const en = await formFor(edits, { lang: "en" });
       const fr = await formFor(edits, { lang: "fr" });
-      expect(fr.message).toMatch(/^Écriture dans .+ \(dossier de fichiers \.pro\)\. Faire 1 modification dans 1 présentation\u202f\?/);
+      expect(fr.message).toMatch(/^Mise à jour d'un dossier de fichiers \.pro\u202f:\n.+\n1 modification dans 1 présentation\n\n/);
       expect((fr.requestedSchema.properties.line1 as { title?: string }).title).toBe("1. Song (diapositive 4, Chorus, zone de texte 4, ligne 1)");
-      expect(change(fr.requestedSchema.properties.line1)).toBe("«\u202fAbove\u202f» → «\u202fAbove it\u202f»\nAbove{+ it+}");
+      expect(change(fr.requestedSchema.properties.line1)).toBe("«\u202fAbove\u202f» → «\u202fAbove it\u202f» (Above{+ it+}).");
       expect(Object.keys(fr.requestedSchema.properties)).toEqual(Object.keys(en.requestedSchema.properties));
     });
 
@@ -1227,7 +1229,7 @@ describe("editing slide text", () => {
         expect(Object.keys(fields)).toEqual(["line1", "line2", "change3"]);
         for (const field of Object.values(fields)) expect([field.type, field.default]).toEqual(["boolean", true]);
         const [open, close] = lang === "fr" ? ["«\u202f", "\u202f»"] : ["“", "”"];
-        expect(change(fields.line1)).toBe(`${open}A tidy line${close} → ${open}First${close}`);
+        expect(change(fields.line1)).toBe(`${open}A tidy line${close} → ${open}First${close}.`);
         expect(change(fields.line2)).toContain(`${open}Gloire!${close}`);
         expect(change(fields.change3)).toMatch(lang === "fr" ? /^Diapositive déplacée\u202f: .+ → .+\./ : /^Slide moved: .+ → .+\./);
       }
@@ -1238,16 +1240,16 @@ describe("editing slide text", () => {
       const start = await formFor([{ boxIndex: 0, lineIndex: 1, text: "And one more" }]);
       expect(around(start.requestedSchema.properties.line1).split("\n")).toEqual([
         "Slides 1–3:",
-        "> 1 [Verse]: A tidy line ⏎ ⟦1: And another⟧",
-        "  2 [Verse]: Fine here ⏎  leading space",
-        "  3 [Chorus]: trailing space  ⏎ Fine",
+        "• > 1 [Verse]: A tidy line ⏎ ⟦1: And another⟧",
+        "• 2 [Verse]: Fine here ⏎  leading space",
+        "• 3 [Chorus]: trailing space  ⏎ Fine",
       ]);
       const end = await formFor([{ boxIndex: 7, lineIndex: 3, text: "Gloire!", insert: "after" }]);
       expect(around(end.requestedSchema.properties.line1).split("\n")).toEqual([
         "Slides 6–8:",
-        "  6 [Chorus]: ∅",
-        "  7 [Chorus]: Que ton nom, ⏎ pour toujours , ⏎ sois glorifie",
-        "> 8 [Chorus]: Tu es saint; ⏎ je te loue. ⏎ et je chanterai… ⏎ Gloire... ⏎ ⟦1: added⟧",
+        "• 6 [Chorus]: ∅",
+        "• 7 [Chorus]: Que ton nom, ⏎ pour toujours , ⏎ sois glorifie",
+        "• > 8 [Chorus]: Tu es saint; ⏎ je te loue. ⏎ et je chanterai… ⏎ Gloire... ⏎ ⟦1: added⟧",
       ]);
     });
 
@@ -1257,7 +1259,7 @@ describe("editing slide text", () => {
       raw.cue_groups = [{ ...raw.cue_groups[0], cue_identifiers: raw.cue_groups[0].cue_identifiers.slice(0, 1) }];
       fs.writeFileSync(file, encodePresentation(raw));
       const { requestedSchema } = await formFor([{ boxIndex: 0, lineIndex: 0, text: "Before", insert: "before" }]);
-      expect(around(requestedSchema.properties.line1)).toBe("Slide 1:\n1 [Verse]: ⟦1: added⟧ ⏎ A tidy line ⏎ And another");
+      expect(around(requestedSchema.properties.line1)).toBe("Slide 1:\n• 1 [Verse]: ⟦1: added⟧ ⏎ A tidy line ⏎ And another");
     });
 
     it("tells one text box from the next on a slide", async () => {
@@ -1268,7 +1270,7 @@ describe("editing slide text", () => {
       const { requestedSchema } = await formFor([{ boxIndex: 1, lineIndex: 0, text: "Fine" }]);
       expect(around(requestedSchema.properties.line1).split("\n").slice(0, 2)).toEqual([
         "Slides 1–3:",
-        "> 1 [Verse]: A tidy line ⏎ And another ‖ ⟦1: Fine here⟧ ⏎  leading space",
+        "• > 1 [Verse]: A tidy line ⏎ And another ‖ ⟦1: Fine here⟧ ⏎  leading space",
       ]);
     });
 
@@ -1284,18 +1286,18 @@ describe("editing slide text", () => {
       // too far from them to meet (their runs end at 4 and start at 6).
       expect(around(line1).split("\n")).toEqual([
         "Slides 1–4:",
-        "> 1 [Verse]: ⟦1: A tidy line⟧ ⏎ ⟦2: And another⟧",
-        "> 2 [Verse]: Fine here ⏎ ⟦3:  leading space⟧",
-        "  3 [Chorus]: trailing space  ⏎ Fine",
-        "  4 [Chorus]: Above ⏎ ∅ ⏎ Below",
+        "• > 1 [Verse]: ⟦1: A tidy line⟧ ⏎ ⟦2: And another⟧",
+        "• > 2 [Verse]: Fine here ⏎ ⟦3:  leading space⟧",
+        "• 3 [Chorus]: trailing space  ⏎ Fine",
+        "• 4 [Chorus]: Above ⏎ ∅ ⏎ Below",
       ]);
       expect(around(line2)).toBe("Slides 1–4: shown under change 1.");
       expect(around(line3)).toBe("Slides 1–4: shown under change 1.");
       expect(around(line4).split("\n")).toEqual([
         "Slides 6–8:",
-        "  6 [Chorus]: ∅",
-        "  7 [Chorus]: Que ton nom, ⏎ pour toujours , ⏎ sois glorifie",
-        "> 8 [Chorus]: ⟦4: Tu es saint;⟧ ⏎ je te loue. ⏎ et je chanterai… ⏎ Gloire...",
+        "• 6 [Chorus]: ∅",
+        "• 7 [Chorus]: Que ton nom, ⏎ pour toujours , ⏎ sois glorifie",
+        "• > 8 [Chorus]: ⟦4: Tu es saint;⟧ ⏎ je te loue. ⏎ et je chanterai… ⏎ Gloire...",
       ]);
     });
 
@@ -1304,10 +1306,10 @@ describe("editing slide text", () => {
       const { requestedSchema } = await formFor([{ boxIndex: 1, lineIndex: 1, text: "leading space" }]);
       expect(around(requestedSchema.properties.line1).split("\n")).toEqual([
         "Slides 1–4:",
-        "  1 [Couplet⍽1] (Bienvenue): A tidy line ⏎ And another",
-        "> 2 [Couplet⍽1] (Louange): Fine here ⏎ ⟦1:  leading space⟧",
-        "  3 [Chorus] (Louange): trailing space  ⏎ Fine",
-        "  4 [Chorus] (Louange, Lumières (off)): Above ⏎ ∅ ⏎ Below",
+        "• 1 [Couplet⍽1] (Bienvenue): A tidy line ⏎ And another",
+        "• > 2 [Couplet⍽1] (Louange): Fine here ⏎ ⟦1:  leading space⟧",
+        "• 3 [Chorus] (Louange): trailing space  ⏎ Fine",
+        "• 4 [Chorus] (Louange, Lumières (off)): Above ⏎ ∅ ⏎ Below",
       ]);
     });
 

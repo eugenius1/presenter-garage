@@ -98,7 +98,7 @@ describe("renaming a presentation through the MCP server", () => {
     expect(planned.files).toEqual([
       {
         path: "Libraries/Default/Other.pro",
-        changes: [{ n: 1, kind: "renamePresentation", summary: expect.stringMatching(/^Presentation renamed: “Other” → “Something Else”, its file in the same library\./) }],
+        changes: [{ n: 1, kind: "renamePresentation", summary: expect.stringMatching(/^Renamed: “Other” → “Something Else”\./) }],
       },
     ]);
     expect(listed()).toEqual(before);
@@ -111,11 +111,11 @@ describe("renaming a presentation through the MCP server", () => {
     const result = (await call("apply_edits", { planId })).json();
 
     const { message, requestedSchema } = form(asked[0]);
-    expect(message).toMatch(/^Writing to .* \(folder of \.pro files\)\. Make 1 change in 1 presentation\?/);
+    expect(message).toMatch(/^Updating a folder of \.pro files:\n.+\n1 change in 1 presentation\n\n/);
     // A running ProPresenter can save a renamed song again as a new one: closing it is not enough.
-    expect(message).toContain("Quit ProPresenter first: if it is running when a presentation is renamed or moved");
+    expect(message).toContain("Quit ProPresenter first, otherwise it may save a renamed or moved presentation again");
     expect(Object.values(requestedSchema.properties).map((p) => [p.title, p.description.split("\n\n")[0]])).toEqual([
-      ["1. Other (its name)", expect.stringMatching(/^Presentation renamed: “Other” → “Something Else”, its file in the same library\. Only its file is renamed: any name it holds inside stays as it is, as ProPresenter leaves it\./)],
+      ["1. Other (its name)", expect.stringMatching(/^Renamed: “Other” → “Something Else”\./)],
     ]);
 
     expect(result).toMatchObject({ answer: "accept", files: [{ path: "Libraries/Default/Other.pro", written: true, renamedTo: "Libraries/Default/Something Else.pro" }] });
@@ -301,15 +301,17 @@ describe("a renamed song's playlist entries", () => {
     const call = await server();
     const planned = (await call("plan_edits", rename("Other", "Something Else"))).json();
     expect(planned.playlists.changes).toEqual([
-      { n: 2, kind: "followSong", follows: 1, summary: expect.stringMatching(/^Playlist “Sunday 5 Jan”: “Other” \(entry 1\) in “Sunday 5 Jan” follows its song: “Other” from library “Default” becomes “Something Else”/) },
-      { n: 3, kind: "followSong", follows: 1, summary: expect.stringMatching(/^Playlist “Later”: “Other” \(entry 1\) in “Later” follows its song/) },
+      { n: 2, kind: "followSong", follows: 1, summary: expect.stringMatching(/^Playlist “Sunday 5 Jan”: “Other” \(entry 1\) now plays “Something Else” instead of “Other”/) },
+      { n: 3, kind: "followSong", follows: 1, summary: expect.stringMatching(/^Playlist “Later”: “Other” \(entry 1\) now plays “Something Else”/) },
     ]);
     const result = (await call("apply_edits", { planId: planned.planId })).json();
 
+    // Left as it is too if ProPresenter runs: the rename is never written without the entries that follow it.
+    expect(form(asked[0]).message).toContain("otherwise the playlists won't be updated, and the presentations they play won't be renamed or moved.");
     // One tick box, the rename's: an entry never follows apart from its song.
     const { properties } = form(asked[0]).requestedSchema;
     expect(Object.keys(properties)).toEqual(["change1"]);
-    expect(properties.change1!.description).toMatch(/Its playlist entries follow it, written with it:\nPlaylist “Sunday 5 Jan”: .*follows its song.*\nAs it is: .*\nAs it would be: .*\nPlaylist “Later”: .*follows its song.*\nAs it is: .*\nAs it would be: /);
+    expect(properties.change1!.description).toBe("Renamed: “Other” → “Something Else”.\nUpdated in playlists “Sunday 5 Jan” (entry 1) and “Later” (entry 1), names included.");
 
     expect(result.files).toEqual([
       expect.objectContaining({ path: "Libraries/Default/Other.pro", written: true, renamedTo: "Libraries/Default/Something Else.pro" }),
@@ -339,10 +341,14 @@ describe("a renamed song's playlist entries", () => {
     const planned = (await call("plan_edits", rename("Other", "Élan ÜBER"))).json();
     // Said under the rename's box, the entry's name as it is and as it would be.
     expect(planned.playlists.changes.map((c: { summary: string }) => c.summary.normalize("NFC"))).toEqual([
-      "Playlist “Sunday”: “Other” (entry 1) in “Sunday” follows its song: “Other” from library “Default” becomes “Élan ÜBER” from library “Default”, and the entry is renamed “Élan ÜBER”",
-      "Playlist “Sunday”: “Opening song” (entry 2) in “Sunday” follows its song: “Other” from library “Default” becomes “Élan ÜBER” from library “Default”",
+      "Playlist “Sunday”: “Other” (entry 1) now plays “Élan ÜBER” instead of “Other”, and is renamed “Élan ÜBER”",
+      "Playlist “Sunday”: “Opening song” (entry 2) now plays “Élan ÜBER” instead of “Other”",
     ]);
     const result = (await call("apply_edits", { planId: planned.planId })).json();
+    expect(form(asked[0]).requestedSchema.properties.change1!.description.split("\n").slice(1)).toEqual([
+      "Updated in playlist “Sunday” (entry 2, named “Opening song”).",
+      "Updated in playlist “Sunday” (entry 1), name included.",
+    ]);
     expect(result.files.map((f: { written: boolean; reason?: string }) => [f.written, f.reason])).toEqual([[true, undefined], [true, undefined]]);
     const doc: any = decodePlaylistsDocument(fs.readFileSync(path.join(show, "Playlists", "Library")));
     const names = doc.root_node.playlists.playlists[0].items.items.map((item: any) => item.name);
@@ -496,7 +502,7 @@ describe("a renamed song's playlist entries", () => {
     writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Other.PRO", recordedAt: show }] });
     const call = await server();
     const planned = (await call("plan_edits", { files: [{ path: "Libraries/Default/Other.PRO", renamePresentations: [{ name: "Grace" }] }] })).json();
-    expect(planned.playlists.changes.map((c: { summary: string }) => c.summary)).toEqual([expect.stringMatching(/, and the entry is renamed “Grace”$/)]);
+    expect(planned.playlists.changes.map((c: { summary: string }) => c.summary)).toEqual([expect.stringMatching(/, and is renamed “Grace”$/)]);
     const result = (await call("apply_edits", { planId: planned.planId })).json();
     expect(result.files.map((f: { written: boolean }) => f.written)).toEqual([true, true]);
     expect(listed()).toContain("Grace.PRO");
