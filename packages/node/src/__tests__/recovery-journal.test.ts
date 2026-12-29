@@ -1,18 +1,13 @@
 import fs from "node:fs";
 import fsp from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applyPlan, applyRecovery, everyChange, newPlan } from "../edits";
-import { planFiles, type RequestedChange } from "../planning";
-import { followsPlayed, pathsChanged, planPlaylists } from "../playlist-planning";
-import { nextNumber } from "../plans";
-import { readPresentationPlaylists } from "../playlists";
-import { openRoots } from "../workspace";
+import { describe, expect, it, vi } from "vitest";
+import { applyPlan, applyRecovery } from "../edits";
 import { sha256 } from "../hash";
 import { lockFile } from "../file-lock";
 import { findJournal, journalState, JOURNAL, JOURNAL_DONE } from "../journal";
-import { writeLibrary, writePlaylists } from "./songs";
+import { writePlaylists } from "./songs";
+import { backups, closesAtOnce, dir, entryPath, journals, playlistsFile, renamed, renamePlan, root, show, song, stoppedRun } from "./journal-fixture";
 
 /**
  * A rename whose playlist entries follow it, stopped between the song and
@@ -21,68 +16,6 @@ import { writeLibrary, writePlaylists } from "./songs";
  * written under the four guards, or neither where the disk no longer
  * matches it.
  */
-
-/** Whether a journal closes as soon as its run is written: never on Windows, where `syncDir()` cannot flush, so the next look closes it. */
-const closesAtOnce = process.platform !== "win32";
-
-let dir: string;
-let show: string;
-let backups: string;
-let journals: string;
-let root: string;
-const song = () => path.join(show, "Libraries", "Default", "Other.pro");
-const renamed = () => path.join(show, "Libraries", "Default", "Grace.pro");
-const playlistsFile = () => path.join(show, "Playlists", "Library");
-
-beforeEach(async () => {
-  dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-journal-")));
-  show = path.join(dir, "ProPresenter");
-  backups = path.join(dir, "Backups");
-  journals = path.join(dir, "Journals");
-  writeLibrary(show, {
-    "Libraries/Default/Other.pro": { name: "Other", groups: [{ name: "Verse", slides: [["Nothing like the others"]] }] },
-    "Libraries/Default/Alone.pro": { name: "Alone", groups: [{ name: "Verse", slides: [["Played by nobody"]] }] },
-  });
-  writePlaylists(show, { Sunday: [{ path: "Libraries/Default/Other.pro", recordedAt: show }] });
-  [root] = (await openRoots([show])) as [string];
-});
-
-afterEach(() => {
-  vi.restoreAllMocks();
-  fs.rmSync(dir, { recursive: true, force: true });
-});
-
-/** Rename Other (played on Sunday) to Grace, and Alone (played by nobody) to Lonely, every change ticked. */
-async function renamePlan() {
-  const read = (await readPresentationPlaylists(root))!;
-  const changes = [
-    { path: "Libraries/Default/Other.pro", kind: "renamePresentation", name: "Grace" },
-    { path: "Libraries/Default/Alone.pro", kind: "renamePresentation", name: "Lonely" },
-  ] as RequestedChange[];
-  const files = await planFiles([root], [], changes, undefined, undefined, read.path);
-  const follows = await followsPlayed(root, read, pathsChanged(files));
-  const playlists = await planPlaylists([root], root, {}, nextNumber(files), follows);
-  const plan = newPlan(files, undefined, Date.now(), playlists);
-  return { plan, ticked: new Set(everyChange(plan).map(({ n }) => n)) };
-}
-
-/** A run whose playlists write fails after the songs are renamed: what a process killed between the two writes leaves. */
-async function stoppedRun() {
-  const { plan, ticked } = await renamePlan();
-  const rename = fsp.rename.bind(fsp);
-  const spy = vi.spyOn(fsp, "rename").mockImplementation(async (from, to) => {
-    if (String(to) === playlistsFile()) throw Object.assign(new Error("killed"), { code: "EIO" });
-    return rename(from, to);
-  });
-  const run = await applyPlan([root], plan, ticked, backups, undefined, journals);
-  spy.mockRestore();
-  return run;
-}
-
-const entryPath = () => {
-  const text = fs.readFileSync(playlistsFile()).toString("latin1");
-  return { old: text.includes("Other.pro"), renamed: text.includes("Grace.pro") };
-};
 
 describe("the journal of a rename whose entries follow it", () => {
   it("is written into the run's backup folder, recorded, read back, and found again when the playlists were not written", async () => {

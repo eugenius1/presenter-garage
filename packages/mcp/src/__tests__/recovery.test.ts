@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ElicitRequestSchema, type ElicitRequest, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import { writeLibrary, writePlaylists } from "@presenter-garage/node/__tests__/songs";
+import { lockFile } from "@presenter-garage/node/file-lock";
 import { connect } from "./connect";
 
 /**
@@ -28,7 +29,7 @@ let backups: string;
 let reviewsDir: string;
 let out: string;
 let asked: ElicitRequest[];
-let reply: (request: ElicitRequest) => ElicitResult;
+let reply: (request: ElicitRequest) => ElicitResult | Promise<ElicitResult>;
 const clients: { close(): Promise<void> }[] = [];
 
 type Form = { message: string; requestedSchema: { properties: Record<string, { title: string; description: string; oneOf?: { const: string }[]; default?: string }>; required?: string[] } };
@@ -75,7 +76,7 @@ async function server({ ask = true } = {}) {
     })
   );
   clients.push(client);
-  return call;
+  return Object.assign(call, { client });
 }
 
 /** Rename Other, played on Sunday, to Grace, and stop the run after the song, as a process killed between the two writes. */
@@ -213,6 +214,25 @@ describe("a run stopped half done, at the next apply_edits", () => {
     expect(entries()).toEqual({ old: true, renamed: false });
   });
 
+  it("writes nothing when the client gives up on the call before the person answers", async () => {
+    const call = await server();
+    await stop(call);
+    const { planId } = (await call("plan_edits", lineEdit)).json();
+    const controller = new AbortController();
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    reply = (request) => {
+      // The person is still choosing when the client cancels; they choose finish after.
+      controller.abort();
+      return answered.then(() => ({ action: "accept" as const, content: Object.fromEntries(Object.keys(form(request).requestedSchema.properties).map((k) => [k, "finish"])) }));
+    };
+    await expect(call.client.callTool({ name: "apply_edits", arguments: { planId } }, undefined, { signal: controller.signal })).rejects.toThrow();
+    answer();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fs.existsSync(songAt("Grace"))).toBe(true);
+    expect(entries()).toEqual({ old: true, renamed: false });
+  });
+
   it("writes nothing where the person declines, or leaves a song without a choice", async () => {
     const call = await server();
     await stop(call);
@@ -251,6 +271,12 @@ describe("a run stopped half done, at the next apply_edits", () => {
     const n = data.recovery.songs[0].n;
     // A choice for another run than the one shown is refused.
     expect((await request(`${planned.url}choices`, { method: "PUT", body: JSON.stringify({ changes: {}, recovery: { journal: "0".repeat(64), songs: { [n]: "finish" } } }) })).status).not.toBe(200);
+    // So is one sending no songs, or a song given neither choice.
+    for (const songs of [undefined, [n], { [n]: "keep" }, { song1: "finish" }]) {
+      const refused = await request(`${planned.url}choices`, { method: "PUT", body: JSON.stringify({ changes: {}, recovery: { journal: data.recovery.journal, songs } }) });
+      expect(refused.status, JSON.stringify(songs)).not.toBe(200);
+    }
+    expect(JSON.parse((await request(`${planned.url}review.json`)).body).recovery.chosen).toEqual({});
     const saved = await request(`${planned.url}choices`, { method: "PUT", body: JSON.stringify({ changes: {}, recovery: { journal: data.recovery.journal, songs: { [n]: "finish" } } }) });
     expect(saved.status).toBe(200);
     const applied = await quiet("apply_edits", { review: planned.review });
@@ -292,6 +318,41 @@ describe("a run stopped half done, at the next apply_edits", () => {
     const next = (await call("plan_edits", { files: [{ path: "Libraries/Default/Song.pro", edits: [{ boxIndex: 0, lineIndex: 0, text: "Tidier still" }] }] })).json();
     await call("apply_edits", { planId: next.planId });
     expect(form(asked[0]).message).not.toMatch(/half done/);
+  });
+
+  it("writes nothing where the person declines the notice that it can no longer be recovered, and tells them again", async () => {
+    const call = await server();
+    await stop(call);
+    fs.appendFileSync(playlistsFile(), Buffer.from([0]));
+    const { planId } = (await call("plan_edits", lineEdit)).json();
+    reply = () => ({ action: "decline" });
+    expect((await call("apply_edits", { planId })).json()).toMatchObject({ answer: "decline", next: expect.stringMatching(/Nothing was written/) });
+    expect(fs.readFileSync(songAt("Song")).toString("latin1")).not.toContain("tidier");
+    asked = [];
+    await call("apply_edits", { planId });
+    expect(form(asked[0]).message).toMatch(/can no longer be finished or put back here/);
+  });
+
+  it("says in read_review that its files have changed since, and where its backups are", async () => {
+    const call = await server();
+    await stop(call);
+    fs.appendFileSync(playlistsFile(), Buffer.from([0]));
+    const planned = (await call("plan_edits", { ...lineEdit, review: out })).json();
+    const read = (await call("read_review", { folder: planned.review })).json();
+    expect(read.unfinishedRun).toMatchObject({ state: "mismatch", backupFolder: expect.stringContaining(backups), next: expect.stringMatching(/can no longer be recovered/) });
+  });
+
+  it("says in read_review that another apply is under way while its journal is held", async () => {
+    const call = await server();
+    await stop(call);
+    const planned = (await call("plan_edits", { ...lineEdit, review: out })).json();
+    const [run] = fs.readdirSync(backups);
+    const lock = await lockFile(path.join(backups, run, "journal.json"));
+    try {
+      expect((await call("read_review", { folder: planned.review })).json().unfinishedRun).toMatchObject({ state: "inProgress", next: expect.stringMatching(/under way/) });
+    } finally {
+      if ("release" in lock) await lock.release();
+    }
   });
 
   it("is said on the review's page, for a client that cannot ask, and closed once the page showed it", async () => {
