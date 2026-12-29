@@ -256,7 +256,8 @@ follow keeps a journal of it (`packages/node/src/journal.ts`):
   app's own `Journals` folder. A journal not recorded there, or whose
   bytes differ, is never read, so neither a review folder nor anything in
   the workspace can plant one (`trusted()` also holds its paths inside its
-  root, `.pro` files, and its playlists the root's own). It names each
+  root, `.pro` files, its playlists the root's own, and its playlist changes
+  only entries following its own songs, all a person is shown of it). It names each
   followed song's old path and new, the bytes written there, and the
   playlists' hash as read, their backup and the changes that follow each
   song. A journal that could not be made fails the run's backups, so

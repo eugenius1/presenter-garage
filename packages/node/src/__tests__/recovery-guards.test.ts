@@ -129,11 +129,13 @@ describe("a journal a look offers nothing of", () => {
     expect(fs.readdirSync(journals)).toEqual([]);
   });
 
-  it("takes no journal whose songs or backup the run could not have written, recorded under its own hash", async () => {
+  it("takes no journal whose songs, backup or playlist changes the run could not have written, recorded under its own hash", async () => {
     const run = await stoppedRun();
     const [record] = fs.readdirSync(journals);
     const file = path.join(run.backupFolder!, JOURNAL);
     const real = JSON.parse(fs.readFileSync(file, "utf8"));
+    const [change] = real.playlists.changes;
+    expect(change.change.kind).toBe("followSong");
     for (const forged of [
       { ...real, songs: [] },
       { ...real, version: 2 },
@@ -141,6 +143,11 @@ describe("a journal a look offers nothing of", () => {
       { ...real, songs: [{ ...real.songs[0], edit: { ...real.songs[0].edit, kind: "renameGroup" } }] },
       { ...real, playlists: { ...real.playlists, backup: path.join(dir, "elsewhere") } },
       { ...real, playlists: { ...real.playlists, path: path.join(show, "Playlists", "Other") } },
+      // Finishing writes every change following a song: each must be an entry following one of the journal's own songs, which is all the person is shown.
+      { ...real, playlists: { ...real.playlists, changes: [{ ...change, change: { ...change.change, kind: "removeEntry" } }] } },
+      { ...real, playlists: { ...real.playlists, changes: [{ ...change, follows: 99 }] } },
+      { ...real, playlists: { ...real.playlists, changes: [{ ...change, change: { ...change.change, kind: "followSong" }, follows: "1" }] } },
+      { ...real, playlists: { ...real.playlists, changes: {} } },
     ]) {
       const bytes = new TextEncoder().encode(JSON.stringify(forged));
       fs.writeFileSync(file, bytes);
@@ -150,6 +157,11 @@ describe("a journal a look offers nothing of", () => {
       expect(await findJournal(journals, root)).toBeUndefined();
     }
     expect(record).toBeTruthy();
+    // The journal as the run wrote it, recorded the same way, is taken.
+    const bytes = new TextEncoder().encode(JSON.stringify(real));
+    fs.writeFileSync(file, bytes);
+    fs.writeFileSync(path.join(journals, sha256(bytes)), JSON.stringify({ file }));
+    expect((await findJournal(journals, root))?.state.kind).toBe("open");
   });
 
   it("is never started inside the workspace it journals, so the run writes nothing", async () => {

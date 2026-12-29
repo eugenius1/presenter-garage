@@ -215,13 +215,21 @@ export async function closeSeen(journalsDir: string, found: Pick<FoundJournal, "
 
 const exists = (file: string) => fs.stat(file).then(() => true, () => false);
 
-/** Whether a journal names only what a run in `root` could have written: songs inside it, its own playlists, its backups beside it. */
+/**
+ * Whether a journal names only what a run in `root` could have written:
+ * songs inside it, its own playlists, its backups beside it, and as its
+ * playlist changes only entries following one of its own songs -- all that
+ * finishing writes (`followsOf()`) and all the person is shown of it.
+ */
 async function trusted(journal: Journal, file: string, root: string): Promise<boolean> {
   const own = (p: unknown, extension?: string) =>
     typeof p === "string" && path.isAbsolute(p) && isInside(root, p) && (extension === undefined || path.extname(p).toLowerCase() === extension);
   if (!Array.isArray(journal.songs) || journal.songs.length === 0 || !journal.playlists) return false;
   if (!journal.songs.every((s) => own(s.from, ".pro") && own(s.to, ".pro") && (s.edit?.kind === "renamePresentation" || s.edit?.kind === "movePresentation"))) return false;
   if (typeof journal.playlists.backup !== "string" || !isInside(path.dirname(file), journal.playlists.backup)) return false;
+  const songs = new Set(journal.songs.map((s) => s.n));
+  const changes: unknown = journal.playlists.changes;
+  if (!Array.isArray(changes) || !changes.every((c) => c?.change?.kind === "followSong" && typeof c.follows === "number" && songs.has(c.follows))) return false;
   const playlists = await findPlaylists([root]);
   return playlists !== undefined && (await fs.realpath(playlists).catch(() => undefined)) === journal.playlists.path;
 }

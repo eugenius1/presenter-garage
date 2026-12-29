@@ -56,6 +56,7 @@ const songsOf = (found: Open, root: string): RecoverySong[] =>
     from: shown(root, song.from),
     to: shown(root, song.to),
     // Each said by itself: a view holds its playlist as the whole run leaves it, which a recovery choosing song by song may not.
+    // Every change of a journal taken is an entry following one of its songs (`trusted()`), so none finishing writes is left out here.
     entries: found.journal.playlists.changes
       .filter((c) => c.follows === song.n && c.change.kind === "followSong")
       .map(({ change, view }) => ({ playlist: (change as { playlist: string }).playlist, view })),
