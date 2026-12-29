@@ -144,6 +144,77 @@ describe("a run stopped half done, while another plan is applied", () => {
     }
   });
 
+  it("refuses a plan that a run stopped after its first look, checked again under the playlists' lock before anything is written", async () => {
+    await stoppedRun();
+    const plan = newPlan([], undefined, Date.now(), await planPlaylists([root], root, { add: [{ playlist: "Sunday", song: "Libraries/Default/Lonely.pro" }] }, 1));
+    // At the plan's first look the run had not yet started: its journal is not there to be read.
+    const readdir = fsp.readdir.bind(fsp);
+    let looked = false;
+    const spy = vi.spyOn(fsp, "readdir").mockImplementation((async (folder: string, ...rest: unknown[]) => {
+      if (String(folder) === journals && !looked) {
+        looked = true;
+        return [];
+      }
+      return (readdir as (...args: unknown[]) => unknown)(folder, ...rest);
+    }) as typeof fsp.readdir);
+    const before = bytes();
+    try {
+      await expect(apply(plan)).rejects.toThrow(/A run stopped half done in this workspace.*Playlists\/Library.*nothing was written/s);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(looked).toBe(true);
+    expect(bytes()).toEqual(before);
+    expect((await findJournal(journals, root))?.state.kind).toBe("open");
+  });
+
+  it("refuses every plan while the journals cannot be read, though none is there", async () => {
+    const alone = path.join(show, "Libraries", "Default", "Alone.pro");
+    const plan = await lineEdit(alone);
+    const before = sha256(fs.readFileSync(alone));
+    const readdir = fsp.readdir.bind(fsp);
+    const spy = vi.spyOn(fsp, "readdir").mockImplementation((async (folder: string, ...rest: unknown[]) => {
+      if (String(folder) === journals) throw Object.assign(new Error("denied"), { code: "EACCES" });
+      return (readdir as (...args: unknown[]) => unknown)(folder, ...rest);
+    }) as typeof fsp.readdir);
+    try {
+      await expect(apply(plan)).rejects.toThrow(/denied/);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(sha256(fs.readFileSync(alone))).toBe(before);
+  });
+
+  it("refuses a plan writing a song it moved while its backups cannot be reached, by the paths its record names", async () => {
+    await stoppedRun();
+    fs.renameSync(backups, `${backups}-unplugged`);
+    const before = bytes();
+    await expect(apply(await lineEdit(renamed()), [root], { backups: `${backups}-elsewhere`, journals })).rejects.toThrow(
+      /recorded these files.*Libraries\/Default\/Grace\.pro.*backup folder.*cannot be reached.*nothing was written/s
+    );
+    expect(bytes()).toEqual(before);
+    fs.renameSync(`${backups}-unplugged`, backups);
+    expect((await findJournal(journals, root))?.state.kind).toBe("open");
+  });
+
+  it("refuses every plan while a record of a run cannot be read", async () => {
+    await stoppedRun();
+    const alone = path.join(show, "Libraries", "Default", "Lonely.pro");
+    const plan = await lineEdit(alone);
+    const before = sha256(fs.readFileSync(alone));
+    const readFile = fsp.readFile.bind(fsp);
+    const spy = vi.spyOn(fsp, "readFile").mockImplementation((async (file: string, ...rest: unknown[]) => {
+      if (String(file).startsWith(journals + path.sep)) throw Object.assign(new Error("disk error"), { code: "EIO" });
+      return (readFile as (...args: unknown[]) => unknown)(file, ...rest);
+    }) as typeof fsp.readFile);
+    try {
+      await expect(apply(plan)).rejects.toThrow(/disk error/);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(sha256(fs.readFileSync(alone))).toBe(before);
+  });
+
   it("still writes a plan in another workspace, which touches none of its files", async () => {
     await stoppedRun();
     const other = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pp-other-")));

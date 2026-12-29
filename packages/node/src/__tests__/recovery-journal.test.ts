@@ -115,9 +115,14 @@ describe("the journal of a rename whose entries follow it", () => {
 
   it("refuses the whole run, writing nothing, when the journal cannot be written", async () => {
     const { plan, ticked } = await renamePlan();
-    fs.writeFileSync(journals, "not a folder");
+    // Its record cannot be made in the journals' folder, which can still be read.
+    const open = fsp.open.bind(fsp);
+    const spy = vi.spyOn(fsp, "open").mockImplementation(async (file, ...rest) => {
+      if (String(file).startsWith(journals + path.sep)) throw Object.assign(new Error("full"), { code: "ENOSPC" });
+      return open(file, ...(rest as [string]));
+    });
     const before = fs.readFileSync(song());
-    const run = await applyPlan([root], plan, ticked, backups, undefined, journals);
+    const run = await applyPlan([root], plan, ticked, backups, undefined, journals).finally(() => spy.mockRestore());
     expect(run.files.every((f) => !f.written && f.reason === "backupFailed")).toBe(true);
     expect(fs.readFileSync(song())).toEqual(before);
   });

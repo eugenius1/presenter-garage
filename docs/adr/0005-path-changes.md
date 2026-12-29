@@ -253,7 +253,7 @@ follow keeps a journal of it (`packages/node/src/journal.ts`):
 - **Written before anything changes.** `startJournal()` writes
   `journal.json` into the run's backup folder right after the backups,
   reads it back and flushes its folder, and records its SHA-256 in the
-  app's own `Journals` folder. A journal not recorded there, or whose
+  app's own `Journals` folder, with the paths it protects. A journal not recorded there, or whose
   bytes differ, is never read, so neither a review folder nor anything in
   the workspace can plant one (`trusted()` also holds its paths inside its
   root, `.pro` files, its playlists the root's own, and its playlist changes
@@ -293,7 +293,18 @@ follow keeps a journal of it (`packages/node/src/journal.ts`):
   journal recorded counts, whatever root is open, a single library of its
   workspace included, each checked against the workspace it recorded, so a
   forged one can only refuse more. A settled journal whose close fails is
-  left for a later look, never stopping it.
+  left for a later look, never stopping it. A plan that writes the
+  playlists looks again inside their lock, held from then until the run
+  ends, before any backup or write: a run of another process that journals
+  them holds that lock while it moves its songs, so one stopped since the
+  first look is seen. A `Journals` folder, or a record in it, that cannot
+  be read refuses every plan, since it may name a run; none made yet
+  refuses nothing. A record whose journal cannot be read now, its backup
+  folder on a disk not plugged in, is kept, so the run is offered again once
+  it is back, and meanwhile a plan writing a path the record names is
+  refused, saying the backups cannot be reached; it goes only once its
+  backup folder is surely gone, read without it, or read holding no
+  journal.
 - **Finish or put back, song by song.** Where every file matches, the
   person chooses for each song: finish, which writes the entries following
   it through `applyPlaylistChanges()`, or put back, which moves it back

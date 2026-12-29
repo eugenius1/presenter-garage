@@ -116,15 +116,22 @@ describe("a recovery refused before anything is written", () => {
 });
 
 describe("a journal a look offers nothing of", () => {
-  it("forgets a record naming no absolute path, or a journal gone since, or one already closed", async () => {
+  it("forgets a record naming no absolute path, or a journal already closed, and keeps one whose journal cannot be read now", async () => {
     const run = await stoppedRun();
     const [record] = fs.readdirSync(journals);
     const recorded = fs.readFileSync(path.join(journals, record));
     // A record whose file is not an absolute path names nothing.
     fs.writeFileSync(path.join(journals, record), JSON.stringify({ file: "journal.json" }));
     expect(await findJournal(journals, root)).toBeUndefined();
-    // Gone from its backup folder: the record goes too.
+    // Its backups out of reach, as on a backup disk not plugged in: nothing is offered, but the record stays, so the run
+    // is offered again once they are back.
     fs.writeFileSync(path.join(journals, record), recorded);
+    fs.renameSync(backups, `${backups}-unplugged`);
+    expect(await findJournal(journals, root)).toBeUndefined();
+    expect(fs.readdirSync(journals)).toEqual([record]);
+    fs.renameSync(`${backups}-unplugged`, backups);
+    expect((await findJournal(journals, root))?.state.kind).toBe("open");
+    // Surely gone, its backup folder there and read but holding no journal: the record goes too.
     const journal = fs.readFileSync(path.join(run.backupFolder!, JOURNAL));
     fs.rmSync(path.join(run.backupFolder!, JOURNAL));
     expect(await findJournal(journals, root)).toBeUndefined();

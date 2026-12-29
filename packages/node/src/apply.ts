@@ -206,6 +206,37 @@ async function lockPlaylistsOf(
 }
 
 /**
+ * Refuse the whole plan if `writes` would write the files of a run stopped
+ * half done (#189), or under way in another process (`openRunWritten()`),
+ * naming them from the root holding each, or whole where none does.
+ */
+async function refuseOpenRun(journalsDir: string, roots: readonly string[], writes: readonly string[]): Promise<void> {
+  const stopped = await openRunWritten(journalsDir, writes);
+  if (!stopped) return;
+  const said = stopped.files
+    .map((file) => {
+      const holding = roots.find((root) => isInside(root, file));
+      return holding === undefined ? file : path.relative(holding, file).split(path.sep).join("/");
+    })
+    .join(", ");
+  if (stopped.kind === "unreachable") {
+    throw new UserError(
+      `A run stopped half done in this workspace recorded these files (${said}), but its backup folder, ${stopped.backupFolder}, cannot be reached right now, and this plan would write them, so nothing was written. ` +
+        "Reconnect the disk holding it, then apply again: the person is asked to finish or put back that run first."
+    );
+  }
+  if (stopped.kind === "inProgress") {
+    throw new UserError(
+      `A rename or move under way in another Presenter Garage window or process is writing this workspace's files (${said}), and this plan would write them too, so nothing was written. Apply again once it has finished.`
+    );
+  }
+  throw new UserError(
+    `A run stopped half done in this workspace waits to be finished or put back, and this plan would write its files (${said}), so nothing was written. ` +
+      "Apply again: the person is asked to finish or put back that run first, then the plan can be made again."
+  );
+}
+
+/**
  * The run, in two halves, so AGENTS.md's second guard holds for the whole
  * call and not only for each root by itself: a plan can span several roots,
  * a database and a folder of `.pro` files, or two databases.
@@ -258,24 +289,7 @@ async function applyPlanNow(
       .flatMap((file) => [file.path, pathAfter(file.path, tickedEdits(file, ticked))].filter((p): p is string => p !== undefined)),
     ...(playlists && !playlists.database && !playlistFile!.reason ? [playlists.path] : []),
   ];
-  const stopped = await openRunWritten(journalsDir, writes);
-  if (stopped) {
-    const said = stopped.files
-      .map((file) => {
-        const holding = roots.find((root) => isInside(root, file));
-        return holding === undefined ? file : path.relative(holding, file).split(path.sep).join("/");
-      })
-      .join(", ");
-    if (stopped.found.state.kind === "inProgress") {
-      throw new UserError(
-        `A rename or move under way in another Presenter Garage window or process is writing this workspace's files (${said}), and this plan would write them too, so nothing was written. Apply again once it has finished.`
-      );
-    }
-    throw new UserError(
-      `A run stopped half done in this workspace waits to be finished or put back, and this plan would write its files (${said}), so nothing was written. ` +
-        "Apply again: the person is asked to finish or put back that run first, then the plan can be made again."
-    );
-  }
+  await refuseOpenRun(journalsDir, roots, writes);
   if (replacesFiles) await checkLockFolder();
   /** The playlist document's outcome, wherever it is: said last, after the presentations'. */
   const playlistFiles = playlistFile ? [playlistFile] : [];
@@ -424,6 +438,16 @@ async function applyPlanNow(
     // the ones locked even if a Playlists, Configuration or Themes folder appears or goes in between (`libraryPlace()`).
     const shows = new Map<string, Promise<boolean>>();
     const presentations = await notPlayed(roots, await lockPlaylistsOf(roots, written, onDiskFiles, playlistLocks, shows), onDiskFiles, shows, follow);
+    // The playlists of a folder of `.pro` files, written by this run, locked now if a rename's lock does not hold them already,
+    // and held until the run ends: a run of another process that journals them holds the same lock while it moves its songs,
+    // so the look again below, under it, sees every such run that started since the first look.
+    if (inFolder && !(await Promise.all(playlistLocks.map((lock) => samePath(lock.path, playlists!.path)))).some(Boolean)) {
+      const lock = await lockFile(playlists!.path).catch(() => undefined);
+      // Not taken: the writer tries again inside the file's own lock and says why it could not.
+      if (lock && "release" in lock) playlistLocks.push({ path: playlists!.path, release: lock.release });
+    }
+    // Again inside the playlists' lock, before any backup or write: a run stopped, or under way, since the first look.
+    await refuseOpenRun(journalsDir, roots, writes);
     // The playlists, one more file of the run, checked now and backed up with the rest: their changes, but an entry
     // following a song left unwritten, and every rename or move of a song whose entries follow it left out if they cannot be.
     let playlistWrite: PlaylistWrite | undefined;

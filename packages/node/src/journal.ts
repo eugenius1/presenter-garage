@@ -10,7 +10,7 @@ import { bytesReplacer, bytesReviver } from "./json-bytes";
 import { writeNew } from "./new-file";
 import { nameTakenBy } from "./path-change";
 import { samePath } from "./renames";
-import { findPlaylists, isInside, readFoundFile } from "./workspace";
+import { UserError, findPlaylists, isInside, readFoundFile } from "./workspace";
 
 /**
  * The journal of a run that renames or moves a song in a folder of `.pro`
@@ -172,7 +172,9 @@ export async function startJournal(backupFolder: string, journal: Journal, journ
     const recorded = await openJournalsDir(journalsDir, roots);
     const hash = sha256(bytes);
     // Its bytes flushed as well as its name: a record lost to a power cut leaves the run with nothing to find it by.
-    await writeNew(path.join(recorded, hash), new TextEncoder().encode(JSON.stringify({ file })), 0o600);
+    // With the paths it protects, so a plan is still refused over them while the journal cannot be read (`openRunWritten()`).
+    const paths = [journal.playlists.path, ...journal.songs.flatMap((s) => [s.from, s.to])];
+    await writeNew(path.join(recorded, hash), new TextEncoder().encode(JSON.stringify({ file, paths })), 0o600);
     await syncDir(recorded);
     return { file, close: (how) => closeJournal(file, hash, recorded, how), release: lock.release };
   } catch (e) {
@@ -255,7 +257,7 @@ const sameWorkspace = (recorded: unknown, root: string) =>
  * after any it does not hold.
  */
 export async function findJournal(journalsDir: string, root: string): Promise<FoundJournal | undefined> {
-  const unsettled = await unsettledJournals(journalsDir, (recorded) => (sameWorkspace(recorded, root) ? root : undefined));
+  const { unsettled } = await unsettledJournals(journalsDir, (recorded) => (sameWorkspace(recorded, root) ? root : undefined));
   return unsettled.find((one) => one.state.kind !== "inProgress") ?? unsettled[0];
 }
 
@@ -267,21 +269,42 @@ export async function findJournal(journalsDir: string, root: string): Promise<Fo
  * against (`trusted()`: its playlists that root's, its songs inside it), or
  * that it is not one of these.
  */
-async function unsettledJournals(journalsDir: string, rootOf: (recorded: unknown) => string | undefined): Promise<FoundJournal[]> {
-  const names = await fs.readdir(journalsDir).catch(() => [] as string[]);
+async function unsettledJournals(journalsDir: string, rootOf: (recorded: unknown) => string | undefined): Promise<{ unsettled: FoundJournal[]; unreachable: Unreachable[] }> {
+  // None made yet is none to find; a folder that cannot be read may hold one, so nothing that relies on this look goes on.
+  const names = await fs.readdir(journalsDir).catch((e: NodeJS.ErrnoException) => {
+    if (e.code === "ENOENT") return [] as string[];
+    throw new UserError(
+      `The records of runs that may have stopped half done, in ${journalsDir}, cannot be read (${e.message}), so nothing is written until they can be.`
+    );
+  });
   const found: Omit<FoundJournal, "state">[] = [];
+  const unreachable: Unreachable[] = [];
   for (const hash of names.filter((n) => /^[0-9a-f]{64}$/.test(n))) {
     const record = path.join(journalsDir, hash);
+    // A record there that cannot be read may name a run: nothing that relies on this look goes on. One gone since is none.
+    const text = await fs.readFile(record, "utf8").catch((e: NodeJS.ErrnoException) => {
+      if (e.code === "ENOENT") return undefined;
+      throw new UserError(`A record of a run that may have stopped half done, ${record}, cannot be read (${e.message}), so nothing is written until it can be.`);
+    });
+    if (text === undefined) continue;
+    let said: { file?: unknown; paths?: unknown };
     try {
-      const { file } = JSON.parse(await fs.readFile(record, "utf8")) as { file?: unknown };
-      if (typeof file !== "string" || !path.isAbsolute(file)) continue;
-      const bytes = await fs.readFile(file).catch((e: NodeJS.ErrnoException) => {
-        if (e.code !== "ENOENT") throw e;
-        return undefined;
-      });
-      // Its backup folder deleted: nothing is left to recover from, so its record goes too.
-      if (bytes === undefined) {
-        await fs.rm(record, { force: true }).catch(() => undefined);
+      said = JSON.parse(text) as typeof said;
+    } catch {
+      continue;
+    }
+    const file = said?.file;
+    if (typeof file !== "string" || !path.isAbsolute(file)) continue;
+    try {
+      let bytes: Buffer;
+      try {
+        bytes = await fs.readFile(file);
+      } catch {
+        // Surely gone, its backup folder read and holding no journal, or not in a backup folder read: its record goes. Out of
+        // reach otherwise, its backups on a disk not plugged in, say: its record stays, so the run is offered again once they
+        // are back, and the paths it names are still protected meanwhile.
+        if (await surelyGone(file)) await fs.rm(record, { force: true }).catch(() => undefined);
+        else unreachable.push({ backupFolder: path.dirname(file), paths: Array.isArray(said.paths) ? said.paths.filter((p): p is string => typeof p === "string" && path.isAbsolute(p)) : [] });
         continue;
       }
       if (sha256(bytes) !== hash) continue;
@@ -320,7 +343,23 @@ async function unsettledJournals(journalsDir: string, rootOf: (recorded: unknown
       await lock.release();
     }
   }
-  return unsettled;
+  return { unsettled, unreachable };
+}
+
+/** A recorded run whose journal cannot be read now, and the paths its record names. */
+interface Unreachable {
+  backupFolder: string;
+  paths: string[];
+}
+
+/** Whether a journal is surely gone: its backup folder's parent read and the folder not in it, or the folder read and the journal not in it. */
+async function surelyGone(file: string): Promise<boolean> {
+  const folder = path.dirname(file);
+  const parent = await fs.readdir(path.dirname(folder)).catch(() => undefined);
+  if (parent === undefined) return false;
+  if (!parent.includes(path.basename(folder))) return true;
+  const inside = await fs.readdir(folder).catch(() => undefined);
+  return inside !== undefined && !inside.includes(path.basename(file));
 }
 
 /** A file's SHA-256, `absent` where its folder holds nothing of its name however cased or composed, or is gone, `other` where it holds another spelling, or it or its folder cannot be read. */
@@ -355,15 +394,17 @@ const mayBeSame = async (a: string, b: string) =>
  * root is open (a single library of its workspace, say), each checked
  * against the workspace it recorded, and not only the one offered first,
  * which may be an older one that no longer matches and has nothing left to
- * protect. A forged one can only refuse more. What is offered for recovery
+ * protect, and one whose journal cannot be read now by the paths its record
+ * names. A forged one can only refuse more. What is offered for recovery
  * is still only a run of the open root's own workspace (`findJournal()`).
  */
-export async function openRunWritten(journalsDir: string, writes: readonly string[]): Promise<{ found: FoundJournal; files: string[] } | undefined> {
+export async function openRunWritten(
+  journalsDir: string,
+  writes: readonly string[]
+): Promise<{ kind: "open" | "inProgress" | "unreachable"; backupFolder: string; files: string[] } | undefined> {
   if (writes.length === 0) return undefined;
   const recordedRoot = (recorded: unknown) => (typeof recorded === "string" && path.isAbsolute(recorded) ? recorded : undefined);
-  for (const found of await unsettledJournals(journalsDir, recordedRoot)) {
-    if (found.state.kind !== "open" && found.state.kind !== "inProgress") continue;
-    const recorded = [found.journal.playlists.path, ...found.journal.songs.flatMap((s) => [s.from, s.to])];
+  const overlap = async (recorded: readonly string[]) => {
     const files: string[] = [];
     for (const file of recorded) {
       for (const written of writes) {
@@ -373,7 +414,18 @@ export async function openRunWritten(journalsDir: string, writes: readonly strin
         }
       }
     }
-    if (files.length > 0) return { found, files };
+    return files;
+  };
+  const { unsettled, unreachable } = await unsettledJournals(journalsDir, recordedRoot);
+  for (const found of unsettled) {
+    if (found.state.kind !== "open" && found.state.kind !== "inProgress") continue;
+    const files = await overlap([found.journal.playlists.path, ...found.journal.songs.flatMap((s) => [s.from, s.to])]);
+    if (files.length > 0) return { kind: found.state.kind, backupFolder: found.backupFolder, files };
+  }
+  // A journal out of reach is protected by the paths its record names: a forged record can only refuse more.
+  for (const run of unreachable) {
+    const files = await overlap(run.paths);
+    if (files.length > 0) return { kind: "unreachable", backupFolder: run.backupFolder, files };
   }
   return undefined;
 }
