@@ -1,3 +1,4 @@
+import type { RecoverySong } from "./recovery-words";
 import type { FileRefusal } from "./outcomes";
 import type { ChangesShown, ShownChange } from "./change-view";
 import type { Destination } from "./change-words";
@@ -64,7 +65,7 @@ export type RecoveryView =
   | {
       kind: "open";
       journal: string;
-      songs: { n: number; from: string; to: string; entries: PlaylistChangeView[] }[];
+      songs: RecoverySong[];
       /** The run's playlist changes that follow none of its songs, never written. */
       others?: number;
       chosen: Record<string, "finish" | "putBack">;

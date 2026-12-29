@@ -119,12 +119,18 @@ describe("a run stopped half done, at the next apply_edits", () => {
     reply = (request) => ({ action: "accept", content: Object.fromEntries(Object.keys(form(request).requestedSchema.properties).map((k) => [k, "finish"])) });
     const result = (await call("apply_edits", { planId })).json();
     const { message, requestedSchema } = form(asked[0]);
-    expect(message).toMatch(/^A run stopped after it renamed or moved 1 song/);
-    expect(message).toContain("Nothing else is written now");
+    // Short paragraphs, the workspace's folder on a line of its own, as the confirmation form says what it writes into.
+    expect(message.split("\n\n")).toEqual([
+      `Updating a folder of .pro files:\n${show}`,
+      "A run stopped after renaming or moving 1 song, before updating the playlists.\nIts playlist entries still point to where it was, so they play nothing.",
+      "Choose for each song:\nFinish: update its playlist entries so they follow it.\nPut back: move it back where it was, and leave the playlists as they are.",
+      "Quit ProPresenter first, otherwise nothing will be updated.\nA backup is made before anything changes.\nNothing else is updated now: apply the other changes again afterwards.",
+    ]);
     const [key] = Object.keys(requestedSchema.properties);
-    expect(requestedSchema.properties[key]).toMatchObject({ title: "Libraries/Default/Other.pro → Libraries/Default/Grace.pro", oneOf: [{ const: "finish" }, { const: "putBack" }] });
+    // The song once, by its path as it is, and only what it becomes.
+    expect(requestedSchema.properties[key]).toMatchObject({ title: "Libraries/Default/Other.pro", oneOf: [{ const: "finish" }, { const: "putBack" }] });
     expect(requestedSchema.properties[key].default).toBeUndefined();
-    expect(requestedSchema.properties[key].description).toContain("Sunday");
+    expect(requestedSchema.properties[key].description).toMatch(/^Renamed to “Grace”\.\nIf you finish it:\nUpdated in playlist “Sunday” \(entry 1\), name included\.$/);
     expect(requestedSchema.required).toEqual([key]);
     expect(result).toMatchObject({ answer: "accept", recovered: { ...closed, files: [{ path: "Playlists/Library", written: true }] } });
     expect(entries()).toEqual({ old: false, renamed: true });
@@ -158,7 +164,7 @@ describe("a run stopped half done, at the next apply_edits", () => {
     const next = (await call("plan_edits", { files: [{ path: "Libraries/Default/Tune.pro", edits: [{ boxIndex: 0, lineIndex: 0, text: "A tidier line" }] }] })).json();
     await call("apply_edits", { planId: next.planId });
     const songs = Object.values(form(asked[0]).requestedSchema.properties);
-    const of = (name: string) => songs.find((p) => p.title.includes(`/${name}.pro →`))!.description;
+    const of = (name: string) => songs.find((p) => p.title === `Libraries/Default/${name}.pro`)!.description;
     expect(of("Other")).toContain("Grace");
     expect(of("Other")).not.toContain("Tune");
     expect(of("Song")).toContain("Tune");
@@ -310,7 +316,12 @@ describe("a run stopped half done, at the next apply_edits", () => {
     const applied = await call("apply_edits", { planId });
     expect(applied.isError, applied.text).toBe(false);
     const result = applied.json();
-    expect(form(asked[0]).message).toMatch(/can no longer be finished or put back here, because its files have changed since: Playlists\/Library, changed\. Its backups are in /);
+    // Each file, and the backup folder, on a line of its own.
+    expect(form(asked[0]).message.split("\n\n")).toEqual([
+      "A run stopped half done, and can no longer be finished or put back here: these files have changed since it stopped.\nPlaylists/Library (changed)",
+      `Its backups are in:\n${(await fs.promises.readdir(backups)).map((b) => path.join(backups, b))[0]}`,
+      "Accept to stop being told of it. Nothing is updated.",
+    ]);
     // Seen, so closed, and the plan's own confirmation follows in the same call.
     expect(form(asked[1]).requestedSchema.properties).toHaveProperty("line1");
     expect(result).toMatchObject({ answer: "accept", files: [{ path: "Libraries/Default/Song.pro", written: true }] });

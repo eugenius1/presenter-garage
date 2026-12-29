@@ -1241,29 +1241,37 @@ export const en = {
   recovery: {
     title: "A run stopped half done",
     stopped: [
-      "A run stopped after it renamed or moved {n} song and before it wrote ProPresenter's playlists, so the entries playing it still name where it was, and play nothing.",
-      "A run stopped after it renamed or moved {n} songs and before it wrote ProPresenter's playlists, so the entries playing them still name where each was, and play nothing.",
+      "A run stopped after renaming or moving {n} song, before updating the playlists.",
+      "A run stopped after renaming or moving {n} songs, before updating the playlists.",
     ],
-    choose: "Choose for each song: finish, to write its entries so they follow it, or put back, to move it back where it was and leave the playlists as they are.",
+    stoppedWhy: [
+      "Its playlist entries still point to where it was, so they play nothing.",
+      "Their playlist entries still point to where each was, so they play nothing.",
+    ],
+    choose: "Choose for each song:",
+    finishIs: "Finish: update its playlist entries so they follow it.",
+    putBackIs: "Put back: move it back where it was, and leave the playlists as they are.",
     finish: "Finish",
     putBack: "Put back",
-    song: "{from} → {to}",
-    // What finishing a song writes: each entry following it, said as a playlist change is.
-    writes: "Finish writes:",
-    notApplied: "Nothing else is written now: apply the other changes again afterwards.",
-    backedUp: "Every file is backed up to {dir} before it is written.",
-    closeFirst: "Quit ProPresenter first.",
+    // Under a song's path as it is, only what it becomes.
+    renamedTo: "Renamed to {after}.",
+    movedTo: "Moved to library {after}.",
+    // Before the entries finishing updates, each said as a rename's are (`followedIn()`).
+    writes: "If you finish it:",
+    notApplied: "Nothing else is updated now: apply the other changes again afterwards.",
+    closeFirst: "Quit ProPresenter first, otherwise nothing will be updated.",
     others: [
-      "{n} other change of that run to the playlists was never written: plan it again.",
-      "{n} other changes of that run to the playlists were never written: plan them again.",
+      "{n} other change of that run to the playlists was never made: plan it again.",
+      "{n} other changes of that run to the playlists were never made: plan them again.",
     ],
-    // The disk no longer matching the run's record: neither choice is offered.
-    mismatch: "A run that stopped half done can no longer be finished or put back here, because its files have changed since: {files}. Its backups are in {dir}.",
-    seen: "Accept to stop being told of it; nothing is written.",
-    both: "{path}, at its old path and at its new one",
-    changed: "{path}, changed",
-    gone: "{path}, gone",
-    choiceNeeded: "Choose for every song: nothing is written until each has a choice.",
+    // The disk no longer matching the run's record: neither choice is offered. Each file on a line of its own after it.
+    mismatch: "A run stopped half done, and can no longer be finished or put back here: these files have changed since it stopped.",
+    backupIn: "Its backups are in:",
+    seen: "Accept to stop being told of it. Nothing is updated.",
+    both: "{path} (at its old path and its new one)",
+    changed: "{path} (changed)",
+    gone: "{path} (gone)",
+    choiceNeeded: "Choose for every song: nothing is updated until each has a choice.",
   },
 
   units: {
