@@ -1,6 +1,7 @@
 import path from "node:path";
-import { hashAt, recordedPaths, unsettledJournals } from "./journal";
+import { hashAt, recordedPaths, unsettledJournals, type Displaced } from "./journal";
 import { samePath } from "./renames";
+import { findPlaylists } from "./workspace";
 
 /**
  * The guard over a run stopped half done (#189): until the person has
@@ -28,9 +29,12 @@ export type OpenRunKind =
   /** Its workspace is no longer at the root it recorded; its files known by what they hold. */
   | "displaced";
 
+/** A path folded as a disk that ignores case and composition may read it. */
+const folded = (p: string) => p.normalize("NFC").toLowerCase();
+
 /** Whether two paths may name one file: the same file where both resolve, or alike however cased or composed, which a disk may read as one. */
 const mayBeSame = async (a: string, b: string) =>
-  (await samePath(a, b)) || path.resolve(a).normalize("NFC").toLowerCase() === path.resolve(b).normalize("NFC").toLowerCase();
+  (await samePath(a, b)) || folded(path.resolve(a)) === folded(path.resolve(b));
 
 /**
  * A run whose files `writes` would change -- its playlists, or a song it
@@ -43,10 +47,11 @@ const mayBeSame = async (a: string, b: string) =>
  *   recorded unreadable now, by the paths it records;
  * - one whose journal cannot be read now, by the paths its record names;
  * - one whose workspace has moved since (a disk mounted under another name,
- *   the folder renamed), by what a file about to be written holds: the
- *   playlists as the run read them, or a song as it wrote it.
+ *   the folder renamed), in a root whose playlists still hold what the run
+ *   read of them: those playlists, and a song at the place in it the run
+ *   moved one to, holding what the run wrote there (`displacedWritten()`).
  */
-export async function openRunWritten(journalsDir: string, writes: readonly string[]): Promise<{ kind: OpenRunKind; backupFolder: string; files: string[] } | undefined> {
+export async function openRunWritten(journalsDir: string, roots: readonly string[], writes: readonly string[]): Promise<{ kind: OpenRunKind; backupFolder: string; files: string[] } | undefined> {
   if (writes.length === 0) return undefined;
   const recordedRoot = (recorded: unknown) => (typeof recorded === "string" && path.isAbsolute(recorded) ? recorded : undefined);
   const overlap = async (recorded: readonly string[]) => {
@@ -72,15 +77,42 @@ export async function openRunWritten(journalsDir: string, writes: readonly strin
     const files = await overlap(run.paths);
     if (files.length > 0) return { kind: "unreachable", backupFolder: run.backupFolder, files };
   }
-  if (displaced.length > 0) {
-    // Each file about to be written read once, only while a run's workspace has moved.
-    const held = new Map<string, string>();
-    for (const file of writes) held.set(file, await hashAt(file));
-    for (const run of displaced) {
-      const recorded = new Set([run.journal.playlists.sha256, ...run.journal.songs.map((s) => s.written)]);
-      const files = writes.filter((file) => recorded.has(held.get(file)!));
-      if (files.length > 0) return { kind: "displaced", backupFolder: run.backupFolder, files };
-    }
+  for (const run of displaced) {
+    const files = await displacedWritten(run, roots, writes);
+    if (files.length > 0) return { kind: "displaced", backupFolder: run.backupFolder, files };
   }
   return undefined;
+}
+
+/**
+ * The files of `writes` that are a displaced run's own, its workspace taken
+ * to be a root whose playlists hold exactly what the run read of them: those
+ * playlists, and any song at the place, under the root's ProPresenter
+ * folder, that the run moved one to under its own, holding what it wrote
+ * there. Another workspace, or a song of the same bytes elsewhere in this
+ * one, is never taken for it.
+ */
+async function displacedWritten(run: Displaced, roots: readonly string[], writes: readonly string[]): Promise<string[]> {
+  const recordedShow = path.dirname(path.dirname(run.journal.playlists.path));
+  const files: string[] = [];
+  for (const root of roots) {
+    const playlists = await findPlaylists([root]);
+    if (playlists === undefined || (await hashAt(playlists)) !== run.journal.playlists.sha256) continue;
+    const show = path.dirname(path.dirname(playlists));
+    for (const file of writes) {
+      if (files.includes(file)) continue;
+      if (await mayBeSame(file, playlists)) {
+        files.push(file);
+        continue;
+      }
+      const place = folded(path.relative(show, file));
+      for (const song of run.journal.songs) {
+        if (folded(path.relative(recordedShow, song.to)) === place && (await hashAt(file)) === song.written) {
+          files.push(file);
+          break;
+        }
+      }
+    }
+  }
+  return files;
 }

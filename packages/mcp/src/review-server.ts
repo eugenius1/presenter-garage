@@ -1,5 +1,5 @@
 import { markRecoveryShown, markShown, readReview, saveChoices, writeSnapshot } from "@presenter-garage/node/review";
-import type { FoundJournal } from "@presenter-garage/node/journal";
+import { shownAs, type FoundJournal } from "@presenter-garage/node/journal";
 import { loopback, newToken, readJson, servePage } from "./loopback";
 import { reviewPage, snapshotHtml } from "./review-page";
 import { reviewData } from "./review-view";
@@ -47,7 +47,7 @@ export function reviewHost(reviewsDir: string, unfinished?: (root: string) => Pr
       // A run stopped half done in its workspace, recorded as shown before the page has it: only then is what the person chooses for it taken.
       const found = await unfinished?.(review.root).catch(() => undefined);
       const offered = found && found.state.kind !== "inProgress" ? found : undefined;
-      if (offered) review = await markRecoveryShown(folder, reviewsDir, offered.hash, offered.state.kind === "mismatch" ? "mismatch" : "open");
+      if (offered) review = await markRecoveryShown(folder, reviewsDir, offered.hash, offered.state.kind === "mismatch" ? "mismatch" : "open", shownAs(offered.state));
       await snapshot(folder);
       return send(200, JSON.stringify(reviewData(review, { recovery: offered })), "application/json");
     }

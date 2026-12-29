@@ -382,6 +382,19 @@ describe("a run stopped half done, at the next apply_edits", () => {
     expect((await quiet("read_review", { folder: planned.review })).json().unfinishedRun).toBeUndefined();
   });
 
+  it("is not closed as seen where its files read otherwise than the page showed them", async () => {
+    const call = await server();
+    await stop(call);
+    fs.appendFileSync(playlistsFile(), Buffer.from([0]));
+    const quiet = await server({ ask: false });
+    const planned = (await quiet("plan_edits", { ...lineEdit, review: out })).json();
+    expect(JSON.parse((await request(`${planned.url}review.json`)).body).recovery.why).toEqual([{ path: "Playlists/Library", how: "changed" }]);
+    fs.rmSync(playlistsFile());
+    expect((await quiet("apply_edits", { review: planned.review })).text).toMatch(/the person has not been told, so nothing was written/);
+    expect(JSON.parse((await request(`${planned.url}review.json`)).body).recovery.why).toEqual([{ path: "Playlists/Library", how: "gone" }]);
+    expect((await quiet("apply_edits", { review: planned.review })).isError).toBe(false);
+  });
+
   it("is not closed as seen by a page that showed it only while it could still be recovered", async () => {
     const call = await server();
     await stop(call);

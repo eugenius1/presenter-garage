@@ -3,7 +3,7 @@ import { createI18n, type Lang } from "@presenter-garage/core/i18n/core";
 import { paragraphs } from "@presenter-garage/core/lib/paragraphs";
 import { recoveryWords, type RecoverySong } from "@presenter-garage/core/lib/recovery-words";
 import { wordsFor } from "@presenter-garage/core/lib/change-words";
-import { closeSeen, type FoundJournal, type JournalSong, type JournalState } from "@presenter-garage/node/journal";
+import { closeSeen, shownAs, type FoundJournal, type JournalSong, type JournalState } from "@presenter-garage/node/journal";
 import type { RecoveryChoice } from "@presenter-garage/node/recovery";
 import { inRoot, lean } from "@presenter-garage/node/operations/lean";
 import { sayRefusals } from "@presenter-garage/node/operations/review-ops";
@@ -33,6 +33,8 @@ export interface PageRecovery {
   journal: string;
   /** What the page last showed of it: only a run shown as no longer recoverable is closed as seen. */
   state?: "open" | "mismatch";
+  /** Which files it showed no longer matching, and how (`shownAs()`): closed as seen only while they still read so. */
+  seen?: string;
   songs?: Record<string, RecoveryChoice>;
 }
 
@@ -170,7 +172,7 @@ export async function recoverFirst(
     if (canAsk) {
       const reply = await ask(mismatchRequest(mismatch, made.root, lang));
       if (reply.action !== "accept") return { answer: reply.action, next: "Nothing was written. The person was told that a run stopped half done in this workspace can no longer be recovered here; apply again once they have seen it." };
-    } else if (page?.recovery?.journal !== found.hash || page.recovery.state !== "mismatch") {
+    } else if (page?.recovery?.journal !== found.hash || page.recovery.state !== "mismatch" || page.recovery.seen !== shownAs(found.state)) {
       throw new UserError(
         `A run stopped half done in this workspace can no longer be recovered, and the person has not been told, so nothing was written. ${onPage} what was found, and where its backups are.`
       );

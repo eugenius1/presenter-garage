@@ -5,6 +5,7 @@ import { applyPlaylistChanges } from "@presenter-garage/core/lib/playlist-plan";
 import type { PlaylistChange } from "@presenter-garage/core/lib/playlist-change";
 import type { PlaylistChangeView } from "@presenter-garage/core/lib/playlist-view";
 import { appDataUnder, syncDir } from "./backup-dir";
+import { madeOutside } from "./commands/out-folder";
 import { lockFile, ownedFolder } from "./file-lock";
 import { sha256 } from "./hash";
 import { bytesReplacer, bytesReviver } from "./json-bytes";
@@ -98,6 +99,9 @@ export interface FoundJournal {
   state: JournalState;
 }
 
+/** What a person is shown of a journal's state, to tell later whether it still reads as they were shown: a mismatch's files, each with how. */
+export const shownAs = (state: JournalState): string | undefined => (state.kind === "mismatch" ? JSON.stringify(state.why) : undefined);
+
 /** A journal as `findJournal()` offers it: never one whose files cannot be read now. */
 export type OfferedJournal = FoundJournal & { state: Exclude<JournalState, { kind: "unreadable" }> };
 
@@ -157,11 +161,9 @@ export interface OpenJournal {
 
 /** The folder journals are recorded in, made if need be, refused inside a workspace: there it would be a write to it. */
 async function openJournalsDir(dir: string, roots: readonly string[]): Promise<string> {
-  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+  const real = await madeOutside(dir, roots, (at) => new Error(`the folder journals are recorded in, ${at}, is inside a workspace`));
   // Another user's folder, or a link, could hold records planted, or hide this user's: refused, as `Locks` is.
   await ownedFolder(dir);
-  const real = await fs.realpath(dir);
-  if (roots.some((root) => root === real || isInside(root, real))) throw new Error(`the folder journals are recorded in, ${real}, is inside a workspace`);
   // Made just now, perhaps: its own name flushed too, or a power cut could take the folder and every record in it.
   await syncDir(path.dirname(real));
   return real;
@@ -224,12 +226,12 @@ export async function closeJournal(file: string, hash: string, journalsDir: stri
  */
 export async function closeSeen(journalsDir: string, found: FoundJournal): Promise<boolean> {
   if (found.state.kind !== "mismatch") return false;
-  const told = JSON.stringify(found.state.why);
+  const told = shownAs(found.state);
   const lock = await lockFile(found.file);
   if (!("release" in lock)) return false;
   try {
     const now = await journalState(found.journal, found.backupFolder);
-    if (typeof now === "string" || now.kind !== "mismatch" || JSON.stringify(now.why) !== told) return false;
+    if (typeof now === "string" || shownAs(now) !== told) return false;
     await closeJournal(found.file, found.hash, journalsDir, "mismatched");
     return true;
   } finally {

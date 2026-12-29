@@ -204,6 +204,8 @@ describe("a journal a look offers nothing of", () => {
     const run = await applyPlan([root], plan, ticked, backups, undefined, path.join(show, "Journals"));
     expect(run.files.every((f) => !f.written)).toBe(true);
     expect(disk()).toEqual(before);
+    // Refused before the folder is made: not even an empty one is left in the workspace.
+    expect(fs.existsSync(path.join(show, "Journals"))).toBe(false);
   });
 
   it("says a song's old name held now in another spelling as changed, never as back", async () => {

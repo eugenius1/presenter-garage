@@ -5,8 +5,8 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { absoluteFolder, realPath, writeOut } from "./commands/out-folder";
-import { isInside, UserError } from "./workspace";
+import { absoluteFolder, madeOutside, writeOut } from "./commands/out-folder";
+import { UserError } from "./workspace";
 import { MAX_NOTE, type Choice } from "@presenter-garage/core/lib/review-data";
 import type { AppliedFile } from "./apply";
 import { everyChange, type Plan } from "./plans";
@@ -82,7 +82,7 @@ export interface Choices {
    * number. Taken by an apply only for that very journal.
    */
   /** `state`: what the page last showed of it, choices or that it can no longer be recovered; only the latter closes it. */
-  recovery?: { journal: string; shown: string; state: "open" | "mismatch"; songs?: Record<string, RecoveryChoice> };
+  recovery?: { journal: string; shown: string; state: "open" | "mismatch"; seen?: string; songs?: Record<string, RecoveryChoice> };
 }
 
 /** One apply of the review, as `runs.json` keeps it. */
@@ -174,18 +174,7 @@ export async function createReview(
 
 /** The folder plans' hashes are recorded in, made if need be, refused inside a workspace: there it would be a write to it. */
 async function openReviewsDir(dir: string, roots: readonly string[]): Promise<string> {
-  const refuseInside = (real: string) => {
-    if (roots.some((root) => root === real || isInside(root, real))) {
-      throw new UserError(`The folder reviews are recorded in, ${real}, is inside a workspace.`);
-    }
-  };
-  // Before anything is made, where it would be: a folder made inside a workspace is already a write to it.
-  refuseInside(await realPath(dir));
-  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-  // Again where it really is: a link made in between could have put it anywhere.
-  const real = await fs.realpath(dir);
-  refuseInside(real);
-  return real;
+  return madeOutside(dir, roots, (real) => new UserError(`The folder reviews are recorded in, ${real}, is inside a workspace.`));
 }
 
 /** A review folder named by a model or a person, as its real path. */
@@ -526,11 +515,13 @@ export const markShown = (given: string, reviewsDir: string) =>
  * a run the page showed as no longer recoverable is closed as seen. A run
  * shown before keeps its choices.
  */
-export const markRecoveryShown = (given: string, reviewsDir: string, journal: string, state: "open" | "mismatch") =>
+export const markRecoveryShown = (given: string, reviewsDir: string, journal: string, state: "open" | "mismatch", seen?: string) =>
   update(given, reviewsDir, (review) => {
     const before = review.choices.recovery;
-    if (before?.journal === journal && before.state === state) return {};
-    const recovery = before?.journal === journal ? { ...before, state, shown: new Date().toISOString() } : { journal, state, shown: new Date().toISOString() };
+    if (before?.journal === journal && before.state === state && before.seen === seen) return {};
+    const said = { state, shown: new Date().toISOString(), ...(seen !== undefined && { seen }) };
+    // The same run's choices kept; what was shown of it, and when, as now.
+    const recovery = { journal, ...(before?.journal === journal && before.songs && { songs: before.songs }), ...said };
     return { choices: { ...review.choices, recovery } };
   });
 

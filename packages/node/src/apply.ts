@@ -16,7 +16,7 @@ import { pathAfter } from "./path-change";
 import { keptStill, playedNow, playlistLibraries, quoted, samePath } from "./renames";
 import { astrayAfter } from "./entry-rule";
 import { brokenEntries, followedBy, journalFor, notFollowed, playlistsAfter, withoutFollowed, type Followed, type PlaylistWrite } from "./playlist-follow";
-import { defaultJournalsDir, startJournal, surelyWritten, type ClosedAs, type FoundJournal, type OpenJournal } from "./journal";
+import { defaultJournalsDir, JOURNAL, startJournal, surelyWritten, type ClosedAs, type FoundJournal, type OpenJournal } from "./journal";
 import { openRunWritten } from "./open-run";
 import { recoverNow, type Recovered, type RecoveryChoice } from "./recovery";
 import { droppedDetail, playlistOutcome, playlistReplacement, songDocuments, tickedPlaylistChanges } from "./playlist-write";
@@ -212,7 +212,7 @@ async function lockPlaylistsOf(
  * naming them from the root holding each, or whole where none does.
  */
 async function refuseOpenRun(journalsDir: string, roots: readonly string[], writes: readonly string[]): Promise<void> {
-  const stopped = await openRunWritten(journalsDir, writes);
+  const stopped = await openRunWritten(journalsDir, roots, writes);
   if (!stopped) return;
   const said = stopped.files
     .map((file) => {
@@ -227,9 +227,11 @@ async function refuseOpenRun(journalsDir: string, roots: readonly string[], writ
     );
   }
   if (stopped.kind === "displaced") {
+    const journal = path.join(stopped.backupFolder, JOURNAL);
     throw new UserError(
-      `A run stopped half done in a workspace whose folder is no longer there, recorded in ${stopped.backupFolder}, holds these files as they are now (${said}), and this plan would write them, so nothing was written. ` +
-        "Put the workspace's folder back where it was, under its old name, and apply again: the person is then asked to finish or put back that run."
+      `A run stopped half done in a workspace whose folder is no longer there holds these files as they are now (${said}), and this plan would write them, so nothing was written. ` +
+        "Put the workspace's folder back where it was, under its old name, and apply again: the person is then asked to finish or put back that run. " +
+        `If that workspace is gone for good, or this is another copy of it, delete ${journal} (its backups stay beside it) and apply again.`
     );
   }
   if (stopped.kind === "unreachable") {
