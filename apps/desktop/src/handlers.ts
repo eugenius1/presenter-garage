@@ -79,8 +79,13 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
   let asked = 0;
   /** Writes of the remembered folder, in the order they were asked for, so a later forget stays final. */
   let saving: Promise<unknown> = Promise.resolve();
-  /** Backup folders this session's runs made, which are the only folders `showBackups` opens. */
-  const backupFolders = new Set<string>();
+  /**
+   * Backup folders this session's runs made, or a stopped run's record named,
+   * which are the only folders `showBackups` opens: each to the file it must
+   * still hold when opened (a stopped run's journal), or undefined for one
+   * this session made itself.
+   */
+  const backupFolders = new Map<string, string | undefined>();
   /**
    * The stopped run `stoppedRun()` last showed the page, as it was then, and
    * the open of the folder it was found in: the only run a choice is taken
@@ -108,8 +113,9 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
    */
   async function allowBackups(dir: string, holding?: string): Promise<void> {
     if (!(await isFolder(dir))) return;
-    if (holding !== undefined && !(await fs.lstat(path.join(dir, holding)).then((s) => s.isFile(), () => false))) return;
-    backupFolders.add(dir);
+    if (holding !== undefined && !(await holds(dir, holding))) return;
+    // One this session made needs no journal, whatever a record says of it since.
+    if (holding === undefined || !backupFolders.has(dir)) backupFolders.set(dir, holding);
   }
 
   /** `mine` is taken by the caller before its own first wait, so a forget during that wait overtakes it too. */
@@ -222,6 +228,9 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
       if (!backupFolders.has(folder)) throw new UserError("Not a backup folder made by this app.");
       // Opened only as a folder: a path that has become a file since would be launched, not shown.
       if (!(await isFolder(folder))) throw new UserError(`${folder} is no longer a folder.`);
+      // A stopped run's, only while it still holds that run's journal: otherwise it is no longer the folder its record named.
+      const holding = backupFolders.get(folder);
+      if (holding !== undefined && !(await holds(folder, holding))) throw new UserError(`${folder} no longer holds its run's journal.`);
       await deps.showFolder(folder);
     },
 
@@ -301,6 +310,7 @@ function fileOutcome({ path: p, lines, structural, written, backup, renamedTo, r
 }
 
 const isFolder = (dir: string) => fs.lstat(dir).then((s) => s.isDirectory(), () => false);
+const holds = (dir: string, file: string) => fs.lstat(path.join(dir, file)).then((s) => s.isFile(), () => false);
 
 /**
  * Each song the page was shown given finish or put back, and nothing else:

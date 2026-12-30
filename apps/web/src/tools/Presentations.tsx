@@ -114,6 +114,8 @@ export function Presentations() {
   /** A remembered folder whose permission has lapsed and needs one click back. */
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  /** A stopped run being finished or put back: no other folder is opened meanwhile, which its outcome would no longer be said in. */
+  const [recovering, setRecovering] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState<Set<TextIssueKind>>(new Set(ALL_KINDS));
   /** Opt-in checks, remembered so the choices survive a refresh. */
@@ -591,7 +593,7 @@ export function Presentations() {
               {/* Not while a run is going either: it rereads the folder it
                   started with when it finishes, over whatever replaced it. */}
               {/* Served, the button reads the server's workspace again: opening another is Claude's to ask. */}
-              <button className="btn" onClick={choose} disabled={busy !== null || running}>
+              <button className="btn" onClick={choose} disabled={busy !== null || running || recovering}>
                 {access === "served" ? servedText.readAgain : p.changeFolder}
               </button>
               <button
@@ -599,7 +601,7 @@ export function Presentations() {
                 aria-label={p.clearFolder}
                 title={p.clearFolder}
                 onClick={forgetFolder}
-                disabled={busy !== null || running}
+                disabled={busy !== null || running || recovering}
               >
                 <X size={13} aria-hidden="true" />
               </button>
@@ -638,7 +640,7 @@ export function Presentations() {
           <WorkspaceList
             workspaces={workspaces}
             onOpen={(root) => void chooseFrom(() => source.shell!.openWorkspace(root))}
-            disabled={busy !== null || running}
+            disabled={busy !== null || running || recovering}
           />
         )}
 
@@ -710,6 +712,7 @@ export function Presentations() {
           disabled={busy !== null || running}
           // A song put back is where it was again: the folder is listed again as the shell lists it now, choices kept.
           onRecovered={recovered}
+          onWorking={setRecovering}
         />
       )}
 

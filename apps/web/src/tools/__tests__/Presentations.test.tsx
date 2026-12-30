@@ -1024,6 +1024,23 @@ describe("the desktop app", () => {
     expect(applied[0][0].lines).toHaveLength(boxes.length - 1);
   });
 
+  it("lets no other folder be opened while a recovery runs, so none is overtaken by it", async () => {
+    stopped = { kind: "open", journal: "abc", songs: [{ n: 3, from: "Chants/Back.pro", to: "Chants/Checked Song.pro", entries: [] }], chosen: {} };
+    const bridge = fakeBridge();
+    let finish!: () => void;
+    bridge.recover = () => new Promise((resolve) => (finish = () => resolve({ files: [] })));
+    vi.stubGlobal(BRIDGE_GLOBAL, bridge);
+    const user = userEvent.setup();
+    renderTool();
+    await openFolder(user);
+    await user.click(await screen.findByRole("radio", { name: "Finish" }));
+    await user.click(screen.getByRole("button", { name: "Finish or put back as chosen" }));
+    expect(screen.getByRole("button", { name: "Change" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Clear" })).toBeDisabled();
+    finish();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Change" })).toBeEnabled());
+  });
+
   it("offers no stopped run where the MCP server serves the page", async () => {
     stopped = { kind: "inProgress" };
     const bridge = { ...fakeBridge(), readOnly: true };

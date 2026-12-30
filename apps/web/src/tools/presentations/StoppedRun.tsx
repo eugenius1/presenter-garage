@@ -23,6 +23,7 @@ export function StoppedRunCard({
   saved,
   disabled,
   onRecovered,
+  onWorking,
 }: {
   stopped: StoppedRuns;
   shell: Pick<Shell, "showBackups"> | null;
@@ -35,6 +36,8 @@ export function StoppedRunCard({
   disabled: boolean;
   /** Called once a recovery wrote something: the folder's songs may be where they were not. */
   onRecovered: (done: Recovered) => void;
+  /** Told while a recovery or a dismissal runs, so the page opens no other folder meanwhile. */
+  onWorking?: (working: boolean) => void;
 }) {
   const { t, f, plural } = useI18n();
   const r = t.recovery;
@@ -48,6 +51,9 @@ export function StoppedRunCard({
   /** Why the last look failed: gone once a later one answers. */
   const [lookError, setLookError] = useState<string | null>(null);
   const [backupsUnshown, setBackupsUnshown] = useState(false);
+  useEffect(() => onWorking?.(working), [working, onWorking]);
+  // Gone mid-run, it leaves the page's folder controls as they were.
+  useEffect(() => () => onWorking?.(false), [onWorking]);
   /** Which run the choices on screen were made for: another one starts with none. */
   const choicesFor = useRef<string | undefined>(undefined);
   /** Bumped by every ask, so an answer overtaken by a later one is not shown. */

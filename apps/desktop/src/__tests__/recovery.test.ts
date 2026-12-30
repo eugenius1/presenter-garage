@@ -218,4 +218,17 @@ describe("a stopped run whose files no longer match it", () => {
     await expect(bridge.showBackups(backup)).rejects.toThrow();
     expect(showFolder).not.toHaveBeenCalled();
   });
+
+  it("does not open its backup folder once the run's journal has left it", async () => {
+    await stoppedRun();
+    fs.appendFileSync(renamed(), "saved again");
+    const bridge = make();
+    shownFolders.push(show);
+    await bridge.pickFolder();
+    const run = await bridge.stoppedRun();
+    const backup = run?.kind === "mismatch" ? run.backup : "";
+    fs.rmSync(path.join(backup, "journal.json"));
+    await expect(bridge.showBackups(backup)).rejects.toThrow(/journal/);
+    expect(showFolder).not.toHaveBeenCalled();
+  });
 });
