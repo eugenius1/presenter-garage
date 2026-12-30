@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { UserError } from "@presenter-garage/node/workspace";
-import { changeNumbers, chosenNow, claimApply, defaultReviewsDir, finishRun, needNewPlan, readReview, startRun, unsettled, unsettledRefusal, writeSnapshot, writtenIn, type Review } from "@presenter-garage/node/review";
+import { changeNumbers, chosenNow, claimApply, claimRecovery, releaseRecovery, defaultReviewsDir, finishRun, needNewPlan, readReview, startRun, unsettled, unsettledRefusal, writeSnapshot, writtenIn, type Review } from "@presenter-garage/node/review";
 import type { PageShown } from "@presenter-garage/node/operations/catalogue";
 import { reviewNotes, sayRefusals } from "@presenter-garage/node/operations/review-ops";
 import { CONFIRM_TIMEOUT_MS } from "./answer";
@@ -119,7 +119,15 @@ export function reviewSurface(server: McpServer, session: WorkspaceSession, opti
     // Refused before the person is asked anything when another workspace is open already.
     refuseUnlessOpen(made, await session.get().catch(() => undefined));
     // A run stopped half done in the workspace comes first (#189): asked, or taken as the person chose it on this page.
-    const recovered = await recoverFirst(server, session, made, review.plan.shown?.lang ?? osLanguage(), { recovery: review.choices.recovery }, signal);
+    // Taken as saved now, and held while it recovers: a choice sent meanwhile is refused rather than said saved and not written.
+    const claim = new Date().toISOString();
+    const recovery = await claimRecovery(review.folder, reviewsDir, claim);
+    let recovered;
+    try {
+      recovered = await recoverFirst(server, session, made, review.plan.shown?.lang ?? osLanguage(), { recovery }, signal);
+    } finally {
+      if (recovery) await releaseRecovery(review.folder, reviewsDir, claim).catch(() => undefined);
+    }
     if (recovered) return recovered;
     // Every change starts ticked: a review nobody has opened would otherwise be applied whole, unseen.
     if (!review.choices.shown) {

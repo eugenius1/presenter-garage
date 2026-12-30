@@ -382,6 +382,25 @@ describe("a run stopped half done, at the next apply_edits", () => {
     expect((await quiet("read_review", { folder: planned.review })).json().unfinishedRun).toBeUndefined();
   });
 
+  it("is said on the page as a check that failed, offering nothing, and the page is not taken as shown", async () => {
+    const call = await server();
+    await stop(call);
+    const quiet = await server({ ask: false });
+    const planned = (await quiet("plan_edits", { ...lineEdit, review: out })).json();
+    const readdir = fsp.readdir.bind(fsp);
+    const spy = vi.spyOn(fsp, "readdir").mockImplementation(async (at, ...rest) => {
+      if (path.basename(String(at)) === "Journals") throw Object.assign(new Error("denied"), { code: "EACCES" });
+      return (readdir as (...args: unknown[]) => Promise<unknown>)(at, ...rest) as never;
+    });
+    const failed = await request(`${planned.url}review.json`);
+    spy.mockRestore();
+    expect(failed.status).toBe(409);
+    expect(failed.body).toMatch(/could not be checked.*nothing was written/s);
+    const choices = path.join(planned.review, "choices.json");
+    expect(fs.existsSync(choices) && JSON.parse(fs.readFileSync(choices, "utf8")).shown).toBeFalsy();
+    expect(JSON.parse((await request(`${planned.url}review.json`)).body).recovery.kind).toBe("open");
+  });
+
   it("is not closed as seen where its files read otherwise than the page showed them", async () => {
     const call = await server();
     await stop(call);
@@ -405,6 +424,28 @@ describe("a run stopped half done, at the next apply_edits", () => {
     expect((await quiet("apply_edits", { review: planned.review })).text).toMatch(/the person has not been told, so nothing was written/);
     expect(JSON.parse((await request(`${planned.url}review.json`)).body).recovery.kind).toBe("mismatch");
     expect((await quiet("apply_edits", { review: planned.review })).isError).toBe(false);
+  });
+
+  it("recovers the choice saved when its apply began, refusing another sent while it recovers", async () => {
+    const call = await server();
+    await stop(call);
+    const quiet = await server({ ask: false });
+    const planned = (await quiet("plan_edits", { ...lineEdit, review: out })).json();
+    const data = JSON.parse((await request(`${planned.url}review.json`)).body);
+    const n = data.recovery.songs[0].n;
+    const put = (choice: string) => request(`${planned.url}choices`, { method: "PUT", body: JSON.stringify({ changes: {}, recovery: { journal: data.recovery.journal, songs: { [n]: choice } } }) });
+    expect((await put("finish")).status).toBe(200);
+    const rename = fsp.rename.bind(fsp);
+    let meanwhile: { status: number; body: string } | undefined;
+    vi.spyOn(fsp, "rename").mockImplementation(async (from, to) => {
+      if (String(to) === playlistsFile() && !meanwhile) meanwhile = await put("putBack");
+      return rename(from, to);
+    });
+    expect((await quiet("apply_edits", { review: planned.review })).json()).toMatchObject({ answer: "notAsked", recovered: closed });
+    expect(meanwhile?.status).toBe(409);
+    expect(meanwhile?.body).toMatch(/being recovered.*not saved/s);
+    expect(entries()).toEqual({ old: false, renamed: true });
+    expect((await put("finish")).status).not.toBe(500);
   });
 
   it("takes the page's choice for a stopped run from a review whose own apply stopped before saving its outcome", async () => {

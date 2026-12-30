@@ -212,7 +212,7 @@ async function lockPlaylistsOf(
  * naming them from the root holding each, or whole where none does.
  */
 async function refuseOpenRun(journalsDir: string, roots: readonly string[], writes: readonly string[]): Promise<void> {
-  const stopped = await openRunWritten(journalsDir, roots, writes);
+  const stopped = await openRunWritten(journalsDir, writes);
   if (!stopped) return;
   const said = stopped.files
     .map((file) => {

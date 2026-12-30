@@ -308,9 +308,11 @@ follow keeps a journal of it (`packages/node/src/journal.ts`):
   by a sync tool or held open, is not a file changed: the run is neither
   offered nor closed meanwhile, and its files stay protected. A run whose
   workspace's folder has moved since, a disk mounted under another name or
-  the folder renamed, is known in a root whose playlists still hold what it
-  read of them: it refuses a write of those playlists, or of a song at the
-  place in that workspace it moved one to, holding what it wrote there
+  the folder renamed, is known by its playlists holding what it read of
+  them: it refuses a write of those playlists, or of a song at the place in
+  a workspace it moved one to, holding what it wrote there, where that
+  workspace's playlists, found from the song's own path whichever folder
+  was opened, hold what it read, or cannot be told now to hold anything else
   (`openRunWritten()` in `open-run.ts`); a song of the same bytes elsewhere,
   or another workspace, is written. Where that workspace is gone for good,
   or the root is a copy of it, the refusal names the run's `journal.json`:
@@ -325,7 +327,11 @@ follow keeps a journal of it (`packages/node/src/journal.ts`):
   they were told, read again under its lock (`closeSeen()`): one that reads
   otherwise by then is left, and nothing is written. A review page records
   which files it showed no longer matching, and how (`shownAs()`), so a run
-  is closed from the page only while it reads as that page showed it.
+  is closed from the page only while it reads as that page showed it. A
+  page that cannot tell whether a run waits says so, offers nothing, and is
+  not taken as shown. What the person chose on the page is taken as saved
+  when the apply begins and held while it recovers (`claimRecovery()`): a
+  choice sent meanwhile is refused, never said saved and not written.
 - **Finish or put back, song by song.** Where every file matches, the
   person chooses for each song: finish, which writes the entries following
   it through `applyPlaylistChanges()`, or put back, which moves it back

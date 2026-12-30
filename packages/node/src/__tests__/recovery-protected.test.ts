@@ -89,6 +89,18 @@ describe("a run stopped half done in a workspace whose folder has moved since", 
     await expect(apply(await addLonely(at), [at])).rejects.toThrow(/A run stopped half done.*no longer there.*Playlists\/Library.*nothing was written/s);
     expect(sha256(fs.readFileSync(playlists))).toBe(before);
   });
+
+  it("refuses a line edit to a song it moved, with only that song's library open", async () => {
+    await stoppedRun();
+    const moved = path.join(dir, "Moved");
+    fs.renameSync(show, moved);
+    const [library] = (await openRoots([path.join(moved, "Libraries", "Default")])) as [string];
+    const grace = path.join(library, "Grace.pro");
+    const before = sha256(fs.readFileSync(grace));
+    const plan = newPlan(await planFiles([library], [{ path: "Grace.pro", boxIndex: 0, lineIndex: 0, text: "A tidier line" }], []));
+    await expect(apply(plan, [library])).rejects.toThrow(/no longer there.*Grace\.pro.*nothing was written/s);
+    expect(sha256(fs.readFileSync(grace))).toBe(before);
+  });
 });
 
 describe("a workspace like one whose folder has moved since a run stopped there", () => {
@@ -114,6 +126,18 @@ describe("a workspace like one whose folder has moved since a run stopped there"
     const { root, file } = await copyOfGrace("Libraries/Default/Grace.pro", false);
     const run = await apply(await tidy(root, "Libraries/Default/Grace.pro"), [root]);
     expect(run.files).toMatchObject([{ path: file, written: true }]);
+  });
+
+  it("refuses a song holding what the run wrote, at its place, while the workspace's playlists cannot be read", async () => {
+    const { root, file } = await copyOfGrace("Libraries/Default/Grace.pro");
+    const plan = await tidy(root, "Libraries/Default/Grace.pro");
+    const restore = unreadable(path.join(root, "Playlists", "Library"));
+    try {
+      await expect(apply(plan, [root])).rejects.toThrow(/no longer there.*Grace\.pro.*nothing was written/s);
+    } finally {
+      restore();
+    }
+    expect(fs.readFileSync(file)).toEqual(fs.readFileSync(path.join(dir, "Gone", "Libraries", "Default", "Grace.pro")));
   });
 
   it("writes a song holding what the run wrote, at another place in the workspace", async () => {

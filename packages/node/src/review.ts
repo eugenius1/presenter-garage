@@ -82,7 +82,7 @@ export interface Choices {
    * number. Taken by an apply only for that very journal.
    */
   /** `state`: what the page last showed of it, choices or that it can no longer be recovered; only the latter closes it. */
-  recovery?: { journal: string; shown: string; state: "open" | "mismatch"; seen?: string; songs?: Record<string, RecoveryChoice> };
+  recovery?: { journal: string; shown: string; state: "open" | "mismatch"; seen?: string; songs?: Record<string, RecoveryChoice>; claimed?: string };
 }
 
 /** One apply of the review, as `runs.json` keeps it. */
@@ -346,6 +346,7 @@ function mergeRecovery(review: Review, sent: unknown): Pick<Choices, "recovery">
   if (sent === undefined) return {};
   const { journal, songs } = (sent ?? {}) as { journal?: unknown; songs?: unknown };
   const shown = review.choices.recovery;
+  if (shown?.claimed) throw new UserError("The run stopped half done is being recovered as chosen, so this choice was not saved. Load the page again once it is done.");
   if (!shown || journal !== shown.journal) throw new UserError("The run stopped half done that was chosen for is not the one this page showed, so nothing was saved. Load the page again.");
   if (!songs || typeof songs !== "object" || Array.isArray(songs)) throw new UserError("No choice was sent for the run stopped half done.");
   const merged: Record<string, RecoveryChoice> = { ...shown.songs };
@@ -521,8 +522,32 @@ export const markRecoveryShown = (given: string, reviewsDir: string, journal: st
     if (before?.journal === journal && before.state === state && before.seen === seen) return {};
     const said = { state, shown: new Date().toISOString(), ...(seen !== undefined && { seen }) };
     // The same run's choices kept; what was shown of it, and when, as now.
-    const recovery = { journal, ...(before?.journal === journal && before.songs && { songs: before.songs }), ...said };
-    return { choices: { ...review.choices, recovery } };
+    const kept = before?.journal === journal ? { songs: before.songs, claimed: before.claimed } : {};
+    return { choices: { ...review.choices, recovery: { journal, ...kept, ...said } } };
+  });
+
+/**
+ * Take the person's choices for a stopped run as saved now, under the
+ * folder's lock, and hold them (`claimed`, by `at`): until
+ * `releaseRecovery()`, a choice for it sent from the page is refused, so
+ * what is recovered is what was saved, and none said saved is not what was
+ * written. Kept apart from the review's own pending run, so a review whose
+ * apply stopped can still recover. A claim an apply left unreleased is taken
+ * over by the next, which holds the review's apply lock (`claimApply()`).
+ */
+export const claimRecovery = async (given: string, reviewsDir: string, at: string) =>
+  (
+    await update(given, reviewsDir, (review) => {
+      const recovery = review.choices.recovery;
+      return recovery ? { choices: { ...review.choices, recovery: { ...recovery, claimed: at } } } : {};
+    }, "so nothing was written")
+  ).choices.recovery;
+
+/** Let go of the claim `claimRecovery()` made by `at`: the page's choices for the run are taken again. */
+export const releaseRecovery = (given: string, reviewsDir: string, at: string) =>
+  update(given, reviewsDir, (review) => {
+    const recovery = review.choices.recovery;
+    return recovery?.claimed === at ? { choices: { ...review.choices, recovery: { ...recovery, claimed: undefined } } } : {};
   });
 
 /** Whether an apply of this review started and its outcome was never saved: nothing more is applied from it. */
