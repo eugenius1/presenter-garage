@@ -1246,6 +1246,12 @@ export const fr: Dictionary = {
     changed: "{path} (modifié)",
     gone: "{path} (disparu)",
     choiceNeeded: "Choisissez pour chaque chant : rien n'est mis à jour tant que chacun n'a pas de choix.",
+    inProgress: "Un renommage ou un déplacement est en cours dans une autre fenêtre ou un autre processus de Presenter Garage. Ses chants et ses listes de lecture restent tels quels jusqu'à ce qu'il se termine.",
+    recover: "Terminer ou remettre comme choisi",
+    recovered: "L'exécution est rétablie comme vous l'avez choisi.",
+    notRecovered: "L'exécution n'a pas pu être entièrement rétablie : chaque fichier dit pourquoi.",
+    dismissIs: "Ne plus afficher ceci ne change rien dans le dossier.",
+    dismiss: "Ne plus afficher",
   },
 
   units: {

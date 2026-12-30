@@ -26,6 +26,7 @@ import {
   type NativeFolder,
   type NativeConfiguration,
   type NativeRules,
+  type NativeStoppedRun,
 } from "@presenter-garage/core/lib/desktop";
 import type { RunOutcome } from "@presenter-garage/core/lib/outcomes";
 
@@ -879,6 +880,9 @@ describe("the desktop app", () => {
   let shown: string[];
   let teamRules: () => Promise<NativeRules>;
   let configuration: NativeConfiguration;
+  /** What the shell says of a run stopped half done in the folder, and each time the page asked. */
+  let stopped: NativeStoppedRun | null;
+  let asked: string[];
 
   function fakeBridge(folder: Partial<NativeFolder> = {}): DesktopBridge {
     const opened = (): NativeFolder => ({
@@ -905,11 +909,19 @@ describe("the desktop app", () => {
       history: async () => ({ revisions: [] }),
       revision: async () => ({ groups: [] }),
       compareRevisions: async () => ({ rows: [], structure: [] }),
+      stoppedRun: async () => {
+        asked.push("stoppedRun");
+        return stopped;
+      },
+      recover: async () => ({ files: [] }),
+      closeStoppedRun: async () => {},
     };
   }
 
   beforeEach(() => {
     access = "native";
+    stopped = null;
+    asked = [];
     configuration = { problems: [] };
     applied = [];
     shown = [];
@@ -965,6 +977,30 @@ describe("the desktop app", () => {
     expect(await screen.findByText("Church")).toBeInTheDocument();
     await openFolder(user);
     expect(screen.getByText(ROOT)).toBeInTheDocument();
+  });
+
+  it("offers a run stopped half done above the presentations, nothing chosen, and asks again after each save", async () => {
+    stopped = { kind: "open", journal: "abc", songs: [{ n: 3, from: "Libraries/Default/Other.pro", to: "Libraries/Default/Grace.pro", entries: [] }], chosen: {} };
+    vi.stubGlobal(BRIDGE_GLOBAL, fakeBridge());
+    const user = userEvent.setup();
+    renderTool();
+    await openFolder(user);
+    expect(await screen.findByRole("heading", { name: "A run stopped half done" })).toBeInTheDocument();
+    expect((screen.getAllByRole("radio") as HTMLInputElement[]).every((radio) => !radio.checked)).toBe(true);
+    expect(screen.getByRole("button", { name: "Finish or put back as chosen" })).toBeDisabled();
+    const before = asked.length;
+    await user.click(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ }));
+    await waitFor(() => expect(applied).toHaveLength(1));
+    await waitFor(() => expect(asked.length).toBeGreaterThan(before));
+  });
+
+  it("offers no stopped run where the MCP server serves the page", async () => {
+    stopped = { kind: "inProgress" };
+    const bridge = { ...fakeBridge(), readOnly: true };
+    vi.stubGlobal(BRIDGE_GLOBAL, { ...bridge, reopenLast: () => bridge.pickFolder() });
+    renderTool();
+    expect(await screen.findByText(ROOT)).toBeInTheDocument();
+    expect(asked).toEqual([]);
   });
 
   it("sends the shell only the lines left ticked, as they were shown, and asks for no backup itself", async () => {

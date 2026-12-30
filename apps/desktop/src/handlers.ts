@@ -6,12 +6,19 @@ import type {
   ChosenLine,
   DesktopBridge,
   NativeFolder,
+  NativeRecovered,
+  NativeRecoveryChoices,
+  NativeStoppedRun,
   NativeWorkspace,
 } from "@presenter-garage/core/lib/desktop";
 import type { RunOutcome } from "@presenter-garage/core/lib/outcomes";
 import { folderReads, NOTHING_OPEN } from "@presenter-garage/node/folder-reads";
 import { UserError } from "@presenter-garage/node/workspace";
-import { Overtaken, WorkspaceSession } from "@presenter-garage/node/session";
+import { Overtaken, WorkspaceSession, type OpenedWorkspace } from "@presenter-garage/node/session";
+import { closeSeen, JOURNAL, type OfferedJournal } from "@presenter-garage/node/journal";
+import type { AppliedFile } from "@presenter-garage/node/apply";
+import type { RecoveryChoice } from "@presenter-garage/node/recovery";
+import { recoveryView } from "@presenter-garage/node/recovery-view";
 import { DatabaseRefused } from "@presenter-garage/node/paths";
 import { registeredWorkspaces, workspacesDir } from "@presenter-garage/node/database";
 
@@ -24,8 +31,9 @@ import { registeredWorkspaces, workspacesDir } from "@presenter-garage/node/data
  * the paths it was handed, each resolved again inside the folder that is
  * open before anything is read. Which folder is open, and writing, are the
  * workspace session's (`packages/node/src/session.ts`), which the MCP server
- * holds one of too: writing is `applyPlan()` alone, the shared write path --
- * see AGENTS.md for the four guards.
+ * holds one of too: writing is `applyPlan()`, the shared write path, or, for
+ * a run stopped between renaming songs and updating their playlist entries,
+ * `applyRecovery()` beside it -- see AGENTS.md for the four guards.
  */
 
 export interface ShellDeps {
@@ -45,6 +53,8 @@ export interface ShellDeps {
   saveState?: (json: string) => Promise<void>;
   /** This computer's ProPresenter peer, which a revision of its own is told apart by; `thisComputerPeer()` by default. */
   thisPeer?: () => Promise<string | undefined>;
+  /** Where the journals of runs stopped half done are recorded (#189); `defaultJournalsDir()` by default, as the MCP server's. */
+  journalsDir?: string;
 }
 
 export function createHandlers(deps: ShellDeps): DesktopBridge {
@@ -59,6 +69,7 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
     registered: () => registeredWorkspaces(registryDir),
     // The page lists the presentations as soon as a folder opens.
     listOnOpen: true,
+    ...(deps.journalsDir && { journalsDir: deps.journalsDir }),
   });
   /**
    * Bumped by every open as it is asked for, before any wait: a folder dialog
@@ -70,11 +81,40 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
   let saving: Promise<unknown> = Promise.resolve();
   /** Backup folders this session's runs made, which are the only folders `showBackups` opens. */
   const backupFolders = new Set<string>();
+  /**
+   * The stopped run `stoppedRun()` last showed the page, as it was then, and
+   * the open of the folder it was found in: the only run a choice is taken
+   * for, and only while that open is still the folder open (AGENTS.md's
+   * guard 3). Every open lets it go, the same folder opened again included,
+   * so a choice is never taken for a run the page has not been shown since.
+   */
+  let shownRun: { found: OfferedJournal; at: OpenedWorkspace } | undefined;
   /** Read against the folder open now, as the page was told of it; one opened meanwhile is not the one it asked about. */
   const reads = folderReads(() => session.peek()?.listing ?? NOTHING_OPEN, deps);
 
+  /** The run the page was last shown, as `kind`, by its journal's hash, found in the folder still open; refused otherwise. */
+  function lastShown(kind: "open" | "mismatch", journal: unknown): { found: OfferedJournal; at: OpenedWorkspace & { backupDir: string } } {
+    const shown = shownRun;
+    if (!shown || typeof journal !== "string" || shown.found.hash !== journal || shown.found.state.kind !== kind) throw new UserError(NOT_SHOWN);
+    // The very open it was found in: a folder closed, or opened again since, is not the one the person chose in.
+    if (session.peek()?.serial !== shown.at.serial || !shown.at.backupDir) throw new UserError(NOT_SHOWN);
+    return { found: shown.found, at: shown.at as OpenedWorkspace & { backupDir: string } };
+  }
+
+  /**
+   * Let `showBackups` open `dir` from now on: a folder, never a file, which
+   * would be launched, and where it came from a run's record, a folder
+   * holding `holding` (its journal).
+   */
+  async function allowBackups(dir: string, holding?: string): Promise<void> {
+    if (!(await isFolder(dir))) return;
+    if (holding !== undefined && !(await fs.lstat(path.join(dir, holding)).then((s) => s.isFile(), () => false))) return;
+    backupFolders.add(dir);
+  }
+
   /** `mine` is taken by the caller before its own first wait, so a forget during that wait overtakes it too. */
   async function openFolder(dir: string, mine = session.begin()): Promise<NativeFolder> {
+    shownRun = undefined;
     const pending = await session.prepare(dir, "chosen", mine);
     // Not remembered once overtaken: a forget meanwhile is final.
     if (!session.isCurrent(mine)) throw new Overtaken(pending.workspace.root);
@@ -132,6 +172,7 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
     },
 
     async forgetLast() {
+      shownRun = undefined;
       session.close("No folder is open.");
       await remember(undefined);
     },
@@ -163,20 +204,9 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
         // Of the folder the save was asked of, as the page was told of it: a
         // workspace whose Cloud status changed since is refused as stale.
         const run = await session.applyChosen(files);
-        if (run.backupFolder) backupFolders.add(run.backupFolder);
+        if (run.backupFolder) await allowBackups(run.backupFolder);
         // The page words each refusal itself, so the English the MCP server gives a model stays here.
-        return {
-          backupFolder: run.backupFolder,
-          files: run.files.map(({ path: p, lines, structural, written, backup, reason, rangeReason }) => ({
-            path: p,
-            lines,
-            ...(structural && { structural }),
-            written,
-            ...(backup && { backup }),
-            ...(reason && { reason }),
-            ...(rangeReason && { rangeReason }),
-          })),
-        };
+        return { backupFolder: run.backupFolder, files: run.files.map(fileOutcome) };
       } catch (e) {
         // A refusal of the whole run comes before anything is written: say
         // which, so the page can word it, rather than fail the call.
@@ -190,13 +220,96 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
 
     async showBackups(folder: string) {
       if (!backupFolders.has(folder)) throw new UserError("Not a backup folder made by this app.");
+      // Opened only as a folder: a path that has become a file since would be launched, not shown.
+      if (!(await isFolder(folder))) throw new UserError(`${folder} is no longer a folder.`);
       await deps.showFolder(folder);
+    },
+
+    async stoppedRun(): Promise<NativeStoppedRun | null> {
+      const at = session.peek();
+      shownRun = undefined;
+      if (!at) return null;
+      const found = await session.unfinished(at);
+      // Found for a folder no longer open: the page asks again for the one it now shows.
+      if (!found || session.peek()?.serial !== at.serial) return null;
+      if (found.state.kind === "inProgress") return { kind: "inProgress" };
+      const view = recoveryView(found, at.root);
+      if (!view) return null;
+      // Where to recover it by hand from, which the page offers to show: only the run's own folder, holding its journal.
+      if (view.kind === "mismatch") await allowBackups(found.backupFolder, JOURNAL);
+      shownRun = { found, at };
+      return view;
+    },
+
+    async recover(journal: string, choices: NativeRecoveryChoices): Promise<NativeRecovered> {
+      const { found, at } = lastShown("open", journal);
+      if (found.state.kind !== "open") throw new UserError(NOT_SHOWN);
+      const chosen = choicesFor(found.state.moved, choices);
+      // Shown once: whatever this run does, the page asks again before anything more is chosen for it.
+      shownRun = undefined;
+      try {
+        // With the run as it was shown: `recoverNow()` reads the disk again under its locks and writes nothing unless the same songs are moved.
+        const run = await session.recover({ root: at.root, backupDir: at.backupDir, serial: at.serial }, found, chosen);
+        if (run.backupFolder) await allowBackups(run.backupFolder);
+        return {
+          ...(run.backupFolder && { backupFolder: run.backupFolder }),
+          files: run.files.map(fileOutcome),
+          recovered: run.recovered,
+          ...(run.unwritten > 0 && { unwritten: run.unwritten }),
+        };
+      } catch (e) {
+        // Refused before anything was written: said, so the page can word it, rather than failing the call.
+        return { files: [], refused: { code: "failed", detail: (e as Error).message } };
+      }
+    },
+
+    async closeStoppedRun(journal: string) {
+      const { found } = lastShown("mismatch", journal);
+      shownRun = undefined;
+      // Only while it still reads as the person was shown it, under its lock.
+      if (!(await closeSeen(session.journalsDir, found))) {
+        throw new UserError("The stopped run reads differently now than when it was shown, so it was left as it is. Look at it again.");
+      }
     },
 
     history: reads.history,
     revision: reads.revision,
     compareRevisions: reads.compareRevisions,
   };
+}
+
+/** Why a recovery's choice, or a close, is refused: it was not for the run the page was last shown, in the folder still open. */
+const NOT_SHOWN = "That stopped run is not the one shown for the folder open now, so nothing was written. Look at it again.";
+
+/** A file's outcome as the page words it, without the English the MCP server gives a model. */
+function fileOutcome({ path: p, lines, structural, written, backup, renamedTo, reason, rangeReason }: Omit<AppliedFile, "name">) {
+  return {
+    path: p,
+    lines,
+    ...(structural && { structural }),
+    written,
+    ...(backup && { backup }),
+    ...(renamedTo && { renamedTo }),
+    ...(reason && { reason }),
+    ...(rangeReason && { rangeReason }),
+  };
+}
+
+const isFolder = (dir: string) => fs.lstat(dir).then((s) => s.isDirectory(), () => false);
+
+/**
+ * Each song the page was shown given finish or put back, and nothing else:
+ * by the song's own number in the run, as the page sends it, to its path as
+ * `applyRecovery()` takes it.
+ */
+function choicesFor(moved: readonly { n: number; from: string }[], choices: unknown): Map<string, RecoveryChoice> {
+  const sent = isRecord(choices) && !Array.isArray(choices) ? Object.entries(choices) : undefined;
+  const valid = sent?.every(([n, choice]) => moved.some((song) => String(song.n) === n) && (choice === "finish" || choice === "putBack"));
+  if (!sent || !valid || sent.length !== moved.length) {
+    throw new UserError("Every song shown needs a choice, finish or put back, and nothing else, so nothing was written.");
+  }
+  const by = new Map(sent);
+  return new Map(moved.map((song) => [song.from, by.get(String(song.n)) as RecoveryChoice]));
 }
 
 const isString = (v: unknown): v is string => typeof v === "string";

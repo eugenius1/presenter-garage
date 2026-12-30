@@ -1,11 +1,12 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { createI18n, type Lang } from "@presenter-garage/core/i18n/core";
 import { paragraphs } from "@presenter-garage/core/lib/paragraphs";
-import { recoveryWords, type RecoverySong } from "@presenter-garage/core/lib/recovery-words";
+import { recoveryWords } from "@presenter-garage/core/lib/recovery-words";
 import { wordsFor } from "@presenter-garage/core/lib/change-words";
 import { closeSeen, shownAs, type FoundJournal, type JournalSong, type JournalState } from "@presenter-garage/node/journal";
 import type { RecoveryChoice } from "@presenter-garage/node/recovery";
 import { inRoot, lean } from "@presenter-garage/node/operations/lean";
+import { recoveryView as sharedView, songsOf, type OpenFound } from "@presenter-garage/node/recovery-view";
 import { sayRefusals } from "@presenter-garage/node/operations/review-ops";
 import type { WorkspaceSession } from "@presenter-garage/node/session";
 import { UserError } from "@presenter-garage/node/workspace";
@@ -25,7 +26,6 @@ import type { RecoveryView } from "@presenter-garage/core/lib/review-data";
  * four guards.
  */
 
-type Open = FoundJournal & { state: Extract<JournalState, { kind: "open" }> };
 type Mismatch = FoundJournal & { state: Extract<JournalState, { kind: "mismatch" }> };
 
 /** What the review's page recorded of a stopped run: which it showed, and what the person chose there, song by song. */
@@ -48,40 +48,13 @@ export interface RecoveryResult {
 
 const CHOICES: readonly RecoveryChoice[] = ["finish", "putBack"];
 
-/** A file of the run, as the person reads it: inside the workspace, relative to it. */
-const shown = (root: string, file: string) => inRoot(root, file);
-
-/** Each song the run moved, its paths in the workspace, with the entries finishing it would update. */
-const songsOf = (found: Open, root: string): RecoverySong[] =>
-  found.state.moved.map((song) => ({
-    n: song.n,
-    from: shown(root, song.from),
-    to: shown(root, song.to),
-    // Each said by itself: a view holds its playlist as the whole run leaves it, which a recovery choosing song by song may not.
-    // Every change of a journal taken is an entry following one of its songs (`trusted()`), so none finishing writes is left out here.
-    entries: found.journal.playlists.changes
-      .filter((c) => c.follows === song.n && c.change.kind === "followSong")
-      .map(({ change, view }) => ({ playlist: (change as { playlist: string }).playlist, view })),
-  }));
-
 /** A stopped run as a review's page offers it, with what the person chose there for it, if they did. */
 export function recoveryView(found: FoundJournal, root: string, page: PageRecovery | undefined): RecoveryView | undefined {
-  if (found.state.kind === "mismatch") {
-    return { kind: "mismatch", journal: found.hash, backup: found.backupFolder, why: found.state.why.map(({ path: p, how }) => ({ path: shown(root, p), how })) };
-  }
-  if (found.state.kind !== "open") return undefined;
-  const others = found.journal.playlists.others;
-  return {
-    kind: "open",
-    journal: found.hash,
-    songs: songsOf(found as Open, root),
-    ...(others > 0 && { others }),
-    chosen: pageChoices(found, page) ?? {},
-  };
+  return sharedView(found, root, pageChoices(found, page));
 }
 
 /** The form asking the person, song by song, to finish the run or put the song back: no choice made for them but on their own page. */
-export function recoveryRequest(found: Open, root: string, lang: Lang, saved?: Record<string, RecoveryChoice>) {
+export function recoveryRequest(found: OpenFound, root: string, lang: Lang, saved?: Record<string, RecoveryChoice>) {
   const { t } = createI18n(lang);
   const r = t.recovery;
   const words = recoveryWords(lang);
@@ -112,7 +85,7 @@ export function recoveryRequest(found: Open, root: string, lang: Lang, saved?: R
 /** Told to the person where a stopped run can no longer be recovered: nothing to choose, only to have seen it. */
 export function mismatchRequest(found: Mismatch, root: string, lang: Lang) {
   const { t } = createI18n(lang);
-  const why = found.state.why.map(({ path: p, how }) => ({ path: shown(root, p), how }));
+  const why = found.state.why.map(({ path: p, how }) => ({ path: inRoot(root, p), how }));
   return {
     message: paragraphs(...recoveryWords(lang).mismatch(why, found.backupFolder), [t.recovery.seen]),
     requestedSchema: { type: "object" as const, properties: {} },
@@ -184,7 +157,7 @@ export async function recoverFirst(
     return undefined;
   }
 
-  const open = found as Open;
+  const open = found as OpenFound;
   const saved = pageChoices(found, page?.recovery);
   let choices: Map<string, RecoveryChoice>;
   let answer: RecoveryResult["answer"];

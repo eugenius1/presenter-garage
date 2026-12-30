@@ -7,7 +7,8 @@ import type { DesktopBridge } from "@presenter-garage/core/lib/desktop";
  * these, both from this one list, and a test holds it to the bridge's own
  * methods. Adding a call means adding it here, where it is seen: there is no
  * call that writes bytes to a path, and there must never be one, since that
- * would be a second write path beside `applyFixes` (AGENTS.md).
+ * would be a second write path beside `applyPlan()` and `applyRecovery()`
+ * (AGENTS.md), which `applyFixes` and `recover` reach.
  */
 export const CHANNELS = [
   "pickFolder",
@@ -23,6 +24,9 @@ export const CHANNELS = [
   "history",
   "revision",
   "compareRevisions",
+  "stoppedRun",
+  "recover",
+  "closeStoppedRun",
 ] as const satisfies readonly (keyof DesktopBridge)[];
 
 export type Channel = (typeof CHANNELS)[number];

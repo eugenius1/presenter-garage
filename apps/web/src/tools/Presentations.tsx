@@ -38,6 +38,7 @@ import { bridgeSource } from "./presentations/bridge-source";
 import { browserSource, fromInput } from "./presentations/browser-source";
 import { PickerUnavailable, type FolderSource, type Opened, type Pending } from "./presentations/source";
 import { RuleFindingsCard, TeamRulesControls } from "./presentations/TeamRules";
+import { StoppedRunCard } from "./presentations/StoppedRun";
 
 /**
  * Check the text of every presentation in a workspace, and put it right.
@@ -667,6 +668,22 @@ export function Presentations() {
           <p className="sub warn-inline">{f(p.noneFound, { folder: folderName || "—" })}</p>
         )}
       </div>
+
+      {/* A run stopped half done (#189), above the presentations: its songs' playlist entries play nothing until it is finished or put back. */}
+      {source.stopped && native && (
+        <StoppedRunCard
+          stopped={source.stopped}
+          shell={source.shell}
+          folder={native}
+          saved={fixRun.lastRun}
+          disabled={busy !== null || running}
+          // A song put back is where it was again: the folder is read again, as the shell now lists it.
+          onRecovered={() => void chooseFrom(async () => {
+            const again = await source.reopen();
+            return again && !("pending" in again) ? again : null;
+          })}
+        />
+      )}
 
       {reports.length > 0 && <SummaryCard files={reports.length} kinds={kinds} countOf={countOf} />}
 

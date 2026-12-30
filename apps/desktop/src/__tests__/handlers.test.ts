@@ -140,11 +140,12 @@ afterEach(() => {
 describe("the bridge", () => {
   it("answers exactly the calls the preload exposes, and has no call that writes bytes", () => {
     expect(Object.keys(bridge).sort()).toEqual([...CHANNELS].sort());
-    // `applyFixes` is the one way to change anything; nothing takes bytes or a destination.
+    // `applyFixes` and `recover` are the only ways to change anything, through `applyPlan()` and `applyRecovery()`; nothing takes bytes or a destination.
     const writers = CHANNELS.filter((c) => /write|save|copy|move|rename|delete|remove|put/i.test(c));
     expect(writers).toEqual([]);
     const methods: (keyof DesktopBridge)[] = [...CHANNELS];
     expect(methods).toContain("applyFixes");
+    expect(methods).toContain("recover");
   });
 
   it("is served or refused, call by call, by the bridge the MCP server serves the app with", () => {

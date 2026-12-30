@@ -31,6 +31,14 @@ export function bridgeSource(bridge: DesktopBridge): FolderSource {
       revision: (path, id) => bridge.revision(path, id),
       compareRevisions: (path, from, to) => bridge.compareRevisions(path, from, to),
     },
+    // Only where the shell writes: the served bridge refuses every one of these.
+    stopped: bridge.readOnly
+      ? null
+      : {
+          stoppedRun: () => bridge.stoppedRun(),
+          recover: (journal, choices) => bridge.recover(journal, choices),
+          closeStoppedRun: (journal) => bridge.closeStoppedRun(journal),
+        },
     open: async () => {
       const folder = await bridge.pickFolder();
       return folder && opened(folder);

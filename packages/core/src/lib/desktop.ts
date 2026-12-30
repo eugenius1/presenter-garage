@@ -6,6 +6,7 @@ import type { StructureDifference } from "./structure-diff";
 import type { MacroFixRequest } from "./macro-fixes";
 import type { PlannedChange } from "./planned-change";
 import type { RevisionAuthor } from "./revision";
+import type { RecoveryView } from "./review-data";
 
 /**
  * What the desktop app's shell offers the page, and nothing more.
@@ -172,12 +173,40 @@ export interface DesktopBridge {
   readConfiguration(): Promise<NativeConfiguration>;
   /** Open a backup folder this session's runs made in the system's file manager. */
   showBackups(folder: string): Promise<void>;
+  /** The run stopped half done in the folder open, if there is one, as the person is to be shown it. Changes nothing. */
+  stoppedRun(): Promise<NativeStoppedRun | null>;
+  /**
+   * Finish or put back, song by song, the run `stoppedRun()` last showed, in
+   * the folder still open: backed up, written and read back as a save is.
+   */
+  recover(journal: string, choices: NativeRecoveryChoices): Promise<NativeRecovered>;
+  /** Stop showing a run `stoppedRun()` last showed as no longer recoverable, once the person has seen it. Changes nothing in the folder. */
+  closeStoppedRun(journal: string): Promise<void>;
   /** A presentation's revisions, for one the open ProPresenter 22 workspace listed. Changes nothing. */
   history(path: string): Promise<NativeHistory>;
   /** What a presentation's slides said at one of its revisions. Changes nothing. */
   revision(path: string, id: string): Promise<{ groups: Group[] }>;
   /** What changed in a presentation from one of its revisions to another. Changes nothing. */
   compareRevisions(path: string, from: string, to: string): Promise<NativeRevisionComparison>;
+}
+
+/**
+ * A run stopped between renaming or moving songs and updating the playlist
+ * entries following them (#189), in the folder open, as the review page
+ * shows it (`RecoveryView`, its `chosen` always empty here: nothing is
+ * chosen for the person); or one still under way in another Presenter
+ * Garage, with nothing to choose.
+ */
+export type NativeStoppedRun = RecoveryView | { kind: "inProgress" };
+
+/** What the person chose for each song shown, by the song's own number in the run. */
+export type NativeRecoveryChoices = Record<string, "finish" | "putBack">;
+
+/** What a recovery did, file by file, as a save says it, and whether the run is recovered as chosen. */
+export interface NativeRecovered extends RunOutcome {
+  recovered?: boolean;
+  /** How many of the run's playlist changes follow none of its songs: never made, to be planned again. */
+  unwritten?: number;
 }
 
 /** The global the shell's preload puts the bridge on. */

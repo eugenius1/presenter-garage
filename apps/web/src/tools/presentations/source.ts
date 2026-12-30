@@ -101,6 +101,9 @@ export interface Shell extends Pick<DesktopBridge, "loadTeamRules" | "readConfig
   openWorkspace(root: string): Promise<Opened>;
 }
 
+/** A run stopped half done in the folder open (#189), which only the desktop shell finds, and finishes or puts back as the person chooses. */
+export type StoppedRuns = Pick<DesktopBridge, "stoppedRun" | "recover" | "closeStoppedRun">;
+
 /** A ProPresenter 22 presentation's revisions, which only a shell reads. */
 export type HistoryReads = Pick<DesktopBridge, "history" | "revision" | "compareRevisions">;
 
@@ -112,6 +115,8 @@ export interface FolderSource {
   readonly shell: Shell | null;
   /** Null where no folder opened can be a ProPresenter 22 workspace. */
   readonly history: HistoryReads | null;
+  /** Null where nothing is written by the shell: a browser, and the page the MCP server serves, which offers none. */
+  readonly stopped: StoppedRuns | null;
   /** Ask the person for a folder. Null when they dismissed the dialog. */
   open(): Promise<Opened | null>;
   /** The folder open last time, or null if there was none or it is gone. */

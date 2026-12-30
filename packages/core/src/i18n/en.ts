@@ -1272,6 +1272,13 @@ export const en = {
     changed: "{path} (changed)",
     gone: "{path} (gone)",
     choiceNeeded: "Choose for every song: nothing is updated until each has a choice.",
+    // The desktop app, which offers the run above the presentations.
+    inProgress: "A rename or move is under way in another Presenter Garage window or process. Its songs and playlists are left as they are until it finishes.",
+    recover: "Finish or put back as chosen",
+    recovered: "The run is recovered as you chose.",
+    notRecovered: "Not all of the run could be recovered: each file says why.",
+    dismissIs: "Nothing in the folder is changed by stopping showing this.",
+    dismiss: "Stop showing this",
   },
 
   units: {

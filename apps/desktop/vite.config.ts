@@ -21,5 +21,6 @@ export default defineConfig({
     },
   },
   ssr: { noExternal: true, external: ["electron"], target: "node" },
-  test: { name: "desktop" },
+  // Never this computer's own Journals folder (`journals-setup.ts`).
+  test: { name: "desktop", setupFiles: ["../../packages/node/src/__tests__/journals-setup.ts"] },
 });

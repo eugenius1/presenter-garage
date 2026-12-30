@@ -60,6 +60,10 @@ export const NOT_SERVED = "Nothing is written from this page: ask Claude to plan
 const REFUSED: Record<RefusedCall, () => Promise<never>> = {
   applyFixes: () => Promise.reject(new Error(NOT_SERVED)),
   showBackups: () => Promise.reject(new Error(NOT_SERVED)),
+  // A stopped run is the desktop app's and the review page's to offer: this page reads none, and finishes none.
+  stoppedRun: () => Promise.reject(new Error(NOT_SERVED)),
+  recover: () => Promise.reject(new Error(NOT_SERVED)),
+  closeStoppedRun: () => Promise.reject(new Error(NOT_SERVED)),
 };
 
 /** The calls this bridge refuses without sending anything. */

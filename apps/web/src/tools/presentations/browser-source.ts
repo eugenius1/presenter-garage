@@ -41,6 +41,7 @@ export function browserSource(handle: unknown): FolderSource {
     writes: handle ? "page" : "download",
     shell: null,
     history: null,
+    stopped: null,
     async open() {
       let folder;
       try {
