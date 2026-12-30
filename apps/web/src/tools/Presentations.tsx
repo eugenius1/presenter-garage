@@ -36,7 +36,7 @@ import { WorkspaceList } from "./presentations/Workspaces";
 import { HistoryCard } from "./presentations/History";
 import { bridgeSource } from "./presentations/bridge-source";
 import { browserSource, fromInput } from "./presentations/browser-source";
-import { PickerUnavailable, type FolderSource, type Opened, type Pending } from "./presentations/source";
+import { PickerUnavailable, type FolderSource, type Opened, type Pending, type Recovered } from "./presentations/source";
 import { RuleFindingsCard, TeamRulesControls } from "./presentations/TeamRules";
 import { StoppedRunCard } from "./presentations/StoppedRun";
 
@@ -85,6 +85,8 @@ export function Presentations() {
    * call that sets the state, and would otherwise read the last folder's name.
    */
   const reading = useRef("");
+  /** The shell's path of the folder on screen, which a recovery's listing is checked against before it replaces the files. */
+  const readingRoot = useRef<string | undefined>(undefined);
   /** The files of the folder on screen, for the same reason: rules may arrive after another folder was opened. */
   const readingFiles = useRef<FolderFile[]>([]);
   /**
@@ -331,13 +333,15 @@ export function Presentations() {
    * the shell again is seconds of copying for nothing; a browser, whose save
    * is file by file, reads the folder.
    */
-  async function rescan(list: FolderFile[], mine: number) {
+  async function rescan(list: FolderFile[], mine: number, renamed: ReadonlyMap<string, string> = new Map()) {
     const examined = await examineAll(list, mine);
     if (!examined || mine !== displayed.current) return;
     const fresh = new Map(examined.map((one) => [one.report.filename, one]));
     const was = scannedNow.current;
+    /** Where a file read again was listed before, if a recovery put it elsewhere: its choices are carried from there. */
+    const oldOf = new Map([...renamed].map(([from, to]) => [to, from]));
     // A folder whose first read was overtaken has nothing to merge into: this read is its first.
-    setScanned(was === null ? examined : was.map((one) => fresh.get(one.report.filename) ?? one));
+    setScanned(was === null ? examined : was.map((one) => fresh.get(renamed.get(one.report.filename) ?? one.report.filename) ?? one));
     // A line left unticked stays unticked, or the next save would take it
     // without anyone choosing it: in a file not read again, by its address;
     // in one that was, by what it says, since the save may have moved it.
@@ -345,15 +349,16 @@ export function Presentations() {
     // by a filter is still unticked when the filter is lifted.
     const before = new Map((was ?? []).map((one) => [one.report.filename, one]));
     setExcluded((prev) => {
-      const next = new Set([...prev].filter((key) => !fresh.has(fileOfKey(key))));
+      const next = new Set([...prev].filter((key) => !fresh.has(fileOfKey(key)) && !renamed.has(fileOfKey(key))));
       for (const [filename, one] of fresh) {
+        const from = oldOf.get(filename) ?? filename;
         // Lines that had a copy unticked. Copies of one line cannot be told
         // apart once the file may have changed -- the save changed some, or
         // something else did, and neither count nor order says which -- so
         // every copy of such a line is unticked: an unticked line must never
         // come back ticked. A line that occurs once keeps its own choice.
         const unticked = new Set<string>();
-        const was = before.get(filename);
+        const was = before.get(from);
         for (const row of was ? rowsFor(was, EVERY_KIND) : []) {
           if (row.fix && prev.has(row.key)) unticked.add(lineOf(row));
         }
@@ -361,10 +366,33 @@ export function Presentations() {
           if (row.fix && unticked.has(lineOf(row))) next.add(row.key);
         }
         // A missing macro by its slide and name, which no save moves: one unticked and still missing stays unticked.
-        for (const row of macroRowsFor(one)) if (prev.has(row.key)) next.add(row.key);
+        for (const row of macroRowsFor(one)) if (prev.has(from + row.key.slice(filename.length))) next.add(row.key);
       }
       return next;
     });
+  }
+
+  /**
+   * The folder on screen as a recovery left it: listed again, and the songs
+   * it put elsewhere read again under their new paths, every line left
+   * unticked still unticked there, as after a save. Nothing, if another
+   * folder is on screen by now.
+   */
+  function recovered({ listed, files: done }: Recovered) {
+    if (!listed || readingRoot.current !== listed.native.root) return;
+    const mine = displayed.current;
+    const before = new Map(readingFiles.current.map((file) => [file.native?.path, file.path]));
+    const after = new Map(listed.files.map((file) => [file.native?.path, file]));
+    const renamed = new Map<string, string>();
+    for (const { path: from, renamedTo } of done) {
+      const was = before.get(from);
+      const now = renamedTo === undefined ? undefined : after.get(renamedTo);
+      if (was !== undefined && now) renamed.set(was, now.path);
+    }
+    readingFiles.current = listed.files;
+    setFiles(listed.files);
+    setNative(listed.native);
+    void rescan(listed.files.filter((file) => [...renamed.values()].includes(file.path)), mine, renamed);
   }
 
   /**
@@ -382,6 +410,7 @@ export function Presentations() {
     setScanned(null);
     setExcluded(new Set());
     reading.current = folder.name;
+    readingRoot.current = folder.native?.root;
     readingFiles.current = folder.files;
     setFolderName(folder.name);
     setFiles(folder.files);
@@ -482,6 +511,7 @@ export function Presentations() {
     setFiles([]);
     setNative(null);
     reading.current = "";
+    readingRoot.current = undefined;
     readingFiles.current = [];
     setListProblems([]);
     setFolderName("");
@@ -674,14 +704,12 @@ export function Presentations() {
         <StoppedRunCard
           stopped={source.stopped}
           shell={source.shell}
+          root={native.root}
           folder={native}
           saved={fixRun.lastRun}
           disabled={busy !== null || running}
-          // A song put back is where it was again: the folder is read again, as the shell now lists it.
-          onRecovered={() => void chooseFrom(async () => {
-            const again = await source.reopen();
-            return again && !("pending" in again) ? again : null;
-          })}
+          // A song put back is where it was again: the folder is listed again as the shell lists it now, choices kept.
+          onRecovered={recovered}
         />
       )}
 

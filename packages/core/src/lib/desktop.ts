@@ -207,6 +207,8 @@ export interface NativeRecovered extends RunOutcome {
   recovered?: boolean;
   /** How many of the run's playlist changes follow none of its songs: never made, to be planned again. */
   unwritten?: number;
+  /** The folder as it is listed now, once anything was written, for the page to read again: a song put back is where it was. */
+  folder?: NativeFolder;
 }
 
 /** The global the shell's preload puts the bridge on. */

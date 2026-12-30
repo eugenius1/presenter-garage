@@ -36,7 +36,10 @@ export function bridgeSource(bridge: DesktopBridge): FolderSource {
       ? null
       : {
           stoppedRun: () => bridge.stoppedRun(),
-          recover: (journal, choices) => bridge.recover(journal, choices),
+          recover: async (journal, choices) => {
+            const { folder, ...done } = await bridge.recover(journal, choices);
+            return { ...done, ...(folder && { listed: { native: folder, files: nativeFiles(bridge, folder) } }) };
+          },
           closeStoppedRun: (journal) => bridge.closeStoppedRun(journal),
         },
     open: async () => {

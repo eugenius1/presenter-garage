@@ -27,10 +27,14 @@ const OPEN: NativeStoppedRun = {
 };
 const MISMATCH: NativeStoppedRun = { kind: "mismatch", journal: "abc", backup: "/backups/run", why: [{ path: "Libraries/Default/Grace.pro", how: "changed" }] };
 
-function fake(answers: (NativeStoppedRun | null)[], recovered: NativeRecovered = { recovered: true, backupFolder: "/backups/next", files: [{ path: "/ws/Playlists/Library", lines: 0, written: true }] }) {
+function fake(answers: (NativeStoppedRun | null | Error)[], recovered: NativeRecovered = { recovered: true, backupFolder: "/backups/next", files: [{ path: "/ws/Playlists/Library", lines: 0, written: true }] }) {
   const calls: unknown[][] = [];
   const stopped: StoppedRuns = {
-    stoppedRun: async () => (answers.length > 1 ? answers.shift()! : answers[0]),
+    stoppedRun: async () => {
+      const next = answers.length > 1 ? answers.shift()! : answers[0];
+      if (next instanceof Error) throw next;
+      return next;
+    },
     recover: async (...args) => {
       calls.push(["recover", ...args]);
       return recovered;
@@ -55,7 +59,7 @@ const recoverButton = () => screen.getByRole("button", { name: "Finish or put ba
 describe("a stopped run, as the app offers it", () => {
   it("shows nothing where the shell finds none", async () => {
     const { stopped, shell } = fake([null]);
-    const { container } = show({ stopped, shell, folder: 0, saved: null, disabled: false, onRecovered: () => {} });
+    const { container } = show({ stopped, shell, root: "/ws", folder: 0, saved: null, disabled: false, onRecovered: () => {} });
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 
@@ -63,7 +67,7 @@ describe("a stopped run, as the app offers it", () => {
     const { stopped, shell, calls } = fake([OPEN]);
     const onRecovered = vi.fn();
     const user = userEvent.setup();
-    show({ stopped, shell, folder: 0, saved: null, disabled: false, onRecovered });
+    show({ stopped, shell, root: "/ws", folder: 0, saved: null, disabled: false, onRecovered });
     expect(await screen.findByText("Libraries/Default/Other.pro")).toBeInTheDocument();
     expect(radios().every((radio) => !radio.checked)).toBe(true);
     expect(recoverButton()).toBeDisabled();
@@ -83,13 +87,13 @@ describe("a stopped run, as the app offers it", () => {
     const other: NativeStoppedRun = { ...OPEN, journal: "def" } as NativeStoppedRun;
     const { stopped, shell } = fake([OPEN, other]);
     const user = userEvent.setup();
-    const { rerender } = show({ stopped, shell, folder: 0, saved: null, disabled: false, onRecovered: () => {} });
+    const { rerender } = show({ stopped, shell, root: "/ws", folder: 0, saved: null, disabled: false, onRecovered: () => {} });
     await user.click((await screen.findAllByRole("radio", { name: "Finish" }))[0]);
     await user.click(screen.getAllByRole("radio", { name: "Finish" })[1]);
     expect(recoverButton()).toBeEnabled();
     rerender(
       <I18nProvider lang="en">
-        <StoppedRunCard stopped={stopped} shell={shell} folder={0} saved={1} disabled={false} onRecovered={() => {}} />
+        <StoppedRunCard stopped={stopped} shell={shell} root="/ws" folder={0} saved={1} disabled={false} onRecovered={() => {}} />
       </I18nProvider>
     );
     await waitFor(() => expect(radios().every((radio) => !radio.checked)).toBe(true));
@@ -99,7 +103,7 @@ describe("a stopped run, as the app offers it", () => {
   it("says why a recovery was refused before anything was written", async () => {
     const { stopped, shell } = fake([OPEN], { files: [], refused: { code: "failed", detail: "The files no longer match." } });
     const user = userEvent.setup();
-    show({ stopped, shell, folder: 0, saved: null, disabled: false, onRecovered: () => {} });
+    show({ stopped, shell, root: "/ws", folder: 0, saved: null, disabled: false, onRecovered: () => {} });
     for (const radio of await screen.findAllByRole("radio", { name: "Put back" })) await user.click(radio);
     await user.click(recoverButton());
     expect(await screen.findByText(/The files no longer match\./)).toBeInTheDocument();
@@ -108,7 +112,7 @@ describe("a stopped run, as the app offers it", () => {
   it("offers nothing for a run whose files changed, shows its backups, and stops showing it once asked", async () => {
     const { stopped, shell, calls } = fake([MISMATCH, null]);
     const user = userEvent.setup();
-    show({ stopped, shell, folder: 0, saved: null, disabled: false, onRecovered: () => {} });
+    show({ stopped, shell, root: "/ws", folder: 0, saved: null, disabled: false, onRecovered: () => {} });
     expect(await screen.findByText("Libraries/Default/Grace.pro (changed)")).toBeInTheDocument();
     expect(screen.getByText("/backups/run")).toBeInTheDocument();
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
@@ -121,8 +125,57 @@ describe("a stopped run, as the app offers it", () => {
 
   it("says a run under way elsewhere is left alone, with nothing to choose", async () => {
     const { stopped, shell } = fake([{ kind: "inProgress" }]);
-    show({ stopped, shell, folder: 0, saved: null, disabled: false, onRecovered: () => {} });
+    show({ stopped, shell, root: "/ws", folder: 0, saved: null, disabled: false, onRecovered: () => {} });
     expect(await screen.findByText(/under way in another Presenter Garage/)).toBeInTheDocument();
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
   });
+
+  it("drops a choice for a song no longer shown, once part of the run is recovered", async () => {
+    const left: NativeStoppedRun = { ...OPEN, songs: [OPEN.kind === "open" ? OPEN.songs[1] : never()] } as NativeStoppedRun;
+    const { stopped, shell, calls } = fake([OPEN, left], { recovered: false, files: [{ path: "/ws/Lonely.pro", lines: 0, written: false, reason: "nameTaken" }] });
+    const user = userEvent.setup();
+    show({ stopped, shell, root: "/ws", folder: 0, saved: null, disabled: false, onRecovered: () => {} });
+    for (const radio of await screen.findAllByRole("radio", { name: "Finish" })) await user.click(radio);
+    await user.click(recoverButton());
+    await waitFor(() => expect(radios()).toHaveLength(2));
+    expect(radios().every((radio) => !radio.checked)).toBe(true);
+    await user.click(screen.getByRole("radio", { name: "Put back" }));
+    await user.click(recoverButton());
+    expect(calls.at(-1)).toEqual(["recover", "abc", { 5: "putBack" }]);
+  });
+
+  it("says nothing more of a look that failed once a later one answers", async () => {
+    const { stopped, shell } = fake([new Error("The shell went away"), null]);
+    const { rerender, container } = show({ stopped, shell, root: "/ws", folder: 0, saved: null, disabled: false, onRecovered: () => {} });
+    expect(await screen.findByText("The shell went away")).toBeInTheDocument();
+    rerender(
+      <I18nProvider lang="en">
+        <StoppedRunCard stopped={stopped} shell={shell} root="/ws" folder={1} saved={null} disabled={false} onRecovered={() => {}} />
+      </I18nProvider>
+    );
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+  });
+
+  it("keeps what a recovery did while its folder is read again, and lets it go once another folder is open", async () => {
+    const { stopped, shell } = fake([OPEN, null]);
+    const user = userEvent.setup();
+    const card = (root: string, folder: number) => (
+      <I18nProvider lang="en">
+        <StoppedRunCard stopped={stopped} shell={shell} root={root} folder={folder} saved={null} disabled={false} onRecovered={() => {}} />
+      </I18nProvider>
+    );
+    const { rerender, container } = render(card("/ws", 0));
+    for (const radio of await screen.findAllByRole("radio", { name: "Finish" })) await user.click(radio);
+    await user.click(recoverButton());
+    expect(await screen.findByText("The run is recovered as you chose.")).toBeInTheDocument();
+    rerender(card("/ws", 1));
+    await waitFor(() => expect(screen.queryByRole("radio")).not.toBeInTheDocument());
+    expect(screen.getByText("The run is recovered as you chose.")).toBeInTheDocument();
+    rerender(card("/other", 2));
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+  });
 });
+
+function never(): never {
+  throw new Error("unreachable");
+}

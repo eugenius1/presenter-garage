@@ -171,6 +171,21 @@ describe("a run stopped between its songs and its playlists", () => {
     expect(await findJournal(journals, root)).toBeUndefined();
   });
 
+  it("is said recovered though its journal could not be closed, and left for the next look to close", async () => {
+    await stoppedRun();
+    const found = (await findJournal(journals, root))!;
+    // The run's backup folder cannot be flushed: the done file is made, but not surely on the disk.
+    const open = fsp.open.bind(fsp);
+    const spy = vi.spyOn(fsp, "open").mockImplementation(async (file, ...rest) => {
+      if (String(file) === found.backupFolder && rest[0] === "r") throw Object.assign(new Error("cannot flush"), { code: "EIO" });
+      return open(file, ...(rest as [never]));
+    });
+    const recovered = await applyRecovery([root], found, new Map([[song(), "finish"]]), backups, journals).finally(() => spy.mockRestore());
+    expect(recovered).toMatchObject({ recovered: true, closed: false, files: [{ path: playlistsFile(), written: true }] });
+    expect(entryPath()).toEqual({ old: false, renamed: true });
+    expect(await findJournal(journals, root)).toBeUndefined();
+  });
+
   it("is put back: the song at its old path with the bytes it has now, the playlists left as they are", async () => {
     await stoppedRun();
     const now = fs.readFileSync(renamed());

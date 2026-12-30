@@ -237,6 +237,8 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
       if (!view) return null;
       // Where to recover it by hand from, which the page offers to show: only the run's own folder, holding its journal.
       if (view.kind === "mismatch") await allowBackups(found.backupFolder, JOURNAL);
+      // Looked at again after that wait: a folder opened meanwhile has its own look, which this one must not replace.
+      if (session.peek()?.serial !== at.serial) return null;
       shownRun = { found, at };
       return view;
     },
@@ -251,11 +253,14 @@ export function createHandlers(deps: ShellDeps): DesktopBridge {
         // With the run as it was shown: `recoverNow()` reads the disk again under its locks and writes nothing unless the same songs are moved.
         const run = await session.recover({ root: at.root, backupDir: at.backupDir, serial: at.serial }, found, chosen);
         if (run.backupFolder) await allowBackups(run.backupFolder);
+        // Listed again where a song may have moved, and only while the same open of the folder is the open one.
+        const listed = run.files.some((file) => file.written) ? await session.relist().catch(() => undefined) : undefined;
         return {
           ...(run.backupFolder && { backupFolder: run.backupFolder }),
           files: run.files.map(fileOutcome),
           recovered: run.recovered,
           ...(run.unwritten > 0 && { unwritten: run.unwritten }),
+          ...(listed?.serial === at.serial && { folder: listed.folder }),
         };
       } catch (e) {
         // Refused before anything was written: said, so the page can word it, rather than failing the call.

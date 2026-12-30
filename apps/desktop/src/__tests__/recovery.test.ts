@@ -111,6 +111,9 @@ describe("a stopped run, recovered as the person chose", () => {
     const [one] = run.kind === "open" ? run.songs : [];
     const recovered = await bridge.recover(journalOf(run), { [one.n]: "putBack" });
     expect(recovered).toMatchObject({ recovered: true, files: [{ path: renamed(), written: true, renamedTo: song() }] });
+    // The folder as it is listed now, for the page to read again: the song under its old name, not its new.
+    expect(recovered.folder?.files.map((f) => f.relative)).toContain("Libraries/Default/Other.pro");
+    expect(recovered.folder?.files.map((f) => f.relative)).not.toContain("Libraries/Default/Grace.pro");
     expect(fs.existsSync(song())).toBe(true);
     expect(fs.existsSync(renamed())).toBe(false);
     expect(fs.readFileSync(playlistsFile())).toEqual(playlists);

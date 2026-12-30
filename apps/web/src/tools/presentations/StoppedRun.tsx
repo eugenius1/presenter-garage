@@ -1,8 +1,8 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import type { NativeRecovered, NativeRecoveryChoices, NativeStoppedRun } from "@presenter-garage/core/lib/desktop";
+import type { NativeRecoveryChoices, NativeStoppedRun } from "@presenter-garage/core/lib/desktop";
 import { RecoveryPanel } from "@presenter-garage/ui/review/recovery-panel";
 import { useI18n } from "../../i18n";
-import type { Shell, StoppedRuns } from "./source";
+import type { Recovered, Shell, StoppedRuns } from "./source";
 
 /**
  * A run stopped between renaming or moving songs and updating the playlist
@@ -12,11 +12,13 @@ import type { Shell, StoppedRuns } from "./source";
  * written only once every song has a choice. The shell takes a choice only
  * for the run it last showed, in the folder still open, and checks the disk
  * again before writing; a choice made here is dropped the moment the shell
- * answers with another run, so a tick never carries over to it.
+ * answers with another run, or the same run with other songs left, so a
+ * tick never carries over to a song it was not made for.
  */
 export function StoppedRunCard({
   stopped,
   shell,
+  root,
   folder,
   saved,
   disabled,
@@ -24,22 +26,27 @@ export function StoppedRunCard({
 }: {
   stopped: StoppedRuns;
   shell: Pick<Shell, "showBackups"> | null;
-  /** The folder open: another, or the same opened again, asks the shell again. */
+  /** The folder open's path: what a recovery did is said only while it is the one open. */
+  root: string;
+  /** The folder open, as last listed: another, the same opened again, or listed again, asks the shell again. */
   folder: unknown;
   /** The last save: each asks the shell again, since one may have been refused for this run. */
   saved: unknown;
   disabled: boolean;
   /** Called once a recovery wrote something: the folder's songs may be where they were not. */
-  onRecovered: () => void;
+  onRecovered: (done: Recovered) => void;
 }) {
   const { t, f, plural } = useI18n();
   const r = t.recovery;
   const p = t.tools.presentations;
   const [run, setRun] = useState<NativeStoppedRun | null>(null);
   const [chosen, setChosen] = useState<NativeRecoveryChoices>({});
-  const [outcome, setOutcome] = useState<NativeRecovered | null>(null);
+  const [outcome, setOutcome] = useState<Recovered | null>(null);
   const [working, setWorking] = useState(false);
+  /** Why a recovery or a dismissal failed, kept until the next one. */
   const [error, setError] = useState<string | null>(null);
+  /** Why the last look failed: gone once a later one answers. */
+  const [lookError, setLookError] = useState<string | null>(null);
   const [backupsUnshown, setBackupsUnshown] = useState(false);
   /** Which run the choices on screen were made for: another one starts with none. */
   const choicesFor = useRef<string | undefined>(undefined);
@@ -52,17 +59,31 @@ export function StoppedRunCard({
     try {
       next = await stopped.stoppedRun();
     } catch (e) {
-      if (mine === asking.current) setError((e as Error).message);
+      if (mine === asking.current) setLookError((e as Error).message);
       return;
     }
     if (mine !== asking.current) return;
-    const key = next && (next.kind === "inProgress" ? "inProgress" : `${next.kind}:${next.journal}`);
+    setLookError(null);
+    // The songs shown as well as the run: part of a run recovered leaves the rest under the same journal.
+    const key =
+      next &&
+      (next.kind === "inProgress" ? "inProgress" : `${next.kind}:${next.journal}:${next.kind === "open" ? next.songs.map(({ n }) => n).join(",") : ""}`);
     if (key !== choicesFor.current) {
       choicesFor.current = key ?? undefined;
       setChosen({});
     }
     setRun(next);
   }
+
+  // What a recovery did belongs to its folder: said no longer once another is open.
+  const shownFor = useRef(root);
+  useEffect(() => {
+    if (root === shownFor.current) return;
+    shownFor.current = root;
+    setOutcome(null);
+    setError(null);
+    setBackupsUnshown(false);
+  }, [root]);
 
   // Asked again only when the caller says something changed, always through this render's `ask`.
   const askNow = useEffectEvent(ask);
@@ -79,7 +100,7 @@ export function StoppedRunCard({
       const done = await stopped.recover(run.journal, chosen);
       setOutcome(done);
       setBackupsUnshown(false);
-      if (done.files.some((file) => file.written)) onRecovered();
+      if (done.files.some((file) => file.written)) onRecovered(done);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -108,7 +129,7 @@ export function StoppedRunCard({
     shell?.showBackups(folder).catch(() => setBackupsUnshown(true));
   }
 
-  if (!run && !outcome && !error) return null;
+  if (!run && !outcome && !error && !lookError) return null;
   const everyChosen = run?.kind === "open" && run.songs.every(({ n }) => chosen[n] !== undefined);
   const refused = outcome?.files.filter((file) => file.reason) ?? [];
 
@@ -174,6 +195,7 @@ export function StoppedRunCard({
       )}
       {backupsUnshown && <p className="why warn-inline">{p.native.backupsUnshown}</p>}
       {error && <p className="why warn-inline">{error}</p>}
+      {lookError && <p className="why warn-inline">{lookError}</p>}
     </div>
   );
 }

@@ -994,6 +994,36 @@ describe("the desktop app", () => {
     await waitFor(() => expect(asked.length).toBeGreaterThan(before));
   });
 
+  it("keeps every line left unticked when a recovery reads the folder again, a song put back under its old name included", async () => {
+    stopped = { kind: "open", journal: "abc", songs: [{ n: 3, from: "Chants/Back.pro", to: "Chants/Checked Song.pro", entries: [] }], chosen: {} };
+    const bridge = fakeBridge();
+    bridge.recover = async () => {
+      // Put back: the song is at its old name again, and the shell lists the folder as it is now.
+      store.set("Chants/Back.pro", store.get("Chants/Checked Song.pro")!);
+      store.delete("Chants/Checked Song.pro");
+      stopped = null;
+      return {
+        recovered: true,
+        files: [{ path: `${ROOT}/Chants/Checked Song.pro`, lines: 0, written: true, renamedTo: `${ROOT}/Chants/Back.pro` }],
+        folder: (await bridge.pickFolder())!,
+      };
+    };
+    vi.stubGlobal(BRIDGE_GLOBAL, bridge);
+    const user = userEvent.setup();
+    renderTool();
+    await openFolder(user);
+    const boxes = screen.getAllByRole("checkbox", { name: /^slide \d+ line \d+$/ });
+    await user.click(boxes[0]);
+    await user.click(await screen.findByRole("radio", { name: "Put back" }));
+    await user.click(screen.getByRole("button", { name: "Finish or put back as chosen" }));
+    expect(await screen.findByText("The run is recovered as you chose.")).toBeInTheDocument();
+    await waitFor(() => expect((screen.getAllByRole("checkbox", { name: /^slide \d+ line \d+$/ })[0] as HTMLInputElement).checked).toBe(false));
+    await user.click(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ }));
+    await waitFor(() => expect(applied).toHaveLength(1));
+    expect(applied[0].map((file) => file.path)).toEqual([`${ROOT}/Chants/Back.pro`]);
+    expect(applied[0][0].lines).toHaveLength(boxes.length - 1);
+  });
+
   it("offers no stopped run where the MCP server serves the page", async () => {
     stopped = { kind: "inProgress" };
     const bridge = { ...fakeBridge(), readOnly: true };
