@@ -220,24 +220,27 @@ async function refuseOpenRun(journalsDir: string, roots: readonly string[], writ
       return holding === undefined ? file : path.relative(holding, file).split(path.sep).join("/");
     })
     .join(", ");
+  // Offered only where its whole workspace is open (`findJournal()`), and only by the MCP server: from a library alone, or the desktop app, applying again is only refused again.
+  const thenAsked =
+    "Open the whole workspace (its ProPresenter folder, or the folder above it, not one library of it) and apply again with apply_edits: the person is then asked, there or on a review's page, to finish or put back that run. The desktop app does not offer that.";
   if (stopped.kind === "unreadable") {
     throw new UserError(
       `A run stopped half done in this workspace recorded these files (${said}), but one of its files cannot be read right now, and this plan would write them, so nothing was written. ` +
-        "Apply again once it can be read (a file a sync tool keeps online only, say, downloaded again): the person is then asked to finish or put back that run."
+        `Wait until it can be read (a file a sync tool keeps online only, say, downloaded again). ${thenAsked}`
     );
   }
   if (stopped.kind === "displaced") {
     const journal = path.join(stopped.backupFolder, JOURNAL);
     throw new UserError(
       `A run stopped half done in a workspace whose folder is no longer there holds these files as they are now (${said}), and this plan would write them, so nothing was written. ` +
-        "Put the workspace's folder back where it was, under its old name, and apply again: the person is then asked to finish or put back that run. " +
+        `Put the workspace's folder back where it was, under its old name. ${thenAsked} ` +
         `If that workspace is gone for good, or this is another copy of it, delete ${journal} (its backups stay beside it) and apply again.`
     );
   }
   if (stopped.kind === "unreachable") {
     throw new UserError(
       `A run stopped half done in this workspace recorded these files (${said}), but its backup folder, ${stopped.backupFolder}, cannot be reached right now, and this plan would write them, so nothing was written. ` +
-        "Reconnect the disk holding it, then apply again: the person is asked to finish or put back that run first."
+        `Reconnect the disk holding it. ${thenAsked}`
     );
   }
   if (stopped.kind === "inProgress") {
@@ -247,7 +250,7 @@ async function refuseOpenRun(journalsDir: string, roots: readonly string[], writ
   }
   throw new UserError(
     `A run stopped half done in this workspace waits to be finished or put back, and this plan would write its files (${said}), so nothing was written. ` +
-      "Apply again: the person is asked to finish or put back that run first, then the plan can be made again."
+      `${thenAsked} Then the plan can be made again.`
   );
 }
 

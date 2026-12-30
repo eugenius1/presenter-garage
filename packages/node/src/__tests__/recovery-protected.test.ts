@@ -38,7 +38,7 @@ describe("a run stopped half done, a song it moved unreadable for now", () => {
     const restore = unreadable(renamed());
     const before = sha256(fs.readFileSync(playlistsFile()));
     try {
-      await expect(apply(plan)).rejects.toThrow(/recorded these files.*Playlists\/Library.*cannot be read right now.*nothing was written/s);
+      await expect(apply(plan)).rejects.toThrow(/recorded these files.*Playlists\/Library.*cannot be read right now.*nothing was written.*Open the whole workspace/s);
       expect((await findJournal(journals, root))?.state.kind).not.toBe("mismatch");
     } finally {
       restore();
@@ -98,7 +98,7 @@ describe("a run stopped half done in a workspace whose folder has moved since", 
     const grace = path.join(library, "Grace.pro");
     const before = sha256(fs.readFileSync(grace));
     const plan = newPlan(await planFiles([library], [{ path: "Grace.pro", boxIndex: 0, lineIndex: 0, text: "A tidier line" }], []));
-    await expect(apply(plan, [library])).rejects.toThrow(/no longer there.*Grace\.pro.*nothing was written/s);
+    await expect(apply(plan, [library])).rejects.toThrow(/no longer there.*Grace\.pro.*nothing was written.*Open the whole workspace/s);
     expect(sha256(fs.readFileSync(grace))).toBe(before);
   });
 });

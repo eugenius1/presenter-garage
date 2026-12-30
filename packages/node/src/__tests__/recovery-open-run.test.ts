@@ -104,12 +104,14 @@ describe("a run stopped half done, while another plan is applied", () => {
     expect(sha256(fs.readFileSync(mercy))).toBe(before);
   });
 
-  it("refuses a plan writing its song though the workspace is opened through only the song's library", async () => {
+  it("refuses a plan writing its song though the workspace is opened through only the song's library, saying to open the whole workspace", async () => {
     await stoppedRun();
     const library = path.dirname(renamed());
     const plan = newPlan(await planFiles([library], [{ path: "Grace.pro", boxIndex: 0, lineIndex: 0, text: "A tidier line" }], []));
     const before = bytes();
-    await expect(apply(plan, [library])).rejects.toThrow(/A run stopped half done in this workspace.*\(Grace\.pro\)/s);
+    // Never offered from a library alone (`findJournal()`), so applying again there would only be refused again.
+    await expect(apply(plan, [library])).rejects.toThrow(/A run stopped half done in this workspace.*\(Grace\.pro\).*Open the whole workspace/s);
+    expect(await findJournal(journals, library)).toBeUndefined();
     expect(bytes()).toEqual(before);
     expect((await findJournal(journals, root))?.state.kind).toBe("open");
   });
@@ -191,7 +193,7 @@ describe("a run stopped half done, while another plan is applied", () => {
     fs.renameSync(backups, `${backups}-unplugged`);
     const before = bytes();
     await expect(apply(await lineEdit(renamed()), [root], { backups: `${backups}-elsewhere`, journals })).rejects.toThrow(
-      /recorded these files.*Libraries\/Default\/Grace\.pro.*backup folder.*cannot be reached.*nothing was written/s
+      /recorded these files.*Libraries\/Default\/Grace\.pro.*backup folder.*cannot be reached.*nothing was written.*Open the whole workspace/s
     );
     expect(bytes()).toEqual(before);
     fs.renameSync(`${backups}-unplugged`, backups);
