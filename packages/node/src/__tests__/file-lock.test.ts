@@ -9,6 +9,10 @@ import { alive, lockFile, lockFolder } from "../file-lock";
 import { openRoots } from "../workspace";
 import { openBackupDir, replaceWithBackup, type Replacement } from "../write";
 
+/** This process's machine, as its locks say it: fixed, so the suite reads the same on any computer. */
+const HERE = vi.hoisted(() => ({ host: "a".repeat(64), boot: "b".repeat(64), name: "studio mac" }));
+vi.mock("../machine", () => ({ thisMachine: async () => HERE }));
+
 /**
  * One file replaced by one Presenter Garage process at a time: two reviews
  * applied by two servers at once must not both pass the last check and lose
@@ -50,9 +54,11 @@ function pauseRemoval(target: string) {
   });
   return { reached, resume, restore: () => spy.mockRestore() };
 }
-const heldBy = (file: string, pid: number, at = "2026-12-19T09:00:00.000Z") => {
+/** A lock's words: its holder's pid and time, and the machine and boot it ran in, this one's unless said. */
+const line = (pid: number, at = "2026-12-19T09:00:00.000Z", ids = `${HERE.host} ${HERE.boot} studio%20mac`) => `${pid} ${at} ${ids}\n`;
+const heldBy = (file: string, pid: number, at = "2026-12-19T09:00:00.000Z", ids?: string) => {
   fs.mkdirSync(lockFolder(), { recursive: true });
-  fs.writeFileSync(lockOf(file), `${pid} ${at}\n`);
+  fs.writeFileSync(lockOf(file), line(pid, at, ids));
 };
 
 beforeEach(async () => {
@@ -108,9 +114,10 @@ describe("lockFile", () => {
     const file = song("Song.pro", "x");
     const first = await lockFile(file);
     expect("release" in first).toBe(true);
-    expect(fs.readFileSync(lockOf(file), "utf8")).toMatch(new RegExp(`^${process.pid} \\d{4}-`));
+    // Its pid and time, as an older Presenter Garage reads them, then the machine and boot it runs in and the machine's name.
+    expect(fs.readFileSync(lockOf(file), "utf8")).toMatch(new RegExp(`^${process.pid} \\d{4}-\\S+ ${HERE.host} ${HERE.boot} studio%20mac\\n$`));
     const second = await lockFile(file);
-    expect(second).toEqual({ heldBy: { pid: process.pid, at: expect.any(String) }, detail: expect.stringMatching(`another Presenter Garage write holds it, process ${process.pid} since`) });
+    expect(second).toEqual({ heldBy: { pid: process.pid, at: expect.any(String), host: HERE.host, boot: HERE.boot, name: "studio mac" }, detail: expect.stringMatching(`another Presenter Garage write holds it, process ${process.pid} since`) });
     await (first as { release: () => Promise<void> }).release();
     expect(fs.existsSync(lockOf(file))).toBe(false);
     const third = await lockFile(file);
@@ -169,7 +176,7 @@ describe("lockFile", () => {
     expect(await lockFile(file)).toMatchObject({ heldBy: { pid: process.pid } });
     await (again as { release: () => Promise<void> }).release();
     // Its count undone with its release, and no other: a lock of its own left behind now is taken over.
-    fs.writeFileSync(lockOf(file), `${process.pid} 2026-12-19T09:00:00.000Z\n`);
+    fs.writeFileSync(lockOf(file), line(process.pid));
     const over = await lockFile(file);
     expect("release" in over).toBe(true);
     await (over as { release: () => Promise<void> }).release();
@@ -208,7 +215,7 @@ describe("lockFile", () => {
     const dead = deadPid();
     heldBy(file, dead);
     // A guard of this process's own that a failed removal left, counted by none of it.
-    fs.writeFileSync(guard, `${process.pid} 2026-12-19T09:00:00.000Z\n`);
+    fs.writeFileSync(guard, line(process.pid));
     const leftGuard = fs.statSync(guard).ino;
     const deadLock = fs.statSync(lockOf(file)).ino;
     const pause = pauseRemoval(guard);
@@ -265,14 +272,63 @@ describe("lockFile", () => {
     const pid = deadPid();
     heldBy(file, pid);
     // Another live process taking it over: this test's parent, which is never this one.
-    fs.writeFileSync(`${lockOf(file)}.breaking`, `${process.ppid} 2026-12-19T09:00:00.000Z\n`);
+    fs.writeFileSync(`${lockOf(file)}.breaking`, line(process.ppid));
     expect(await lockFile(file)).toMatchObject({ heldBy: { pid }, detail: expect.not.stringMatching(/delete/) });
-    fs.writeFileSync(`${lockOf(file)}.breaking`, `${pid} 2026-12-19T09:00:00.000Z\n`);
+    fs.writeFileSync(`${lockOf(file)}.breaking`, line(pid));
     const stuck = await lockFile(file);
     expect(stuck).toMatchObject({ heldBy: { pid } });
     expect((stuck as { detail: string }).detail).toContain(`delete ${lockOf(file)}.breaking`);
     // Neither lock was taken away: only a takeover holding `.breaking` removes one.
     expect(fs.readFileSync(lockOf(file), "utf8")).toMatch(new RegExp(`^${pid} `));
+  });
+});
+
+describe("a lock from another machine, another boot, or that does not say", () => {
+  const OTHER = "c".repeat(64);
+  const notTold = (file: string, pid: number, on = "") =>
+    `another Presenter Garage write holds it, process ${pid}${on} since 2026-12-19T09:00:00.000Z, and whether that process is still running cannot be told from this computer: if it is not, delete ${lockOf(file)}, then try again`;
+
+  it.each([
+    ["another machine", `${OTHER} ${"b".repeat(64)} studio%20pc`, " on studio pc"],
+    ["another boot of this machine, or a container of its kernel", `${HERE.host} ${OTHER} studio%20mac`, " on studio mac"],
+    ["a machine whose id its holder could not read", `- ${HERE.boot} studio%20mac`, " on studio mac"],
+    ["a boot its holder could not read", `${HERE.host} - studio%20mac`, " on studio mac"],
+    ["an older Presenter Garage, which wrote no machine", "", ""],
+  ])("is never taken over from %s, though no process here has its pid, and says what to delete", async (_, ids, on) => {
+    const file = song("Song.pro", "x");
+    const pid = deadPid();
+    heldBy(file, pid, undefined, ids);
+    const before = fs.readFileSync(lockOf(file), "utf8");
+    expect(await lockFile(file)).toEqual({ heldBy: expect.objectContaining({ pid, at: "2026-12-19T09:00:00.000Z" }), detail: notTold(file, pid, on) });
+    expect(fs.readFileSync(lockOf(file), "utf8")).toBe(before);
+    expect(fs.existsSync(`${lockOf(file)}.breaking`)).toBe(false);
+  });
+
+  it("is never taken for one of this process's own left behind because it shares this process's pid", async () => {
+    const file = song("Song.pro", "x");
+    heldBy(file, process.pid, undefined, `${OTHER} ${OTHER} studio%20pc`);
+    expect(await lockFile(file)).toMatchObject({ detail: notTold(file, process.pid, " on studio pc") });
+    expect(fs.readFileSync(lockOf(file), "utf8")).toMatch(new RegExp(`^${process.pid} .* studio%20pc\\n$`));
+  });
+
+  it("leaves a dead holder's lock while a process on another machine takes it over, even one whose pid is gone here", async () => {
+    const file = song("Song.pro", "x");
+    const pid = deadPid();
+    heldBy(file, pid);
+    fs.writeFileSync(`${lockOf(file)}.breaking`, line(deadPid(), undefined, `${OTHER} ${OTHER} studio%20pc`));
+    const result = await lockFile(file);
+    expect(result).toMatchObject({ heldBy: { pid } });
+    expect((result as { detail: string }).detail).not.toMatch(/delete/);
+    expect(fs.readFileSync(lockOf(file), "utf8")).toMatch(new RegExp(`^${pid} `));
+  });
+
+  it("is still the holder's alone while it runs on this machine and boot, in today's words", async () => {
+    const file = song("Song.pro", "x");
+    heldBy(file, process.ppid);
+    expect(await lockFile(file)).toEqual({
+      heldBy: { pid: process.ppid, at: "2026-12-19T09:00:00.000Z", host: HERE.host, boot: HERE.boot, name: "studio mac" },
+      detail: `another Presenter Garage write holds it, process ${process.ppid} since 2026-12-19T09:00:00.000Z`,
+    });
   });
 });
 

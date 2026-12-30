@@ -10,7 +10,8 @@ import { syntheticTextPresentation, textLines } from "@presenter-garage/core/lib
 import { sqlite } from "@presenter-garage/node/__tests__/database-db";
 import { createWritableWorkspace, presentationRoot, putPresentation } from "@presenter-garage/node/__tests__/database-writable";
 import { claimApply, FOLDER_LOCK } from "@presenter-garage/node/review";
-import { lockFolder, lockFolderNeeds, lockKey } from "@presenter-garage/node/file-lock";
+import { lockFolder, lockFolderNeeds, lockKey, lockText } from "@presenter-garage/node/file-lock";
+import { thisMachine } from "@presenter-garage/node/machine";
 import { sha256 } from "@presenter-garage/node/hash";
 import { openInBrowser } from "../loopback";
 import { connect, byFile } from "./connect";
@@ -137,7 +138,7 @@ function noFlush(which: (folder: string) => boolean) {
 async function heldElsewhere(review: string): Promise<() => void> {
   const lock = path.join(lockFolder(), `${sha256(new TextEncoder().encode(await lockKey(review)))}.lock`);
   fs.mkdirSync(lockFolder(), { recursive: true, mode: 0o700 });
-  fs.writeFileSync(lock, `${process.ppid} 2026-12-21T09:00:00.000Z\n`);
+  fs.writeFileSync(lock, lockText(process.ppid, "2026-12-21T09:00:00.000Z", await thisMachine()));
   return () => fs.rmSync(lock, { force: true });
 }
 

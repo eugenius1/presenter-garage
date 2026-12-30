@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { appDataUnder } from "./backup-dir";
 import { sha256 } from "./hash";
+import { thisMachine, type Machine } from "./machine";
 import { UserError } from "./workspace";
 
 /**
@@ -19,7 +20,8 @@ import { UserError } from "./workspace";
  *
  * Kept outside the workspace, never in ProPresenter's folders: one file per
  * real path in the app's own `Locks` folder, named by the path's SHA-256,
- * holding the pid and time of the process that took it. That folder is
+ * holding the pid and time of the process that took it, and the machine
+ * and boot it runs in (`machine.ts`). That folder is
  * found from the user's home as the system's user database records it
  * (`os.userInfo()`), never from `TMPDIR`, `HOME`, `APPDATA` or
  * `XDG_DATA_HOME`: a lock keeps two processes apart only if both find the
@@ -33,8 +35,16 @@ import { UserError } from "./workspace";
  *   its own first, which is then hard-linked to the lock's name: a link fails
  *   if the name is taken, so a lock is taken by one process at most, and is
  *   never seen half written.
- * - **A dead holder's lock is taken over.** A holder is dead when no process
- *   has its pid (`process.kill(pid, 0)` fails with `ESRCH`), or it is this
+ * - **A dead holder's lock is taken over.** A holder is judged only when its
+ *   lock names the same machine and the same boot as this process's, both
+ *   read on each side (`judged()`): a pid means nothing on another computer
+ *   sharing the folder, in a container sharing it, or after a reboot. So a
+ *   lock from another machine, another boot, an older Presenter Garage that
+ *   named none, or a process that could not read its own, is never taken
+ *   over, nor any while this process cannot read its own: it is refused,
+ *   naming its holder and the file to delete once a person knows it is
+ *   stale. A holder judged is dead when no process has its pid
+ *   (`process.kill(pid, 0)` fails with `ESRCH`), or it is this
  *   process and holds, takes or releases no such lock now (one a failed
  *   release left: a lock is its holder's until its release ends); one that cannot
  *   be told dead -- alive, another user's, or a pid reused since -- is taken
@@ -111,8 +121,8 @@ export const lockFolderNeeds = () =>
   "That folder must be one this user owns and can write in, on a disk that can make hard links. " +
   `To put it right, free space on that disk, or, while no other Presenter Garage is running, delete ${lockFolder()} so it is made again; then try again.`;
 
-/** Who holds a file's lock, as the lock says. */
-export interface LockHolder {
+/** Who holds a file's lock, as the lock says: its machine and boot as hashes (`Machine`), each only where the lock gives it. */
+export interface LockHolder extends Partial<Machine> {
   pid: number;
   at: string;
 }
@@ -183,8 +193,22 @@ function leave(name: string): void {
   else heldHere.delete(name);
 }
 
-/** Whether a lock's holder is gone: no process has its pid, or it is this process, holding no such lock now. */
-const gone = (holder: LockHolder, name: string) => (holder.pid === process.pid ? !heldHere.has(name) : !alive(holder.pid));
+/** A lock's words: the holder's pid and time, as an older Presenter Garage reads them, then its machine, its boot and its machine's name, `-` for one not read. */
+export const lockText = (pid: number, at: string, machine: Machine) =>
+  `${pid} ${at} ${machine.host ?? "-"} ${machine.boot ?? "-"} ${encodeURIComponent(machine.name) || "-"}\n`;
+
+/** Whether `holder`'s pid can be judged here: its lock names this machine and this boot, both read here too. */
+const judged = (holder: LockHolder, here: Machine) =>
+  holder.host !== undefined && holder.boot !== undefined && holder.host === here.host && holder.boot === here.boot;
+
+/**
+ * Whether a lock's holder is gone: on this machine and boot, and no process
+ * has its pid, or it is this process, holding no such lock now.
+ */
+async function gone(holder: LockHolder, name: string): Promise<boolean> {
+  if (!judged(holder, await thisMachine())) return false;
+  return holder.pid === process.pid ? !heldHere.has(name) : !alive(holder.pid);
+}
 
 /**
  * Link a new file holding this process's pid and time to `name`, or say it
@@ -195,7 +219,7 @@ const gone = (holder: LockHolder, name: string) => (holder.pid === process.pid ?
 async function linkOwn(name: string): Promise<{ ino: bigint } | "taken"> {
   const own = `${name}.${process.pid}.${randomBytes(6).toString("hex")}`;
   try {
-    await fs.writeFile(own, `${process.pid} ${new Date().toISOString()}\n`, { mode: 0o600, flag: "wx" });
+    await fs.writeFile(own, lockText(process.pid, new Date().toISOString(), await thisMachine()), { mode: 0o600, flag: "wx" });
     // Read before the link, the lock's own inode once linked: nothing after the link can fail.
     const { ino } = await fs.stat(own, { bigint: true });
     // Counted before the link, so this process never takes the lock it is taking for one left behind.
@@ -226,8 +250,13 @@ async function readLock(name: string): Promise<{ holder: LockHolder; text: strin
   try {
     const { ino } = await handle.stat({ bigint: true });
     const text = await handle.readFile("utf8");
-    const [pid, at] = text.trim().split(/\s+/);
-    return { holder: { pid: Number.parseInt(pid ?? "", 10), at: at ?? "" }, text, ino };
+    const [pid, at, host, boot, name] = text.trim().split(/\s+/);
+    const given = (field: string | undefined) => (field && field !== "-" ? field : undefined);
+    const holder: LockHolder = { pid: Number.parseInt(pid ?? "", 10), at: at ?? "" };
+    if (given(host)) holder.host = host;
+    if (given(boot)) holder.boot = boot;
+    if (given(name)) holder.name = decoded(name!);
+    return { holder, text, ino };
   } finally {
     await handle.close();
   }
@@ -239,8 +268,29 @@ async function unlinkIf(name: string, ino: bigint): Promise<void> {
   if (now?.ino === ino) await fs.rm(name, { force: true });
 }
 
-const said = (holder: LockHolder) =>
-  `another Presenter Garage write holds it, process ${Number.isInteger(holder.pid) && holder.pid > 0 ? holder.pid : "unknown"} since ${holder.at || "an unknown time"}`;
+const decoded = (name: string) => {
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
+};
+
+/**
+ * Why `lock` is refused, held by `holder`: who holds it, and, where its pid
+ * cannot be judged here, that it may be stale and which file to delete then.
+ */
+async function said(holder: LockHolder, lock: string): Promise<{ heldBy: LockHolder; detail: string }> {
+  const pid = Number.isInteger(holder.pid) && holder.pid > 0 ? holder.pid : "unknown";
+  const since = `since ${holder.at || "an unknown time"}`;
+  if (judged(holder, await thisMachine())) return { heldBy: holder, detail: `another Presenter Garage write holds it, process ${pid} ${since}` };
+  return {
+    heldBy: holder,
+    detail:
+      `another Presenter Garage write holds it, process ${pid}${holder.name ? ` on ${holder.name}` : ""} ${since}, ` +
+      `and whether that process is still running cannot be told from this computer: if it is not, delete ${lock}, then try again`,
+  };
+}
 
 /** Each lock's takings in this process, by name: the last one queued. */
 const takings = new Map<string, Promise<unknown>>();
@@ -289,12 +339,12 @@ async function take(name: string): Promise<FileLock> {
     }
     const seen = await readLock(name);
     if (!seen) continue;
-    if (!gone(seen.holder, name)) return { heldBy: seen.holder, detail: said(seen.holder) };
+    if (!(await gone(seen.holder, name))) return said(seen.holder, name);
     const broken = await breakDead(name, seen);
     if (broken !== true) return broken;
   }
   const seen = await readLock(name);
-  return { heldBy: seen?.holder, detail: seen ? said(seen.holder) : "another Presenter Garage write took it at the same moment" };
+  return seen ? said(seen.holder, name) : { heldBy: undefined, detail: "another Presenter Garage write took it at the same moment" };
 }
 
 /**
@@ -309,22 +359,23 @@ async function breakDead(name: string, seen: { holder: LockHolder; text: string;
   if (held === "taken") {
     // One of this process's own that a failed removal left: no one else holds it or ever removes it, so it goes, and once more.
     const left = await readLock(guard);
-    if (left && left.holder.pid === process.pid && gone(left.holder, guard)) {
+    if (left && left.holder.pid === process.pid && (await gone(left.holder, guard))) {
       await unlinkIf(guard, left.ino).catch(() => undefined);
       held = await linkOwn(guard);
     }
   }
   if (held === "taken") {
     const breaker = await readLock(guard);
-    if (breaker && gone(breaker.holder, guard)) {
-      return { heldBy: seen.holder, detail: `${said(seen.holder)}, and a takeover of its lock never finished: if no Presenter Garage is running, delete ${guard}` };
+    const refused = await said(seen.holder, name);
+    if (breaker && (await gone(breaker.holder, guard))) {
+      return { ...refused, detail: `${refused.detail}, and a takeover of its lock never finished: if no Presenter Garage is running, delete ${guard}` };
     }
-    return { heldBy: seen.holder, detail: said(seen.holder) };
+    return refused;
   }
   try {
     const now = await readLock(name);
     if (now && now.ino === seen.ino && now.text === seen.text) await fs.rm(name, { force: true });
-    else if (now) return { heldBy: now.holder, detail: said(now.holder) };
+    else if (now) return said(now.holder, name);
     return true;
   } finally {
     // Best effort: what the takeover found stands either way, and a guard of its own left here is taken away by its next one.

@@ -280,7 +280,10 @@ same user on the machine, from its last check through its read-back (`lockFile()
 `packages/node/src/file-lock.ts`, a file per real path in the app's own
 `Locks` folder, found from the user's home in the system's user database
 and never from an environment variable, so every server of the user finds
-the same one; a dead holder's taken over): two servers never replace one
+the same one; a dead holder's taken over only when its lock names this
+machine and this boot, read on both sides, `packages/node/src/machine.ts`,
+since a pid means nothing on another computer or in a container sharing
+the folder: any other is refused, never taken): two servers never replace one
 file at once, and one that finds it held leaves it as it is (`locked`).
 A run that could not lock there is refused before anything is backed up
 (`checkLockFolder()` in `applyPlan()`). Nothing locks the folder, nor the copy kept, against a second

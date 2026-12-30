@@ -90,4 +90,10 @@ jobs:
 
       - run: npm run desktop:build
 
+      # A file lock is taken over only where its machine and boot can be read
+      # (packages/node/src/machine.ts), and the suite above runs on Linux
+      # alone: here each system shows it still gives both, or a lost takeover
+      # would go unseen.
+      - run: npx vitest run packages/node/src/__tests__/machine.test.ts --coverage.enabled=false
+
       - run: npm run smoke -w @presenter-garage/desktop

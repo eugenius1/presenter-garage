@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodePlaylistsDocument } from "@presenter-garage/core/lib/playlists";
 import { rawItems } from "@presenter-garage/core/lib/model";
 import { applyPlan, everyChange, newPlan, type Plan } from "../edits";
-import { lockFolder, lockKey } from "../file-lock";
+import { lockFolder, lockKey, lockText } from "../file-lock";
+import { thisMachine } from "../machine";
 import { sha256 } from "../hash";
 import { planFiles, type RequestedChange } from "../planning";
 import { planPlaylists } from "../playlist-planning";
@@ -67,7 +68,7 @@ const lockOf = async (file: string) => path.join(lockFolder(), `${sha256(new Tex
 /** The lock of `file` taken by another process that still runs. */
 async function heldElsewhere(file: string) {
   fs.mkdirSync(lockFolder(), { recursive: true });
-  fs.writeFileSync(await lockOf(file), `${process.ppid} 2026-12-19T09:00:00.000Z\n`);
+  fs.writeFileSync(await lockOf(file), lockText(process.ppid, "2026-12-19T09:00:00.000Z", await thisMachine()));
 }
 
 beforeEach(async () => {
