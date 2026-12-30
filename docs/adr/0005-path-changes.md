@@ -329,9 +329,12 @@ follow keeps a journal of it (`packages/node/src/journal.ts`):
   which files it showed no longer matching, and how (`shownAs()`), so a run
   is closed from the page only while it reads as that page showed it. A
   page that cannot tell whether a run waits says so, offers nothing, and is
-  not taken as shown. What the person chose on the page is taken as saved
-  when the apply begins and held while it recovers (`claimRecovery()`): a
-  choice sent meanwhile is refused, never said saved and not written.
+  not taken as shown. What the person chose on the page for that run is
+  taken as saved when the apply begins and held while it recovers
+  (`claimRecovery()`): a choice for the run sent meanwhile is refused, never
+  said saved and not written. Only that choice is held: the page's ticks on
+  the plan's changes are saved or refused as for any review
+  ([guard3-review-file.md](../design/guard3-review-file.md)).
 - **Finish or put back, song by song.** Where every file matches, the
   person chooses for each song: finish, which writes the entries following
   it through `applyPlaylistChanges()`, or put back, which moves it back
