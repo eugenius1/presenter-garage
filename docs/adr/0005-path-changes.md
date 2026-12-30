@@ -350,6 +350,15 @@ follow keeps a journal of it (`packages/node/src/journal.ts`):
   files, and where the backups are, and the journal closes once they have
   seen it. ProPresenter saving a song or the playlists again since the run
   makes it such a mismatch; the backup is then the recovery.
+- **The web app is not refused, an accepted risk.** It writes through the
+  browser's access to the folder and cannot read the app's `Journals`
+  folder, so nothing stops it writing a song a stopped run moved. A song it
+  writes since reads as changed: the next `apply_edits`, `read_review` or
+  review page finds the run a mismatch, as above, offering neither choice,
+  and the entries following that song keep naming its old path, the backup
+  then the recovery. This is accepted: the web app writes only lines the
+  person ticked (guard 3), and only once they have downloaded a backup
+  covering them (guard 2).
 
 A ProPresenter 22 workspace needs none of this: a rename or move, its row,
 its library list and the playlist entries following it, are written in one
