@@ -2,7 +2,7 @@
 // chosen in, claimed for one apply and settled -- each step guarding the
 // next, so they are read together.
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { absoluteFolder, madeOutside, writeOut } from "./commands/out-folder";
@@ -346,7 +346,7 @@ function mergeRecovery(review: Review, sent: unknown): Pick<Choices, "recovery">
   if (sent === undefined) return {};
   const { journal, songs } = (sent ?? {}) as { journal?: unknown; songs?: unknown };
   const shown = review.choices.recovery;
-  if (shown?.claimed) throw new UserError("The run stopped half done is being recovered as chosen, so this choice was not saved. Load the page again once it is done.");
+  if (shown?.claimed && applyUnderWay(review.folder)) throw new UserError("The run stopped half done is being recovered as chosen, so this choice was not saved. Load the page again once it is done.");
   if (!shown || journal !== shown.journal) throw new UserError("The run stopped half done that was chosen for is not the one this page showed, so nothing was saved. Load the page again.");
   if (!songs || typeof songs !== "object" || Array.isArray(songs)) throw new UserError("No choice was sent for the run stopped half done.");
   const merged: Record<string, RecoveryChoice> = { ...shown.songs };
@@ -354,7 +354,8 @@ function mergeRecovery(review: Review, sent: unknown): Pick<Choices, "recovery">
     if (!/^\d+$/.test(key) || (value !== "finish" && value !== "putBack")) throw new UserError(`Song ${key} of the run stopped half done is given neither finish nor put back.`);
     merged[key] = value;
   }
-  return { recovery: { ...shown, songs: merged } };
+  // A claim left by an apply no longer under way, one that could not let go of it, holds nothing.
+  return { recovery: { ...shown, songs: merged, claimed: undefined } };
 }
 
 /** Writes to one review folder, one at a time: two renames racing could land the older last. */
@@ -522,7 +523,7 @@ export const markRecoveryShown = (given: string, reviewsDir: string, journal: st
     if (before?.journal === journal && before.state === state && before.seen === seen) return {};
     const said = { state, shown: new Date().toISOString(), ...(seen !== undefined && { seen }) };
     // The same run's choices kept; what was shown of it, and when, as now.
-    const kept = before?.journal === journal ? { songs: before.songs, claimed: before.claimed } : {};
+    const kept = before?.journal === journal ? { songs: before.songs, ...(applyUnderWay(review.folder) && { claimed: before.claimed }) } : {};
     return { choices: { ...review.choices, recovery: { journal, ...kept, ...said } } };
   });
 
@@ -542,6 +543,9 @@ export const claimRecovery = async (given: string, reviewsDir: string, at: strin
       return recovery ? { choices: { ...review.choices, recovery: { ...recovery, claimed: at } } } : {};
     }, "so nothing was written")
   ).choices.recovery;
+
+/** Whether an apply of the review in `folder` is under way, here or in another process: its claim on the page's choices holds only then. */
+const applyUnderWay = (folder: string) => applyingNow(folder) || existsSync(path.join(folder, APPLY_LOCK));
 
 /** Let go of the claim `claimRecovery()` made by `at`: the page's choices for the run are taken again. */
 export const releaseRecovery = (given: string, reviewsDir: string, at: string) =>

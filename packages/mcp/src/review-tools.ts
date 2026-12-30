@@ -122,12 +122,23 @@ export function reviewSurface(server: McpServer, session: WorkspaceSession, opti
     // Taken as saved now, and held while it recovers: a choice sent meanwhile is refused rather than said saved and not written.
     const claim = new Date().toISOString();
     const recovery = await claimRecovery(review.folder, reviewsDir, claim);
+    // A hold that could not be let go of is said beside what the apply answers: it no longer holds once this apply ends.
+    const letGo = async () =>
+      recovery &&
+      releaseRecovery(review.folder, reviewsDir, claim).then(
+        () => undefined,
+        (e: Error) =>
+          `The hold on the page's choices for the run stopped half done could not be let go of (${e.message}); it no longer holds now that this apply has ended, and the next apply_edits lets go of it.`
+      );
     let recovered;
     try {
       recovered = await recoverFirst(server, session, made, review.plan.shown?.lang ?? osLanguage(), { recovery }, signal);
-    } finally {
-      if (recovery) await releaseRecovery(review.folder, reviewsDir, claim).catch(() => undefined);
+    } catch (e) {
+      const note = await letGo();
+      throw note && e instanceof UserError ? new UserError(`${e.message} ${note}`) : e;
     }
+    const note = await letGo();
+    if (recovered && note) recovered = { ...recovered, next: `${recovered.next} ${note}` };
     if (recovered) return recovered;
     // Every change starts ticked: a review nobody has opened would otherwise be applied whole, unseen.
     if (!review.choices.shown) {

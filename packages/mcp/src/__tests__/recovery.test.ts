@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { ElicitRequestSchema, type ElicitRequest, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import { writeLibrary, writePlaylists } from "@presenter-garage/node/__tests__/songs";
 import { lockFile } from "@presenter-garage/node/file-lock";
+import { claimApply, claimRecovery } from "@presenter-garage/node/review";
 import { connect } from "./connect";
 
 /**
@@ -446,6 +447,56 @@ describe("a run stopped half done, at the next apply_edits", () => {
     expect(meanwhile?.body).toMatch(/being recovered.*not saved/s);
     expect(entries()).toEqual({ old: false, renamed: true });
     expect((await put("finish")).status).not.toBe(500);
+  });
+
+  it("says a hold on the page's choices it could not let go of, beside why it wrote nothing, and the next apply lets go of it", async () => {
+    const call = await server();
+    await stop(call);
+    const quiet = await server({ ask: false });
+    const planned = (await quiet("plan_edits", { ...lineEdit, review: out })).json();
+    const data = JSON.parse((await request(`${planned.url}review.json`)).body);
+    const choicesFile = path.join(planned.review, "choices.json");
+    const rename = fsp.rename.bind(fsp);
+    let saves = 0;
+    const spy = vi.spyOn(fsp, "rename").mockImplementation(async (from, to) => {
+      // The hold is saved, then letting go of it fails.
+      if (String(to) === choicesFile && ++saves === 2) throw Object.assign(new Error("disk error"), { code: "EIO" });
+      return rename(from, to);
+    });
+    const refused = await quiet("apply_edits", { review: planned.review });
+    spy.mockRestore();
+    expect(refused.text).toMatch(/cannot ask its user.*nothing was written/s);
+    expect(refused.text).toMatch(/could not be let go of \(disk error\).*apply_edits/s);
+    expect(JSON.parse(fs.readFileSync(choicesFile, "utf8")).recovery.claimed).toBeDefined();
+    await quiet("apply_edits", { review: planned.review });
+    expect(JSON.parse(fs.readFileSync(choicesFile, "utf8")).recovery.claimed).toBeUndefined();
+    const n = data.recovery.songs[0].n;
+    expect((await request(`${planned.url}choices`, { method: "PUT", body: JSON.stringify({ changes: {}, recovery: { journal: data.recovery.journal, songs: { [n]: "finish" } } }) })).status).toBe(200);
+  });
+
+  it("takes the page's choices again once a claim on them is left by an apply no longer under way", async () => {
+    const call = await server();
+    await stop(call);
+    const quiet = await server({ ask: false });
+    const planned = (await quiet("plan_edits", { ...lineEdit, review: out })).json();
+    const data = JSON.parse((await request(`${planned.url}review.json`)).body);
+    const n = data.recovery.songs[0].n;
+    const put = (choice: string) => request(`${planned.url}choices`, { method: "PUT", body: JSON.stringify({ changes: {}, recovery: { journal: data.recovery.journal, songs: { [n]: choice } } }) });
+    // A claim its apply could not let go of, with that apply ended.
+    await claimRecovery(planned.review, reviewsDir, "2026-12-30T09:00:00.000Z");
+    expect(JSON.parse((await request(`${planned.url}review.json`)).body).recovery).toBeDefined();
+    expect((await put("finish")).status).toBe(200);
+    expect(JSON.parse(fs.readFileSync(path.join(planned.review, "choices.json"), "utf8")).recovery.claimed).toBeUndefined();
+    // Held while an apply is under way.
+    const release = await claimApply(planned.review);
+    try {
+      await claimRecovery(planned.review, reviewsDir, "2026-12-30T09:00:01.000Z");
+      expect((await put("putBack")).status).toBe(409);
+    } finally {
+      await release();
+    }
+    expect((await quiet("apply_edits", { review: planned.review })).json()).toMatchObject({ answer: "notAsked", recovered: closed });
+    expect(entries()).toEqual({ old: false, renamed: true });
   });
 
   it("takes the page's choice for a stopped run from a review whose own apply stopped before saving its outcome", async () => {
