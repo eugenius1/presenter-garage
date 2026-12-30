@@ -12,6 +12,9 @@ import { createWritableWorkspace, presentationRoot, putPresentation } from "@pre
 import { claimApply, FOLDER_LOCK } from "@presenter-garage/node/review";
 import { lockFolder, lockFolderNeeds, lockKey, lockText } from "@presenter-garage/node/file-lock";
 import { thisMachine } from "@presenter-garage/node/machine";
+
+/** This process's machine, as its locks say it: fixed, so a lock held elsewhere reads the same on any computer, one with no machine id included. */
+vi.mock("@presenter-garage/node/machine", () => ({ thisMachine: async () => ({ host: "a".repeat(64), boot: "b".repeat(64), name: "studio mac" }) }));
 import { sha256 } from "@presenter-garage/node/hash";
 import { openInBrowser } from "../loopback";
 import { connect, byFile } from "./connect";

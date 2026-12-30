@@ -311,15 +311,24 @@ describe("a lock from another machine, another boot, or that does not say", () =
     expect(fs.readFileSync(lockOf(file), "utf8")).toMatch(new RegExp(`^${process.pid} .* studio%20pc\\n$`));
   });
 
-  it("leaves a dead holder's lock while a process on another machine takes it over, even one whose pid is gone here", async () => {
+  it.each([
+    ["on another machine", `${OTHER} ${OTHER} studio%20pc`, " on studio pc"],
+    ["of an older Presenter Garage", "", ""],
+  ])("leaves a dead holder's lock while a process %s takes it over, even one whose pid is gone here, and names it", async (_, ids, on) => {
     const file = song("Song.pro", "x");
     const pid = deadPid();
     heldBy(file, pid);
-    fs.writeFileSync(`${lockOf(file)}.breaking`, line(deadPid(), undefined, `${OTHER} ${OTHER} studio%20pc`));
-    const result = await lockFile(file);
-    expect(result).toMatchObject({ heldBy: { pid } });
-    expect((result as { detail: string }).detail).not.toMatch(/delete/);
+    const breaker = deadPid();
+    fs.writeFileSync(`${lockOf(file)}.breaking`, line(breaker, "2026-12-19T09:01:00.000Z", ids));
+    expect(await lockFile(file)).toEqual({
+      heldBy: expect.objectContaining({ pid }),
+      detail:
+        `another Presenter Garage write holds it, process ${pid} since 2026-12-19T09:00:00.000Z; ` +
+        `process ${breaker}${on} since 2026-12-19T09:01:00.000Z is taking its lock over, ` +
+        `and whether that process is still running cannot be told from this computer: if it is not, delete ${lockOf(file)}.breaking, then try again`,
+    });
     expect(fs.readFileSync(lockOf(file), "utf8")).toMatch(new RegExp(`^${pid} `));
+    expect(fs.existsSync(`${lockOf(file)}.breaking`)).toBe(true);
   });
 
   it("is still the holder's alone while it runs on this machine and boot, in today's words", async () => {

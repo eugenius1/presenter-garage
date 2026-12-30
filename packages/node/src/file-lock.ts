@@ -281,16 +281,16 @@ const decoded = (name: string) => {
  * cannot be judged here, that it may be stale and which file to delete then.
  */
 async function said(holder: LockHolder, lock: string): Promise<{ heldBy: LockHolder; detail: string }> {
-  const pid = Number.isInteger(holder.pid) && holder.pid > 0 ? holder.pid : "unknown";
-  const since = `since ${holder.at || "an unknown time"}`;
-  if (judged(holder, await thisMachine())) return { heldBy: holder, detail: `another Presenter Garage write holds it, process ${pid} ${since}` };
-  return {
-    heldBy: holder,
-    detail:
-      `another Presenter Garage write holds it, process ${pid}${holder.name ? ` on ${holder.name}` : ""} ${since}, ` +
-      `and whether that process is still running cannot be told from this computer: if it is not, delete ${lock}, then try again`,
-  };
+  if (judged(holder, await thisMachine())) return { heldBy: holder, detail: `another Presenter Garage write holds it, ${who(holder, false)}` };
+  return { heldBy: holder, detail: `another Presenter Garage write holds it, ${who(holder, true)}, ${untold(lock)}` };
 }
+
+/** A lock's holder in words: its pid, its machine where `elsewhere` and the lock names one, and since when. */
+const who = (holder: LockHolder, elsewhere: boolean) =>
+  `process ${Number.isInteger(holder.pid) && holder.pid > 0 ? holder.pid : "unknown"}${elsewhere && holder.name ? ` on ${holder.name}` : ""} since ${holder.at || "an unknown time"}`;
+
+/** What to do about a lock, `lock`, whose holder cannot be judged here. */
+const untold = (lock: string) => `and whether that process is still running cannot be told from this computer: if it is not, delete ${lock}, then try again`;
 
 /** Each lock's takings in this process, by name: the last one queued. */
 const takings = new Map<string, Promise<unknown>>();
@@ -367,9 +367,12 @@ async function breakDead(name: string, seen: { holder: LockHolder; text: string;
   if (held === "taken") {
     const breaker = await readLock(guard);
     const refused = await said(seen.holder, name);
-    if (breaker && (await gone(breaker.holder, guard))) {
+    if (!breaker) return refused;
+    if (await gone(breaker.holder, guard)) {
       return { ...refused, detail: `${refused.detail}, and a takeover of its lock never finished: if no Presenter Garage is running, delete ${guard}` };
     }
+    // A takeover by a process that cannot be judged here is left to finish, and named, or a stale one would refuse the file with no word of why.
+    if (!judged(breaker.holder, await thisMachine())) return { ...refused, detail: `${refused.detail}; ${who(breaker.holder, true)} is taking its lock over, ${untold(guard)}` };
     return refused;
   }
   try {

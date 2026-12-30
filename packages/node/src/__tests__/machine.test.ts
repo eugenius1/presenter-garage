@@ -92,8 +92,9 @@ describe("readMachine", () => {
     expect(await readMachine(sources("freebsd", LINUX_FILES, MAC_RUNS, LINUX_LINKS))).toEqual({ name: "studio mac" });
   });
 
-  // Run on every system CI has (the suite on Linux; the desktop job on macOS and Windows), so a system that stops giving one fails here, not quietly.
-  it.runIf(["darwin", "linux", "win32"].includes(process.platform))("reads this computer's own host and boot ids", async () => {
+  // On every system CI has (the suite on Linux; the desktop job on macOS and Windows), so a system that stops giving one fails there, not quietly.
+  // CI only: a container of one's own may well have no machine id, and must still pass the suite, its locks refused rather than taken over.
+  it.runIf(!!process.env.CI && ["darwin", "linux", "win32"].includes(process.platform))("reads this computer's own host and boot ids", async () => {
     const here = await readMachine();
     expect(here.host).toMatch(/^[0-9a-f]{64}$/);
     expect(here.boot).toMatch(/^[0-9a-f]{64}$/);
