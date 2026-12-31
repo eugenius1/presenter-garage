@@ -383,18 +383,26 @@ export function Presentations() {
   function recovered({ listed, files: done }: Recovered) {
     if (!listed || readingRoot.current !== listed.native.root) return;
     const mine = displayed.current;
-    const before = new Map(readingFiles.current.map((file) => [file.native?.path, file.path]));
+    const kept = new Map(readingFiles.current.map((file) => [file.native?.path, file]));
     const after = new Map(listed.files.map((file) => [file.native?.path, file]));
     const renamed = new Map<string, string>();
+    const touched = new Set<string>();
     for (const { path: from, renamedTo } of done) {
-      const was = before.get(from);
+      touched.add(from);
+      if (renamedTo !== undefined) touched.add(renamedTo);
+      const was = kept.get(from)?.path;
       const now = renamedTo === undefined ? undefined : after.get(renamedTo);
       if (was !== undefined && now) renamed.set(was, now.path);
     }
-    readingFiles.current = listed.files;
-    setFiles(listed.files);
+    // A file the recovery left alone stays as it was read, with the hash a save sends back; only those it touched are new.
+    const files = listed.files.map((file) => {
+      const was = file.native && !touched.has(file.native.path) ? kept.get(file.native.path) : undefined;
+      return was ?? file;
+    });
+    readingFiles.current = files;
+    setFiles(files);
     setNative(listed.native);
-    void rescan(listed.files.filter((file) => [...renamed.values()].includes(file.path)), mine, renamed);
+    void rescan(files.filter((file) => [...renamed.values()].includes(file.path)), mine, renamed);
   }
 
   /**

@@ -1024,6 +1024,27 @@ describe("the desktop app", () => {
     expect(applied[0][0].lines).toHaveLength(boxes.length - 1);
   });
 
+  it("keeps the hash each song it did not move was read at, so the next save of one is not refused as stale", async () => {
+    stopped = { kind: "open", journal: "abc", songs: [{ n: 3, from: "Chants/Elsewhere.pro", to: "Chants/Gone.pro", entries: [] }], chosen: {} };
+    const bridge = fakeBridge();
+    bridge.recover = async () => {
+      // Finish: no song moves, only the playlists are written; the shell lists the folder as it is now.
+      stopped = null;
+      return { recovered: true, files: [{ path: `${ROOT}/Playlists/Library`, lines: 0, written: true }], folder: (await bridge.pickFolder())! };
+    };
+    vi.stubGlobal(BRIDGE_GLOBAL, bridge);
+    const user = userEvent.setup();
+    renderTool();
+    await openFolder(user);
+    await user.click(await screen.findByRole("radio", { name: "Finish" }));
+    await user.click(screen.getByRole("button", { name: "Finish or put back as chosen" }));
+    expect(await screen.findByText("The run is recovered as you chose.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ }));
+    await waitFor(() => expect(applied).toHaveLength(1));
+    expect(applied[0].length).toBeGreaterThan(0);
+    for (const file of applied[0]) expect(file.sha256).toBe(`sha of ${file.path}`);
+  });
+
   it("lets no other folder be opened while a recovery runs, so none is overtaken by it", async () => {
     stopped = { kind: "open", journal: "abc", songs: [{ n: 3, from: "Chants/Back.pro", to: "Chants/Checked Song.pro", entries: [] }], chosen: {} };
     const bridge = fakeBridge();
