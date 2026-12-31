@@ -1045,6 +1045,31 @@ describe("the desktop app", () => {
     for (const file of applied[0]) expect(file.sha256).toBe(`sha of ${file.path}`);
   });
 
+  it("keeps the hash a song the recovery refused was read at, so its next save is not refused as stale", async () => {
+    stopped = { kind: "open", journal: "abc", songs: [{ n: 3, from: "Chants/Elsewhere.pro", to: "Chants/Checked Song.pro", entries: [] }], chosen: {} };
+    const bridge = fakeBridge();
+    bridge.recover = async () => ({
+      recovered: false,
+      // The song refused, nothing of it written; the playlists written for another.
+      files: [
+        { path: `${ROOT}/Chants/Checked Song.pro`, lines: 0, written: false, refused: { code: "stale" } },
+        { path: `${ROOT}/Playlists/Library`, lines: 0, written: true },
+      ],
+      folder: (await bridge.pickFolder())!,
+    });
+    vi.stubGlobal(BRIDGE_GLOBAL, bridge);
+    const user = userEvent.setup();
+    renderTool();
+    await openFolder(user);
+    await user.click(await screen.findByRole("radio", { name: "Put back" }));
+    await user.click(screen.getByRole("button", { name: "Finish or put back as chosen" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Finish or put back as chosen" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ }));
+    await waitFor(() => expect(applied).toHaveLength(1));
+    expect(applied[0].map((file) => file.path)).toContain(`${ROOT}/Chants/Checked Song.pro`);
+    for (const file of applied[0]) expect(file.sha256).toBe(`sha of ${file.path}`);
+  });
+
   it("stops showing a run whose files changed through the shell, once the person asks", async () => {
     stopped = { kind: "mismatch", journal: "abc", backup: "/backups/run", why: [{ path: "Chants/Checked Song.pro", how: "changed" }] };
     const bridge = fakeBridge();
@@ -1095,6 +1120,8 @@ describe("the desktop app", () => {
     await user.click(screen.getByRole("button", { name: "Finish or put back as chosen" }));
     expect(screen.getByRole("button", { name: "Change" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Clear" })).toBeDisabled();
+    // Nor saved: a save's rescan racing the recovery's could tick again a line left unticked.
+    expect(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ })).toBeDisabled();
     finish();
     await waitFor(() => expect(screen.getByRole("button", { name: "Change" })).toBeEnabled());
   });

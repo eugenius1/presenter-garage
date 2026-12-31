@@ -387,7 +387,9 @@ export function Presentations() {
     const after = new Map(listed.files.map((file) => [file.native?.path, file]));
     const renamed = new Map<string, string>();
     const touched = new Set<string>();
-    for (const { path: from, renamedTo } of done) {
+    for (const { path: from, renamedTo, written } of done) {
+      // A song the recovery refused is as it was read: its hash still holds.
+      if (!written) continue;
       touched.add(from);
       if (renamedTo !== undefined) touched.add(renamedTo);
       const was = kept.get(from)?.path;
@@ -655,7 +657,7 @@ export function Presentations() {
         <TeamRulesControls
           rules={team}
           desktop={source.shell !== null}
-          disabled={busy !== null || running}
+          disabled={busy !== null || running || recovering}
           listProblems={listProblems}
         />
 
@@ -742,6 +744,7 @@ export function Presentations() {
           chosenLines={chosenLines}
           anyExcluded={excluded.size > 0}
           onSelectAll={setAllSelected}
+          recovering={recovering}
         />
       )}
 
