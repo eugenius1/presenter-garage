@@ -1070,6 +1070,49 @@ describe("the desktop app", () => {
     for (const file of applied[0]) expect(file.sha256).toBe(`sha of ${file.path}`);
   });
 
+  it("keeps a line unticked when a read of its song failed before a recovery put the song back", async () => {
+    stopped = { kind: "open", journal: "abc", songs: [{ n: 3, from: "Chants/Back.pro", to: "Chants/Checked Song.pro", entries: [] }], chosen: {} };
+    const bridge = fakeBridge();
+    bridge.read = async (path) => {
+      const bytes = store.get(path.slice(ROOT.length + 1));
+      if (!bytes) throw new Error("gone");
+      return { bytes, sha256: `sha of ${path}` };
+    };
+    bridge.applyFixes = async (files) => {
+      applied.push(files);
+      // The song moves back before the save's own read of it: that read finds nothing.
+      store.set("Chants/Back.pro", store.get("Chants/Checked Song.pro")!);
+      store.delete("Chants/Checked Song.pro");
+      return result;
+    };
+    bridge.recover = async () => {
+      stopped = null;
+      return {
+        recovered: true,
+        files: [{ path: `${ROOT}/Chants/Checked Song.pro`, lines: 0, written: true, renamedTo: `${ROOT}/Chants/Back.pro` }],
+        folder: (await bridge.pickFolder())!,
+      };
+    };
+    vi.stubGlobal(BRIDGE_GLOBAL, bridge);
+    const user = userEvent.setup();
+    renderTool();
+    await openFolder(user);
+    const boxes = screen.getAllByRole("checkbox", { name: /^slide \d+ line \d+$/ });
+    await user.click(boxes[0]);
+    await user.click(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ }));
+    await waitFor(() => expect(applied).toHaveLength(1));
+    await waitFor(() => expect(screen.queryAllByRole("checkbox", { name: /^slide \d+ line \d+$/ })).toHaveLength(0));
+    await user.click(await screen.findByRole("radio", { name: "Put back" }));
+    await user.click(screen.getByRole("button", { name: "Finish or put back as chosen" }));
+    expect(await screen.findByText("The run is recovered as you chose.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByRole("checkbox", { name: /^slide \d+ line \d+$/ })).toHaveLength(boxes.length));
+    expect((screen.getAllByRole("checkbox", { name: /^slide \d+ line \d+$/ })[0] as HTMLInputElement).checked).toBe(false);
+    await user.click(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ }));
+    await waitFor(() => expect(applied).toHaveLength(2));
+    expect(applied[1].map((file) => file.path)).toEqual([`${ROOT}/Chants/Back.pro`]);
+    expect(applied[1][0].lines).toHaveLength(boxes.length - 1);
+  });
+
   it("stops showing a run whose files changed through the shell, once the person asks", async () => {
     stopped = { kind: "mismatch", journal: "abc", backup: "/backups/run", why: [{ path: "Chants/Checked Song.pro", how: "changed" }] };
     const bridge = fakeBridge();

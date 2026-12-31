@@ -108,6 +108,8 @@ export function Presentations() {
     scannedNow.current = next;
     setScannedState(next);
   };
+  /** Each file whose latest read failed, as last read: a later read of it, at its path or a recovery's, carries its unticked lines from here. */
+  const lastRead = useRef(new Map<string, Examined>());
   const [files, setFiles] = useState<FolderFile[]>([]);
   const [folderName, setFolderName] = useState<string>("");
   const [fellBack, setFellBack] = useState(false);
@@ -313,6 +315,7 @@ export function Presentations() {
   async function scan(list: FolderFile[], mine = displayed.current) {
     const examined = await examineAll(list, mine);
     if (!examined || mine !== displayed.current) return;
+    lastRead.current.clear();
     setScanned(examined);
     setExcluded(new Set());
   }
@@ -342,6 +345,20 @@ export function Presentations() {
     const was = scannedNow.current;
     /** Where a file read again was listed before, if a recovery put it elsewhere: its choices are carried from there. */
     const oldOf = new Map([...renamed].map(([from, to]) => [to, from]));
+    // Each file as last read, or as last read before a read of it failed.
+    const before = new Map((was ?? []).map((one) => [one.report.filename, lastRead.current.get(one.report.filename) ?? one]));
+    /** A file read again but not opened: gone, or locked, mid-move perhaps. Nothing of it is decided anew. */
+    const failed = (filename: string) => fresh.get(filename)?.report.error !== undefined;
+    for (const filename of fresh.keys()) {
+      const from = oldOf.get(filename) ?? filename;
+      const last = before.get(from);
+      if (failed(filename)) {
+        if (last && last.report.error === undefined) lastRead.current.set(filename, last);
+      } else {
+        lastRead.current.delete(filename);
+        lastRead.current.delete(from);
+      }
+    }
     // A folder whose first read was overtaken has nothing to merge into: this read is its first.
     setScanned(was === null ? examined : was.map((one) => fresh.get(renamed.get(one.report.filename) ?? one.report.filename) ?? one));
     // A line left unticked stays unticked, or the next save would take it
@@ -349,10 +366,12 @@ export function Presentations() {
     // in one that was, by what it says, since the save may have moved it.
     // Every kind, not just those on screen: a line unticked and then hidden
     // by a filter is still unticked when the filter is lifted.
-    const before = new Map((was ?? []).map((one) => [one.report.filename, one]));
     setExcluded((prev) => {
-      const next = new Set([...prev].filter((key) => !fresh.has(fileOfKey(key)) && !renamed.has(fileOfKey(key))));
+      // Kept by its key: a line in a file not read again, or whose read failed, so whichever read lands later still finds it.
+      const kept = (now: string) => !fresh.has(now) || failed(now);
+      const next = new Set([...prev].filter((key) => kept(renamed.get(fileOfKey(key)) ?? fileOfKey(key))));
       for (const [filename, one] of fresh) {
+        if (failed(filename)) continue;
         const from = oldOf.get(filename) ?? filename;
         // Lines that had a copy unticked. Copies of one line cannot be told
         // apart once the file may have changed -- the save changed some, or
