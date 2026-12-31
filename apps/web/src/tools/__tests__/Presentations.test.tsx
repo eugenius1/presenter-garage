@@ -1045,6 +1045,43 @@ describe("the desktop app", () => {
     for (const file of applied[0]) expect(file.sha256).toBe(`sha of ${file.path}`);
   });
 
+  it("stops showing a run whose files changed through the shell, once the person asks", async () => {
+    stopped = { kind: "mismatch", journal: "abc", backup: "/backups/run", why: [{ path: "Chants/Checked Song.pro", how: "changed" }] };
+    const bridge = fakeBridge();
+    const closed: string[] = [];
+    bridge.closeStoppedRun = async (journal) => {
+      closed.push(journal);
+      stopped = null;
+    };
+    vi.stubGlobal(BRIDGE_GLOBAL, bridge);
+    const user = userEvent.setup();
+    renderTool();
+    await openFolder(user);
+    await user.click(await screen.findByRole("button", { name: "Stop showing this" }));
+    expect(closed).toEqual(["abc"]);
+    await waitFor(() => expect(screen.queryByText("Chants/Checked Song.pro (changed)")).not.toBeInTheDocument());
+  });
+
+  it("keeps the folder on screen as it was read when the shell lists nothing after a recovery", async () => {
+    stopped = { kind: "open", journal: "abc", songs: [{ n: 3, from: "Chants/Back.pro", to: "Chants/Checked Song.pro", entries: [] }], chosen: {} };
+    const bridge = fakeBridge();
+    bridge.recover = async () => {
+      stopped = null;
+      // Written, but the folder was not listed again (another opened meanwhile, or the listing failed).
+      return { recovered: true, files: [{ path: `${ROOT}/Playlists/Library`, lines: 0, written: true }] };
+    };
+    vi.stubGlobal(BRIDGE_GLOBAL, bridge);
+    const user = userEvent.setup();
+    renderTool();
+    await openFolder(user);
+    await user.click(await screen.findByRole("radio", { name: "Finish" }));
+    await user.click(screen.getByRole("button", { name: "Finish or put back as chosen" }));
+    expect(await screen.findByText("The run is recovered as you chose.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ }));
+    await waitFor(() => expect(applied).toHaveLength(1));
+    for (const file of applied[0]) expect(file.sha256).toBe(`sha of ${file.path}`);
+  });
+
   it("lets no other folder be opened while a recovery runs, so none is overtaken by it", async () => {
     stopped = { kind: "open", journal: "abc", songs: [{ n: 3, from: "Chants/Back.pro", to: "Chants/Checked Song.pro", entries: [] }], chosen: {} };
     const bridge = fakeBridge();

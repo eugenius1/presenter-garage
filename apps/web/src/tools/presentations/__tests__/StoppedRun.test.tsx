@@ -109,6 +109,44 @@ describe("a stopped run, as the app offers it", () => {
     expect(await screen.findByText(/The files no longer match\./)).toBeInTheDocument();
   });
 
+  it("says why the shell could not be asked to recover, and still offers the run", async () => {
+    const { stopped, shell } = fake([OPEN]);
+    stopped.recover = async () => {
+      throw new Error("The shell is gone.");
+    };
+    const user = userEvent.setup();
+    show({ stopped, shell, root: "/ws", folder: 0, saved: null, disabled: false, onRecovered: () => {} });
+    for (const radio of await screen.findAllByRole("radio", { name: "Finish" })) await user.click(radio);
+    await user.click(recoverButton());
+    expect(await screen.findByText("The shell is gone.")).toBeInTheDocument();
+    // The same run shown again, still to be recovered.
+    expect(recoverButton()).toBeInTheDocument();
+  });
+
+  it("says how many of the run's other playlist changes were never made", async () => {
+    const { stopped, shell } = fake([OPEN, null], { recovered: true, unwritten: 2, files: [{ path: "/ws/Playlists/Library", lines: 0, written: true }] });
+    const user = userEvent.setup();
+    show({ stopped, shell, root: "/ws", folder: 0, saved: null, disabled: false, onRecovered: () => {} });
+    for (const radio of await screen.findAllByRole("radio", { name: "Finish" })) await user.click(radio);
+    await user.click(recoverButton());
+    expect(await screen.findByText("2 other changes of that run to the playlists were never made: plan them again.")).toBeInTheDocument();
+  });
+
+  it("says when a run whose files changed could not be stopped being shown, or its backups opened", async () => {
+    const { stopped, shell } = fake([MISMATCH]);
+    stopped.closeStoppedRun = async () => {
+      throw new Error("It reads differently now.");
+    };
+    shell.showBackups.mockRejectedValueOnce(new Error("gone"));
+    const user = userEvent.setup();
+    show({ stopped, shell, root: "/ws", folder: 0, saved: null, disabled: false, onRecovered: () => {} });
+    await user.click(await screen.findByRole("button", { name: "Show backups" }));
+    expect(await screen.findByText(/The backup folder could not be opened\./)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Stop showing this" }));
+    expect(await screen.findByText("It reads differently now.")).toBeInTheDocument();
+    expect(screen.getByText("Libraries/Default/Grace.pro (changed)")).toBeInTheDocument();
+  });
+
   it("offers nothing for a run whose files changed, shows its backups, and stops showing it once asked", async () => {
     const { stopped, shell, calls } = fake([MISMATCH, null]);
     const user = userEvent.setup();
