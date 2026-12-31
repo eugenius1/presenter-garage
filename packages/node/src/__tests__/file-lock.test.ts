@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appDataUnder } from "../backup-dir";
 import { sha256 } from "../hash";
-import { alive, lockFile, lockFolder } from "../file-lock";
+import { alive, lockFile, lockFolder, lockText } from "../file-lock";
 import { openRoots } from "../workspace";
 import { openBackupDir, replaceWithBackup, type Replacement } from "../write";
 
@@ -302,6 +302,48 @@ describe("a lock from another machine, another boot, or that does not say", () =
     expect(await lockFile(file)).toEqual({ heldBy: expect.objectContaining({ pid, at: "2026-12-19T09:00:00.000Z" }), detail: notTold(file, pid, on) });
     expect(fs.readFileSync(lockOf(file), "utf8")).toBe(before);
     expect(fs.existsSync(`${lockOf(file)}.breaking`)).toBe(false);
+  });
+
+  it.each([
+    ["is empty", "", "process unknown since an unknown time"],
+    ["names no pid a process can have", `-3 2026-12-19T09:00:00.000Z ${OTHER} ${OTHER} studio%20pc`, "process unknown on studio pc since 2026-12-19T09:00:00.000Z"],
+    ["names its machine in words that do not decode", `${deadPid()} 2026-12-19T09:00:00.000Z ${OTHER} ${OTHER} studio%E0%A4%A`, "on studio%E0%A4%A since"],
+  ])("is never taken over when it %s, and says what it can", async (_, words, said) => {
+    const file = song("Song.pro", "x");
+    fs.mkdirSync(lockFolder(), { recursive: true });
+    fs.writeFileSync(lockOf(file), words);
+    expect(await lockFile(file)).toMatchObject({ detail: expect.stringContaining(said) });
+    expect(fs.readFileSync(lockOf(file), "utf8")).toBe(words);
+  });
+
+  it("says no name where the machine has none, as it says no id it could not read", async () => {
+    expect(lockText(7, "2026-12-19T09:00:00.000Z", { name: "" })).toBe("7 2026-12-19T09:00:00.000Z - - -\n");
+    const file = song("Song.pro", "x");
+    const pid = deadPid();
+    heldBy(file, pid, undefined, "- - -");
+    expect(await lockFile(file)).toMatchObject({ heldBy: { pid, at: "2026-12-19T09:00:00.000Z" }, detail: notTold(file, pid) });
+  });
+
+  it("leaves a dead holder's lock to whoever replaced it while the takeover took its guard", async () => {
+    const file = song("Song.pro", "x");
+    heldBy(file, deadPid());
+    const guard = `${lockOf(file)}.breaking`;
+    const link = fs.promises.link;
+    // Another process takes the lock over, and a live one takes it, just as this one takes the guard.
+    const spy = vi.spyOn(fs.promises, "link").mockImplementation(async (from, to) => {
+      if (String(to) === guard) fs.writeFileSync(lockOf(file), line(process.ppid, "2026-12-19T09:02:00.000Z"));
+      return link(from, to);
+    });
+    try {
+      expect(await lockFile(file)).toEqual({
+        heldBy: expect.objectContaining({ pid: process.ppid }),
+        detail: `another Presenter Garage write holds it, process ${process.ppid} since 2026-12-19T09:02:00.000Z`,
+      });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(fs.readFileSync(lockOf(file), "utf8")).toBe(line(process.ppid, "2026-12-19T09:02:00.000Z"));
+    expect(fs.existsSync(guard)).toBe(false);
   });
 
   it("is never taken for one of this process's own left behind because it shares this process's pid", async () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { sha256 } from "../hash";
 import { readMachine, type MachineSources } from "../machine";
 
@@ -74,6 +74,31 @@ describe("readMachine", () => {
     expect(here).toEqual({ host: hashed(GUID), boot: hashed("0x8c"), name: "studio mac" });
   });
 
+  it("runs reg.exe from Windows's own folder, wherever the system says that is", async () => {
+    const atD = Object.fromEntries(Object.entries(WIN_RUNS).map(([run, printed]) => [run.replace(REG, "D:\\WINNT\\System32\\reg.exe"), printed]));
+    vi.stubEnv("SystemRoot", "D:\\WINNT");
+    try {
+      expect(await readMachine(sources("win32", {}, atD))).toEqual({ host: hashed(GUID), boot: hashed("0x8c"), name: "studio mac" });
+      // C:\Windows where nothing says.
+      vi.stubEnv("SystemRoot", undefined);
+      expect(await readMachine(sources("win32", {}, WIN_RUNS))).toEqual({ host: hashed(GUID), boot: hashed("0x8c"), name: "studio mac" });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("runs a Mac's own programs by their paths, and gives no name it cannot read", async () => {
+    const here = await readMachine({
+      platform: "darwin",
+      hostname: () => {
+        throw new Error("no name");
+      },
+    });
+    expect(here.name).toBe("");
+    // A Mac reads its ids; any other system has no such programs, and gives none.
+    if (process.platform !== "darwin") expect(here).toEqual({ name: "" });
+  });
+
   it("gives no id it could not read, rather than a guess", async () => {
     // A Mac whose boot session cannot be read.
     expect(await readMachine(sources("darwin", {}, { "/usr/sbin/ioreg -rd1 -c IOPlatformExpertDevice": IOREG }))).toEqual({ host: hashed(HARDWARE), name: "studio mac" });
@@ -85,6 +110,10 @@ describe("readMachine", () => {
     expect(await readMachine(sources("linux", LINUX_FILES))).toEqual({ host: hashed(MACHINE_ID), name: "studio mac" });
     // A container with no machine id.
     expect(await readMachine(sources("linux", { "/proc/sys/kernel/random/boot_id": BOOT_ID }, {}, LINUX_LINKS))).toEqual({ boot: hashed(`${BOOT_ID}/4026531836`), name: "studio mac" });
+    // Linux whose machine id is not one, in either place.
+    const garbled = { ...LINUX_FILES, "/etc/machine-id": "uninitialized\n" };
+    expect((await readMachine(sources("linux", garbled, {}, LINUX_LINKS))).host).toBeUndefined();
+    expect((await readMachine(sources("linux", { ...garbled, "/var/lib/dbus/machine-id": MACHINE_ID }, {}, LINUX_LINKS))).host).toBe(hashed(MACHINE_ID));
     // Windows without the boot count.
     const [guid, printed] = Object.entries(WIN_RUNS)[0]!;
     expect(await readMachine({ ...sources("win32", {}, { [guid]: printed }), systemRoot: "C:\\Windows" })).toEqual({ host: hashed(GUID), name: "studio mac" });

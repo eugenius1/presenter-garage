@@ -250,9 +250,10 @@ async function readLock(name: string): Promise<{ holder: LockHolder; text: strin
   try {
     const { ino } = await handle.stat({ bigint: true });
     const text = await handle.readFile("utf8");
+    // One field at least, so a pid: an empty lock's is "", which parses as none.
     const [pid, at, host, boot, name] = text.trim().split(/\s+/);
     const given = (field: string | undefined) => (field && field !== "-" ? field : undefined);
-    const holder: LockHolder = { pid: Number.parseInt(pid ?? "", 10), at: at ?? "" };
+    const holder: LockHolder = { pid: Number.parseInt(pid!, 10), at: at ?? "" };
     if (given(host)) holder.host = host;
     if (given(boot)) holder.boot = boot;
     if (given(name)) holder.name = decoded(name!);

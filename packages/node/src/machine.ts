@@ -53,7 +53,7 @@ const run = (command: string, args: readonly string[]) =>
   );
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const hashed = (raw: string | undefined) => (raw === undefined ? undefined : sha256(new TextEncoder().encode(raw)));
+const hashed = (raw: string) => sha256(new TextEncoder().encode(raw));
 /** What `read` gives, if it can be read and `parse` finds it there; never a guess. */
 const found = async (read: () => Promise<string>, parse: (text: string) => string | undefined) => {
   try {
