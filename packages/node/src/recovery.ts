@@ -201,7 +201,7 @@ async function recoverHeld(
     if (notBack.length > 0) Object.assign(playlistsFile!, { reason: "stale", detail: `${quoted(notBack.map((s) => path.basename(s.to)))} was not put back` });
     else Object.assign(playlistsFile!, (await replaceBackedUp(roots, replacements.slice(songsWaiting), backedUp.backups.slice(songsWaiting)))[0]);
   }
-  const closed = files.every(surelyWritten);
-  if (closed) await closeJournal(found.file, found.hash, journalsDir, "recovered");
+  // Written whether or not the journal can be closed now: one left open is closed by the next look that finds the disk finished.
+  const closed = files.every(surelyWritten) && (await closeJournal(found.file, found.hash, journalsDir, "recovered").then(() => true, () => false));
   return { backupFolder: backedUp.backupFolder, files, recovered: files.every(writtenAsPlanned), closed, unwritten };
 }

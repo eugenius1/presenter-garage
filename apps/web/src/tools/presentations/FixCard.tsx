@@ -17,6 +17,7 @@ export function FixCard({
   chosenLines,
   anyExcluded,
   onSelectAll,
+  recovering = false,
 }: {
   run: FixRun;
   writes: Writes;
@@ -30,6 +31,8 @@ export function FixCard({
   chosenLines: number;
   anyExcluded: boolean;
   onSelectAll: (on: boolean) => void;
+  /** A stopped run being finished or put back: nothing is saved or reselected meanwhile, so its rescan and a save's never race over what is ticked. */
+  recovering?: boolean;
 }) {
   const { t, f, plural } = useI18n();
   const p = t.tools.presentations;
@@ -69,7 +72,7 @@ export function FixCard({
           <button
             className="btn"
             onClick={() => onSelectAll(anyExcluded)}
-            disabled={running}
+            disabled={running || recovering}
           >
             {anyExcluded ? p.selectAll : p.selectNone}
           </button>
@@ -81,7 +84,7 @@ export function FixCard({
           <button
             className="btn primary"
             onClick={() => void run.save()}
-            disabled={chosenLines === 0 || running}
+            disabled={chosenLines === 0 || running || recovering}
           >
             {plural(p.applyFixes, chosenLines)}
           </button>

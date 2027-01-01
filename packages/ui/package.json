@@ -12,7 +12,8 @@
     "./collapse": "./src/collapse.tsx",
     "./folded": "./src/folded.ts",
     "./styles.css": "./src/styles.css",
-    "./review/built": "./src/review/built.ts"
+    "./review/built": "./src/review/built.ts",
+    "./review/recovery-panel": "./src/review/RecoveryPanel.tsx"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json"

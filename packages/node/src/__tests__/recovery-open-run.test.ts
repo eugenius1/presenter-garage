@@ -110,7 +110,7 @@ describe("a run stopped half done, while another plan is applied", () => {
     const plan = newPlan(await planFiles([library], [{ path: "Grace.pro", boxIndex: 0, lineIndex: 0, text: "A tidier line" }], []));
     const before = bytes();
     // Never offered from a library alone (`findJournal()`), so applying again there would only be refused again.
-    await expect(apply(plan, [library])).rejects.toThrow(/A run stopped half done in this workspace.*\(Grace\.pro\).*Open the whole workspace/s);
+    await expect(apply(plan, [library])).rejects.toThrow(/A run stopped half done in this workspace.*\(Grace\.pro\).*Open the whole workspace.*then finish or put back that run.*the desktop app offers it above the presentations/s);
     expect(await findJournal(journals, library)).toBeUndefined();
     expect(bytes()).toEqual(before);
     expect((await findJournal(journals, root))?.state.kind).toBe("open");

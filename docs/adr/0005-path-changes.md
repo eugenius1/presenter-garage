@@ -346,7 +346,14 @@ follow keeps a journal of it (`packages/node/src/journal.ts`):
   where the client cannot ask, only what the person chose on a review page
   that showed that very run is taken (`markRecoveryShown()`), the accepted
   risk of [guard3-review-file.md](../design/guard3-review-file.md)
-  extended to it. The model never chooses.
+  extended to it. The model never chooses. The desktop app offers the same
+  run above the presentations of the workspace open, in the same words, a
+  pair of choices a song, none chosen to start; its shell takes a choice only
+  for the run it last showed the page, in the very open of the folder it was
+  found in, with exactly the songs it showed, and hands `applyRecovery()` the
+  run as shown, so the disk is read again against what the person saw
+  (`apps/desktop/src/handlers.ts`). The page the MCP server serves offers
+  none of it.
 - **Neither, once the disk no longer matches.** A song changed or gone,
   or found at both its paths (a crash between the link and the unlink),
   or the playlists changed, offers neither choice: the person is told which

@@ -220,9 +220,9 @@ async function refuseOpenRun(journalsDir: string, roots: readonly string[], writ
       return holding === undefined ? file : path.relative(holding, file).split(path.sep).join("/");
     })
     .join(", ");
-  // Offered only where its whole workspace is open (`findJournal()`), and only by the MCP server: from a library alone, or the desktop app, applying again is only refused again.
+  // Offered only where its whole workspace is open (`findJournal()`, `sameWorkspace()`), by either surface: from a library alone, applying again is only refused again.
   const thenAsked =
-    "Open the whole workspace (its ProPresenter folder, or the folder above it, not one library of it) and apply again with apply_edits: the person is then asked, there or on a review's page, to finish or put back that run. The desktop app does not offer that.";
+    "Open the whole workspace (its ProPresenter folder, or the folder above it, not one library of it), then finish or put back that run: apply_edits asks the person, there or on a review's page, and the desktop app offers it above the presentations.";
   if (stopped.kind === "unreadable") {
     throw new UserError(
       `A run stopped half done in this workspace recorded these files (${said}), but one of its files cannot be read right now, and this plan would write them, so nothing was written. ` +

@@ -437,11 +437,22 @@ export class WorkspaceSession {
 
   /**
    * Recover a run stopped half done, as the person chose song by song,
-   * held to the workspace it was found in, as `apply()` is.
+   * held to the workspace it was found in, as `apply()` is; and, given its
+   * `serial`, to that very open of it: the same folder opened again since is
+   * refused too, as the desktop app showed the run to an open that is gone.
    */
-  async recover(made: MadeIn & { backupDir: string }, found: FoundJournal, choices: ReadonlyMap<string, RecoveryChoice>, signal?: AbortSignal): Promise<Recovered> {
+  async recover(
+    made: MadeIn & { backupDir: string; serial?: number },
+    found: FoundJournal,
+    choices: ReadonlyMap<string, RecoveryChoice>,
+    signal?: AbortSignal
+  ): Promise<Recovered> {
     await this.settled();
-    return this.whileOpen(made, () => applyRecovery([made.root], found, choices, made.backupDir, this.journalsDir, signal));
+    return this.whileOpen(made, async () => {
+      // Inside the hold on opens: none can commit between this look and the write.
+      if (made.serial !== undefined && this.current?.serial !== made.serial) throw new UserError(SWITCHED);
+      return applyRecovery([made.root], found, choices, made.backupDir, this.journalsDir, signal);
+    });
   }
 
   /**
