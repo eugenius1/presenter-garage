@@ -8,6 +8,7 @@ import { followsPlayed, pathsChanged, planPlaylists } from "../playlist-planning
 import { nextNumber } from "../plans";
 import { readPresentationPlaylists } from "../playlists";
 import { openRoots } from "../workspace";
+import { findJournal } from "../journal";
 import { writeLibrary, writePlaylists } from "./songs";
 
 /**
@@ -45,11 +46,14 @@ describe("a song's follows read back after it is written", () => {
     const playlists = await planPlaylists([root!], root!, {}, nextNumber(files), follows);
     const plan = newPlan(files, undefined, Date.now(), playlists);
     const before = fs.readFileSync(read.path);
-    const run = await applyPlan([root!], plan, new Set(everyChange(plan).map(({ n }) => n)), path.join(dir, "Backups"));
+    const journals = path.join(dir, "Journals");
+    const run = await applyPlan([root!], plan, new Set(everyChange(plan).map(({ n }) => n)), path.join(dir, "Backups"), undefined, journals);
     expect(run.files).toEqual([
       expect.objectContaining({ path: expect.stringMatching(/Other\.pro$/), written: true, entriesBroken: true }),
       expect.objectContaining({ path: read.path, written: false, reason: "followsAstray", detail: "“Sunday: Other (1)”" }),
     ]);
     expect(fs.readFileSync(read.path)).toEqual(before);
+    // Half done, as a run stopped between the two writes: left for a person to finish or put back (#189).
+    expect((await findJournal(journals, root!))?.state).toMatchObject({ kind: "open" });
   });
 });

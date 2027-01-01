@@ -1,4 +1,6 @@
-import { markShown, readReview, saveChoices, writeSnapshot } from "@presenter-garage/node/review";
+import { markRecoveryShown, markShown, readReview, saveChoices, writeSnapshot } from "@presenter-garage/node/review";
+import { shownAs, type FoundJournal } from "@presenter-garage/node/journal";
+import { UserError } from "@presenter-garage/node/workspace";
 import { loopback, newToken, readJson, servePage } from "./loopback";
 import { reviewPage, snapshotHtml } from "./review-page";
 import { reviewData } from "./review-view";
@@ -24,7 +26,12 @@ export interface ReviewHost {
   close(): Promise<void>;
 }
 
-export function reviewHost(reviewsDir: string): ReviewHost {
+/**
+ * `unfinished` finds a run stopped half done in a review's workspace
+ * (#189), which the page offers the person to finish or put back, and
+ * records it showed them.
+ */
+export function reviewHost(reviewsDir: string, unfinished?: (root: string) => Promise<FoundJournal | undefined>): ReviewHost {
   const tokens = new Map<string, string>();
   /** The read-only copy, written again; one that cannot be written costs nothing but itself. */
   const snapshot = (folder: string) => writeSnapshot(folder, reviewsDir, snapshotHtml).catch(() => undefined);
@@ -36,10 +43,20 @@ export function reviewHost(reviewsDir: string): ReviewHost {
 
     if (request.method === "GET" && rest === "") return servePage(send, reviewPage);
     if (request.method === "GET" && rest === "review.json") {
+      // A run stopped half done in its workspace, looked for first: a page that cannot say whether there is one shows nothing to choose, and is not taken as shown.
+      const { root } = await readReview(folder, reviewsDir);
+      const found = await unfinished?.(root).catch((e: unknown) => {
+        throw new UserError(
+          `Whether a run stopped half done in this workspace waits to be finished could not be checked (${(e as Error).message}), so nothing can be chosen or applied from this page yet, and nothing was written. Load the page again.`
+        );
+      });
       // The page has the review in front of the person: until it has, nothing is applied from it.
-      const review = await markShown(folder, reviewsDir);
+      let review = await markShown(folder, reviewsDir);
+      // The run recorded as shown before the page has it: only then is what the person chooses for it taken.
+      const offered = found && found.state.kind !== "inProgress" ? found : undefined;
+      if (offered) review = await markRecoveryShown(folder, reviewsDir, offered.hash, offered.state.kind === "mismatch" ? "mismatch" : "open", shownAs(offered.state));
       await snapshot(folder);
-      return send(200, JSON.stringify(reviewData(review)), "application/json");
+      return send(200, JSON.stringify(reviewData(review, { recovery: offered })), "application/json");
     }
     if (request.method === "POST" && rest === "snapshot") {
       if (!fromPage()) return;

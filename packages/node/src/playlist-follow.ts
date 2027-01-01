@@ -10,6 +10,9 @@ import { playlistNodes, readPresentationPlaylists, type Playlist } from "./playl
 import { hashed } from "./playlist-write";
 import { isInside } from "./workspace";
 import type { Replacement } from "./write";
+import type { Edit } from "@presenter-garage/core/lib/edit";
+import { sha256 } from "./hash";
+import type { Journal } from "./journal";
 
 /**
  * The playlist entries of a folder of `.pro` files that follow a song
@@ -174,4 +177,53 @@ export function brokenEntries(
     // A state beside its own reason, never over it: a rename written but not flushed still says so.
     files.find((f) => f.path === o.path)!.entriesBroken = true;
   }
+}
+
+/**
+ * The journal of a run whose songs' entries follow them (#189), or nothing
+ * where no song replaced is followed: each song so followed, with its
+ * change and its bytes' hashes before and as written, and the playlists
+ * as backed up, with every change following one of those songs. A song
+ * renamed with no entry following it is not half done when the run stops,
+ * so it is left out.
+ */
+export function journalFor(
+  roots: readonly string[],
+  replacements: readonly Replacement[],
+  pathChangeOf: ReadonlyMap<string, number>,
+  write: PlaylistWrite,
+  planned: PlannedPlaylists,
+  follow: Followed | undefined,
+  editsOf: (file: string) => readonly Edit[],
+  backup: string
+): Journal | undefined {
+  const followed = new Set(write.follows.filter((n): n is number => n !== undefined));
+  const songs = replacements.flatMap((r) => {
+    const n = pathChangeOf.get(r.path);
+    if (r.to === undefined || n === undefined || !followed.has(n)) return [];
+    const edit = editsOf(r.path).find((e) => e.kind === "renamePresentation" || e.kind === "movePresentation");
+    if (!edit || (edit.kind !== "renamePresentation" && edit.kind !== "movePresentation")) return [];
+    return [{ n, from: r.path, to: r.to, edit: { kind: edit.kind, before: edit.before, after: edit.after }, original: sha256(r.original), written: sha256(r.updated) }];
+  });
+  if (songs.length === 0) return undefined;
+  const numbers = new Set(songs.map((s) => s.n));
+  const root = roots.find((r) => isInside(r, planned.path)) ?? roots[0];
+  return {
+    version: 1,
+    root,
+    at: new Date().toISOString(),
+    songs,
+    playlists: {
+      path: planned.path,
+      sha256: sha256(write.replacement.original),
+      backup,
+      seen: planned.seen,
+      changes: planned.changes.flatMap(({ n, follows, change, view }) => (follows !== undefined && numbers.has(follows) ? [{ n, follows, change, view }] : [])),
+      others: write.follows.filter((n) => n === undefined || !numbers.has(n)).length,
+    },
+    lands: songs.flatMap(({ from }) => {
+      const lands = follow?.lands?.get(from);
+      return lands ? [{ song: from, ...lands }] : [];
+    }),
+  };
 }

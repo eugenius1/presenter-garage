@@ -193,6 +193,23 @@ async function refuseWorkspaces(
   }
 }
 
+/**
+ * A private folder made outside every root, where it really is: checked
+ * where it would be before anything is made, since a folder made inside a
+ * workspace is already a write to it, and again once made, since a link made
+ * in between could have put it anywhere. `inside` names it in the refusal.
+ */
+export async function madeOutside(dir: string, roots: readonly string[], inside: (real: string) => Error): Promise<string> {
+  const refuse = (real: string) => {
+    if (roots.some((root) => root === real || isInside(root, real))) throw inside(real);
+  };
+  refuse(await realPath(dir));
+  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+  const real = await fs.realpath(dir);
+  refuse(real);
+  return real;
+}
+
 /** A path's real location, through the nearest part of it that exists: where a folder not made yet would be. */
 export async function realPath(p: string): Promise<string> {
   let rest = "";

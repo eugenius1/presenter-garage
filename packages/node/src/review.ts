@@ -2,17 +2,19 @@
 // chosen in, claimed for one apply and settled -- each step guarding the
 // next, so they are read together.
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { absoluteFolder, realPath, writeOut } from "./commands/out-folder";
-import { isInside, UserError } from "./workspace";
+import { absoluteFolder, madeOutside, writeOut } from "./commands/out-folder";
+import { UserError } from "./workspace";
 import { MAX_NOTE, type Choice } from "@presenter-garage/core/lib/review-data";
 import type { AppliedFile } from "./apply";
 import { everyChange, type Plan } from "./plans";
 import { appDataDir, sha256 } from "./write";
 import { syncDir } from "./backup-dir";
 import { lockFile, lockFolder, lockFolderNeeds } from "./file-lock";
+import { bytesReplacer as replacer, bytesReviver as reviver } from "./json-bytes";
+import type { RecoveryChoice } from "./recovery";
 
 /**
  * A review folder: a plan kept on disk, beside the person's choices about
@@ -39,6 +41,7 @@ import { lockFile, lockFolder, lockFolderNeeds } from "./file-lock";
 
 /** What `plan.json` holds: the plan, and the workspace it was made in, which `refuseUnlessOpen()` compares. */
 /**
+ * Version 16: `choices.json` may hold the person's choices, song by song, for a run stopped between its songs and its playlists, which the page showed them (`Choices.recovery`), which an earlier server would ignore, applying the review's ticked changes over a workspace half done.
  * Version 15: in a ProPresenter 22 workspace, an arrangement given to a playlist entry is its uuid alone, in upper case, a name beside it that Presenter Garage wrote made "" and one held as null left null, and one taken off is null set over its uuid (`arrangedAs()`, `ValueEdit.clears`), which an earlier server would write as a lower-case uuid with its name, or refuse as `newContainer`.
  * Version 14: a presentation moved to another library in a ProPresenter 22 workspace, its row, its library list and its entries following it written together (`LibraryData`), which an earlier server would refuse while still writing the entries following it, so they would name a library the song never reached.
  * Version 13: a rename or move of a song a playlist plays, its entries following it (`followSong` changes, `PlannedPlaylistChange.follows`), which an earlier server would offer apart, with tick boxes of their own, or not know.
@@ -54,7 +57,7 @@ import { lockFile, lockFolder, lockFolderNeeds } from "./file-lock";
  * Version 3: a line's styling as notes rather than English sentences, and how the plan is shown (`Plan.shown`).
  * Version 2 put each file's edits in one list (`PlannedFile.edits`), a line among them by `kind`.
  */
-const PLAN_VERSION = 15;
+const PLAN_VERSION = 16;
 
 interface PlanFile {
   version: typeof PLAN_VERSION;
@@ -72,6 +75,14 @@ export interface Choices {
   /** When the page first showed the review: nothing is applied from a review nobody has opened. */
   shown?: string;
   changes: Record<string, Choice>;
+  /**
+   * A run stopped between its songs and its playlists in the review's
+   * workspace (#189), as the page showed it: its journal's hash, when it was
+   * shown, and what the person chose for each song there, by its change's
+   * number. Taken by an apply only for that very journal.
+   */
+  /** `state`: what the page last showed of it, choices or that it can no longer be recovered; only the latter closes it. */
+  recovery?: { journal: string; shown: string; state: "open" | "mismatch"; seen?: string; songs?: Record<string, RecoveryChoice>; claimed?: string };
 }
 
 /** One apply of the review, as `runs.json` keeps it. */
@@ -114,24 +125,6 @@ type ReplacedFile = typeof CHOICES | typeof RUNS | typeof SNAPSHOT;
 
 /** Where plans' hashes are recorded when nobody says: the app's own data folder, beside its backups. */
 export const defaultReviewsDir = () => appDataDir("Reviews");
-
-/**
- * A database's document id, and a style a restyle carries, are bytes, which
- * JSON has no word for. Read from the holder rather than as handed in: a
- * `Buffer`, which protobuf.js encodes into under Node, has said itself as
- * `{ type, data }` by then, which nothing reads back as bytes.
- */
-function replacer(this: Record<string, unknown>, key: string, value: unknown): unknown {
-  const raw = this[key];
-  return raw instanceof Uint8Array ? { $bytes: Buffer.from(raw).toString("base64") } : value;
-}
-const reviver = (_key: string, value: unknown) => {
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    const bytes = (value as { $bytes?: unknown }).$bytes;
-    if (typeof bytes === "string" && Object.keys(value).length === 1) return new Uint8Array(Buffer.from(bytes, "base64"));
-  }
-  return value;
-};
 
 /** Every change a plan names, by number. */
 export const changeNumbers = (plan: Plan) => everyChange(plan).map(({ n }) => n);
@@ -181,18 +174,7 @@ export async function createReview(
 
 /** The folder plans' hashes are recorded in, made if need be, refused inside a workspace: there it would be a write to it. */
 async function openReviewsDir(dir: string, roots: readonly string[]): Promise<string> {
-  const refuseInside = (real: string) => {
-    if (roots.some((root) => root === real || isInside(root, real))) {
-      throw new UserError(`The folder reviews are recorded in, ${real}, is inside a workspace.`);
-    }
-  };
-  // Before anything is made, where it would be: a folder made inside a workspace is already a write to it.
-  refuseInside(await realPath(dir));
-  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-  // Again where it really is: a link made in between could have put it anywhere.
-  const real = await fs.realpath(dir);
-  refuseInside(real);
-  return real;
+  return madeOutside(dir, roots, (real) => new UserError(`The folder reviews are recorded in, ${real}, is inside a workspace.`));
 }
 
 /** A review folder named by a model or a person, as its real path. */
@@ -352,7 +334,28 @@ export function mergeChoices(review: Review, sent: unknown): Choices {
     const line = note === undefined ? before.note : note.replace(/[\r\n\u2028\u2029]+/g, " ").trim().slice(0, MAX_NOTE);
     merged[key] = { ticked: ticked ?? before.ticked, ...(line ? { note: line } : {}) };
   }
-  return { ...review.choices, changes: merged };
+  return { ...review.choices, changes: merged, ...mergeRecovery(review, (sent as { recovery?: unknown }).recovery) };
+}
+
+/**
+ * The person's choices for a stopped run, as the page sent them: only for
+ * the run the page was shown (`markRecoveryShown()`), each song by its
+ * change's number, finish or put back. A song left out keeps its choice.
+ */
+function mergeRecovery(review: Review, sent: unknown): Pick<Choices, "recovery"> {
+  if (sent === undefined) return {};
+  const { journal, songs } = (sent ?? {}) as { journal?: unknown; songs?: unknown };
+  const shown = review.choices.recovery;
+  if (shown?.claimed && applyUnderWay(review.folder)) throw new UserError("The run stopped half done is being recovered as chosen, so this choice was not saved. Load the page again once it is done.");
+  if (!shown || journal !== shown.journal) throw new UserError("The run stopped half done that was chosen for is not the one this page showed, so nothing was saved. Load the page again.");
+  if (!songs || typeof songs !== "object" || Array.isArray(songs)) throw new UserError("No choice was sent for the run stopped half done.");
+  const merged: Record<string, RecoveryChoice> = { ...shown.songs };
+  for (const [key, value] of Object.entries(songs)) {
+    if (!/^\d+$/.test(key) || (value !== "finish" && value !== "putBack")) throw new UserError(`Song ${key} of the run stopped half done is given neither finish nor put back.`);
+    merged[key] = value;
+  }
+  // A claim left by an apply no longer under way, one that could not let go of it, holds nothing.
+  return { recovery: { ...shown, songs: merged, claimed: undefined } };
 }
 
 /** Writes to one review folder, one at a time: two renames racing could land the older last. */
@@ -494,6 +497,10 @@ async function update(
 export const saveChoices = (given: string, reviewsDir: string, sent: unknown) =>
   update(given, reviewsDir, (review) => {
     if (unsettled(review)) {
+      // What the person chooses for a run stopped half done is still taken: recovering it is what lets the workspace be written again.
+      const { changes, recovery } = (sent ?? {}) as { changes?: unknown; recovery?: unknown };
+      const none = changes === undefined || (typeof changes === "object" && changes !== null && Object.keys(changes).length === 0);
+      if (recovery !== undefined && none) return { choices: { ...review.choices, ...mergeRecovery(review, recovery) } };
       throw new UserError("An apply of this review is under way, or one stopped before saving its outcome, so this choice was not saved.");
     }
     return { choices: mergeChoices(review, sent) };
@@ -502,6 +509,50 @@ export const saveChoices = (given: string, reviewsDir: string, sent: unknown) =>
 /** Record that the page has shown the review, the first time it does. */
 export const markShown = (given: string, reviewsDir: string) =>
   update(given, reviewsDir, (review) => (review.choices.shown ? {} : { choices: { ...review.choices, shown: new Date().toISOString() } }));
+
+/**
+ * Record that the page has shown the person the run stopped half done whose
+ * journal hashes to `journal`, and as what (`state`): what they choose there
+ * for it is taken by an apply, and nothing chosen for another run; and only
+ * a run the page showed as no longer recoverable is closed as seen. A run
+ * shown before keeps its choices.
+ */
+export const markRecoveryShown = (given: string, reviewsDir: string, journal: string, state: "open" | "mismatch", seen?: string) =>
+  update(given, reviewsDir, (review) => {
+    const before = review.choices.recovery;
+    if (before?.journal === journal && before.state === state && before.seen === seen) return {};
+    const said = { state, shown: new Date().toISOString(), ...(seen !== undefined && { seen }) };
+    // The same run's choices kept; what was shown of it, and when, as now.
+    const kept = before?.journal === journal ? { songs: before.songs, ...(applyUnderWay(review.folder) && { claimed: before.claimed }) } : {};
+    return { choices: { ...review.choices, recovery: { journal, ...kept, ...said } } };
+  });
+
+/**
+ * Take the person's choices for a stopped run as saved now, under the
+ * folder's lock, and hold them (`claimed`, by `at`): until
+ * `releaseRecovery()`, a choice for it sent from the page is refused, so
+ * what is recovered is what was saved, and none said saved is not what was
+ * written. Kept apart from the review's own pending run, so a review whose
+ * apply stopped can still recover. A claim an apply left unreleased is taken
+ * over by the next, which holds the review's apply lock (`claimApply()`).
+ */
+export const claimRecovery = async (given: string, reviewsDir: string, at: string) =>
+  (
+    await update(given, reviewsDir, (review) => {
+      const recovery = review.choices.recovery;
+      return recovery ? { choices: { ...review.choices, recovery: { ...recovery, claimed: at } } } : {};
+    }, "so nothing was written")
+  ).choices.recovery;
+
+/** Whether an apply of the review in `folder` is under way, here or in another process: its claim on the page's choices holds only then. */
+const applyUnderWay = (folder: string) => applyingNow(folder) || existsSync(path.join(folder, APPLY_LOCK));
+
+/** Let go of the claim `claimRecovery()` made by `at`: the page's choices for the run are taken again. */
+export const releaseRecovery = (given: string, reviewsDir: string, at: string) =>
+  update(given, reviewsDir, (review) => {
+    const recovery = review.choices.recovery;
+    return recovery?.claimed === at ? { choices: { ...review.choices, recovery: { ...recovery, claimed: undefined } } } : {};
+  });
 
 /** Whether an apply of this review started and its outcome was never saved: nothing more is applied from it. */
 export const unsettled = (review: Pick<Review, "runs">) => review.runs.some((run) => run.pending);

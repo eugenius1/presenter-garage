@@ -1215,6 +1215,39 @@ export const fr: Dictionary = {
     },
   },
 
+  recovery: {
+    title: "Une exécution interrompue à mi-chemin",
+    stopped: [
+      "Une exécution s'est arrêtée après avoir renommé ou déplacé {n} chant, avant de mettre à jour les listes de lecture.",
+      "Une exécution s'est arrêtée après avoir renommé ou déplacé {n} chants, avant de mettre à jour les listes de lecture.",
+    ],
+    stoppedWhy: [
+      "Ses entrées de listes de lecture pointent encore vers son ancien emplacement, et ne jouent donc rien.",
+      "Leurs entrées de listes de lecture pointent encore vers l'ancien emplacement de chacun, et ne jouent donc rien.",
+    ],
+    choose: "Choisissez pour chaque chant :",
+    finishIs: "Terminer : mettre à jour ses entrées de listes de lecture pour qu'elles le suivent.",
+    putBackIs: "Remettre : le remettre à son ancien emplacement, en laissant les listes de lecture telles quelles.",
+    finish: "Terminer",
+    putBack: "Remettre",
+    renamedTo: "Renommée en {after}.",
+    movedTo: "Déplacée dans la bibliothèque {after}.",
+    writes: "Si vous le terminez :",
+    notApplied: "Rien d'autre n'est mis à jour maintenant : appliquez de nouveau les autres modifications ensuite.",
+    closeFirst: "Quittez d'abord ProPresenter, sinon rien ne sera mis à jour.",
+    others: [
+      "{n} autre modification des listes de lecture de cette exécution n'a jamais été faite : planifiez-la de nouveau.",
+      "{n} autres modifications des listes de lecture de cette exécution n'ont jamais été faites : planifiez-les de nouveau.",
+    ],
+    mismatch: "Une exécution s'est arrêtée à mi-chemin, et ne peut plus être terminée ni annulée ici : ces fichiers ont changé depuis.",
+    backupIn: "Ses sauvegardes sont dans :",
+    seen: "Acceptez pour ne plus en être averti. Rien n'est mis à jour.",
+    both: "{path} (à son ancien et à son nouvel emplacement)",
+    changed: "{path} (modifié)",
+    gone: "{path} (disparu)",
+    choiceNeeded: "Choisissez pour chaque chant : rien n'est mis à jour tant que chacun n'a pas de choix.",
+  },
+
   units: {
     bytes: "{n} o",
     kilobytes: "{n} ko",
