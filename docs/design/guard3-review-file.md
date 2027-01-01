@@ -287,6 +287,23 @@ with how many of its changes are chosen, so a swap that keeps every count
 the same would still pass. That is the price of a friendly review that does
 not block clients without elicitation, and AGENTS.md's guard 3 now says so.
 
+The same risk extends to a run stopped between a rename's songs and its
+playlists (#189, docs/adr/0005-path-changes.md): where the client cannot
+ask, what the person chose for each song on a review page that showed that
+very run (`markRecoveryShown()`) is taken as theirs, and so is a model
+posting it there. Where the client can ask, the server asks them itself,
+the page's choices only filled in.
+
+A forged journal is the other risk recovery adds. A journal is read only
+when the server recorded its SHA-256 in the app's own `Journals` folder as
+it wrote it (`trusted()`), so neither a review folder nor anything in the
+workspace can plant one, and its paths must stay inside its root. Whatever
+can write that folder and a backup folder could still plant one, a model
+with a shell among them. That is accepted: a planted journal writes nothing
+the person did not choose song by song, only while each song and the
+playlists read on disk as it says (`journalState()`), and only through the
+same backups and read-back as any rename.
+
 **Unchanged:** the per-change form without `review` keeps today's strength. The
 person's answer comes from the client, and a client that cannot ask gets
 nothing written.

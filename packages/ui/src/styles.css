@@ -705,6 +705,12 @@ select.mini { max-width: 9em; }
 .review-warning { color: var(--renamed); }
 .review-problem { color: var(--removed-strong); }
 .review-runs p { font-size: 13px; color: var(--text-dim); margin: 2px 0; }
+/* A run stopped half done (#189): one pair of choices a song. */
+.recovery-song { border: 0; padding: 0; margin: 12px 0; }
+.recovery-song label { margin-right: 16px; }
+/* A paragraph of the form's short lines: its lines together, paragraphs apart. */
+.recovery-lines { margin: 8px 0; }
+.recovery-lines p { margin: 0; }
 .review-note { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; font-size: 12.5px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
 .finding-row.closed { opacity: 0.6; }
 

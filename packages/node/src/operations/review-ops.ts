@@ -6,6 +6,7 @@ import { playlistsView } from "../playlist-planning";
 import { ownPlaylistChanges, planView, type AppliedFile } from "../edits";
 import { changeNumbers, chosenNow, needNewPlan, pendingOutcome, readReview, writtenIn, type Review } from "../review";
 import { UserError } from "../workspace";
+import type { WorkspaceSession } from "../session";
 import { defineOperation, readIn, writeWhole } from "./operation";
 import { inRoot, lean } from "./lean";
 
@@ -106,6 +107,34 @@ export const openReview = defineOperation({
   },
 });
 
+/**
+ * A run stopped half done in the review's workspace (#189), said to the
+ * model, which chooses nothing: the next `apply_edits` asks the person, or
+ * takes what they chose on the review's page.
+ */
+async function unfinishedRun(session: WorkspaceSession, root: string) {
+  const found = await session.unfinished({ root });
+  if (!found) return {};
+  const { state } = found;
+  if (state.kind === "inProgress") return { unfinishedRun: { state: "inProgress" as const, next: "Another apply in this workspace is under way. Wait for it to finish." } };
+  if (state.kind === "mismatch") {
+    return {
+      unfinishedRun: {
+        state: "mismatch" as const,
+        backupFolder: state.backup,
+        next: "A run stopped half done here can no longer be recovered: its files have changed since. The next apply_edits tells the person, or the review's page does, before anything else is written.",
+      },
+    };
+  }
+  return {
+    unfinishedRun: {
+      state: "open" as const,
+      songs: state.moved.length,
+      next: "A run stopped half done here. The next apply_edits asks the person to finish it or put each song back, or takes what they chose on the review's page, and writes nothing else in that call. Never choose for them.",
+    },
+  };
+}
+
 export const readReviewOp = defineOperation({
   name: "read_review",
   title: "Read a review's choices and notes",
@@ -140,6 +169,7 @@ export const readReviewOp = defineOperation({
             },
       }),
       notes: reviewNotes(review),
+      ...(await unfinishedRun(ctx.session, review.root)),
     });
   },
   // Everything, for the person or a later look: every run, and every change that needs a new plan.
@@ -156,6 +186,7 @@ export const readReviewOp = defineOperation({
         run.pending ? { at: run.at, ...pendingOutcome(review.folder, review.plan) } : { ...run, files: sayRefusals(run, review.root).files }
       ),
       notes: reviewNotes(review),
+      ...(await unfinishedRun(ctx.session, review.root)),
     });
     // Kept out of the workspace open as well as the review's own, which can be another.
     return writeWhole("read_review", ["needNewPlan", "runs", "notes"], whole, out, read, [review.root]);

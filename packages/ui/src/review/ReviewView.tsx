@@ -9,9 +9,10 @@ import { visibleWhitespace } from "@presenter-garage/core/lib/whitespace";
 import { ContextLine, LineChange, SlideBlock } from "../slides";
 import { ChangeText, FoldableSong, FoldAllButtons } from "../collapse";
 import { useFolded } from "../folded";
-import { createSaver, type SaveStatus } from "./saving";
+import { createSaver, type RecoveryChoice, type SaveStatus } from "./saving";
 import { Row, type RowProps } from "./row";
 import { PlaylistsView } from "./PlaylistsView";
+import { RecoveryPanel } from "./RecoveryPanel";
 
 /**
  * The review page: what it writes into and how many changes, in how many
@@ -114,6 +115,12 @@ export function ReviewView(props: ReviewViewProps) {
     if (open.length === 0) return;
     setChoices((before) => ({ ...before, ...Object.fromEntries(open.map((n) => [n, { ...before[n], ticked }])) }));
     saver?.changed(open, { ticked });
+  };
+  const [recoveryChosen, setRecoveryChosen] = useState<Record<string, RecoveryChoice>>(data.recovery?.kind === "open" ? data.recovery.chosen : {});
+  const chooseRecovery = (n: number, choice: RecoveryChoice) => {
+    if (data.recovery?.kind !== "open") return;
+    setRecoveryChosen((before) => ({ ...before, [n]: choice }));
+    saver?.chose(data.recovery.journal, n, choice);
   };
   const setNote = (n: number, note: string) => {
     setChoices((before) => ({ ...before, [n]: { ...before[n], note } }));
@@ -233,6 +240,7 @@ export function ReviewView(props: ReviewViewProps) {
       ))}
 
       <main>
+        {data.recovery && <RecoveryPanel recovery={data.recovery} chosen={recoveryChosen} disabled={readOnly || stopped} onChoose={chooseRecovery} />}
         {data.files.map((file, i) => (
           <FileView
             key={i}

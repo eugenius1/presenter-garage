@@ -242,6 +242,132 @@ is there, a song saved under it meanwhile included.
   asked for by name of a song a playlist plays is refused but where the
   entries of its own folder's or workspace's playlists follow it (above).
 
+### A run stopped between its songs and its playlists (#189)
+
+In a folder of `.pro` files a run renames or moves its songs before it
+writes `Playlists/Library` (`playlistsAfter()`), so a run killed, crashed
+or cut off between the two leaves the entries naming where each song was,
+playing nothing. A run that renames or moves a song that playlist entries
+follow keeps a journal of it (`packages/node/src/journal.ts`):
+
+- **Written before anything changes.** `startJournal()` writes
+  `journal.json` into the run's backup folder right after the backups,
+  reads it back and flushes its folder, and records its SHA-256 in the
+  app's own `Journals` folder, with the paths it protects. A journal not recorded there, or whose
+  bytes differ, is never read, so neither a review folder nor anything in
+  the workspace can plant one (`trusted()` also holds its paths inside its
+  root, `.pro` files, its playlists the root's own, and its playlist changes
+  only entries following its own songs, all a person is shown of it). It names each
+  followed song's old path and new, the bytes written there, and the
+  playlists' hash as read, their backup and the changes that follow each
+  song. A journal that could not be made fails the run's backups, so
+  nothing is written. The run holds the journal's lock until it closes it;
+  a journal whose lock is held is a run still under way, and left alone.
+- **Closed** (`journal.done.json` beside it, the record removed) once the
+  playlists, and every journalled song moved, are written and flushed, or
+  once the run ends with no journalled song moved. Where they cannot be said
+  flushed (`notFlushed`, or on Windows), it is left for a later lookup,
+  which closes it once it finds them finished and can flush the folders of
+  the songs, at both paths, and of the playlists (`flushedAll()`); on a disk
+  that cannot flush a folder it stays open, offering nothing while the disk
+  reads as settled.
+- **Found at the next apply.** `apply_edits` on that workspace, before it
+  takes its own plan, and the review page and `read_review`, find an open
+  journal and check the disk against it (`journalState()`): each song at
+  its new path with the bytes written, nothing at its old, and the
+  playlists with the bytes as read. One that shows no song still moved,
+  every one back at its old path, or the playlists already as finishing
+  writes them, closes itself; a song back while another is still moved
+  leaves it open, offering the one still moved.
+- **Protected until then.** Every apply looks at every open journal in its
+  workspace inside the queue, before any lock or backup, not only the one
+  offered first, which may be an older one that no longer matches, and
+  refuses a plan that would write one's playlists or a song it moved, at
+  either path (`openRunWritten()`): a plan confirmed after the run stopped,
+  by another call or the desktop app, would otherwise leave it no longer
+  recoverable. So it does for a run another process has under way, whose
+  playlist write may yet fail once its locks are let go. A plan touching
+  none of their files is still written. A journal is its workspace's
+  whichever of the ProPresenter folder or the folder above it either run
+  was given as its root (`sameWorkspace()`) to be offered; to refuse, every
+  journal recorded counts, whatever root is open, a single library of its
+  workspace included, each checked against the workspace it recorded, so a
+  forged one can only refuse more. A settled journal whose close fails is
+  left for a later look, never stopping it. A plan that writes the
+  playlists looks again inside their lock, held from then until the run
+  ends, before any backup or write: a run of another process that journals
+  them holds that lock while it moves its songs, so one stopped since the
+  first look is seen. A `Journals` folder, or a record in it, that cannot
+  be read refuses every plan, since it may name a run; none made yet
+  refuses nothing. A record whose journal cannot be read now, its backup
+  folder on a disk not plugged in, is kept, so the run is offered again once
+  it is back, and meanwhile a plan writing a path the record names is
+  refused, saying the backups cannot be reached; it goes only once its
+  backup folder is surely gone, read without it, or read holding no
+  journal. A file a journal recorded that cannot be read now, taken offline
+  by a sync tool or held open, is not a file changed: the run is neither
+  offered nor closed meanwhile, and its files stay protected. A run whose
+  workspace's folder has moved since, a disk mounted under another name or
+  the folder renamed, is known by its playlists holding what it read of
+  them: it refuses a write of those playlists, or of a song at the place in
+  a workspace it moved one to, holding what it wrote there, where that
+  workspace's playlists, found from the song's own path whichever folder
+  was opened, hold what it read, or cannot be told now to hold anything else
+  (`openRunWritten()` in `open-run.ts`); a song of the same bytes elsewhere,
+  or another workspace, is written. Where that workspace is gone for good,
+  or the root is a copy of it, the refusal names the run's `journal.json`:
+  deleting it, its backups left beside it, releases the files, its record
+  going at the next look. Journals are recorded in one
+  folder for every process of the user, found as the `Locks` folder is from
+  the system's user database, never from `HOME`, `APPDATA` or
+  `XDG_DATA_HOME`, and only in a folder of the user's own: two processes
+  that looked in two folders would never see each other's stopped runs.
+- **Closed once seen, only as seen.** A run that no longer matches is
+  closed once the person has been told, and only while it still reads as
+  they were told, read again under its lock (`closeSeen()`): one that reads
+  otherwise by then is left, and nothing is written. A review page records
+  which files it showed no longer matching, and how (`shownAs()`), so a run
+  is closed from the page only while it reads as that page showed it. A
+  page that cannot tell whether a run waits says so, offers nothing, and is
+  not taken as shown. What the person chose on the page for that run is
+  taken as saved when the apply begins and held while it recovers
+  (`claimRecovery()`): a choice for the run sent meanwhile is refused, never
+  said saved and not written. Only that choice is held: the page's ticks on
+  the plan's changes are saved or refused as for any review
+  ([guard3-review-file.md](../design/guard3-review-file.md)).
+- **Finish or put back, song by song.** Where every file matches, the
+  person chooses for each song: finish, which writes the entries following
+  it through `applyPlaylistChanges()`, or put back, which moves it back
+  through `relocateOne()`, gated by `applyFixes()` with the plain inverse
+  path change. `applyRecovery()` in `packages/node/src/apply.ts` writes it
+  under the four guards, a fresh backup first, in turn with `applyPlan()`,
+  and refused while ProPresenter runs. Nothing else is written in that
+  call. The choice is asked through MCP elicitation, none made to start;
+  where the client cannot ask, only what the person chose on a review page
+  that showed that very run is taken (`markRecoveryShown()`), the accepted
+  risk of [guard3-review-file.md](../design/guard3-review-file.md)
+  extended to it. The model never chooses.
+- **Neither, once the disk no longer matches.** A song changed or gone,
+  or found at both its paths (a crash between the link and the unlink),
+  or the playlists changed, offers neither choice: the person is told which
+  files, and where the backups are, and the journal closes once they have
+  seen it. ProPresenter saving a song or the playlists again since the run
+  makes it such a mismatch; the backup is then the recovery.
+- **The web app is not refused, an accepted risk.** It writes through the
+  browser's access to the folder and cannot read the app's `Journals`
+  folder, so nothing stops it writing a song a stopped run moved. A song it
+  writes since reads as changed: the next `apply_edits`, `read_review` or
+  review page finds the run a mismatch, as above, offering neither choice,
+  and the entries following that song keep naming its old path, the backup
+  then the recovery. This is accepted: the web app writes only lines the
+  person ticked (guard 3), and only once they have downloaded a backup
+  covering them (guard 2).
+
+A ProPresenter 22 workspace needs none of this: a rename or move, its row,
+its library list and the playlist entries following it, are written in one
+transaction inside the store's lock (`stageDatabaseEdits()`, #192), so a run
+stopped half way leaves none of it written.
+
 ## Consequences
 
 A presentation can be renamed under the same four guards as any other
@@ -269,8 +395,14 @@ Node cannot cheaply tell one from NTFS, so there that risk goes unreported.
 Nor are the playlists flushed on Windows once their entries follow a song
 renamed or moved: a power cut soon after can keep the song at its new path
 and lose the playlists replaced after it, their entries back on its old
-path, the run already reported as written, so that case cannot be said;
-its recovery belongs to the run journal of #189.
+path, the run already reported as written. So the run journal (below) is
+not closed there, nor anywhere the playlists come back `notFlushed`: a done
+file could outlive the playlists it vouches for, on any volume. It is left
+open, and a later lookup closes it once the playlists read as finished and
+their folders flush, or offers the recovery if they were lost. What remains on Windows is a
+power cut that loses the journal's own record or the backup folder, whose
+names are not flushed there either: then no recovery is offered, and the
+entries stay on the old path until put right by hand.
 On a disk with no hard links the new file is written in place, so a crash
 while it is written can leave an incomplete file under the new name beside
 the old one, which is untouched and is the copy to keep: anyone recovering

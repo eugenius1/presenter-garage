@@ -1,3 +1,4 @@
+import type { RecoverySong } from "./recovery-words";
 import type { FileRefusal } from "./outcomes";
 import type { ChangesShown, ShownChange } from "./change-view";
 import type { Destination } from "./change-words";
@@ -51,8 +52,30 @@ export interface ViewRunFile {
   entriesBroken?: true;
 }
 
+/**
+ * A run stopped between renaming or moving songs and writing the playlist
+ * entries following them, in the review's workspace (#189), as the page
+ * offers it: song by song, finish or put back, each with the entries
+ * finishing it writes, paths inside the workspace; or, where its files no
+ * longer match its record, what was found, with nothing to choose. Named by
+ * its journal's hash, which the page sends back with what is chosen. Never
+ * in the snapshot: it is about the workspace, not the review.
+ */
+export type RecoveryView =
+  | {
+      kind: "open";
+      journal: string;
+      songs: RecoverySong[];
+      /** The run's playlist changes that follow none of its songs, never written. */
+      others?: number;
+      chosen: Record<string, "finish" | "putBack">;
+    }
+  /** `backup`: the stopped run's backup folder, outside the workspace, where its files can be recovered by hand. */
+  | { kind: "mismatch"; journal: string; backup: string; why: { path: string; how: "changed" | "gone" | "both" }[] };
+
 export interface ReviewData {
   files: ViewFile[];
+  recovery?: RecoveryView;
   /**
    * What the person is told before a write: what it goes into, one to each
    * root; whether a Cloud workspace is written, and a database, which

@@ -14,6 +14,7 @@ import { beforeWriting, changesAsked, osLanguage, shownChanges, writtenFiles } f
 import { paragraphs } from "@presenter-garage/core/lib/paragraphs";
 import type { PlaylistChangeView } from "@presenter-garage/core/lib/playlist-view";
 import { playlistWords } from "@presenter-garage/core/lib/playlist-words";
+import { recoverFirst, type RecoveryResult } from "./recovery";
 
 export { MAX_PLAN_LINES, planSlideEdits, PlanStore, type Plan } from "@presenter-garage/node/edits";
 
@@ -108,10 +109,29 @@ const NOT_TAKEN =
  * the model cannot supply it.
  */
 export function applyEdits(server: McpServer, session: WorkspaceSession, reviews: ReviewSurface) {
-  return async ({ planId, review }: { planId?: string; review?: string }, signal: AbortSignal): Promise<ApplyResult | ReviewApplyResult> => {
+  /**
+   * Each call's look for a stopped run and its taking of its plan, in the
+   * order the calls came: two plans for one song still reach the write
+   * queue as they were applied, and a second call waits behind a recovery
+   * the first is asking about rather than asking the person again.
+   */
+  let inTurn: Promise<unknown> = Promise.resolve();
+  return async ({ planId, review }: { planId?: string; review?: string }, signal: AbortSignal): Promise<ApplyResult | ReviewApplyResult | RecoveryResult> => {
     if ((planId === undefined) === (review === undefined)) throw new UserError("Give either planId or review.");
     if (review !== undefined) return lean(await reviews.apply(review, signal));
-    const { plan, made } = session.take(planId!);
+    // A run stopped half done in the workspace open comes first (#189), before the plan is taken, which stays for the next call.
+    const turn = inTurn.then(async (): Promise<{ recovered: RecoveryResult } | { taken: ReturnType<WorkspaceSession["take"]> }> => {
+      const open = await session.get().catch(() => undefined);
+      if (open?.backupDir) {
+        const recovered = await recoverFirst(server, session, { root: open.root, backupDir: open.backupDir }, osLanguage(), undefined, signal);
+        if (recovered) return { recovered };
+      }
+      return { taken: session.take(planId!) };
+    });
+    inTurn = turn.catch(() => undefined);
+    const step = await turn;
+    if ("recovered" in step) return step.recovered;
+    const { plan, made } = step.taken;
     // Refused before the person is asked anything when another workspace is open already.
     refuseUnlessOpen(made, await session.get().catch(() => undefined));
 

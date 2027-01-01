@@ -72,9 +72,23 @@ async function ownFolder(): Promise<string> {
   const folder = lockFolder();
   await fs.mkdir(folder, { recursive: true, mode: 0o700 });
   // Another user's folder could hold a lock planted to keep every file locked: refused, as a lock that cannot be taken.
-  const stat = await fs.lstat(folder);
-  if (!stat.isDirectory() || (process.getuid && stat.uid !== process.getuid())) throw new Error(`${folder} is not a folder of this user's`);
+  await ownedFolder(folder);
   return folder;
+}
+
+/**
+ * Whether `folder` is there, refusing one that is not a folder of this
+ * user's own (another user's, or a link): what the app keeps for itself,
+ * its locks or its journals, is never read from or written to one.
+ */
+export async function ownedFolder(folder: string): Promise<boolean> {
+  const stat = await fs.lstat(folder).catch((e: NodeJS.ErrnoException) => {
+    if (e.code === "ENOENT") return undefined;
+    throw e;
+  });
+  if (stat === undefined) return false;
+  if (!stat.isDirectory() || (process.getuid && stat.uid !== process.getuid())) throw new Error(`${folder} is not a folder of this user's`);
+  return true;
 }
 
 /**

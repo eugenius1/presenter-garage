@@ -21,8 +21,8 @@ export function defaultBackupDir(): string {
   return appDataDir("Backups");
 }
 
-/** A folder of the app's own in the platform's place for an application's data: `Backups`, or `Reviews`. */
-export function appDataDir(name: "Backups" | "Reviews"): string {
+/** A folder of the app's own in the platform's place for an application's data: `Backups`, `Reviews` or `Journals`. */
+export function appDataDir(name: "Backups" | "Reviews" | "Journals"): string {
   return appDataUnder(os.homedir(), name, { appData: process.env.APPDATA, xdgData: process.env.XDG_DATA_HOME });
 }
 
@@ -31,7 +31,7 @@ export function appDataDir(name: "Backups" | "Reviews"): string {
  * data, under `home`, where `places` (the environment's `APPDATA` and
  * `XDG_DATA_HOME`, when given) do not move it.
  */
-export function appDataUnder(home: string, name: "Backups" | "Reviews" | "Locks", places: { appData?: string; xdgData?: string } = {}): string {
+export function appDataUnder(home: string, name: "Backups" | "Reviews" | "Journals" | "Locks", places: { appData?: string; xdgData?: string } = {}): string {
   const app = "Presenter Garage";
   if (process.platform === "darwin") return path.join(home, "Library", "Application Support", app, name);
   if (process.platform === "win32") return path.join(places.appData ?? path.join(home, "AppData", "Roaming"), app, name);

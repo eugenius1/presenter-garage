@@ -1,3 +1,5 @@
+// Kept whole: one class, the workspace a server or the desktop app has open,
+// and every call that is held to it.
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -9,7 +11,9 @@ import { olderActive, type RecordedWorkspace } from "./recorded-workspaces";
 import { describeFolder, type OpenFolder } from "./folder-reads";
 import { PlanStore, type Plan, type PlannedFile, type PlannedPlaylists, type PlanShown } from "./plans";
 import { planChosenFixes } from "./planning";
-import { applyPlan, counted, type AppliedFile } from "./apply";
+import { applyPlan, applyRecovery, counted, type AppliedFile } from "./apply";
+import { defaultJournalsDir, findJournal, type FoundJournal, type OfferedJournal } from "./journal";
+import type { Recovered, RecoveryChoice } from "./recovery";
 
 /**
  * The one workspace a surface has open, and everything that hangs on which
@@ -81,6 +85,8 @@ export interface SessionOptions {
   workspaceReadOnly?: boolean;
   /** Where backups go, before it is checked against a workspace. Defaults to `defaultBackupDir()`. */
   backupDir?: string;
+  /** Where the journals of runs whose songs' entries follow them are recorded (#189). Defaults to `defaultJournalsDir()`; a test names its own. */
+  journalsDir?: string;
   /**
    * ProPresenter 22's registry, for the notes and for naming workspaces in
    * approval prompts. Defaults to this computer's, keeping only the
@@ -416,7 +422,26 @@ export class WorkspaceSession {
    */
   async apply(made: MadeIn & { backupDir: string }, plan: Plan, ticked: ReadonlySet<number>, signal?: AbortSignal): Promise<AppliedRun> {
     await this.settled();
-    return this.whileOpen(made, () => applyPlan([made.root], plan, ticked, made.backupDir, signal));
+    return this.whileOpen(made, () => applyPlan([made.root], plan, ticked, made.backupDir, signal, this.journalsDir));
+  }
+
+  /** Where journals are recorded. */
+  get journalsDir(): string {
+    return this.options.journalsDir ?? defaultJournalsDir();
+  }
+
+  /** The first run stopped half done in the workspace `made` names, if any (`findJournal()`). */
+  unfinished(made: Pick<MadeIn, "root">): Promise<OfferedJournal | undefined> {
+    return findJournal(this.journalsDir, made.root);
+  }
+
+  /**
+   * Recover a run stopped half done, as the person chose song by song,
+   * held to the workspace it was found in, as `apply()` is.
+   */
+  async recover(made: MadeIn & { backupDir: string }, found: FoundJournal, choices: ReadonlyMap<string, RecoveryChoice>, signal?: AbortSignal): Promise<Recovered> {
+    await this.settled();
+    return this.whileOpen(made, () => applyRecovery([made.root], found, choices, made.backupDir, this.journalsDir, signal));
   }
 
   /**
@@ -443,7 +468,10 @@ export class WorkspaceSession {
         ...planned.refused,
         ...changed.map((file) => ({ path: file.path, ...counted(file.edits.map(({ edit }) => edit)), written: false, reason: "stale" as const })),
       ];
-      const run = plan.files.length > 0 ? await applyPlan([shown.root], plan, new Set(plan.files.flatMap((f) => f.edits.map(({ n }) => n))), backupDir) : { files: [] };
+      const run =
+        plan.files.length > 0
+          ? await applyPlan([shown.root], plan, new Set(plan.files.flatMap((f) => f.edits.map(({ n }) => n))), backupDir, undefined, this.journalsDir)
+          : { files: [] };
       return { backupFolder: run.backupFolder, files: [...refused, ...run.files] };
     });
   }

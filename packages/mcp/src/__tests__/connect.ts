@@ -91,6 +91,8 @@ export async function connect(
 ) {
   const session = new WorkspaceSession({
     registered: async () => [],
+    // Beside the test's backups, never this computer's own.
+    ...(options.backupDir !== undefined && { journalsDir: path.join(path.dirname(options.backupDir), "Journals") }),
     findDefault: async () => {
       if (typeof folder === "string") return folder;
       throw new UserError(folder.problem);
