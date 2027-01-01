@@ -1577,6 +1577,97 @@ describe("the desktop app", () => {
       expect(screen.getByRole("checkbox", { name: "slide 6 add macro Louange" })).toBeChecked();
     });
 
+    it("keeps a missing macro unticked when its song's read failed after a recovery put it back, and a later read finds it", async () => {
+      store.clear();
+      store.set("Chants/Macro Song.pro", syntheticMacroSong());
+      configuration = { macros: [{ name: "Louange", uuid: MACROS.louange.uuid, collections: [] }], problems: [] };
+      const rules = { version: 1, rules: [{ id: "praise", check: "slide-macros", tier: 3, where: "rest", required: ["Louange"] }], exceptions: [] };
+      teamRules = async () => ({ set: parseRules(rules), stale: false, defaulted: false, json: RULES_PATH });
+      stopped = { kind: "open", journal: "abc", songs: [{ n: 3, from: "Chants/Back.pro", to: "Chants/Macro Song.pro", entries: [] }], chosen: {} };
+      const bridge = fakeBridge();
+      let failOnce = true;
+      bridge.read = async (path) => {
+        if (path.endsWith("/Back.pro") && failOnce) {
+          failOnce = false;
+          throw new Error("locked");
+        }
+        return { bytes: store.get(path.slice(ROOT.length + 1))!, sha256: `sha of ${path}` };
+      };
+      bridge.recover = async () => {
+        store.set("Chants/Back.pro", store.get("Chants/Macro Song.pro")!);
+        store.delete("Chants/Macro Song.pro");
+        stopped = null;
+        return {
+          recovered: true,
+          files: [{ path: `${ROOT}/Chants/Macro Song.pro`, lines: 0, written: true, renamedTo: `${ROOT}/Chants/Back.pro` }],
+          folder: (await bridge.pickFolder())!,
+        };
+      };
+      vi.stubGlobal(BRIDGE_GLOBAL, bridge);
+      const user = userEvent.setup();
+      renderTool();
+      await openFolder(user);
+      await user.click(screen.getByRole("button", { name: "Use the team's rules" }));
+      await user.click((await screen.findAllByRole("checkbox", { name: /add macro Louange$/ }))[0]);
+      await user.click(await screen.findByRole("radio", { name: "Put back" }));
+      await user.click(screen.getByRole("button", { name: "Finish or put back as chosen" }));
+      expect(await screen.findByText("The run is recovered as you chose.")).toBeInTheDocument();
+      // The recovery's read of the song failed; the rules read it again, and it opens now.
+      await waitFor(() => expect(screen.getByRole("button", { name: "Use the team's rules" })).toBeEnabled());
+      await user.click(screen.getByRole("button", { name: "Use the team's rules" }));
+      await waitFor(() => expect(screen.getByRole("checkbox", { name: "slide 1 add macro Louange" })).not.toBeChecked());
+      await user.click(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ }));
+      await waitFor(() => expect(applied).toHaveLength(1));
+      expect(applied[0][0].changes?.map(({ request }) => request)).toEqual([
+        { kind: "addMacro", slideIndex: 5, macro: "Louange" },
+        { kind: "addMacro", slideIndex: 7, macro: "Louange" },
+      ]);
+    });
+
+    it("reads a song a recovery put back under its new name when the team's rules land while the recovery still reads", async () => {
+      stopped = { kind: "open", journal: "abc", songs: [{ n: 3, from: "Chants/Back.pro", to: "Chants/Checked Song.pro", entries: [] }], chosen: {} };
+      let rulesLand!: () => void;
+      teamRules = () => new Promise((resolve) => (rulesLand = () => resolve({ set: parseRules(groupRules), stale: false, defaulted: false, json: RULES_PATH })));
+      const bridge = fakeBridge();
+      let readBack!: () => void;
+      const backRead = new Promise<void>((resolve) => (readBack = resolve));
+      bridge.read = async (path) => {
+        if (path.endsWith("/Back.pro")) await backRead;
+        return { bytes: store.get(path.slice(ROOT.length + 1))!, sha256: `sha of ${path}` };
+      };
+      bridge.recover = async () => {
+        store.set("Chants/Back.pro", store.get("Chants/Checked Song.pro")!);
+        store.delete("Chants/Checked Song.pro");
+        stopped = null;
+        return {
+          recovered: true,
+          files: [{ path: `${ROOT}/Chants/Checked Song.pro`, lines: 0, written: true, renamedTo: `${ROOT}/Chants/Back.pro` }],
+          folder: (await bridge.pickFolder())!,
+        };
+      };
+      vi.stubGlobal(BRIDGE_GLOBAL, bridge);
+      const user = userEvent.setup();
+      renderTool();
+      await openFolder(user);
+      const boxes = screen.getAllByRole("checkbox", { name: /^slide \d+ line \d+$/ });
+      await user.click(boxes[0]);
+      // The rules are asked for before the recovery starts, and land while it reads the song at its old name.
+      await user.click(screen.getByRole("button", { name: "Use the team's rules" }));
+      await user.click(await screen.findByRole("radio", { name: "Put back" }));
+      await user.click(screen.getByRole("button", { name: "Finish or put back as chosen" }));
+      expect(await screen.findByText("The run is recovered as you chose.")).toBeInTheDocument();
+      rulesLand();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      readBack();
+      await waitFor(() => expect(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ })).toBeEnabled());
+      await waitFor(() => expect(screen.getAllByRole("checkbox", { name: /^slide \d+ line \d+$/ })).toHaveLength(boxes.length));
+      expect((screen.getAllByRole("checkbox", { name: /^slide \d+ line \d+$/ })[0] as HTMLInputElement).checked).toBe(false);
+      await user.click(screen.getByRole("button", { name: /^Make \d+ fix(es)?$/ }));
+      await waitFor(() => expect(applied).toHaveLength(1));
+      expect(applied[0].map((file) => [file.path, file.sha256])).toEqual([[`${ROOT}/Chants/Back.pro`, `sha of ${ROOT}/Chants/Back.pro`]]);
+      expect(applied[0][0].lines).toHaveLength(boxes.length - 1);
+    });
+
     it("falls back to the names slides recorded when the folder's lists cannot be read", async () => {
       store.clear();
       store.set("Chants/Macro Song.pro", syntheticMacroSong());

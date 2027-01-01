@@ -110,6 +110,8 @@ export function Presentations() {
   };
   /** Each file whose latest read failed, as last read: a later read of it, at its path or a recovery's, carries its unticked lines from here. */
   const lastRead = useRef(new Map<string, Examined>());
+  /** Where a recovery put each song it moved, until a read lands under the new name: any read meanwhile, the rules' too, maps them. */
+  const carrying = useRef(new Map<string, string>());
   const [files, setFiles] = useState<FolderFile[]>([]);
   const [folderName, setFolderName] = useState<string>("");
   const [fellBack, setFellBack] = useState(false);
@@ -316,6 +318,7 @@ export function Presentations() {
     const examined = await examineAll(list, mine);
     if (!examined || mine !== displayed.current) return;
     lastRead.current.clear();
+    carrying.current.clear();
     setScanned(examined);
     setExcluded(new Set());
   }
@@ -328,7 +331,7 @@ export function Presentations() {
     const mine = ++opening.current;
     displayed.current = mine;
     // Read again as after a save, so a line the person unticked stays unticked.
-    void rescan(current, mine);
+    void rescan(current, mine, new Map(carrying.current));
   }
 
   /**
@@ -343,9 +346,8 @@ export function Presentations() {
     if (!examined || mine !== displayed.current) return;
     const fresh = new Map(examined.map((one) => [one.report.filename, one]));
     const was = scannedNow.current;
-    /** Where a file read again was listed before, if a recovery put it elsewhere: its choices are carried from there. */
+    // Where each file was listed before a recovery moved it, and as last read before any read of it failed: its choices come from there.
     const oldOf = new Map([...renamed].map(([from, to]) => [to, from]));
-    // Each file as last read, or as last read before a read of it failed.
     const before = new Map((was ?? []).map((one) => [one.report.filename, lastRead.current.get(one.report.filename) ?? one]));
     /** A file read again but not opened: gone, or locked, mid-move perhaps. Nothing of it is decided anew. */
     const failed = (filename: string) => fresh.get(filename)?.report.error !== undefined;
@@ -359,15 +361,14 @@ export function Presentations() {
         lastRead.current.delete(from);
       }
     }
+    for (const [from, to] of renamed) if (fresh.has(to)) carrying.current.delete(from);
     // A folder whose first read was overtaken has nothing to merge into: this read is its first.
     setScanned(was === null ? examined : was.map((one) => fresh.get(renamed.get(one.report.filename) ?? one.report.filename) ?? one));
-    // A line left unticked stays unticked, or the next save would take it
-    // without anyone choosing it: in a file not read again, by its address;
-    // in one that was, by what it says, since the save may have moved it.
+    // A line left unticked stays unticked, or the next save would take it without anyone choosing it: in a file not
+    // read again, or whose read failed, by its address; in one that was, by what it says, since the save may have moved it.
     // Every kind, not just those on screen: a line unticked and then hidden
     // by a filter is still unticked when the filter is lifted.
     setExcluded((prev) => {
-      // Kept by its key: a line in a file not read again, or whose read failed, so whichever read lands later still finds it.
       const kept = (now: string) => !fresh.has(now) || failed(now);
       const next = new Set([...prev].filter((key) => kept(renamed.get(fileOfKey(key)) ?? fileOfKey(key))));
       for (const [filename, one] of fresh) {
@@ -387,7 +388,8 @@ export function Presentations() {
           if (row.fix && unticked.has(lineOf(row))) next.add(row.key);
         }
         // A missing macro by its slide and name, which no save moves: one unticked and still missing stays unticked.
-        for (const row of macroRowsFor(one)) if (prev.has(from + row.key.slice(filename.length))) next.add(row.key);
+        const named = was?.report.filename ?? from;
+        for (const row of macroRowsFor(one)) if (prev.has(named + row.key.slice(filename.length))) next.add(row.key);
       }
       return next;
     });
@@ -416,10 +418,8 @@ export function Presentations() {
       if (was !== undefined && now) renamed.set(was, now.path);
     }
     // A file the recovery left alone stays as it was read, with the hash a save sends back; only those it touched are new.
-    const files = listed.files.map((file) => {
-      const was = file.native && !touched.has(file.native.path) ? kept.get(file.native.path) : undefined;
-      return was ?? file;
-    });
+    const files = listed.files.map((file) => (file.native && !touched.has(file.native.path) && kept.get(file.native.path)) || file);
+    for (const [from, to] of renamed) carrying.current.set(from, to);
     readingFiles.current = files;
     setFiles(files);
     setNative(listed.native);
