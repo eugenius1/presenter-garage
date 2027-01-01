@@ -11,7 +11,7 @@ import { planFiles, type RequestedChange } from "../planning";
 import { followsPlayed, pathsChanged, planPlaylists } from "../playlist-planning";
 import { nextNumber } from "../plans";
 import { readPresentationPlaylists } from "../playlists";
-import { backups, dir, journals, playlistsFile, renamed, root, show, stoppedRun } from "./journal-fixture";
+import { backups, dir, journals, leftBeforeRestart, playlistsFile, renamed, root, show, stoppedRun } from "./journal-fixture";
 import { writeLibrary, writePlaylists } from "./songs";
 
 /**
@@ -121,10 +121,27 @@ describe("a run stopped half done, while another plan is applied", () => {
     const lock = await lockFile(path.join(run.backupFolder!, JOURNAL));
     try {
       const before = bytes();
-      await expect(apply(await lineEdit(renamed()))).rejects.toThrow(/under way in another Presenter Garage.*Libraries\/Default\/Grace\.pro.*nothing was written/s);
+      await expect(apply(await lineEdit(renamed()))).rejects.toThrow(/under way in another Presenter Garage.*Libraries\/Default\/Grace\.pro.*nothing was written.*\(another Presenter Garage write holds it, process \d+/s);
       expect(bytes()).toEqual(before);
     } finally {
       if ("release" in lock) await lock.release();
+    }
+  });
+
+  it("names the lock to delete where a run's lock was left from before a restart", async () => {
+    const run = await stoppedRun();
+    const lock = await leftBeforeRestart(path.join(run.backupFolder!, JOURNAL));
+    try {
+      const before = bytes();
+      const refusal = await apply(await lineEdit(renamed())).then(
+        () => undefined,
+        (e: Error) => e.message
+      );
+      expect(refusal).toMatch(/nothing was written/);
+      expect(refusal).toContain(`if it is not, delete ${lock}, then try again`);
+      expect(bytes()).toEqual(before);
+    } finally {
+      fs.rmSync(lock, { force: true });
     }
   });
 

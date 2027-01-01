@@ -245,7 +245,7 @@ async function refuseOpenRun(journalsDir: string, roots: readonly string[], writ
   }
   if (stopped.kind === "inProgress") {
     throw new UserError(
-      `A rename or move under way in another Presenter Garage window or process is writing this workspace's files (${said}), and this plan would write them too, so nothing was written. Apply again once it has finished.`
+      `A rename or move under way in another Presenter Garage window or process is writing this workspace's files (${said}), and this plan would write them too, so nothing was written. Apply again once it has finished (${stopped.held}).`
     );
   }
   throw new UserError(

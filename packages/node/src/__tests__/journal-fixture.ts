@@ -4,6 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, vi } from "vitest";
 import { applyPlan, everyChange, newPlan } from "../edits";
+import { lockFolder, lockKey, lockText } from "../file-lock";
+import { sha256 } from "../hash";
+import { thisMachine } from "../machine";
 import { planFiles, type RequestedChange } from "../planning";
 import { followsPlayed, pathsChanged, planPlaylists } from "../playlist-planning";
 import { nextNumber } from "../plans";
@@ -79,3 +82,15 @@ export const entryPath = () => {
   const text = fs.readFileSync(playlistsFile()).toString("latin1");
   return { old: text.includes("Other.pro"), renamed: text.includes("Grace.pro") };
 };
+
+/**
+ * A lock on `file` left by a run of this machine before it last restarted
+ * (#198): its pid cannot be judged now, so the lock is never taken over.
+ * Gives the lock's path, for the test to remove.
+ */
+export async function leftBeforeRestart(file: string): Promise<string> {
+  const lock = path.join(lockFolder(), `${sha256(new TextEncoder().encode(await lockKey(file)))}.lock`);
+  await fsp.mkdir(lockFolder(), { recursive: true, mode: 0o700 });
+  await fsp.writeFile(lock, lockText(4242, "2026-12-31T23:59:00.000Z", { ...(await thisMachine()), boot: "an-earlier-boot" }), { flag: "wx" });
+  return lock;
+}
