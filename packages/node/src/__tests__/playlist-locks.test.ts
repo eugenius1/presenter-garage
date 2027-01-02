@@ -5,7 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodePlaylistsDocument } from "@presenter-garage/core/lib/playlists";
 import { rawItems } from "@presenter-garage/core/lib/model";
 import { applyPlan, everyChange, newPlan, type Plan } from "../edits";
-import { lockFolder, lockKey } from "../file-lock";
+import { lockFolder, lockKey, lockText } from "../file-lock";
+import { thisMachine } from "../machine";
+
+/** This process's machine, as its locks say it: fixed, so a lock held elsewhere reads the same on any computer, one with no machine id included. */
+vi.mock("../machine", () => ({ thisMachine: async () => ({ host: "a".repeat(64), boot: "b".repeat(64), name: "studio mac" }) }));
 import { sha256 } from "../hash";
 import { planFiles, type RequestedChange } from "../planning";
 import { planPlaylists } from "../playlist-planning";
@@ -67,7 +71,7 @@ const lockOf = async (file: string) => path.join(lockFolder(), `${sha256(new Tex
 /** The lock of `file` taken by another process that still runs. */
 async function heldElsewhere(file: string) {
   fs.mkdirSync(lockFolder(), { recursive: true });
-  fs.writeFileSync(await lockOf(file), `${process.ppid} 2026-12-19T09:00:00.000Z\n`);
+  fs.writeFileSync(await lockOf(file), lockText(process.ppid, "2026-12-19T09:00:00.000Z", await thisMachine()));
 }
 
 beforeEach(async () => {

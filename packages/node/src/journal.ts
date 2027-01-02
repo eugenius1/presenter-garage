@@ -86,8 +86,8 @@ export type JournalState =
   | { kind: "open"; moved: JournalSong[] }
   /** The disk no longer matches it: neither is offered, and its backup folder is named. */
   | { kind: "mismatch"; backup: string; why: { path: string; how: "changed" | "gone" | "both" }[] }
-  /** Another process holds it: a run still under way, or one recovering it. */
-  | { kind: "inProgress" }
+  /** Its lock is held: by another process, a run under way or recovering it, or left where its holder cannot be judged (another machine, a restart since), `held` saying which, and what to delete then. */
+  | { kind: "inProgress"; held: string }
   /** A file it recorded cannot be read now (taken offline by a sync tool, say): nothing is offered, nothing closes it, and its files stay protected. */
   | { kind: "unreadable"; paths: string[] };
 
@@ -377,7 +377,7 @@ export async function unsettledJournals(
   for (const one of found) {
     const lock = await lockFile(one.file);
     if (!("release" in lock)) {
-      unsettled.push({ ...one, state: { kind: "inProgress" } });
+      unsettled.push({ ...one, state: { kind: "inProgress", held: lock.detail } });
       continue;
     }
     try {

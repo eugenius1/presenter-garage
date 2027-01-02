@@ -116,7 +116,7 @@ async function unfinishedRun(session: WorkspaceSession, root: string) {
   const found = await session.unfinished({ root });
   if (!found) return {};
   const { state } = found;
-  if (state.kind === "inProgress") return { unfinishedRun: { state: "inProgress" as const, next: "Another apply in this workspace is under way. Wait for it to finish." } };
+  if (state.kind === "inProgress") return { unfinishedRun: { state: "inProgress" as const, next: `Another apply in this workspace is under way. Wait for it to finish (${state.held}).` } };
   if (state.kind === "mismatch") {
     return {
       unfinishedRun: {

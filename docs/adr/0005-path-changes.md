@@ -263,6 +263,11 @@ follow keeps a journal of it (`packages/node/src/journal.ts`):
   song. A journal that could not be made fails the run's backups, so
   nothing is written. The run holds the journal's lock until it closes it;
   a journal whose lock is held is a run still under way, and left alone.
+  So is one whose lock a run stopped by a restart or a power cut left, or
+  another machine did: its process cannot be judged from here, so the lock
+  is never taken over (`file-lock.ts`, #198). The run is protected as one
+  under way, and every refusal names that lock, to delete once the run is
+  surely over, after which the run is offered.
 - **Closed** (`journal.done.json` beside it, the record removed) once the
   playlists, and every journalled song moved, are written and flushed, or
   once the run ends with no journalled song moved. Where they cannot be said
@@ -412,7 +417,10 @@ same user on the machine, from its last check through its read-back (`lockFile()
 `packages/node/src/file-lock.ts`, a file per real path in the app's own
 `Locks` folder, found from the user's home in the system's user database
 and never from an environment variable, so every server of the user finds
-the same one; a dead holder's taken over): two servers never replace one
+the same one; a dead holder's taken over only when its lock names this
+machine and this boot, read on both sides, `packages/node/src/machine.ts`,
+since a pid means nothing on another computer or in a container sharing
+the folder: any other is refused, never taken): two servers never replace one
 file at once, and one that finds it held leaves it as it is (`locked`).
 A run that could not lock there is refused before anything is backed up
 (`checkLockFolder()` in `applyPlan()`). Nothing locks the folder, nor the copy kept, against a second

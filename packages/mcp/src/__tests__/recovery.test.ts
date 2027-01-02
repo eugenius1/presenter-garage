@@ -361,7 +361,7 @@ describe("a run stopped half done, at the next apply_edits", () => {
     const [run] = fs.readdirSync(backups);
     const lock = await lockFile(path.join(backups, run, "journal.json"));
     try {
-      expect((await call("read_review", { folder: planned.review })).json().unfinishedRun).toMatchObject({ state: "inProgress", next: expect.stringMatching(/under way/) });
+      expect((await call("read_review", { folder: planned.review })).json().unfinishedRun).toMatchObject({ state: "inProgress", next: expect.stringMatching(/under way.*\(another Presenter Garage write holds it, process \d+/) });
     } finally {
       if ("release" in lock) await lock.release();
     }

@@ -522,6 +522,30 @@ difference. `packages/node/src/loro-kinds.ts` tells them apart, and writes
 a double through Loro's JSON form; `database-writable.ts` builds its
 fixtures the same way, a double field from the schema as a double.
 
+**A pid means nothing on another computer, so a file lock names its machine.**
+Each file a run replaces is locked in the app's own `Locks` folder under the
+user's home (`packages/node/src/file-lock.ts`), and a lock whose holder is
+dead is taken over. "Dead" was once `process.kill(pid, 0)` failing with
+`ESRCH`. But a home can be shared with another computer, over NFS or SMB,
+or with a container, and there a live holder's pid is simply absent: its
+lock would be taken and two processes would replace one file at once. So a
+lock also records its machine and boot, hashed (`packages/node/src/machine.ts`):
+a Mac's hardware UUID and `kern.bootsessionuuid`; Linux's machine id, and
+its `boot_id` with the pid namespace, since a container shares its host's
+boot id; Windows's `MachineGuid` and `BootId`. A holder is judged only when
+both match this process's, both read on each side. Any other lock is refused,
+never taken, naming its holder and the file to delete. That covers another
+computer, a container, a lock left from before a reboot, one from an older
+Presenter Garage, and every lock while this process cannot read its own ids.
+This is a known limit, not protection. Shared between computers, or with a
+container, the lock only refuses: a lock from a crash there stays until a
+person deletes it. An older Presenter Garage still judges a new lock by its
+pid alone, so mixed versions sharing a folder are only as safe as before. A
+container whose home is its own shares no `Locks` folder with its host at
+all, and so no lock: run one Presenter Garage writer per workspace there.
+CI's desktop job runs `machine.test.ts` on macOS and Windows, so a system
+that stops giving either id fails a check instead of quietly losing takeovers.
+
 **`instanceof Uint8Array` fails across realms.** The array protobuf.js hands
 back is not always built from the same global as the code reading it, and
 `instanceof` answers no across that boundary. The symptom is a file that

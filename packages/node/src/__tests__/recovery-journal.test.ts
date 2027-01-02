@@ -7,7 +7,7 @@ import { sha256 } from "../hash";
 import { lockFile } from "../file-lock";
 import { findJournal, journalState, JOURNAL, JOURNAL_DONE } from "../journal";
 import { writePlaylists } from "./songs";
-import { backups, closesAtOnce, dir, entryPath, journals, playlistsFile, renamed, renamePlan, root, show, song, stoppedRun } from "./journal-fixture";
+import { backups, closesAtOnce, dir, entryPath, journals, leftBeforeRestart, playlistsFile, renamed, renamePlan, root, show, song, stoppedRun } from "./journal-fixture";
 
 /**
  * A rename whose playlist entries follow it, stopped between the song and
@@ -150,9 +150,25 @@ describe("the journal of a rename whose entries follow it", () => {
     const run = await stoppedRun();
     const lock = await lockFile(path.join(run.backupFolder!, JOURNAL));
     try {
-      expect(await findJournal(journals, root)).toMatchObject({ state: { kind: "inProgress" } });
+      expect(await findJournal(journals, root)).toMatchObject({ state: { kind: "inProgress", held: expect.stringMatching(/^another Presenter Garage write holds it, process \d+/) } });
     } finally {
       if ("release" in lock) await lock.release();
+    }
+  });
+
+  it("is said to be in progress, naming the lock to delete, where its lock was left from before a restart", async () => {
+    const run = await stoppedRun();
+    // A power cut mid-run: its lock names the boot before, whose processes this one cannot judge (#198), so it is never taken over.
+    const lock = await leftBeforeRestart(path.join(run.backupFolder!, JOURNAL));
+    try {
+      expect(await findJournal(journals, root)).toMatchObject({ state: { kind: "inProgress", held: expect.stringContaining(`process 4242`) } });
+      const { state } = (await findJournal(journals, root))!;
+      expect(state.kind === "inProgress" && state.held).toContain(`if it is not, delete ${lock}, then try again`);
+      // Deleted, the run is offered again.
+      fs.rmSync(lock);
+      expect(await findJournal(journals, root)).toMatchObject({ state: { kind: "open" } });
+    } finally {
+      fs.rmSync(lock, { force: true });
     }
   });
 });

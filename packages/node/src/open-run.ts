@@ -50,7 +50,10 @@ const mayBeSame = async (a: string, b: string) =>
  *   them, and a song at the place in that workspace the run moved one to,
  *   holding what the run wrote there (`displacedWritten()`).
  */
-export async function openRunWritten(journalsDir: string, writes: readonly string[]): Promise<{ kind: OpenRunKind; backupFolder: string; files: string[] } | undefined> {
+export async function openRunWritten(
+  journalsDir: string,
+  writes: readonly string[]
+): Promise<{ kind: OpenRunKind; backupFolder: string; files: string[]; held?: string } | undefined> {
   if (writes.length === 0) return undefined;
   const recordedRoot = (recorded: unknown) => (typeof recorded === "string" && path.isAbsolute(recorded) ? recorded : undefined);
   const overlap = async (recorded: readonly string[]) => {
@@ -70,7 +73,7 @@ export async function openRunWritten(journalsDir: string, writes: readonly strin
     const kind = found.state.kind;
     if (kind !== "open" && kind !== "inProgress" && kind !== "unreadable") continue;
     const files = await overlap(recordedPaths(found.journal));
-    if (files.length > 0) return { kind, backupFolder: found.backupFolder, files };
+    if (files.length > 0) return { kind, backupFolder: found.backupFolder, files, ...(found.state.kind === "inProgress" && { held: found.state.held }) };
   }
   for (const run of unreachable) {
     const files = await overlap(run.paths);
